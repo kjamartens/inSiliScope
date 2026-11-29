@@ -690,7 +690,9 @@ double Excitation::At(double x, double y, double z, const ExcitationShares& shar
       return clipped_ ? 0.0 : F_ * Lateral(x, y, z) * Depth(z, shares);
    if (clipped_)
       return 0.0;
-   std::vector<double> env;
+   // (kept per thread, 2026-11-30: a vector made and freed per call had the threaded viewer module's threads
+   // wait on the allocator's lock -- a SIM frame's background map took ~80 ms instead of a few)
+   thread_local std::vector<double> env;
    FrameEnvelopes(x, y, z, env);
    double s = 0.0;
    for (const ExcitationLine& l : shares)
@@ -719,7 +721,7 @@ double Excitation::AtBall(double x, double y, double z, double rUm, const Excita
       return At(x, y, z, shares);
    if (clipped_)
       return 0.0;
-   std::vector<double> env;
+   thread_local std::vector<double> env;
    FrameEnvelopes(x, y, z, env);
    double s = 0.0;
    for (const ExcitationLine& l : shares)
@@ -747,7 +749,7 @@ double Excitation::DcAtBall(double x, double y, double z, double rUm, const Exci
       return At(x, y, z, shares);
    if (clipped_)
       return 0.0;
-   std::vector<double> env;
+   thread_local std::vector<double> env;
    FrameEnvelopes(x, y, z, env);
    double s = 0.0;
    for (const ExcitationLine& l : shares)
