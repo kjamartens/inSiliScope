@@ -63,6 +63,10 @@ EM_JS(int, isc_js_gpu_read16, (int id, double words, uint16_t* dst), {
    const p = (dst >>> 0) / 2;
    return Module.iscGpu ? Module.iscGpu.read16(id, words, HEAPU16.subarray(p, p + words)) : 0;
 });
+EM_JS(int, isc_js_gpu_read32, (int id, double words, uint32_t* dst), {
+   const p = (dst >>> 0) / 4;
+   return Module.iscGpu && Module.iscGpu.read32 ? Module.iscGpu.read32(id, words, HEAPU32.subarray(p, p + words)) : 0;
+});
 EM_JS(void, isc_js_gpu_free, (int id), {
    if (Module.iscGpu) Module.iscGpu.free(id);
 });
@@ -134,10 +138,15 @@ public:
       return Ok(isc_js_gpu_dispatch(kernel, p, ids.data(), static_cast<int>(nBufs), static_cast<int>(x),
                                     static_cast<int>(y), static_cast<int>(z)), err);
    }
-   bool ReadBack(Buffer&, size_t, void*, std::string& err) override
+   // (two canvas passes of 16 bits a word, web/splat_gpu.js read32: the WideField host's images, 2026-11-29)
+   bool ReadBack(Buffer& src, size_t bytes, void* dst, std::string& err) override
    {
-      err = "the viewer's GPU reads back 16-bit words only (ReadBackLow16)";
-      return false;
+      if (bytes % 4 || (reinterpret_cast<uintptr_t>(dst) & 3))
+      {
+         err = "a read-back of whole, aligned words only";
+         return false;
+      }
+      return Ok(isc_js_gpu_read32(Id(src), static_cast<double>(bytes / 4), static_cast<uint32_t*>(dst)), err);
    }
    bool ReadBackLow16(Buffer& src, size_t words, uint16_t* dst, std::string& err) override
    {
@@ -157,8 +166,60 @@ private:
 };
 
 int g_state = 0;   // isc_gpu_splat(-1)
+int g_wfState = 0;   // isc_gpu_wf_live(-1)
+
+// One backend for the worker's hosts (its mutex serializes them).
+std::shared_ptr<JsGpuBackend> SharedBackend()
+{
+   static std::shared_ptr<JsGpuBackend> b;
+   if (!b)
+      b = std::make_shared<JsGpuBackend>();
+   return b;
+}
 
 } // namespace
+
+// The mean-field scenes of live frames on the worker's WebGPU (2026-11-29): the module's WidefieldGpuHost (the
+// adapter's Direct3D 11 algorithm, the same WGSL) as sim::SetDefaultLiveWidefieldAccel. 1 installs it (the host and
+// its self-check are made by the first live frame with a mean-field scene), 0 removes it, -1 asks: 2 a host passed
+// its self-check, -1 it failed (the reason on stderr), 1 installed and not tried yet, 0 off.
+ISC_API int32_t isc_gpu_wf_live(int32_t on)
+{
+   if (on < 0)
+      return g_wfState;
+   if (on == 0)
+   {
+      if (g_wfState != 0)
+         sim::SetDefaultLiveWidefieldAccel(nullptr);
+      g_wfState = 0;
+      return 0;
+   }
+   if (g_wfState == 0)
+   {
+      g_wfState = 1;
+      sim::SetDefaultLiveWidefieldAccel([](std::string& info) -> std::unique_ptr<sim::WidefieldAccelerator> {
+         if (!isc_js_gpu_present())
+         {
+            info = "no WebGPU device";
+            g_wfState = -1;
+            return nullptr;
+         }
+         std::unique_ptr<sim::WidefieldGpuHost> h(new sim::WidefieldGpuHost(SharedBackend()));
+         std::string err;
+         if (!h->SelfCheck(err))
+         {
+            info = "the WideField self-check failed (" + err + ")";
+            std::fprintf(stderr, "live mean-field scenes on the CPU: %s\n", info.c_str());
+            g_wfState = -1;
+            return nullptr;
+         }
+         info = h->Backend().name;
+         g_wfState = 2;
+         return h;
+      });
+   }
+   return g_wfState;
+}
 
 ISC_API int32_t isc_gpu_splat(int32_t on)
 {
@@ -181,7 +242,7 @@ ISC_API int32_t isc_gpu_splat(int32_t on)
             g_state = -1;
             return nullptr;
          }
-         std::unique_ptr<sim::SplatGpuHost> h = sim::MakeSplatGpuHost(std::make_shared<JsGpuBackend>(), info);
+         std::unique_ptr<sim::SplatGpuHost> h = sim::MakeSplatGpuHost(SharedBackend(), info);
          g_state = h ? 2 : -1;
          if (!h)
             std::fprintf(stderr, "the blink splat and noise on the CPU: %s\n", info.c_str());

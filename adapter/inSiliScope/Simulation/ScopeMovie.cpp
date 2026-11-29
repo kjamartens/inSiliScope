@@ -6445,6 +6445,52 @@ SplatGpuHost* DefaultBlinkSplatGpu()
    return d.host.get();
 }
 
+namespace {
+struct DefaultLiveAccel
+{
+   std::mutex mu;
+   std::function<std::unique_ptr<WidefieldAccelerator>(std::string&)> make;
+   std::unique_ptr<WidefieldAccelerator> host;
+   std::string info;
+   bool tried = false;
+   static DefaultLiveAccel& Get()
+   {
+      static DefaultLiveAccel* d = new DefaultLiveAccel;   // (never destroyed, as the splat's)
+      return *d;
+   }
+};
+} // namespace
+
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make)
+{
+   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   std::lock_guard<std::mutex> lock(d.mu);
+   // (the scenes that hold the old host: forgotten with it)
+   {
+      MovieCache& cache = SharedMovieCache();
+      std::lock_guard<std::mutex> cl(cache.mutex);
+      cache.meanField.clear();
+   }
+   d.make = std::move(make);
+   d.host.reset();
+   d.info.clear();
+   d.tried = false;
+}
+
+WidefieldAccelerator* DefaultLiveWidefieldAccel()
+{
+   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   std::lock_guard<std::mutex> lock(d.mu);
+   if (!d.tried && d.make)
+   {
+      d.tried = true;
+      const auto t = TimingClock::now();
+      d.host = d.make(d.info);
+      TimingLog("gpu.create-wf-live", TimingSince(t), d.info.c_str());
+   }
+   return d.host.get();
+}
+
 std::string DefaultBlinkSplatGpuInfo()
 {
    DefaultSplat& d = DefaultSplat::Get();
@@ -10390,7 +10436,8 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       fm.AnchorMeanField(anchorMeanField);
       ScopeSetup S;
       BrightfieldSpec bs;
-      if (!fm.Begin(spec, false, err, nullptr, hist, light) || !MakeScopeSetup(spec, S, err) ||
+      if (!fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) ||
+          !MakeScopeSetup(spec, S, err) ||
           !ScopeBrightfieldSpec(spec, bs, err))
          return false;
       MovieCache& cache = SharedMovieCache();
@@ -10470,7 +10517,9 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    opt.onPhotons = onPhotons;
    if (hostNoise)
       opt.hostNoise = *hostNoise;   // (the lasers alone: the GPU may splat the blinks and add the host's noise)
-   return fm.Begin(spec, false, err, nullptr, hist, light) && fm.Render(noFrames, info, err, progress, &opt);
+   // (a live host: the mean-field scenes' convolutions on the GPU where one is installed)
+   return fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) &&
+          fm.Render(noFrames, info, err, progress, &opt);
 }
 
 // ---- a movie in strips (ScopeMovie.h) ----

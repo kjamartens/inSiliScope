@@ -398,6 +398,12 @@ class SplatGpuHost;
 void SetDefaultBlinkSplatGpu(std::function<std::unique_ptr<SplatGpuHost>(std::string& info)> make);
 SplatGpuHost* DefaultBlinkSplatGpu();
 std::string DefaultBlinkSplatGpuInfo();
+// A synchronous GPU host for the mean-field scenes of live frames (RenderScopePhotons with carryRunningImages:
+// LiveScope; 2026-11-29, the viewer's WebGPU through cli/gpu_js_backend.cpp): made by `make` on the first such frame
+// (nullptr, info = why: the CPU), used as FluorescenceMovie::Begin's accel. Scenes that shift (drift), a stepping
+// pattern's states and scenes too large for it stay on the CPU, as with the adapter's Direct3D 11 host.
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make);
+WidefieldAccelerator* DefaultLiveWidefieldAccel();
 // Live dye counts: the dye index made ahead on a thread of its own (native builds); hosts that unload join it here.
 void DyeIndexPrefetchShutdown();
 class MemoryReport;

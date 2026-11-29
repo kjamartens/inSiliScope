@@ -924,9 +924,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=74233ca22882"></script>
+<script src="insiliscope_module.js?v=afbf976ab4cc"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=8e78b91b3436"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=520d5f71fd5b"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -4640,7 +4640,7 @@ function iscEngine(M) {
     warmFlags = d;   // (the page's gpuFlags: a live frame's too, below)
     if (!splatBackend && M._isc_gpu_splat && self.IscSplatGpu && self.ISC_SPLAT_WGSL && self.IscWfGpu && self.ISC_WF_WGSL) {
       if (!wfHost) wfHost = self.IscWfGpu.create(self.ISC_WF_WGSL, !!d.gpuAnyAdapter);
-      splatBackend = wfHost.then(host => host && self.IscSplatGpu.create(host.device, self.ISC_SPLAT_WGSL, host.adapterInfo || 'WebGPU'))
+      splatBackend = wfHost.then(host => host && self.IscSplatGpu.create(host.device, [self.ISC_SPLAT_WGSL, self.ISC_WF_WGSL], host.adapterInfo || 'WebGPU'))
         .catch(e => { console.warn('the blink splat on the CPU:', e.message || e); return null; });
     }
     return splatBackend || Promise.resolve(null);
@@ -4739,7 +4739,7 @@ function iscEngine(M) {
       if (!frames) frames = M.HEAPU16.slice(p / 2, p / 2 + px);
       res = { type: 'live', id: d.id, spec: d.spec, frames, view, disk, diskError, w: v[0], h: v[1],
         n: nF, t: v[2] + nF * (+((/(?:^| )exposure-ms=([0-9.eE+-]+)/.exec(d.spec) || [])[1] || 50) / 1000), tStart: v[2], clock: v[3], lit: !!v[4],
-        epi: !!v[5], trans: !!v[6], blinks: v[7], dyes: v[8], drift: [v[9], v[10], v[11]], renderMs: v[12], engine: 'live',
+        epi: !!v[5], trans: !!v[6], blinks: v[7], dyes: v[8], drift: [v[9], v[10], v[11]], renderMs: v[12], engine: 'live', wfGpu: M._isc_gpu_wf_live ? M._isc_gpu_wf_live(-1) : 0,
         frame: v[13], pattern: v[16] > 0 ? { frame: v[13], angle: v[14], phase: v[15], period: v[16] } : null,
         paths: M._isc_live_paths ? JSON.parse(M.UTF8ToString(M._isc_live_paths())) : null, workerMs: performance.now() - tw };
       if (d.profile && M._isc_live_profile_json) res.profile = JSON.parse(M.UTF8ToString(M._isc_live_profile_json()));
@@ -4976,7 +4976,15 @@ function iscEngine(M) {
       // the worker's first live frame, by the flags its GPU was made ready with (none with ?gpu=0: the CPU).
       if (d.type === 'live' && !liveSplat && warmFlags) {
         liveSplat = true;
-        return splatGpu(warmFlags).then(() => handle(d, post));
+        // ... and, asked for with ?wfgpu=live (gpuFlags' wfGpuLive), the mean-field scenes' convolutions
+        // (isc_gpu_wf_live: the module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a
+        // WideField focus step took twice the threaded CPU's time (Iris Xe, 2026-11-29: ~410 + ~1170 ms against
+        // ~180 + ~650 ms; every bleach-basis image uploads and transforms all its planes, and reads back through
+        // two canvas passes).
+        return splatGpu(warmFlags).then(() => {
+          if (M._isc_gpu_wf_live) M._isc_gpu_wf_live(M.iscGpu && !warmFlags.noGpu && !warmFlags.noWfGpu && warmFlags.wfGpuLive ? 1 : 0);
+          return handle(d, post);
+        });
       }
       if (d.type === 'live') return liveFrame(d, post);
       if (d.type === 'live-prefetch') {
@@ -6945,7 +6953,7 @@ function finishBfSplit() {
 // GPU); ?wfgpu=any lets them run on a software WebGPU adapter too (tests).
 function gpuFlags() {
   return { gpuAnyAdapter: /[?&]wfgpu=any/.test(location.search), noGpu: /[?&]gpu=0(&|$)/.test(location.search),
-    noWfGpu: /[?&]wfgpu=0(&|$)/.test(location.search) };
+    noWfGpu: /[?&]wfgpu=0(&|$)/.test(location.search), wfGpuLive: /[?&]wfgpu=live(&|$)/.test(location.search) };
 }
 function makeMovie() {
   cancelBfSplit();

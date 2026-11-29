@@ -382,6 +382,7 @@ function onResult(d) {
   L.drift = d.drift;
   L.pattern = d.pattern || null;
   L.engine = d.engine;
+  L.wfGpu = d.wfGpu || 0;   // (the module's live WideField GPU host: 2 = in use, ?wfgpu=live)
   L.remote = !!d.remote;
   L.paths = d.paths || null;
   L.perf = { roundMs: L.ms, workerMs: d.workerMs, profile: d.profile || null, memory: d.memory || null };
