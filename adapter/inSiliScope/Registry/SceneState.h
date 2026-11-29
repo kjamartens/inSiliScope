@@ -176,7 +176,12 @@ struct SceneState
    std::atomic<double> objectiveMag{100.0};
    // 0.667x: the Kinetix's 6.5 um pixel at 100x gives 97.45 nm (near the ~100 nm of SMLM setups).
    std::atomic<double> emissionMag{0.667};
-   double PixelSizeNm() const { return sensorPixelUm.load() * 1000.0 / (objectiveMag.load() * emissionMag.load()); }
+   // Under CSLM with a pinhole the camera sees the sample re-scanned at RescanMagnification: the pixel / M.
+   double PixelSizeNm() const
+   {
+      return sensorPixelUm.load() * 1000.0 / (objectiveMag.load() * emissionMag.load() * RescanMagnification());
+   }
+   double RescanMagnification() const;   // 1 but under CSLM with a pinhole (sim::ScopeRescan)
 
    // ---- camera: noise chain (Kinetix22 sCMOS, CMS mode, by default) ----
    std::atomic<double> quantumEfficiency{0.85};

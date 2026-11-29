@@ -1548,6 +1548,180 @@ through the pupil as the legacy beam at the line's setting; editing Expert, the 
 - **Limits:** CPU only (no GPU path); the slide under maps takes the cycle mean (no per-frame fringes); MM has no
   `bfp-map-px` row (a readout's).
 
+## Confocal laser scanning (CSLM) excitation (2026-11-27)
+
+A focused laser spot scanned over a field, with the camera detecting and no pinhole yet (`sim-type` 9 CSLM;
+`Simulation/ScanSpot.*`; docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"). The spot's shape is
+known from the filled pupil, so it is computed directly instead of through the BFP maps' numerical pupil field, which
+would take minutes for a fully lit pupil. The user's choices:
+
+- **Exact per frame.** Each frame holds the light the spot swept during its exposure: whole scans plus the partial
+  scan inside the window. Where the scan time does not divide the exposure, a frame shows a band. The scan runs freely
+  from t = 0 of the frame counter, so its phase carries over from frame to frame.
+- **What the dyes see.** Blinks and the mean field get the frame's time-averaged light at the dye. The kinetics, the
+  light history and the imager background get the scan's long-run mean, as SIM uses its cycle mean.
+- **The spot.** A uniformly filled pupil of NA_ex = `cslm-fill` x NA. Supercritical angles are dropped (NA_ex <=
+  0.999 n_s), and there are no aberrations.
+- **The scan options.** Field `cslm-fov-um` (0 = the camera's field, its longer side), pixel `cslm-pixel-nm`, dwell
+  `cslm-dwell-us` and flyback `cslm-flyback-us`. The defaults (100 nm, 2 us, 10 us) are *estimates*.
+- **Power.** The laser setting is the irradiance averaged over the scan field and over time, flyback included:
+  P = setting x field^2 / duty. The spot's peak is a readout.
+
+**The spot** (`FocusedSpot`, one per lit line): scalar Debye in the medium,
+I(rho, z) ~ |int_0^thx sqrt(cos t) sin t J0(k rho sin t) exp(i k z cos t) dt|^2. The sqrt(cos) is the aplanatic
+apodization [richards1959]. The integral is evaluated numerically while k |z| (1 - cos thx) <= 40 rad; beyond that it
+switches to its geometric limit, cos^3 t / z^2 with tan t = rho / |z|. That is |E|^2: the flux density cos^4 t / z^2
+over the obliquity cos t. Using cos^4 left a 10 % step where the two met. Each plane holds unit power, because |E|^2
+over a plane carries sin t dt per angle by Parseval. The reach is 99 % of that power plus 8 lambda / NA_ex, and the rest
+is renormalized. Planes are spaced z_{j+1} = z_j + dz0 + 0.08 z_j
+(dz0 = 0.1 lambda / (n (1 - cos thx))), out to `bfp-z-sample-um`; beyond that the end plane holds. Each plane keeps
+two tables:
+- C(a, b) = int_{-inf}^a I(sqrt(x^2 + b^2)) dx, the sweep of one line;
+- D(a, b) = int_{-inf}^b C(a, b') db', a band of lines.
+
+Both are read with Catmull-Rom interpolation. Above 2 lines per spot FWHM the core is 0 and every line is a strip.
+
+**The raster** (`ScanProgram`):
+- N = ceil(field / pixel) lines along x (unidirectional), stepping in +y, centred on the axis.
+- line time = N tau + flyback, scan time T = N x line time, speed v = pixel / tau.
+- A frame [F E, (F + 1) E] is a list of runs: lines k1..k2 swept from xs to xe, w times (`ScanRunsOf`).
+- Its light relative to the setting is (K / E) x the sum of w (C(x - xs) - C(x - xe)) over the runs' lines, where
+  K = field^2 / (duty v).
+- Lines near the point (within 6 FWHM plus a pixel) are summed one by one; farther lines are integrated as strips
+  through D (`RunSum`). The interior of one whole scan is exactly 1.
+- `ScanPeriodFrames`: q <= 64 when q E is a whole number of scans (1: every frame is the mean), else 0, meaning every
+  frame is a state of its own (as a SIM phase drift; `Excitation::PerFrameStates`, the movie's `driftsPhase`, the
+  frame in `exciteKey`).
+
+**In the engine:**
+- `MakeScanLight` returns a `BfpLight`: its mean volume (per line, relative to the focal plane, a fine tile at
+  FWHM / 2.5 over the field and a coarse window) built from the mean runs, with the `ScanLight` attached
+  (`BfpLight::Scan`). So `MeanAt`, the light history's components, `ImagerMap` (16 nodes under CSLM,
+  `kScanCollectNodes`: 32 took the DNA-PAINT background map 4.1 s) and `AtBall` all work unchanged.
+- `Excitation::SetFrame` takes the frame's runs; `At` evaluates them.
+- The mean field's plane factors (`PrepareScanPlane`): per spot plane, the swept length per grid cell times the
+  cell-averaged spot plane, memoised per frame window (`PlaneImageOf`, 96 MB; one thread makes an image, the others
+  wanting it wait). The grid puts the scan lines on its rows (`FocusedSpot::GridOf`: dx = p / s, a line every s rows,
+  or dx = s p, s lines a row). So a run is a rectangle of swept cells plus its two end columns, and its light is four
+  shifted lookups into running sums of the cell means over columns and line rows (`TablesOf`: K, Cx, Cy, Cxy, made
+  once per plane). No transform runs per frame. 2026-11-29: it was an FFT convolution per spot plane and frame, with
+  each line split linearly between two rows. A band frame cost ~50 transforms of up to 700^2 and ~2 s of CPU at
+  256 px, and threads that wanted the same plane each made it. Banded frames went from ~390 to ~200 ms (12 threads)
+  and from 1.7 to ~0.47 s (one thread). They moved by ~3 ADU mean in ~10^4, because the lines now sit exact on the
+  rows. A dye plane weights the spot planes by the exact integral of their linear interpolation in
+  |z|, and each cell reads those images bicubically, so no common grid is made: resampling onto one took ~0.1 s per dye
+  plane.
+- Beads take the frame / mean ratio (`DcAtBall` = the mean ball).
+- The fluorescent slide takes the scan mean (*not yet* per frame).
+
+**Checks:** ctest `cslm` (`cli/cslm_check.cpp`, ~2 s):
+- the Airy pattern at low NA, the FWHMs;
+- runs against a time-stepped sweep;
+- the interior of a whole scan = 1, and q frames of T / q;
+- a band's edges;
+- the Excitation paths against the scan light;
+- periods 1 and 5, the bead ratio.
+
+`tools/test_sim.py` (MM: the scan time, a part scan's dark rows) and `tests/web/viewer_sim.mjs` (the readout).
+
+**Cost:**
+- WideField 128 px, 6 frames: 4.5 s.
+- Live WideField x2 at 256 px on one thread, steady: 1.7 s a frame (Off 20 ms, SIM2D 0.76 s): the cell values per dye
+  plane.
+
+## CSLM pinhole: confocal detection on the camera (2026-11-29)
+
+`cslm-pinhole-au` (MM `EmissionPath.PinholeAU`, Advanced; default 1, 0 = none; only under CSLM) puts a confocal
+pinhole in front of the camera. The pinhole is descanned, and the light that passes is re-scanned onto the camera at the
+place it came from (re-scan factor 1; the user's choice: a camera behind the pinhole, as re-scan confocal
+[deluca2013] without its sqrt 2 factor; a point detector / PMT later = other noise on the same path). Its radius in the
+sample is a = AU / 2 x 1.22 lambda_em / NA (`ScopePinholeRadiusUm`).
+
+**The model.** With s(t) the spot's centre, x_d a dye, q a place on the camera (sample units) and disk_a the pinhole's
+indicator, the camera gets
+
+    detected(q) = R_d x int dt h_ex(s(t) - x_d, z) disk_a(q - s(t)) x h_em(q - x_d, z)
+
+[wilson1984]. The pinhole is small next to the scan's structure, so the time integral factors:
+
+    detected(q) ~ R_d x C_f(q) x K_pin(q - x_d, z),   K_pin = h_em x P,   P(r, z) = int_{|s - r| < a} h_ex(s, z) ds
+
+- **P** (`FocusedSpot::PinholePassProfile`): the excitation spot's plane (unit power) convolved with the disk, 0..1;
+  per plane a radial table P(r) = M(a - r) inside the disk (M the cumulative power, exact for the linear profile)
+  plus the arcs of the rings crossing its edge (48 midpoints); planes interpolated in |z|; beyond the last plane the
+  geometric limit's self-similarity (P(r, z) = (z1 / z)^2 P(r z1 / z, z1)).
+- **C_f(q)** (`ScanLight::SweepAt` / `SweepImageOf`): the frame light (relative to the setting) of a unit-power disk of
+  radius a swept as the spot is: what of the frame's scan passed within a of q. 1 inside a whole scan, its share in a
+  band, 0 outside; pixel means (2-8 samples a side), memoised.
+- **R_d**: the dye's rate at the setting's light. A dye no longer emits at the frame's light at its place: that light
+  reaches the camera through C_f and P.
+
+**Its limit.** The factoring takes the scan's coverage near q as the coverage near the dye: it holds when a is small
+next to the distance to the field's edges and to a band's edge (ctest: within 0.9 % inside, 4 % at a band's edge 2 um
+out of focus). A pinhole wider than the scan field does not hold (C_f falls as field^2 / pi a^2). Large-pinhole limit
+inside a whole scan: P -> 1, C_f -> 1, today's camera.
+
+**In the engine** (`FluorescenceMovie::Begin`, `m.pinhole`):
+- The movie's `S.excite` is the setting's uniform light (flat, epi); the scan's `BfpLight` is kept (`pinLight`). The
+  emission is then the same every frame: no mean-field state per frame, no frame in the excitation key. The kinetics
+  keep the scan's long-run mean: the clock map is made from the spec (always under a pinhole).
+- Each group's kernel planes x sum over the lines of the share x P_l(|r|, |dz|) (`PinholeKernel`, memoised by the
+  base's serial, a, the weights and the light); a plane's sum is the pinhole's pass at that defocus (< 1). Every
+  consumer reads it: blinks, binned blinks, per dye, the mean field (CPU and WebGPU), beads, ground truth.
+- Per frame, every fluorescence (blinks, mean field, imager, beads, slide) x C_f before the lamp and the noise; one map
+  per movie, at the detected light's mean wavelength (the labels' radii differ only within a of the edges).
+- The DNA-PAINT imager and the slide: their column through the pinhole, the integral over the layer's heights of the
+  pass at their defocus (`PinholePass::Integral`: the kernel's plane sums, beyond the stack its end x zEnd^2 / z^2,
+  exactly) at the movie's focus.
+- Beads: their own kernel through the pinhole too; no halo window or far Gaussian (the halo would rescale the kernel's
+  window to the open PSF's share; the pinhole passes nothing that far from the spot).
+- Ground truth: a blink's `on_camera` and `core_photons` x C_f at it.
+- The GPU splat (the adapter's and the viewer's) is off under a pinhole.
+
+`cslm-pinhole-au 0` = the open CSLM byte for byte. **Not yet:** a point detector, the
+GPU, aberrations of the excitation spot. **Checks:** ctest `cslm` `Pinhole` (P against the Airy encircled energy at low
+NA, z^2 P -> constant, C_f's interior / band / outside, the factoring against a brute-force sweep) and `Movies` (a
+slide: a thin layer passes ~0.53 at 1 AU, a thick one is sectioned, 5 AU ~ open, a band's unswept rows dark).
+**Cost:** live band frames, 256 px, two WideField labels, 12 threads: ~365 ms open -> ~90 ms at 1 AU.
+
+### Re-scan magnification (2026-11-29)
+
+`cslm-rescan` M (MM `EmissionPath.RescanMagnification`, Advanced, 0.25..5; default 1 = the above; only with a pinhole;
+the user's choice: a range of 0.25..5, M = 0 would be a point detector) is the ratio of the re-scan's travel to the
+scan's, as in re-scan confocal microscopy. The light that passes the pinhole at p (sample units, from the spot's centre
+s) lands on the camera at M s + p. In the camera's own units over M (the sample units of its image, which is M times
+larger) a dye at x is seen at u = s + p / M - x:
+
+    K(u) = int_{|p| < a} h_ex(u - p / M) h_em(u + (1 - 1/M) p) dp
+
+This is De Luca et al. 2013's re-scan PSF (Eq. 7, written in the scan position; M their sweep factor)
+[deluca2013]. M = 1 is h_em(u) P(u), the plain pinhole. M = 2 is about sqrt 2 sharper than M = 1 for a pinhole of an
+Airy unit and more (their Eqs. 1-3, Fig. 1: W = W_em / sqrt 2 at M = 1 + W_em^2 / W_ex^2 ~ 2; measured 245 -> 170 nm
+at 2 AU); for a pinhole near zero K = h_ex h_em whatever M (Eq. 11). Whatever M, int K du = int_{|p| < a} (h_ex *
+h_em)(p) dp: the light that passes is the same, only placed differently.
+- **pixel-nm is the sample's pixel.** The engine draws in it; the hosts that work the pixel out from the optics divide
+  by M under CSLM with a pinhole: MM `SceneState::PixelSizeNm` (sensor / (objective x emission x M), `PixelSizeNm` and
+  the core's pixel size config follow), the viewer's `setPixelSize` (and a typed pixel size sets the relay over M).
+  The camera's field in the sample is the sensor's / M.
+- **The kernel** (`PinholeKernel`, M != 1), per plane, with w the excitation spot's FWHM at that defocus:
+  - w > 8 a: the M = 1 formula h_em P. The shifts p / M and (1 - 1/M) p are under a / w of the widths, so the shape
+    is within ~2 %.
+  - Otherwise a ring quadrature over the disk, points spaced an eighth of the narrower of the two factors' widths in
+    p (h_ex: M w; h_em: ~1.2 w / |1 - 1/M|), at least 0.1 a, over the box of half side 3 w + a about the centre, and
+    the M = 1 formula outside it. Each point is two shifted copies with fixed sub-sample fractions: h_ex laid out on
+    the box's grid (from `FocusedSpot::RadialProfile`, the lines' shares) and the emission plane, read bilinearly,
+    multiplied and added.
+  - Each plane's sum is then set to the M = 1 pass's (exact, from `PinholePassProfile`). The quadrature alone was
+    1-4 % high at this spacing, and a spacing that converged cost 17-66 s.
+  - Cost, the default 7 um kernel at a 48.7 nm pixel, one thread: 10 s at M 2 (3.7 s at M 1). It was 88 s with the
+    quadrature over every plane's whole window. Made once per movie.
+- **The sweep map C_f** sweeps a disk of radius a / M: the pinhole's image on the camera, in the image's units.
+- The pass's radial table (`FocusedSpot::PassOf`) is on steps of at most a / 16 (a / 4 before: a linear interpolation
+  of P's peak read ~1 % low at its centre; the M = 1 frames moved by ~0.1 %).
+- **Checks:** ctest `cslm` `Rescan` (beads in focus at a 50 nm pixel: M = 2 keeps the light within 3 % and sum I^2 /
+  (sum I)^2 x ~1.9, ~sqrt 2 narrower); `tools/test_sim.py` (the pixel halves at M 2, not without a pinhole or CSLM).
+  Measured: 20 nm beads, M 1 FWHM 226 nm, M 2 149 nm, photons per bead within 2 %.
+
 ## The live events query: a window's block walk remembered (2026-11-27)
 
 A live frame asks the core for the blinks of its window (`isc_events_in_map`). The answer is made per 1 um dye block

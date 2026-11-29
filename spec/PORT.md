@@ -1638,3 +1638,32 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   byte for byte, a kept run, parts), `viewer_save.mjs` (the rows, a Save = the cli's), `viewer_mda.mjs` (a plan's
   ground truth and list = the cli's from the zip's settings). Regenerated: `web/dye_library.js`,
   `DyeLibraryData.inc`, the viewer modules, `web/live/mm_config.js`, `docs/micro-manager.md`.
+
+## 36. CSLM excitation (2026-11-27)
+
+spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation". New `Simulation/ScanSpot.*` (`FocusedSpot`, `ScanProgram`,
+`ScanRunsOf`, `ScanPeriodFrames`, `ScanLight`, `MakeScanLight`) and ctest `cslm`. `sim-type` 9 `CSLM` (`SIM_CSLM`,
+`SimTypeIsScan`); options `cslm-fov-um`, `cslm-pixel-nm`, `cslm-dwell-us`, `cslm-flyback-us`, `cslm-fill` (part
+settings). `BfpLight::Scan`; `Excitation` gets the scan runs, `PerFrameStates`, `PrepareScanPlane` and
+`PlaneMeanPrep::scanUses`. Setup JSON gets `excitation.scan`; the panels get CSLM text. MM: `Lasers.Pattern` CSLM,
+`Lasers.ScanFieldUm`, `ScanPixelNm`, `ScanDwellUs`, `ScanFlybackUs`, `ScanFill` (Advanced) and read-only `ScanTimeSec`.
+Viewer: `mv_cslm-*`, `#patternReadout`, and the Info box's Light. No ABI or golden change; defaults unchanged.
+Not yet: the pinhole (confocal detection), the slide's per-frame light, GPU.
+2026-11-29: the plane images are shifted lookups into per-plane running sums (`FocusedSpot::GridOf` / `TablesOf`), on a
+grid with the lines on its rows, not an FFT per plane and frame. One maker per image (`ScanLight::Made`). Band frames
+moved ~3e-4.
+
+## 37. CSLM pinhole (2026-11-29)
+
+spec/ALGORITHM.md "CSLM pinhole: confocal detection on the camera". `FocusedSpot::PinholePassProfile`,
+`ScanLight::SweepAt` / `SweepImageOf` (ScanSpot.*); in ScopeMovie.cpp option `cslm-pinhole-au` (default 1 AU, 0 =
+none, part instrument with the `cslm-*` rows), `ScopePinholeRadiusUm`, `PinholeKernel`, `PinholePass`, the movie's
+`pinhole` / `pinLight` / `PinSweep`. Setup JSON `excitation.pinhole_au`, `labels[].pinhole_um`. MM
+`EmissionPath.PinholeAU` (Advanced); a Channel preset `CSLM` (WideField labels, Pattern CSLM, 127.5 ms = one whole scan
+of the defaults' raster over 25 um; Advanced and Expert also `ScanFieldUm` 25 and `PinholeAU` 1). Viewer
+`mv_cslm-pinhole-au` (Advanced), the pattern readout and the Info box's Light. No ABI or golden change; the default
+CSLM frames change (1 AU), `cslm-pinhole-au 0` = the previous frames byte for byte. The re-scan magnification
+(2026-11-29): option `cslm-rescan` (default 1, 0.25..5, part instrument), `ScopeRescan`, `PinholeKernel`'s M != 1
+quadrature (each plane's sum = the M = 1 one), `FocusedSpot::RadialProfile`; MM `EmissionPath.RescanMagnification`
+(Advanced) and `SceneState::RescanMagnification` (the pixel size / M); viewer `mv_cslm-rescan` (Advanced),
+`rescanMag()` in mm_config_ui.js; setup JSON `excitation.rescan`.

@@ -312,6 +312,25 @@
       "use": "the Gaussian approximation of the in-focus widefield PSF, sigma = 0.21 lambda/NA (Renderer.PsfModel = Gaussian)",
       "checked": "citation and abstract via PubMed; the full text was not open: sigma = 0.21 lambda/NA as quoted from it by Linden et al. 2017 (Nat Commun 8:15115, PMC5418599, Methods 'Prior distributions')"
     },
+    "deluca2013": {
+      "authors": "De Luca GMR, Breedijk RMP, Brandt RAJ, Zeelenberg CHC, de Jong BE, Timmermans W, Azar LN, Hoebe RA, Stallinga S, Manders EMM",
+      "year": 2013,
+      "title": "Re-scan confocal microscopy: scanning twice for better resolution",
+      "journal": "Biomedical Optics Express",
+      "volume": "4",
+      "pages": "2644-2656",
+      "doi": "10.1364/BOE.4.002644",
+      "use": "the CSLM pinhole's detection (cslm-pinhole-au; spec/ALGORITHM.md \"CSLM pinhole\"): a confocal pinhole whose light is re-scanned onto a camera; the re-scan magnification (cslm-rescan) = their sweep factor M (section 2, Eq. 17): the re-scan PSF Eq. 7 (= PinholeKernel's K), the sqrt 2 lateral gain at M = 2 over M = 1 (Eqs. 1-3, Fig. 1; measured 245 -> 170 nm FWHM at a 2 AU pinhole, section 4), M changing nothing for a pinhole near zero (Eq. 11), the object magnified M x on the camera (Eqs. 15-16)",
+      "checked": "bibliographic details from the PubMed record (PMID 24298422, PMC3829557); the full text read on the PMC page (2026-11-29): section 2, 3 (Eqs. 4-12), 4 and the appendix"
+    },
+    "wilson1984": {
+      "authors": "Wilson T, Sheppard CJR",
+      "year": 1984,
+      "title": "Theory and Practice of Scanning Optical Microscopy",
+      "journal": "Academic Press, London (book, 224 pp.)",
+      "use": "confocal detection through a finite pinhole and its optical sectioning (spec/ALGORITHM.md \"CSLM pinhole\": the pinhole's pass P = the excitation spot convolved with the pinhole disk, times the emission PSF; a uniform layer's signal falling off as 1 / z^2 out of focus)",
+      "checked": "bibliographic details from a Crossref record of a review of the book (doi 10.1557/s0883769400042913: authors, 1984, 224 pp., Academic Press); the book is not open and was not re-read: the model is written from the standard confocal image formula, not taken from a numbered equation of it"
+    },
     "richards1959": {
       "authors": "Richards B, Wolf E",
       "year": 1959,
@@ -320,7 +339,7 @@
       "volume": "253",
       "pages": "358-379",
       "doi": "10.1098/rspa.1959.0200",
-      "use": "the vectorial focus-field model behind PSFGenerator's Richards & Wolf PSF (Renderer.PsfModel = RichardsWolf); the aplanatic system's (cos theta)^(1/2) apodization from energy conservation under the sine condition, i.e. equal power per object-space solid angle (the free imager's collected column, excitation.js collectionRings)",
+      "use": "the vectorial focus-field model behind PSFGenerator's Richards & Wolf PSF (Renderer.PsfModel = RichardsWolf); the aplanatic system's (cos theta)^(1/2) apodization from energy conservation under the sine condition, i.e. equal power per object-space solid angle (the free imager's collected column, excitation.js collectionRings); the CSLM excitation spot (Simulation/ScanSpot.cpp: the scalar Debye focus of a filled pupil with that apodization)",
       "checked": "bibliographic details from the Crossref DOI record; named as the source of the Richards & Wolf model on the PSFGenerator page (bigwww.epfl.ch/algorithms/psfgenerator); the apodization is the standard result of its section 2, written from the formula (the paper is not open; not re-read)"
     },
     "kirshner2013": {

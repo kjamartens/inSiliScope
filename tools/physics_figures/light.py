@@ -470,6 +470,106 @@ def sim_spot(ctx):
                   % (f_um / 1000, w_default, lam, lam * 1e-3 * f_um / (np.pi * 100), f_um * np.tan(np.deg2rad(0.1))))
 
 
+# ---- CSLM (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation") ----
+# 96 lines of 100 nm over the 9.6 um field, no flyback: 96^2 dwells = 50 ms (whole scans) or 75 ms (2/3 of one per frame)
+CSLM = {"sim-type": "CSLM", "cslm-flyback-us": 0, "mt-mode": "WideField", "mt-dye": -1, "light-preset": "auto"}
+CSLM_WHOLE_US, CSLM_BAND_US = 50000 / 96 ** 2, 75000 / 96 ** 2
+
+
+@register("cslm-spot", "dyes-and-light-path")
+def cslm_spot(ctx):
+    e = sim_setup(ctx, dict(CSLM, **{"cslm-dwell-us": CSLM_WHOLE_US}), "cslm-setup", size=96)
+    sc = e["scan"]
+    whole, _, _, _ = movie(ctx, dict(CSLM, **{"cslm-dwell-us": CSLM_WHOLE_US}), "cslm-whole", frames=1, photons=False)
+    band, _, setup_b, _ = movie(ctx, dict(CSLM, **{"cslm-dwell-us": CSLM_BAND_US}), "cslm-band", frames=3, photons=False)
+    sc_b = setup_b["excitation"]["scan"]
+
+    def draw(fig, st):
+        gs = fig.add_gridspec(1, 5, width_ratios=[1.25, 1, 1, 1, 1])
+        ax = fig.add_subplot(gs[0, 0])
+        xs, zs = np.array(e["section_x_um"]), np.array(e["section_z_um"])
+        s = np.array(e["section"]).reshape(len(zs), len(xs))
+        ax.imshow(s, origin="lower", aspect="auto", cmap="magma", vmin=0, extent=[xs[0], xs[-1], zs[0], zs[-1]])
+        ax.set_xlabel("x (µm)", fontsize=7)
+        ax.set_ylabel("z (µm), the scan's mean", fontsize=7)
+        ax.tick_params(labelsize=6)
+        lo, hi = robust_range(np.concatenate([whole[0].ravel(), band.ravel()]))
+        for i, (a, t) in enumerate([(whole[0], "50 ms scan: whole"), (band[0], "75 ms scan: frame 0"),
+                                    (band[1], "frame 1"), (band[2], "frame 2")]):
+            ax = fig.add_subplot(gs[0, 1 + i])
+            ax.imshow(a, cmap="gray", vmin=lo, vmax=hi, origin="upper")
+            ax.set_title(t, fontsize=8)
+            ax.set_xticks([])
+            ax.set_yticks([])
+
+    body = ctx.plot("", draw, h=2.6, alt="CSLM: the scan's mean light in an x-z section and camera frames of a whole and a part scan")
+    return figure(body,
+                  "CSLM over the 9.6 µm field (96 lines of 100 nm, no flyback; widefield microtubules at %s nm, the "
+                  "spot NA %.2f: FWHM %.0f nm across, %.0f nm along the axis, its peak %s × the laser setting). Left: "
+                  "the scan's mean light in an x-z section, the focus at 0.5 µm; the defocused cone of a high-NA spot spreads "
+                  "it well beyond the field. Then 50 ms camera frames: a dwell of %.3f µs makes one whole scan per "
+                  "frame, so every frame is alike; %.3f µs (a 75 ms scan) sweeps two thirds of the field in each frame, "
+                  "so the band moves on from frame to frame (%.3g scans per frame; one shared contrast).\n"
+                  % (sc["line_nm"], sc["na_ex"], sc["fwhm_lateral_nm"], sc["fwhm_axial_nm"],
+                     sig(sc["peak_per_setting"], 3), CSLM_WHOLE_US, CSLM_BAND_US, sc_b["scans_per_frame"]))
+
+
+PINHOLE_AU = [0.5, 1, 2]
+PINHOLE_Z = [0.05, 0.5, 1, 1.5, 2, 3, 4, 6]
+
+
+@register("cslm-pinhole", "dyes-and-light-path")
+def cslm_pinhole(ctx):
+    # The axial response: a 0.1 um slide layer on the coverslip, the focus moved up from it, whole scans; the centre's
+    # mean photons per pixel, each pinhole's curve over the open camera's at the layer.
+    slide = dict(CSLM, **{"specimen": "Slide", "slide-thickness-um": 0.1, "light-preset": "Slide-561",
+                          "cslm-dwell-us": CSLM_WHOLE_US})
+    curves = {}
+    for au in [0] + PINHOLE_AU:
+        vals = []
+        for z in PINHOLE_Z:
+            _, ph, _, _ = movie(ctx, dict(slide, **{"cslm-pinhole-au": au, "z": z}), "pin-%g-%g" % (au, z), frames=1)
+            vals.append(float(ph[0][24:72, 24:72].mean()))
+        curves[au] = np.array(vals)
+    ref = curves[0][0]
+    # Widefield microtubules (whole scans): the open camera and 1 AU, each with its own contrast.
+    wf = dict(CSLM, **{"cslm-dwell-us": CSLM_WHOLE_US})
+    opened, _, _, _ = movie(ctx, dict(wf, **{"cslm-pinhole-au": 0}), "pin-wf-open", frames=1, photons=False)
+    pin1, _, setup1, _ = movie(ctx, dict(wf, **{"cslm-pinhole-au": 1}), "pin-wf-1", frames=1, photons=False)
+    lab = [l for l in setup1["labels"] if l.get("pinhole_um", 0) > 0]
+
+    def draw(fig, st):
+        gs = fig.add_gridspec(1, 3, width_ratios=[1.4, 1, 1])
+        ax = fig.add_subplot(gs[0, 0])
+        for i, au in enumerate([0] + PINHOLE_AU):
+            ax.plot(PINHOLE_Z, curves[au] / ref, marker="o", ms=3, lw=1.2, color=COLORS[i],
+                    label="open" if au == 0 else "%g AU" % au)
+        ax.set_yscale("log")
+        ax.set_xlabel("focus above the layer (µm)")
+        ax.set_ylabel("signal / open in focus")
+        ax.grid(True, which="both")
+        ax.legend(loc="lower left")
+        for j, (a, t) in enumerate([(opened[0], "open"), (pin1[0], "1 AU")]):
+            ax = fig.add_subplot(gs[0, 1 + j])
+            lo, hi = robust_range(a)
+            ax.imshow(a, cmap="gray", vmin=lo, vmax=hi, origin="upper")
+            ax.set_title(t, fontsize=8)
+            ax.set_xticks([])
+            ax.set_yticks([])
+
+    body = ctx.plot("", draw, h=2.6, alt="CSLM pinhole: a thin layer's signal against defocus for pinholes of 0.5, 1 "
+                    "and 2 AU and none, and widefield microtubules without and with a 1 AU pinhole")
+    return figure(body,
+                  "The CSLM pinhole (whole scans over the 9.6 µm field). Left: a 0.1 µm fluorescent layer on the "
+                  "coverslip, the focus moved up from it; the mean signal in the field's centre over the open camera's "
+                  "in focus. Open, the scan delivers the same light to every height (it falls only once the defocused "
+                  "cone spreads past the field); through a pinhole it falls as 1 / z², sooner the smaller the pinhole "
+                  "(in focus 1 AU keeps %.0f %%). Right: the widefield microtubules without a pinhole and with 1 AU "
+                  "(%s across), each with its own contrast: the out-of-focus haze is gone.\n"
+                  % (100 * curves[1][0] / ref, ", ".join("%.2f µm at %.0f nm" % (2 * l["pinhole_um"], l["detected_nm"])
+                                                       for l in lab)))
+
+
 # ---- BFP light maps (spec/ALGORITHM.md "BFP light maps") ----
 def bfp_examples():
     """The examples of web/live/bfp_examples.js (the viewer's Examples list): JSON after "ISC_BFP_EXAMPLES ="."""

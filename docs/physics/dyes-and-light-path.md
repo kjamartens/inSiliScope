@@ -333,6 +333,82 @@ computation, RingTIRF ~10⁻³, SIM2D as maps 4·10⁻⁴ (Fast 4·10⁻³); it 
 without threads, 3 s at Fast). A field of view too fine for the memory (1 GB natively, 256 MB in the viewer) is sampled
 coarser, and the BFP panel's caption says so.
 
+## Confocal laser scanning (CSLM)
+
+`sim-type` **CSLM** (MM `Lasers.Pattern`; the viewer's Pattern) focuses the laser to a diffraction-limited spot and
+scans it over a field line by line, while the camera detects through a confocal pinhole (below; 0 AU = none: the
+camera takes all the light the spot swept during each exposure). The spot's shape is known from the filled pupil, so it is computed directly rather
+than through the BFP maps. It is the scalar Debye focus of a uniformly filled pupil of NA = `cslm-fill` × the
+objective's NA, with the aplanatic √cos θ apodization [[richards1959](../references.md#richards1959)]. Angles past the
+critical angle are left out, so there is no evanescent light, and the pupil carries no aberrations. At the default
+NA 1.4 in a medium of 1.337, the spot at 561 nm is about 200 nm wide (FWHM) and about 420 nm long.
+
+The **scan** covers a square of `cslm-fov-um` (MM `ScanFieldUm`; 0 = the camera's field), centred on the axis:
+
+- Lines are `cslm-pixel-nm` apart (`ScanPixelNm`, 100 nm).
+- The spot dwells `cslm-dwell-us` per pixel along each line (`ScanDwellUs`, 2 µs).
+- Each line ends with a dark flyback of `cslm-flyback-us` (`ScanFlybackUs`, 10 µs).
+- The scan time is lines × (pixels × dwell + flyback); MM shows it as `ScanTimeSec`.
+- The defaults are *estimates*. They give a 25.6 µm field in about 0.13 s.
+
+The scan runs freely from the start of the frame count. Each frame holds exactly the light swept during its exposure,
+so the light at a point is the integral of the moving spot over the lines passed.
+- **When the exposure is a whole number of scans,** every frame is alike.
+- **When it is not,** each frame shows a band: the rows swept in that frame are lit, the rest stay dark, and the band
+  moves from frame to frame. The readout under the Pattern says which case applies.
+
+The **laser setting** is the irradiance averaged over the scan field and over time, flyback included. The spot carries
+the setting × the field's area / the duty cycle, so its peak is thousands of times the setting. The readout shows that
+factor.
+
+**What the dyes see** is the same as under SIM. Each frame's own light drives the emission. The scan's long-run mean
+drives the kinetics, the bleaching history and the imager background. A defocused high-NA spot spreads wide, and its
+light reaches far beyond the field: the defocused cone of light in the figure. **Limits:** without a pinhole the
+fluorescent slide takes the scan's mean, not each frame's band; computed on the CPU, and without a pinhole a frame whose
+scan does not repeat over the frames makes its mean-field planes afresh.
+
+<!-- fig:cslm-spot -->
+
+### The pinhole
+
+`cslm-pinhole-au` (MM `EmissionPath.PinholeAU`; the viewer's Pinhole; default **1 AU**, 0 = none) puts a pinhole in
+front of the camera, in a plane conjugate to the sample. It is descanned, and the light that passes is re-scanned onto
+the camera at the place it came from, as in re-scan confocal microscopy [[deluca2013](../references.md#deluca2013)]
+with a re-scan factor of 1. Its diameter in the sample is the setting × 1.22 λ<sub>em</sub> / NA (one Airy unit:
+about 0.5 µm for green light at NA 1.4).
+
+A dye's light reaches the camera only while the spot excites it **and** its image falls inside the pinhole: the
+camera sees the dye's PSF times the pinhole's pass, the share of the excitation spot within a pinhole-sized disk
+[[wilson1984](../references.md#wilson1984)]. In focus the two overlap well: a thin layer at the focus keeps about half
+of its light at 1 AU. Out of focus the excitation spot is wide and the pinhole small, so the pass falls as 1 / z²: a
+uniform layer far from the focus, the DNA-PAINT imager in the chamber or a thick slide, adds little. That is the
+optical sectioning. A dye emits at the laser setting's mean rate; where and when the scan lit it reaches the camera
+through the frame's sweep, the share of the scan that passed each camera pixel during the exposure. A band frame's
+unswept rows are therefore dark, without the out-of-focus glow the open camera shows. The kinetics still follow the
+scan's long-run mean.
+
+**Limits:** the pinhole should be small next to the scan field (the model takes the scan's coverage over a
+pinhole-sized disk); beads draw no far halo under a pinhole; a point detector (PMT) and the GPU are not modelled yet.
+
+### Re-scan magnification
+
+`cslm-rescan` M (MM `EmissionPath.RescanMagnification`; the viewer's Re-scan magnification; Advanced, 0.25–5,
+default 1) re-scans the light that passes the pinhole onto the camera at M times the spot's travel: the sweep factor
+of re-scan confocal microscopy [[deluca2013](../references.md#deluca2013)]. Light that passes the pinhole at p from
+the spot's centre lands at M × (the spot's place) + p, so the camera sees the sample M times larger and a dye at x
+gives, in the sample's units,
+
+\[ K(\mathbf u) = \int_{|\mathbf p| < a} h_{ex}(\mathbf u - \mathbf p / M)\; h_{em}\big(\mathbf u + (1 - 1/M)\,\mathbf p\big)\,d^2p , \]
+
+De Luca et al.'s re-scan PSF. At M = 1 it is the plain pinhole above. At M = 2 the image is about √2 sharper than at
+M = 1 for a pinhole of an Airy unit or more (they measured 245 → 170 nm at 2 AU); for a pinhole near zero M changes
+nothing. The light that passes is the same at any M, only placed differently. The pixel size in the sample (`pixel-nm`)
+is the optics' divided by M: Micro-Manager's `Camera.PixelSizeNm` and the viewer's pixel size follow it, and the camera's
+field in the sample shrinks by M. The engine builds K by a quadrature over the pinhole's disk, each kernel plane scaled
+to the M = 1 light (exact), in one to a few seconds per movie.
+
+<!-- fig:cslm-pinhole -->
+
 ## The DNA-PAINT imager background
 
 Unbound imager in the illuminated volume adds an offset per pixel and second of

@@ -310,6 +310,47 @@ def main():
         pass
     core.setProperty("Lasers", "Pattern", "Off")
     print(f"Maps OK: RingTIRF at 1.03 ({eq[:40]}...), LightSheet at 0.9, an edit -> Maps, refusals, a map image")
+
+    # CSLM (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): the scan time, a whole scan per exposure
+    # (125 lines x 125 x 1.28 us = 20 ms) against two thirds of one (1.92 us: 30 ms), where a third of the rows stays
+    # dark in each frame.
+    core.setProperty("Lasers", "Pattern", "CSLM")
+    t_scan = float(core.getProperty("Lasers", "ScanTimeSec"))
+    assert 0.02 < t_scan < 0.05, f"the default scan time {t_scan} s"
+    core.setProperty("Lasers", "ScanFieldUm", "12.5")
+    core.setProperty("Lasers", "ScanPixelNm", "100")
+    core.setProperty("Lasers", "ScanFlybackUs", "0")
+    core.setProperty("Lasers", "ScanDwellUs", "1.28")
+    t_scan = float(core.getProperty("Lasers", "ScanTimeSec"))
+    assert abs(t_scan - 0.02) < 1e-9, f"125 lines of 125 x 1.28 us: {t_scan} s"
+    whole = snap(core).astype(float) - dark
+    # The pinhole (spec/ALGORITHM.md "CSLM pinhole"): 1 AU by default; open, the out-of-focus light comes back.
+    assert abs(float(core.getProperty("EmissionPath", "PinholeAU")) - 1) < 1e-9, "PinholeAU's default"
+    core.setProperty("EmissionPath", "PinholeAU", "0")
+    opened = snap(core).astype(float) - dark
+    core.setProperty("EmissionPath", "PinholeAU", "1")
+    assert opened.mean() > 1.5 * whole.mean(), f"open {opened.mean():.1f} against 1 AU {whole.mean():.1f}"
+    core.setProperty("Lasers", "ScanDwellUs", "1.92")
+    part = snap(core).astype(float) - dark
+    wb, pb = whole.reshape(8, 16, -1).mean(axis=(1, 2)), part.reshape(8, 16, -1).mean(axis=(1, 2))
+    lit = wb > 5
+    ratio = pb[lit] / wb[lit]
+    assert lit.sum() >= 4, f"too few lit row blocks in the whole scan: {wb}"
+    assert ratio.min() < 0.3 and ratio.max() > 0.7, f"two thirds of a scan should leave dark rows: {np.round(ratio, 2)}"
+    # The re-scan magnification: the camera sees the sample 2 x larger, the pixel size halves (only with a pinhole).
+    assert abs(float(core.getProperty("EmissionPath", "RescanMagnification")) - 1) < 1e-9, "RescanMagnification's default"
+    px1 = float(core.getProperty("Camera", "PixelSizeNm"))
+    core.setProperty("EmissionPath", "RescanMagnification", "2")
+    px2 = float(core.getProperty("Camera", "PixelSizeNm"))
+    assert abs(px2 - px1 / 2) < 1e-3, f"re-scan 2: the pixel {px2} nm, not {px1} / 2"
+    core.setProperty("EmissionPath", "PinholeAU", "0")
+    assert abs(float(core.getProperty("Camera", "PixelSizeNm")) - px1) < 1e-6, "no pinhole: no re-scan"
+    core.setProperty("EmissionPath", "PinholeAU", "1")
+    core.setProperty("Lasers", "Pattern", "Off")
+    assert abs(float(core.getProperty("Camera", "PixelSizeNm")) - px1) < 1e-6, "Pattern Off: no re-scan"
+    core.setProperty("EmissionPath", "RescanMagnification", "1")
+    print(f"CSLM OK: scan 20 ms, a part scan's row blocks at {np.round(ratio, 2)} of the whole scan's, "
+          f"open / 1 AU {opened.mean() / whole.mean():.2f}")
     print(f"test_sim OK in {time.time() - t_start:.1f} s")
 
 
