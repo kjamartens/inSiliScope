@@ -4126,9 +4126,10 @@ function drawXZ(vis, p, F) {
 // the rotation, the part of the cell within the view's depth, the Z clip, a style, what has loaded. A pan, and the
 // redraw every live frame asks for, then blit one image per cell (at the default zoom the strokes were ~150 ms of
 // GPU work a frame for ~25 cells). The image is the cell centred at a whole pixel: drawn up to half a pixel from
-// where the strokes would land. At most XZ_BM_CELL_PX per cell (a larger one is stroked as before) and XZ_BM_ALL_PX
-// in all (the least recently used go).
-const XZ_BM_CELL_PX = 1.2e6, XZ_BM_ALL_PX = 16e6, XZ_BM_ZOOM = 2.5, XZ_MOVE_Y_UM = 3;
+// where the strokes would land. A cell wider than two views (zoomed in) keeps a window of itself around the view.
+// At most XZ_BM_CELL_PX per bitmap (a larger one is stroked as before) and XZ_BM_ALL_PX in all (the least recently
+// used go).
+const XZ_BM_CELL_PX = 4e6, XZ_BM_ALL_PX = 24e6, XZ_BM_ZOOM = 2.5, XZ_MOVE_Y_UM = 3;
 const xzBitmaps = new Map();   // 'x,y|tag' -> { key, cv, used, mts, npcs, nuc }
 let xzBitmapFrame = 0;
 const xzBitmapStats = self.iscXzBitmapStats = { hit: 0, miss: 0, direct: 0, why: '' };   // (for the draw bench)
@@ -4190,7 +4191,8 @@ function drawXZWith(vis, p, F, cam) {
     return (styleKey = [h >>> 0, sel('mtMap'), sel('npcMap'), sel('laminMap'), sel('nucMap'), mtL.width || 0, p.mtLineWidth, F.pxScale,
       p.npcRadiusNm, p.npcRingSepNm, p.npcCornerSpreadNm, dpr, H, z0].join('|'));
   }
-  const xzMoving = performance.now() < interactingUntil;
+  // (a playing animation counts as moving here: its frames change the view one after another)
+  const xzMoving = performance.now() < interactingUntil || (animPlaying && !frameExact);
   cellsPass(zc, '', 1);
   xzBitmapTrim();
   function cellsPass(zc, tagp, dim) {
@@ -4324,11 +4326,15 @@ function drawXZWith(vis, p, F, cam) {
     g.globalAlpha = 1;
     };
     // the cell's bitmap: taken when nothing it shows has changed, else drawn into and kept
-    const R = c.rOuter + 1, wPx = Math.ceil(2 * R * S) + 8;
+    // A cell wider than twice the view (zoomed in): a window of it two views wide, at a quarter-view step that holds
+    // the view (bL: the bitmap's left edge from the cell's centre, px) -- kept while the view pans within it.
+    const R = c.rOuter + 1, cellPx = Math.ceil(2 * R * S) + 8, whole = cellPx <= 2 * W;
+    const wPx = whole ? cellPx : 2 * W, bQ = Math.max(1, W >> 2);
+    const bL = whole ? -cellPx / 2 : Math.floor((-t.ox - W / 2) / bQ) * bQ;
     if (frameExact || typeof OffscreenCanvas === 'undefined' || wPx > 8192 || wPx * H > XZ_BM_CELL_PX || wPx < 1 || H < 1) { xzBitmapStats.direct++; drawCell(); continue; }
     // (a view depth that holds the whole cell: the same picture wherever its edges are)
     const key = [xzStyleKey(), dim, t.cr, t.sr, yl <= -R ? 'a' : yl, yh >= R ? 'a' : yh, zc[0], zc[1], cf.alpha, cf.hide, c.height].join('|');
-    const id = c.x + ',' + c.y + '|' + tagp, bx = Math.round(t.ox - wPx / 2);
+    const id = c.x + ',' + c.y + '|' + tagp, bx = Math.round(t.ox + bL);
     let rec = xzBitmaps.get(id);
     const same = rec && rec.key === key && rec.mts === asset.mts && rec.npcs === asset.npcs && rec.nuc === asset.entry.nuc;
     // While the view moves (a wheel zoom, a pinch): the bitmap of another zoom, within XZ_BM_ZOOM of this one, drawn
@@ -4337,33 +4343,40 @@ function drawXZWith(vis, p, F, cam) {
     // Past the moving frame's budget (xzLate: the paths would be the last frame's anyway): the cell's last bitmap,
     // whatever it shows, and a redraw asked for.
     const lateOld = !same && rec && rec.S > 0 && rec.cv.height === H && xzMoving && xzLate();
-    if ((same || lateOld) && xzMoving && (rec.S !== S || lateOld) && rec.S > 0 && S / rec.S < XZ_BM_ZOOM && rec.S / S < XZ_BM_ZOOM) {
-      const f = S / rec.S, w0 = rec.cv.width;
+    const fz = rec && rec.S > 0 ? S / rec.S : 1;
+    // (a window must hold the view at this zoom and place)
+    const holds = rec && (rec.whole || (t.ox + rec.L * fz <= 0 && t.ox + (rec.L + rec.w) * fz >= W));
+    if ((same || lateOld) && holds && xzMoving && (rec.S !== S || lateOld) && rec.S > 0 && S / rec.S < XZ_BM_ZOOM && rec.S / S < XZ_BM_ZOOM) {
+      const f = fz, w0 = rec.w;
       xzBitmapStats.hit++;
       rec.used = xzBitmapFrame;
       g.globalAlpha = 1;
-      g.drawImage(rec.cv, t.ox - w0 / 2 * f, z0 - z0 * f, w0 * f, H * f);
+      g.drawImage(rec.cv, 0, 0, w0, H, t.ox + rec.L * f, z0 - z0 * f, w0 * f, H * f);
       continue;
     }
     // (a bitmap made while the view moved has the moving view's coarser microtubules: not taken at rest)
-    if (!(same && rec.S === S && rec.npcW === F.npcW && (xzMoving || !rec.moving))) {
+    if (!(same && rec.S === S && rec.L === bL && rec.npcW === F.npcW && (xzMoving || !rec.moving))) {
       xzBitmapStats.miss++; xzBitmapStats.why = !rec ? 'new' : rec.key !== key ? (rec.key ? 'key' : 'late') : rec.S !== S ? 'zoom' : 'asset';
-      if (!rec) xzBitmaps.set(id, rec = { cv: new OffscreenCanvas(wPx, H) });
-      if (rec.cv.width !== wPx || rec.cv.height !== H) { rec.cv.width = wPx; rec.cv.height = H; }
+      // (the canvas in steps of 256 px, kept while it is wide enough and not half again too wide: a new size is a
+      // new buffer, and a zoom changes every cell's width)
+      const capW = Math.ceil(wPx / 256) * 256;
+      if (!rec) xzBitmaps.set(id, rec = { cv: new OffscreenCanvas(capW, H) });
+      if (rec.cv.width < wPx || rec.cv.width > 1.5 * capW || rec.cv.height !== H) { rec.cv.width = capW; rec.cv.height = H; }
+      rec.w = wPx;
       const gb = rec.cv.getContext('2d');
-      gb.setTransform(1, 0, 0, 1, 0, 0); gb.clearRect(0, 0, wPx, H);
-      gb.translate(wPx / 2 - t.ox, 0);
+      gb.setTransform(1, 0, 0, 1, 0, 0); gb.clearRect(0, 0, rec.cv.width, H);
+      gb.translate(-bL - t.ox, 0);
       g = gb;
       try { drawCell(); } finally { g = ctxXZ; gb.setTransform(1, 0, 0, 1, 0, 0); }
       // (past the frame's budget the paths may be the last frame's: not kept as this key's)
       rec.key = performance.now() > xzDeadline ? null : key;
-      rec.S = S; rec.npcW = F.npcW; rec.moving = xzMoving;
+      rec.S = S; rec.L = bL; rec.whole = whole; rec.npcW = F.npcW; rec.moving = xzMoving;
       rec.mts = asset.mts; rec.npcs = asset.npcs; rec.nuc = asset.entry.nuc;
     }
     else xzBitmapStats.hit++;
     rec.used = xzBitmapFrame;
     g.globalAlpha = 1;
-    g.drawImage(rec.cv, bx, 0);
+    g.drawImage(rec.cv, 0, 0, rec.w, H, bx, 0, rec.w, H);
   }
   }
   if (clipped) {
