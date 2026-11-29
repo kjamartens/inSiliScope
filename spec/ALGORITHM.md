@@ -1599,9 +1599,16 @@ Both are read with Catmull-Rom interpolation. Above 2 lines per spot FWHM the co
   (`BfpLight::Scan`). So `MeanAt`, the light history's components, `ImagerMap` (16 nodes under CSLM,
   `kScanCollectNodes`: 32 took the DNA-PAINT background map 4.1 s) and `AtBall` all work unchanged.
 - `Excitation::SetFrame` takes the frame's runs; `At` evaluates them.
-- The mean field's plane factors (`PrepareScanPlane`): per spot plane, an FFT convolution of the rasterized sweep
-  (each line split linearly between grid rows) with the cell-averaged spot plane, memoised per frame window
-  (`PlaneImageOf`, 96 MB). A dye plane weights the spot planes by the exact integral of their linear interpolation in
+- The mean field's plane factors (`PrepareScanPlane`): per spot plane, the swept length per grid cell times the
+  cell-averaged spot plane, memoised per frame window (`PlaneImageOf`, 96 MB; one thread makes an image, the others
+  wanting it wait). The grid puts the scan lines on its rows (`FocusedSpot::GridOf`: dx = p / s, a line every s rows,
+  or dx = s p, s lines a row). So a run is a rectangle of swept cells plus its two end columns, and its light is four
+  shifted lookups into running sums of the cell means over columns and line rows (`TablesOf`: K, Cx, Cy, Cxy, made
+  once per plane). No transform runs per frame. 2026-11-29: it was an FFT convolution per spot plane and frame, with
+  each line split linearly between two rows. A band frame cost ~50 transforms of up to 700^2 and ~2 s of CPU at
+  256 px, and threads that wanted the same plane each made it. Banded frames went from ~390 to ~200 ms (12 threads)
+  and from 1.7 to ~0.47 s (one thread). They moved by ~3 ADU mean in ~10^4, because the lines now sit exact on the
+  rows. A dye plane weights the spot planes by the exact integral of their linear interpolation in
   |z|, and each cell reads those images bicubically, so no common grid is made: resampling onto one took ~0.1 s per dye
   plane.
 - Beads take the frame / mean ratio (`DcAtBall` = the mean ball).

@@ -12,7 +12,6 @@
 
 #include "BfpField.h"
 #include "BfpMaps.h"
-#include "Fft2d.h"
 #include "Parallel.h"
 #include "Timing.h"
 
@@ -20,6 +19,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#include <future>
 #include <list>
 #include <mutex>
 
@@ -563,116 +563,260 @@ void FocusedSpot::PlaneRow(int j, const ScanProgram& g, const std::vector<ScanRu
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// A plane's light on a grid by FFT: the sweep rasterized (each line's swept length per cell along x, split linearly
-// between the two rows about it), convolved with the spot plane's cell means (3 x 3 samples a cell, normalized to a
-// sum of 1 / dx^2): the mean field's plane factors (a whole plane per frame; At stays exact point by point).
+// A plane's light on a grid: the mean field's plane factors (a whole plane per frame; At stays exact point by point).
+// The sweep as swept length per cell (along x each cell's share of a run's span, the scan lines on the grid's rows)
+// times the spot plane's cell means (3 x 3 samples a cell, normalized to a sum of 1 / dx^2). A run is a rectangle of
+// cells (its lines x its fully swept columns) and its two end columns, so its light is a few shifted lookups into
+// running sums of the cell means, made once per plane (TablesOf). 2026-11-29: was an FFT convolution per plane and
+// frame (a frame of a band: ~50 transforms of up to 700^2, ~2 s of CPU at 256 px).
 
-void FocusedSpot::Geometry(int j, const ScanProgram& g, double& x0, double& dx, int& n, int& m) const
-{
-   const Plane& q = planes_[static_cast<size_t>(j)];
-   // Half the line spacing (the rows between the lines), or the table's step for a spot much wider than it.
-   dx = q.h > g.p ? q.h : std::min(q.h, std::max(0.02, g.p / 2.0));
-   // At most 1024 samples across the field and the reach on both sides.
-   while ((g.N * g.p + 2.0 * q.R) / dx > 1024.0)
-      dx *= 1.25;
-   m = static_cast<int>(std::ceil(q.R / dx));
-   n = static_cast<int>(std::ceil(g.N * g.p / dx)) + 2 * m + 1;
-   x0 = g.x0 - m * dx;
+namespace {
+constexpr double kImageSamples = 1024.0;   // a plane image's samples across (the field and the reach on both sides), at most
 }
 
-const FocusedSpot::Kernel& FocusedSpot::KernelOf(int j, const ScanProgram& g) const
+FocusedSpot::Grid FocusedSpot::GridOf(int j, const ScanProgram& g) const
 {
-   std::lock_guard<std::mutex> lock(kernelMutex_);
-   if (kernels_.size() != planes_.size())
-      kernels_.resize(planes_.size());
-   std::unique_ptr<Kernel>& K = kernels_[static_cast<size_t>(j)];
-   if (K)
-      return *K;
-   K.reset(new Kernel());
    const Plane& q = planes_[static_cast<size_t>(j)];
-   double x0, dx;
-   int n, m;
-   Geometry(j, g, x0, dx, n, m);
-   const unsigned nf = RealFft2d::FastSize(static_cast<unsigned>(n + m), 2, true);
-   K->fft = RealFft2d(nf, nf);
-   std::vector<float> img(static_cast<size_t>(nf) * nf, 0.0f);
+   // The wanted step: half the line spacing (the rows between the lines), or the table's step for a spot much wider
+   // than it; then the nearest that puts the lines on the rows (p / s or s p).
+   const double want = q.h > g.p ? q.h : std::min(q.h, std::max(0.02, g.p / 2.0));
+   auto samples = [&](double dx) { return (g.N * g.p + 2.0 * q.R) / dx; };
+   Grid G;
+   if (want < g.p)
+   {
+      G.s = std::max(1, static_cast<int>(std::lround(g.p / want)));
+      while (G.s > 1 && samples(g.p / G.s) > kImageSamples)
+         --G.s;
+   }
+   if (want >= g.p || samples(g.p / G.s) > kImageSamples)
+   {
+      G.fine = false;
+      G.s = std::max(1, static_cast<int>(std::lround(want / g.p)));
+      while (samples(G.s * g.p) > kImageSamples)
+         ++G.s;
+      G.fine = G.s == 1;
+   }
+   G.dx = G.fine ? g.p / G.s : G.s * g.p;
+   G.m = static_cast<int>(std::ceil(q.R / G.dx));
+   if (G.fine)
+   {
+      // Line k at y0 + (k + 1/2) p on row M0 + k s; the sweep from column M0 - s / 2 to M0 - s / 2 + N s.
+      G.M0 = G.m + (G.s + 1) / 2 + 1;
+      G.x0 = g.y0 + 0.5 * g.p - G.M0 * G.dx;
+      G.n = G.M0 + g.N * G.s + G.m + 2;
+   }
+   else
+   {
+      // Row M0 + r holds lines r s .. r s + s - 1 (their mean height its centre); the sweep from column M0 - 1/2.
+      G.M0 = G.m + 1;
+      G.x0 = g.y0 + 0.5 * G.dx - G.M0 * G.dx;
+      G.n = G.M0 + (g.N + G.s - 1) / G.s + G.m + 2;
+   }
+   return G;
+}
+
+const FocusedSpot::Tables& FocusedSpot::TablesOf(int j, const ScanProgram& g) const
+{
+   std::lock_guard<std::mutex> lock(tableMutex_);
+   if (tables_.size() != planes_.size())
+      tables_.resize(planes_.size());
+   std::unique_ptr<Tables>& T = tables_[static_cast<size_t>(j)];
+   if (T)
+      return *T;
+   const Plane& q = planes_[static_cast<size_t>(j)];
+   const Grid G = GridOf(j, g);
+   std::unique_ptr<Tables> t(new Tables());
+   const int m = G.m, st = G.fine ? G.s : 1, nu = 2 * m + 1, nv = 2 * m + st + 1;
+   t->m = m;
+   t->st = st;
+   t->nu = nu;
+   t->nv = nv;
    auto Ir = [&](double rho) {
       const double f = rho / q.hr;
       const int i = static_cast<int>(f);
       if (i + 1 >= static_cast<int>(q.I.size()))
          return 0.0;
-      const double t = f - i;
-      return (1.0 - t) * q.I[static_cast<size_t>(i)] + t * q.I[static_cast<size_t>(i + 1)];
+      const double tt = f - i;
+      return (1.0 - tt) * q.I[static_cast<size_t>(i)] + tt * q.I[static_cast<size_t>(i + 1)];
    };
+   const double dx = G.dx;
+   const size_t sz = static_cast<size_t>(nu) * nv;
+   std::vector<double>& K = t->K;
+   K.assign(sz, 0.0);
    double sum = 0.0;
    for (int dy = -m; dy <= m; ++dy)
-      for (int dxi = -m; dxi <= m; ++dxi)
+      for (int du = -m; du <= m; ++du)
       {
          double v = 0.0;
          for (int sy = -1; sy <= 1; ++sy)
             for (int sx = -1; sx <= 1; ++sx)
-               v += Ir(std::hypot((dxi + sx / 3.0) * dx, (dy + sy / 3.0) * dx));
+               v += Ir(std::hypot((du + sx / 3.0) * dx, (dy + sy / 3.0) * dx));
          v /= 9.0;
-         const unsigned ix = static_cast<unsigned>((dxi + static_cast<int>(nf)) % static_cast<int>(nf));
-         const unsigned iy = static_cast<unsigned>((dy + static_cast<int>(nf)) % static_cast<int>(nf));
-         img[static_cast<size_t>(iy) * nf + ix] = static_cast<float>(v);
+         K[static_cast<size_t>(dy + m) * nu + (du + m)] = v;
          sum += v;
       }
-   const float sc = sum > 0.0 ? static_cast<float>(1.0 / (sum * dx * dx)) : 0.0f;
-   for (float& v : img)
+   const double sc = sum > 0.0 ? 1.0 / (sum * dx * dx) : 0.0;
+   for (double& v : K)
       v *= sc;
-   K->spec.resize(K->fft.SpecSize());
-   K->fft.Forward(img.data(), nf, nf, nf, K->spec.data());
-   return *K;
+   // Cx: from the left; Cy: from below over every st-th row (rows past 2m: K is 0 there, so Cy repeats with period st);
+   // Cxy: Cy from the left.
+   t->Cx.assign(sz, 0.0);
+   t->Cy.assign(sz, 0.0);
+   t->Cxy.assign(sz, 0.0);
+   for (int iv = 0; iv < nv; ++iv)
+   {
+      const double* k = K.data() + static_cast<size_t>(iv) * nu;
+      double* cx = t->Cx.data() + static_cast<size_t>(iv) * nu;
+      double* cy = t->Cy.data() + static_cast<size_t>(iv) * nu;
+      double* cxy = t->Cxy.data() + static_cast<size_t>(iv) * nu;
+      const double* below = iv >= st ? t->Cy.data() + static_cast<size_t>(iv - st) * nu : nullptr;
+      double ax = 0.0, axy = 0.0;
+      for (int iu = 0; iu < nu; ++iu)
+      {
+         cy[iu] = k[iu] + (below ? below[iu] : 0.0);
+         ax += k[iu];
+         axy += cy[iu];
+         cx[iu] = ax;
+         cxy[iu] = axy;
+      }
+   }
+   T = std::move(t);
+   return *T;
 }
+
+namespace {
+// One shifted lookup of a run's light: coef x table(X - a, Y - b), the table cumulative along x (beyond +m: its last
+// column) or not (0), and along the line rows (beyond +m: periodic in st) or not (0).
+struct ScanTerm
+{
+   const std::vector<double>* tab = nullptr;
+   bool cumX = false, cumY = false;
+   int a = 0, b = 0;
+   double coef = 0.0;
+};
+} // namespace
 
 void FocusedSpot::PlaneImage(int j, const ScanProgram& g, const std::vector<ScanRun>& runs, double norm,
                              std::vector<float>& out, double& x0, double& dx, int& n) const
 {
-   int m;
-   Geometry(j, g, x0, dx, n, m);
-   const Kernel& K = KernelOf(j, g);
-   const unsigned nf = K.fft.Nx();
-   std::vector<float> path(static_cast<size_t>(nf) * nf, 0.0f);
-   std::vector<float> wx(static_cast<size_t>(n));
+   const Grid G = GridOf(j, g);
+   const Tables& T = TablesOf(j, g);
+   x0 = G.x0;
+   dx = G.dx;
+   n = G.n;
+   const int m = T.m, st = T.st, nu = T.nu;
+   std::vector<ScanTerm> terms;
+   auto add = [&](const std::vector<double>& tab, bool cumX, bool cumY, int a, int b, double coef) {
+      if (coef != 0.0)
+      {
+         ScanTerm s;
+         s.tab = &tab;
+         s.cumX = cumX;
+         s.cumY = cumY;
+         s.a = a;
+         s.b = b;
+         s.coef = coef;
+         terms.push_back(s);
+      }
+   };
    for (const ScanRun& r : runs)
    {
-      // The run's swept length per column (the same for each of its lines).
-      std::fill(wx.begin(), wx.end(), 0.0f);
-      const int i0 = std::max(0, static_cast<int>(std::floor((r.xs - x0) / dx + 0.5)));
-      const int i1 = std::min(n - 1, static_cast<int>(std::floor((r.xe - x0) / dx + 0.5)));
-      for (int i = i0; i <= i1; ++i)
-      {
-         const double a = std::max(r.xs, x0 + (i - 0.5) * dx), b = std::min(r.xe, x0 + (i + 0.5) * dx);
-         if (b > a)
-            wx[static_cast<size_t>(i)] = static_cast<float>(r.w * (b - a));
-      }
-      for (int k = r.k1; k <= r.k2; ++k)
-      {
-         const double fy = (g.LineY(k) - x0) / dx;
-         const int jy = static_cast<int>(std::floor(fy));
-         const double t = fy - jy;
-         for (int b = 0; b < 2; ++b)
+      if (!(r.xe > r.xs) || r.k2 < r.k1 || !(r.w != 0.0))
+         continue;
+      // The columns: each one's swept length; the inner ones whole (dx), the two ends their share.
+      const int iA = std::max(0, static_cast<int>(std::floor((r.xs - G.x0) / G.dx + 0.5)));
+      const int iB = std::min(n - 1, static_cast<int>(std::floor((r.xe - G.x0) / G.dx + 0.5)));
+      if (iB < iA)
+         continue;
+      auto cover = [&](int i) {
+         const double lo = G.x0 + (i - 0.5) * G.dx, hi = G.x0 + (i + 0.5) * G.dx;
+         return std::max(0.0, std::min(r.xe, hi) - std::max(r.xs, lo));
+      };
+      struct Edge { int c; double w; };
+      std::vector<Edge> edges;
+      int ia = iA + 1, ib = iB - 1;   // the whole columns (none when ia > ib)
+      edges.push_back({ iA, cover(iA) });
+      if (iB > iA)
+         edges.push_back({ iB, cover(iB) });
+      // The rows: a span (rows b1, b1 + st, .. below b2, each line weight W) and single rows (weight w).
+      auto span = [&](int b1, int b2, double W) {
+         if (ia <= ib)
          {
-            const int row = jy + b;
-            const float wy = static_cast<float>(b ? t : 1.0 - t);
-            if (row < 0 || row >= n || !(wy > 0.0f))
-               continue;
-            float* pr = path.data() + static_cast<size_t>(row) * nf;
-            for (int i = i0; i <= i1; ++i)
-               pr[i] += wy * wx[static_cast<size_t>(i)];
+            const double c = G.dx * W * r.w;
+            add(T.Cxy, true, true, ia, b1, c);
+            add(T.Cxy, true, true, ib + 1, b1, -c);
+            add(T.Cxy, true, true, ia, b2, -c);
+            add(T.Cxy, true, true, ib + 1, b2, c);
+         }
+         for (const Edge& e : edges)
+         {
+            add(T.Cy, false, true, e.c, b1, e.w * W * r.w);
+            add(T.Cy, false, true, e.c, b2, -e.w * W * r.w);
+         }
+      };
+      auto row = [&](int b, double W) {
+         if (ia <= ib)
+         {
+            const double c = G.dx * W * r.w;
+            add(T.Cx, true, false, ia, b, c);
+            add(T.Cx, true, false, ib + 1, b, -c);
+         }
+         for (const Edge& e : edges)
+            add(T.K, false, false, e.c, b, e.w * W * r.w);
+      };
+      if (G.fine)
+         span(G.M0 + r.k1 * G.s, G.M0 + r.k2 * G.s + st, 1.0);
+      else
+      {
+         const int ra = G.M0 + r.k1 / G.s, rb = G.M0 + r.k2 / G.s;
+         if (ra == rb)
+            row(ra, r.k2 - r.k1 + 1.0);
+         else
+         {
+            // Rows ra..rb of s lines each, less what the end rows lack.
+            span(ra, rb + 1, G.s);
+            row(ra, ((r.k1 / G.s + 1) * G.s - r.k1) - static_cast<double>(G.s));
+            row(rb, (r.k2 - (r.k2 / G.s) * G.s + 1) - static_cast<double>(G.s));
          }
       }
    }
-   std::vector<cfloat> spec(K.fft.SpecSize());
-   K.fft.Forward(path.data(), nf, nf, nf, spec.data(), true);
-   for (size_t i = 0; i < spec.size(); ++i)
-      spec[i] *= K.spec[i];
    out.assign(static_cast<size_t>(n) * n, 0.0f);
-   K.fft.Inverse(spec.data(), out.data(), 0, static_cast<unsigned>(n), 0, static_cast<unsigned>(n), static_cast<size_t>(n));
-   const float sc = static_cast<float>(norm);
-   for (float& v : out)
-      v = std::max(0.0f, v * sc);
+   std::vector<double> acc(static_cast<size_t>(n));
+   for (int Y = 0; Y < n; ++Y)
+   {
+      std::fill(acc.begin(), acc.end(), 0.0);
+      bool any = false;
+      for (const ScanTerm& s : terms)
+      {
+         int v = Y - s.b;
+         if (v < -m)
+            continue;
+         if (v > m)
+         {
+            if (!s.cumY)
+               continue;
+            if (v > m + st)
+               v = m + 1 + (v - m - 1) % st;
+         }
+         const double* rowp = s.tab->data() + static_cast<size_t>(v + m) * nu;
+         // X - a in -m..m: the row; beyond +m its last value (cumulative) or 0.
+         const int lo = std::max(0, s.a - m), hi = std::min(n - 1, s.a + m);
+         for (int X = lo; X <= hi; ++X)
+            acc[static_cast<size_t>(X)] += s.coef * rowp[X - s.a + m];
+         if (s.cumX && hi + 1 < n)
+         {
+            const double last = s.coef * rowp[2 * m];
+            for (int X = std::max(0, hi + 1); X < n; ++X)
+               acc[static_cast<size_t>(X)] += last;
+         }
+         any = true;
+      }
+      if (!any)
+         continue;
+      float* o = out.data() + static_cast<size_t>(Y) * n;
+      for (int X = 0; X < n; ++X)
+         o[X] = static_cast<float>(std::max(0.0, acc[static_cast<size_t>(X)] * norm));
+   }
 }
 
 std::shared_ptr<const ScanPlaneImage> ScanLight::PlaneImageOf(int l, int j, const std::vector<ScanRun>& runs,
@@ -686,29 +830,58 @@ std::shared_ptr<const ScanPlaneImage> ScanLight::PlaneImageOf(int l, int j, cons
       const double v[5] = { static_cast<double>(r.k1), static_cast<double>(r.k2), r.xs, r.xe, r.w };
       h = BfpHashBytes(v, sizeof v, h);
    }
+   // One maker per image: a thread that wants one being made waits for it (two dye planes sharing a spot plane, made
+   // side by side, each made it: 117 images for 53 at 256 px).
+   std::promise<std::shared_ptr<const ScanPlaneImage>> made;
    {
-      std::lock_guard<std::mutex> lock(imageMutex_);
+      std::unique_lock<std::mutex> lock(imageMutex_);
       for (auto it = images_.begin(); it != images_.end(); ++it)
-         if (it->first == h)
+         if (it->key == h)
          {
-            auto r = it->second;
+            auto f = it->image;
             images_.splice(images_.begin(), images_, it);
-            return r;
+            lock.unlock();
+            return f.get();
          }
+      Made e;
+      e.key = h;
+      e.image = made.get_future().share();
+      images_.push_front(e);
    }
-   auto im = std::make_shared<ScanPlaneImage>();
-   spots_[static_cast<size_t>(l)].PlaneImage(j, prog_, runs, norm, im->v, im->x0, im->dx, im->n);
-   std::lock_guard<std::mutex> lock(imageMutex_);
-   images_.emplace_front(h, im);
-   size_t bytes = 0;
-   for (const auto& e : images_)
-      bytes += e.second->v.size() * sizeof(float);
-   while (images_.size() > 1 && bytes > kScanImageBytes)
+   std::shared_ptr<const ScanPlaneImage> done;
+   try
    {
-      bytes -= images_.back().second->v.size() * sizeof(float);
-      images_.pop_back();
+      auto im = std::make_shared<ScanPlaneImage>();
+      spots_[static_cast<size_t>(l)].PlaneImage(j, prog_, runs, norm, im->v, im->x0, im->dx, im->n);
+      done = im;
    }
-   return im;
+   catch (...)
+   {
+      made.set_exception(std::current_exception());
+      std::lock_guard<std::mutex> lock(imageMutex_);
+      images_.remove_if([h](const Made& e) { return e.key == h; });
+      throw;
+   }
+   made.set_value(done);
+   std::lock_guard<std::mutex> lock(imageMutex_);
+   size_t bytes = 0;
+   for (Made& e : images_)
+   {
+      if (e.key == h && e.bytes == 0)
+         e.bytes = done->v.size() * sizeof(float) + 1;
+      bytes += e.bytes;
+   }
+   // The oldest made ones go past the budget (never one being made, nor this one).
+   for (auto it = images_.end(); bytes > kScanImageBytes && it != images_.begin();)
+   {
+      --it;
+      if (it->bytes && it->key != h)
+      {
+         bytes -= it->bytes;
+         it = images_.erase(it);
+      }
+   }
+   return done;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

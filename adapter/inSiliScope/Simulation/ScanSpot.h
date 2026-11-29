@@ -42,9 +42,8 @@
 
 #pragma once
 
-#include "Fft2d.h"
-
 #include <cstdint>
+#include <future>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -131,10 +130,18 @@ public:
                  int nx, double scale, float* out) const;
    // The bracketing planes of |z| and the weight of the upper one (j1 = j0 at the ends).
    void Bracket(double zRel, int& j0, int& j1, double& t) const;
-   // Plane j's light of the runs (x norm) on its grid (FFT; see ScanSpot.cpp), and that grid.
+   // Plane j's light of the runs (x norm) on its grid (running-sum tables; see ScanSpot.cpp), and that grid.
    void PlaneImage(int j, const ScanProgram& g, const std::vector<ScanRun>& runs, double norm, std::vector<float>& out,
                    double& x0, double& dx, int& n) const;
-   void Geometry(int j, const ScanProgram& g, double& x0, double& dx, int& n, int& m) const;
+   // A plane image's grid: square, n x n from (x0, x0), step dx, the spot's cell means within m cells; the scan lines on
+   // its rows: fine (dx = p / s) line k on row M0 + k s, else (dx = s p) lines k s .. k s + s - 1 on row M0 + k.
+   struct Grid
+   {
+      double x0 = 0, dx = 1;
+      int n = 0, m = 0, M0 = 0, s = 1;
+      bool fine = true;
+   };
+   Grid GridOf(int j, const ScanProgram& g) const;
    // In-focus readouts: the peak (1/um^2, unit power), the lateral and axial FWHM (um).
    double PeakPerUm2() const { return peak_; }
    double FwhmLateralUm() const { return fwhmLat_; }
@@ -161,15 +168,17 @@ private:
    double nm_ = 640, naEx_ = 1, nS_ = 1.337, k_ = 1, sinX_ = 0.5, cosX_ = 0.8;
    std::vector<Plane> planes_;
    double peak_ = 0, fwhmLat_ = 0, fwhmAx_ = 0;
-   // Per plane, the cell-mean kernel's spectrum on its grid (made on first use).
-   struct Kernel
+   // Per plane on its grid (made on first use): the spot's cell means K(u, v) (cells u, v in -m..m) and their running
+   // sums over the cells from the left (Cx), over the scan's line rows from below (Cy: rows v, v - st, ...; periodic in
+   // st above m) and both (Cxy), so a rectangle of swept cells is four lookups (see PlaneImage).
+   struct Tables
    {
-      RealFft2d fft;
-      std::vector<cfloat> spec;
+      int m = 0, st = 1, nu = 1, nv = 1;   // nu = 2m + 1 columns u = -m..m, nv = 2m + st + 1 rows v = -m..m + st
+      std::vector<double> K, Cx, Cy, Cxy;
    };
-   const Kernel& KernelOf(int j, const ScanProgram& g) const;
-   mutable std::mutex kernelMutex_;
-   mutable std::vector<std::unique_ptr<Kernel>> kernels_;
+   const Tables& TablesOf(int j, const ScanProgram& g) const;
+   mutable std::mutex tableMutex_;
+   mutable std::vector<std::unique_ptr<Tables>> tables_;
 };
 
 // The scan and a spot per line (kept by the BfpLight it makes).
@@ -201,7 +210,13 @@ private:
    ScanProgram prog_;
    std::vector<FocusedSpot> spots_;
    mutable std::mutex imageMutex_;
-   mutable std::list<std::pair<uint64_t, std::shared_ptr<const ScanPlaneImage>>> images_;
+   struct Made
+   {
+      uint64_t key = 0;
+      std::shared_future<std::shared_ptr<const ScanPlaneImage>> image;   // (one maker; the others wait for it)
+      size_t bytes = 0;                                                  // 0 while being made
+   };
+   mutable std::list<Made> images_;
 };
 
 // The CSLM light as a BfpLight (memoised by the parameters): its cycle mean a volume per line (relative to the focal

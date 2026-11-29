@@ -932,8 +932,11 @@ scanned line by line over a square field, with camera detection. The pinhole com
 - `MakeScanLight` is a `BfpLight` whose mean volume serves the kinetics, the light history and the imager background
   (16 nodes, `kScanCollectNodes`), with the `ScanLight` attached.
 - The setting is the field-mean irradiance.
-- The mean field's plane factors come from FFT images per spot plane (`PlaneImageOf`, 96 MB), read per cell
+- The mean field's plane factors come from images per spot plane (`PlaneImageOf`, 96 MB), read per cell
   (`PlaneMeanPrep::scanUses`; one common grid per dye plane cost ~0.1 s a plane).
+- An image (2026-11-29) is shifted lookups into running sums of the spot's cell means (`TablesOf`, once per plane),
+  on a grid with the scan lines on its rows (`GridOf`). It was an FFT per spot plane and frame.
+- One maker per image; the others wait (`ScanLight::Made`).
 
 MM: `Lasers.Pattern` CSLM, `ScanFieldUm` / `ScanPixelNm` / `ScanDwellUs` / `ScanFlybackUs` / `ScanFill` (Advanced),
 read-only `ScanTimeSec`. Viewer: `mv_cslm-*` (Advanced), `#patternReadout`, and the Info box's Light "CSLM". Setup JSON
@@ -946,7 +949,12 @@ Checks:
 - figure `cslm-spot`
 - gallery `cslm`, `cslm-band`
 
-Cost: live WideField x2 at 256 px on one thread, 1.7 s a frame (SIM2D 0.76). Not yet: the pinhole, the slide per
+Cost (live WideField x2 at 256 px, a band frame):
+- one thread: ~0.47 s a frame (1.7 s with the FFT images; SIM2D 0.76)
+- 12 threads: ~200 ms
+
+What is left: the per-frame mean-field state, and `Survey`'s height quantiles (~50 ms, any light that changes with
+height). Not yet: the pinhole, the slide per
 frame, GPU.
 
 **Exact light history (2026-10-15/16, core ABI 14, spec/ALGORITHM.md "Exact light history", spec/PORT.md 23; branch

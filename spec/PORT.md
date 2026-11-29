@@ -1619,3 +1619,6 @@ settings). `BfpLight::Scan`; `Excitation` gets the scan runs, `PerFrameStates`, 
 `Lasers.ScanFieldUm`, `ScanPixelNm`, `ScanDwellUs`, `ScanFlybackUs`, `ScanFill` (Advanced) and read-only `ScanTimeSec`.
 Viewer: `mv_cslm-*`, `#patternReadout`, and the Info box's Light. No ABI or golden change; defaults unchanged.
 Not yet: the pinhole (confocal detection), the slide's per-frame light, GPU.
+2026-11-29: the plane images are shifted lookups into per-plane running sums (`FocusedSpot::GridOf` / `TablesOf`), on a
+grid with the lines on its rows, not an FFT per plane and frame. One maker per image (`ScanLight::Made`). Band frames
+moved ~3e-4.
