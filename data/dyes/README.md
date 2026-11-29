@@ -20,3 +20,12 @@ paper (Europe PMC full text where open). Values without a measurement behind the
 Refresh FPbase (network): `node tools/fetch_fpbase.mjs`, then the generator; review the diff (one spectrum per line).
 FPbase data is CC BY-SA 4.0: keep the attribution (Lambert TJ, Nat. Methods 16:277-278 (2019),
 doi:10.1038/s41592-019-0352-8) wherever the data goes; see `THIRD_PARTY_NOTICES.md`.
+
+## Fluorescence lifetimes (2026-11-29)
+
+Each emitting state has a `lifetimeNs` (the generated library's states; `StateData::lifetimeNs` in C++). It is used
+only by the ground truth's photon arrivals (a dye emits one photon per excitation-and-decay cycle;
+spec/ALGORITHM.md "Photon arrivals"); no image depends on it. FPbase's value where it has one (AF647, AF532, ATTO
+655, ATTO 542, Dendra2 both states, mScarlet); a dye's own `lifetimeNs` in `library.json` otherwise (Cy5, Cy3B,
+mEGFP: *estimates*, commonly quoted values not yet checked at a source); else `lifetime.defaultNs` 2.5 ns
+(*estimate*). Open: references for the estimates.

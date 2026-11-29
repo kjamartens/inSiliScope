@@ -783,6 +783,22 @@ ISC_API int32_t isc_live_frames(const char* spec, int32_t n, int32_t countLight,
 // dyeCsv is the files' or 1 (the dyes' sites are found only for dyes.csv).
 static std::string g_gt, g_gtErr;
 static std::unique_ptr<sim::GroundTruth> g_gtRun;
+// The photon arrivals' options (Simulation/PhotonArrivals.h ParsePhotonOptions: "on=1 format=npz sources=dyes ..."; an
+// empty text: off) of the next isc_scope_gt_run (which photons) and isc_scope_gt_files (the file's format and
+// columns). 0, or -1 with the error in isc_scope_gt_error().
+static sim::PhotonOptions g_gtPhotons;
+ISC_API int32_t isc_scope_gt_photons(const char* options)
+{
+   sim::PhotonOptions o;
+   std::string err;
+   if (!sim::ParsePhotonOptions(options ? options : "", o, err))
+   {
+      g_gtErr = err;
+      return -1;
+   }
+   g_gtPhotons = o;
+   return 0;
+}
 ISC_API int32_t isc_scope_gt_run(const char* settingsJson, double runMin, int32_t dyeCsv)
 {
    g_gtRun.reset();
@@ -806,6 +822,7 @@ ISC_API int32_t isc_scope_gt_run(const char* settingsJson, double runMin, int32_
       gt.minCorePhotons = runMin;
       gt.writeDyeCsv = dyeCsv != 0;
       gt.framesUnused = true;   // (no camera noise, no lamp: the frames are dropped)
+      gt.photons.opt = g_gtPhotons;
       settings::MovieRun run;
       bool filesSaid = false;
       isc_js_movie_progress("setup", 0, "");
@@ -887,7 +904,32 @@ ISC_API double isc_scope_gt_files(double minCore, double volLateralNm, double vo
          kept = std::move(g_gtRun);
       sim::GroundTruth& gt = keep ? *g_gtRun : *kept;
       gt.writeDyeCsv = dyeCsv != 0;
+      // The photon list as now asked for: the run's photons (its sources, limit and cycle), this call's format and
+      // columns; a run without the photons has none to write.
+      if (g_gtPhotons.on && !(gt.photons.opt.on && gt.photons.opt.SameRun(g_gtPhotons)))
+      {
+         g_gtErr = "the ground truth's run holds no such photon list (isc_scope_gt_photons before isc_scope_gt_run)";
+         return -1;
+      }
+      const sim::PhotonOptions ranWith = gt.photons.opt;
+      if (g_gtPhotons.on)
+         gt.photons.opt = g_gtPhotons;
+      else
+         gt.photons.opt.on = false;
       double delivered = 0;
+      // (packed: a file that comes in parts -- a name again right after itself -- is one entry)
+      std::string lastName, lastBytes;
+      const auto pack = [&]() {
+         if (lastName.empty())
+            return;
+         g_gt += lastName;
+         g_gt += '\n';
+         g_gt += std::to_string(lastBytes.size());
+         g_gt += '\n';
+         g_gt += lastBytes;
+         std::string().swap(lastBytes);
+         lastName.clear();
+      };
       gt.Files([&](const std::string& name, std::string&& bytes) {
          if (isc_js_gt_file(name.c_str(), bytes.data(), static_cast<double>(bytes.size())))
          {
@@ -895,13 +937,18 @@ ISC_API double isc_scope_gt_files(double minCore, double volLateralNm, double vo
             std::string().swap(bytes);
             return;
          }
-         g_gt += name;
-         g_gt += '\n';
-         g_gt += std::to_string(bytes.size());
-         g_gt += '\n';
-         g_gt += bytes;
-         std::string().swap(bytes);   // let it go before the next file is made
+         if (name == lastName)
+            lastBytes += bytes;
+         else
+         {
+            pack();   // let it go before the next file is made
+            lastName = name;
+            lastBytes = std::move(bytes);
+         }
+         std::string().swap(bytes);
       }, minCore, volLateralNm, volAxialNm);
+      pack();
+      gt.photons.opt = ranWith;
       return g_gt.empty() ? delivered : static_cast<double>(g_gt.size());
    }
    catch (const std::exception& e)

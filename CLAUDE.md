@@ -472,6 +472,28 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   `tests/web/gt_unit.mjs` (the module's files = the cli's) and `zip_unit.mjs` (CI
   `viewer-js`; CRC-32 slice by 8 = the byte table), `viewer_save.mjs` (browser, ~25 s: the cli reproduces the zip's movie and tables byte for byte;
   voxelize's 8-bit and channel stacks).
+- **Photon arrivals (2026-11-29, branch `claude/single-photon-arrival-export-ed474d`, docs/ground-truth.md "Photon
+  arrivals", spec/ALGORITHM.md "Photon arrivals", spec/PORT.md 35):** an optional file of the ground truth,
+  `gt/photons.npy` (`.npz`, `.csv`): one row per detected photon in time order (`t` s of the sample's time, pixel `x`
+  `y`; optional `x_sub` `y_sub`, `source`, `id`, `wavelength_nm`). A **second random draw** of the frames' expected
+  light (the user's choice; frames bit for bit with and without). `Simulation/PhotonArrivals.*`: a dye is a
+  single-photon emitter, gap between detected photons = Gamma(n) / k + Gamma(n) tau with n ~ Geometric(p) (k
+  `StatePhysics::excitationPerSec` x the light, p detected / excitation, tau `StateData::lifetimeNs`: FPbase's, the
+  dye's own or the library's 2.5 ns *estimate*; dye fields `lifetime-ns` / `pre-lifetime-ns`; Cy5, Cy3B, mEGFP
+  *estimates*, references open), mean rate p k / (1 + k tau) (the frames do not saturate: the list has fewer, the
+  README says how many); blinks and continuous dyes a train per (emitter, frame), the continuous dyes from the dye list's
+  windows (never a train per movie: the list must not depend on how a recording is cut into movies); landing points from the PSF kernel plane (`PsfSampler`); beads, background / free imager, slide,
+  mean-field blink frames and dark counts Poisson per pixel (`PixelPhotons`; not the lamp); 53-bit pcg4d draws
+  keyed (seed, frame, emitter or sensor pixel): strips = whole and the viewer's module = the cli, byte for byte --
+  so no system log / cos / exp in the draws (`PhotonLog`, the polar method; their last bit differs between WASM and
+  MSVC) and a host's rates at single precision (`PhotonRound`): keep it so. The limit (`max`, 50 M native / 20 M
+  WASM): past it no list, the README says why (the free DNA-PAINT imager alone is ~370 photons per pixel per frame
+  at the defaults: leave `background` out). cli `--gt-photons "<1 | format=npy|npz|csv sources=dyes,beads,background,dark
+  subpixel=1 columns=source,id,wavelength max=<n> antibunch=0>"`; module `isc_scope_gt_photons(text)` before
+  `isc_scope_gt_run` / `_files`, the jobs' `photons` text; Save box rows `svPhot*` (Advanced, Expert;
+  `saveOpts().phot`). A `GroundTruth` is not copyable any more. **A multi-D plan's Save has Ground truth now** (its
+  settings file's recorded runs rendered again; `gt/frames.csv` = the frames taken). Checks: ctest `photon_arrivals`
+  (~1.2 s), `tests/web/gt_unit.mjs` (the module's list = the cli's), `viewer_save.mjs`, `viewer_mda.mjs` (a plan's).
 - `web/live/mobile.js` -- the viewer **on a phone** (2026-10-22; windows up to 700 px, `body.mobile`, CSS in
   `web/index.html`): it moves `#canvasHost`, `#liveView` and `#liveBar` into a sticky `#mTop` (square `#mStage`: live
   image big, world view the inset (37.5 %), `.worldBig` swapped by a tap on `#mSwap`, `isc.ui.mobileBig`) and back on a wider
@@ -919,7 +941,7 @@ focus (`followFocus`; the focus dashed, a slider mark `Control::mark`). Checks: 
 single-thread viewer module; a full pupil ~2 min native). Not yet: GPU, the slide's per-frame fringes under maps.
 
 **CSLM excitation (2026-11-27, branch `cslm`, spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation", spec/PORT.md
-35, docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"):** `sim-type` 9 CSLM is a focused spot
+36, docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"):** `sim-type` 9 CSLM is a focused spot
 scanned line by line over a square field, with camera detection through a confocal pinhole (2026-11-29, below).
 `Simulation/ScanSpot.*`:
 - `FocusedSpot`: a scalar Debye spot of NA_ex = `cslm-fill` x NA, at most 0.999 n_s. It is numerical up to 40 rad of
@@ -961,7 +983,7 @@ What is left:
 `MovieCache::SlabQuantilesKept`, bit for bit). Before, they cost ~50 ms every frame under any light that changes with
 height; TIRF epi's survey went from 50 to 0.2 ms. Not yet: the slide per frame without a pinhole, GPU.
 
-**The CSLM pinhole (2026-11-29, spec/ALGORITHM.md "CSLM pinhole", spec/PORT.md 36; the user's choices: a camera behind
+**The CSLM pinhole (2026-11-29, spec/ALGORITHM.md "CSLM pinhole", spec/PORT.md 37; the user's choices: a camera behind
 a descanned pinhole re-scanned at the same place (a PMT later = its noise on the same path), Airy units, band frames
 exact on the camera, all fluorescence):** `cslm-pinhole-au` (default 1, 0 = none = the open frames byte for byte; MM
 `EmissionPath.PinholeAU`, Advanced; viewer `mv_cslm-pinhole-au`). detected(q) = R_d x C_f(q) x h_em x P, P = the

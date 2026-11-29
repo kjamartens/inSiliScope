@@ -454,13 +454,14 @@ function gtStop() {
   if (files) files.reject(e);
   if (GT.wasOn) { GT.wasOn = false; setLive(true); }
 }
-// dir: the recording's folder on the disk storage (its files written there, not held), or none.
-function gtRun(text, minPhotons, dyeCsv, filesFor, dir) {
+// dir: the recording's folder on the disk storage (its files written there, not held), or none. phot: the photon
+// arrivals' run options (photRunText; '' none).
+function gtRun(text, minPhotons, dyeCsv, filesFor, dir, phot = '') {
   gtStop();
   if (!genWorkers.ok) return false;
   if (L.on) { L.on = false; syncButtons(); GT.wasOn = true; }
   const w = spawnGenWorker({ remote: 'gt' }), run = deferred();
-  Object.assign(GT, { w, key: { text, minPhotons, dyeCsv }, run, dir: dir || null, spool: 0 });
+  Object.assign(GT, { w, key: { text, minPhotons, dyeCsv, phot }, run, dir: dir || null, spool: 0 });
   const fail = msg => {
     const e = new Error(workerErrorText(msg));
     run.reject(e);
@@ -479,18 +480,20 @@ function gtRun(text, minPhotons, dyeCsv, filesFor, dir) {
     else if (d.type === 'gt-files' && GT.files) { if (d.error) fail(d.error); else GT.files.resolve({ files: d.files, spool: d.spool }); }
   };
   w.onerror = e => { e.preventDefault(); if (GT.w === w) fail(e.message || 'the ground truth\'s worker failed'); };
-  w.postMessage({ type: 'gt-run', id: 1, text, minPhotons, dyeCsv, files: filesFor || null, disk: gtDisk() });
+  w.postMessage({ type: 'gt-run', id: 1, text, minPhotons, dyeCsv, photons: phot, files: filesFor || null, disk: gtDisk() });
   return true;
 }
 // Whether the run k gives the files of (text, the threshold min, dyeCsv): a run with the dye list serves one without
 // (isc_scope_gt_files).
-const gtFits = (k, text, min, dyeCsv) => !!k && k.text === text && k.minPhotons <= min && (k.dyeCsv || !dyeCsv);
-// Whether made files are those of the options o = {min, vol, dyeCsv}.
+// A run with the photon arrivals serves one without them; with them, only the same photons (phot: photRunText).
+const gtFits = (k, text, min, dyeCsv, phot = '') => !!k && k.text === text && k.minPhotons <= min && (k.dyeCsv || !dyeCsv) &&
+  (!phot || k.phot === phot);
+// Whether made files are those of the options o = {min, vol, dyeCsv, photons}.
 const gtSameOpts = (a, o) => !!a && a.min === o.min && a.vol[0] === o.vol[0] &&
-  a.vol[1] === o.vol[1] && !!a.dyeCsv === !!o.dyeCsv;
+  a.vol[1] === o.vol[1] && !!a.dyeCsv === !!o.dyeCsv && (a.photons || '') === (o.photons || '');
 // The Save box: a run for these options now (kept if the one there fits; filesFor: the files to make as it ends);
 // L.gtDrop: none.
-L.gtWarm = (text, minPhotons, dyeCsv, filesFor, dir) => { if (!gtFits(GT.key, text, minPhotons, dyeCsv)) gtRun(text, minPhotons, dyeCsv, filesFor, dir); };
+L.gtWarm = (text, minPhotons, dyeCsv, filesFor, dir, phot = '') => { if (!gtFits(GT.key, text, minPhotons, dyeCsv, phot)) gtRun(text, minPhotons, dyeCsv, filesFor, dir, phot); };
 L.gtDrop = gtStop;
 // opt = {text, min (photons in a blink's 500 nm core), vol: [xy, z], dyeCsv}; progress(fraction, stage, info):
 // isc_scope_gt's stages (a run
@@ -498,7 +501,8 @@ L.gtDrop = gtStop;
 // too) rejects. The worker is closed after.
 L.groundTruth = async (opt, progress) => {
   const min = opt.min;
-  if (!gtFits(GT.key, opt.text, min, opt.dyeCsv) && !gtRun(opt.text, min, opt.dyeCsv, null, opt.dir)) throw new Error('the workers are not up yet');
+  // (opt.photons: the photon arrivals' options text, photText; opt.photRun: the part of it a run is made for)
+  if (!gtFits(GT.key, opt.text, min, opt.dyeCsv, opt.photRun) && !gtRun(opt.text, min, opt.dyeCsv, null, opt.dir, opt.photRun)) throw new Error('the workers are not up yet');
   const { w, run } = GT;
   GT.progress = progress || null;
   if (progress && GT.last) progress(...GT.last);
@@ -508,7 +512,7 @@ L.groundTruth = async (opt, progress) => {
     if (GT.pre && gtSameOpts(GT.pre.for, opt)) return await gtFilesOf(GT.pre);   // made as the run ended
     GT.pre = null;   // (let them go before the new ones come)
     const files = GT.files = deferred();
-    w.postMessage({ type: 'gt-files', id: 2, min: opt.min, vol: opt.vol, dyeCsv: opt.dyeCsv, disk: gtDisk() });
+    w.postMessage({ type: 'gt-files', id: 2, min: opt.min, vol: opt.vol, dyeCsv: opt.dyeCsv, photons: opt.photons || '', disk: gtDisk() });
     return await gtFilesOf(await files.p);
   } finally { if (GT.w === w) gtStop(); }
 };
@@ -1403,8 +1407,8 @@ async function recGtEarly() {
   if (!o.gt || !file) return;
   const kind = await gtKind(movieSpec({ frames: REC.n, 'start-sec': recStartSec(), 'fresh-basis': 1, ...recFieldSpec() }));
   if (REC.file !== file || !REC.on) return;
-  const min = Math.max(0, +o.minCore || 0), dyeCsv = kind === 'wf' && !!o.dyes;
-  gtRun(JSON.stringify(file, null, 1), min, dyeCsv, { min, vol: GT_VOL, dyeCsv }, REC.disk && REC.disk.dir);
+  const min = Math.max(0, +o.minCore || 0), dyeCsv = kind === 'wf' && !!o.dyes, ph = photOn(o.phot);
+  gtRun(JSON.stringify(file, null, 1), min, dyeCsv, { min, vol: GT_VOL, dyeCsv, photons: photText(ph) }, REC.disk && REC.disk.dir, photRunText(ph));
 }
 // The Record's field in the spec (none: the live field's size, no height)
 const recFieldSpec = () => REC.field ? { size: REC.field.size, height: REC.field.height } : {};
@@ -1618,6 +1622,61 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 const SAVE_DEF = { settings: true, gt: false, minCore: 300, dyes: true };
+// The photon arrivals (docs/ground-truth.md "Photon arrivals"; Simulation/PhotonArrivals.h): a part of the ground truth,
+// Advanced and Expert. on; fmt npy | npz | csv; the light that goes in (dyes, beads, bg: background, free imager and
+// slide, dark: the camera's dark counts); the optional columns (sub: the landing point, src: source and emitter id,
+// wl: wavelength).
+const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, dark: false, sub: false, src: false, wl: false };
+const photOn = p => { const o = Object.assign({}, PHOT_DEF, p || {}); return o.on && document.body.dataset.level !== 'basic' ? o : null; };
+// The run's options (which photons: a run made for them serves any format and columns) and the files' (all of it).
+const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg', 'dark'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none');
+const photText = p => !p ? '' : `${photRunText(p)} format=${['npy', 'npz', 'csv'].includes(p.fmt) ? p.fmt : 'npy'} subpixel=${p.sub ? 1 : 0}` +
+  ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}`;
+// The Save boxes' rows for them (under Ground truth; none at Basic), their state from o, read back, greyed with gt off.
+const photRows = () => document.body.dataset.level === 'basic' ? '' :
+  '<label class="part" id="svPhotRow"><input type="checkbox" id="svPhot"> <b>Photon arrivals</b><span class="s">gt/photons: every ' +
+  'detected photon\'s time and pixel, a dye one photon per excitation-and-decay cycle. Large: up to 50 million photons, ' +
+  'else none (the free DNA-PAINT imager alone is hundreds per pixel per frame)</span></label>' +
+  '<div class="row" id="svPhotOpts"><label for="svPhotFmt">File</label><select id="svPhotFmt"><option value="npy">.npy (NumPy)</option>' +
+  '<option value="npz">.npz (NumPy, a column each)</option><option value="csv">.csv</option></select>' +
+  '<label><input type="checkbox" id="svPhotDyes"> dyes</label><label><input type="checkbox" id="svPhotBeads"> beads</label>' +
+  '<label><input type="checkbox" id="svPhotBg"> background</label><label><input type="checkbox" id="svPhotDark"> dark counts</label></div>' +
+  '<div class="row" id="svPhotCols"><label>Columns</label><span>time, pixel</span>' +
+  '<label><input type="checkbox" id="svPhotSub"> sub-pixel position</label><label><input type="checkbox" id="svPhotSrc"> source and emitter</label>' +
+  '<label><input type="checkbox" id="svPhotWl"> wavelength</label></div>';
+const PHOT_IDS = { on: 'svPhot', dyes: 'svPhotDyes', beads: 'svPhotBeads', bg: 'svPhotBg', dark: 'svPhotDark', sub: 'svPhotSub', src: 'svPhotSrc', wl: 'svPhotWl' };
+function photFill(q, o) {
+  if (!q('#svPhot')) return;
+  const p = Object.assign({}, PHOT_DEF, o.phot || {});
+  for (const [k, id] of Object.entries(PHOT_IDS)) q('#' + id).checked = !!p[k];
+  q('#svPhotFmt').value = p.fmt;
+}
+function photRead(q, o) {
+  const p = Object.assign({}, PHOT_DEF, o.phot || {});
+  if (!q('#svPhot')) return p;
+  for (const [k, id] of Object.entries(PHOT_IDS)) p[k] = q('#' + id).checked;
+  p.fmt = q('#svPhotFmt').value;
+  return p;
+}
+function photSync(q) {
+  if (!q('#svPhot')) return;
+  const gt = q('#svGt').checked, on = gt && q('#svPhot').checked;
+  q('#svPhotRow').style.opacity = gt ? '' : '.5';
+  q('#svPhot').disabled = !gt;
+  for (const id of ['svPhotOpts', 'svPhotCols']) {
+    q('#' + id).style.opacity = on ? '' : '.5';
+    for (const e of q('#' + id).querySelectorAll('input, select')) e.disabled = !on;
+  }
+}
+const PHOT_RUN_IDS = ['#svPhot', '#svPhotDyes', '#svPhotBeads', '#svPhotBg', '#svPhotDark'];
+// A ground truth's README (bytes or a Blob) says when the list was over the limit: its line, or ''.
+async function photRefused(files) {
+  const r = files.find(([n]) => n === 'README.txt');
+  if (!r) return '';
+  const text = r[1] instanceof Blob ? await r[1].text() : new TextDecoder().decode(r[1]);
+  const m = /photons\s+NOT WRITTEN: ([^\n]*)/.exec(text);
+  return m ? m[1] : '';
+}
 const GT_VOL = [10, 10];   // the density stacks' voxel (nm, lateral and axial; finer when it fits 1 GB)
 // The recording's settings file as text (made once per recording: the ground truth's run is keyed by it).
 const playSettingsText = () => {
@@ -1664,6 +1723,7 @@ async function openSave() {
       ? '<label class="part" id="svDyesRow"><input type="checkbox" id="svDyes"> <b>Dye list</b><span class="s">dyes.csv, every ' +
         'dye (large: 100-600 MB)</span></label>'
       : '') +
+    photRows() +
     warn.map(w => `<div class="warn">${esc(w)}</div>`).join('') +
     `<div class="msg" id="svMsg">Movie alone: ${PLAY.saved ? `already saved as ${esc(PLAY.saved)} while recording` : 'a .tif'}. ` +
     'Otherwise a .zip; drop its <code>open_in_napari.py</code> on napari ' +
@@ -1679,8 +1739,13 @@ async function openSave() {
   q('#svGt').disabled = !PLAY.settings;
   if (q('#svMin')) q('#svMin').value = o.minCore;
   if (q('#svDyes')) q('#svDyes').checked = o.dyes;
-  const sync = () => { if (q('#svDyes')) { q('#svDyesRow').style.opacity = q('#svGt').checked ? '' : '.5'; q('#svDyes').disabled = !q('#svGt').checked; } };
+  photFill(q, o);
+  const sync = () => {
+    if (q('#svDyes')) { q('#svDyesRow').style.opacity = q('#svGt').checked ? '' : '.5'; q('#svDyes').disabled = !q('#svGt').checked; }
+    photSync(q);
+  };
   q('#svGt').addEventListener('change', sync);
+  if (q('#svPhot')) q('#svPhot').addEventListener('change', sync);
   sync();
   // The ground truth's run starts while the box is open (Save takes it if the options still fit: L.gtWarm), and again
   // when a change needs another one (a lower threshold, the dye list on); unticked, none.
@@ -1688,15 +1753,16 @@ async function openSave() {
   const warm = () => {
     if (!q('#svGt').checked || !PLAY.settings) return;
     const min = minOf(), dyeCsv = kind === 'wf' && (q('#svDyes') ? q('#svDyes').checked : o.dyes);
-    L.gtWarm(playSettingsText(), min, dyeCsv, { min, vol: GT_VOL, dyeCsv }, PLAY.disk && PLAY.disk.dir);
+    const ph = photOn(photRead(q, o));
+    L.gtWarm(playSettingsText(), min, dyeCsv, { min, vol: GT_VOL, dyeCsv, photons: photText(ph) }, PLAY.disk && PLAY.disk.dir, photRunText(ph));
   };
-  for (const id of ['#svGt', '#svMin', '#svDyes']) if (q(id)) q(id).addEventListener('change', warm);
+  for (const id of ['#svGt', '#svMin', '#svDyes', ...PHOT_RUN_IDS]) if (q(id)) q(id).addEventListener('change', warm);
   warm();
   q('#svCancel').onclick = () => D.closeDialog();
   q('#svGo').onclick = async () => {
     // the box shows the threshold or the dye list, never both: the hidden one keeps its stored value
     const c = { settings: q('#svSet').checked, gt: q('#svGt').checked, dyes: q('#svDyes') ? q('#svDyes').checked : o.dyes,
-      minCore: minOf() };
+      minCore: minOf(), phot: photRead(q, o) };
     store.set('saveOpts', JSON.stringify(c));
     if (kind !== 'wf') c.dyes = false;
     const name = (q('#svName').value.trim() || `insiliscope_live_${PLAY.w}x${PLAY.h}x${PLAY.n}`).replace(/[\\/:*?"<>|]+/g, '_');
@@ -1717,9 +1783,11 @@ async function openSave() {
     }
   };
 }
-// c = {settings, gt, dyes, minCore}; say(text): progress.
+// c = {settings, gt, dyes, minCore, phot}; say(text): progress.
 async function saveRecording(c, name, say = () => {}) {
-  iscTrack('save-tiff', { source: 'record', frames: iscTrack.framesBucket(PLAY.n), settings: !!c.settings, gt: !!c.gt });
+  const ph = c.gt ? photOn(c.phot) : null;
+  let noPhotons = '';
+  iscTrack('save-tiff', { source: 'record', frames: iscTrack.framesBucket(PLAY.n), settings: !!c.settings, gt: !!c.gt, photons: !!ph });
   // (a Record written straight to a file: that file is the TIFF)
   const tif = PLAY.saved ? PLAY.store.file : writeTiff16(PLAY.store.arrays(PLAY.n), PLAY.w, PLAY.h, PLAY.n, PLAY.desc, PLAY.pxUm);
   const bigTiff = tif.size >= 2 ** 32 - 2 ** 26 ? ', a BigTIFF: Fiji with Bio-Formats, napari or tifffile open it' : '';
@@ -1752,10 +1820,12 @@ async function saveRecording(c, name, say = () => {}) {
     const tick = setInterval(show, 500);
     let files;
     try {
-      files = await L.groundTruth({ text: settingsText, min: c.minCore, vol: GT_VOL, dyeCsv: !!c.dyes, dir: PLAY.disk && PLAY.disk.dir },
+      files = await L.groundTruth({ text: settingsText, min: c.minCore, vol: GT_VOL, dyeCsv: !!c.dyes, dir: PLAY.disk && PLAY.disk.dir,
+        photons: photText(ph), photRun: photRunText(ph) },
         (f, stage, info) => { Object.assign(P, { f, stage: stage || 'frames', info }); show(); });
     } finally { clearInterval(tick); }
     for (const [n, b] of files) entries.push({ name: 'gt/' + n, data: b });
+    if (ph) noPhotons = await photRefused(files);
     // the converter only beside the dye list it reads (the stacks need none; the page is also in ☰ › Tools)
     if (files.some(([n]) => n === 'dyes.csv'))
       try { const r = await fetch('voxelize.html'); if (r.ok) entries.push({ name: 'gt/voxelize.html', data: await r.text() }); } catch (e) { /* offline: without it */ }
@@ -1779,7 +1849,7 @@ async function saveRecording(c, name, say = () => {}) {
   const blob = await self.iscZip.zip(entries, PLAY.disk || PLAY.saved ? { blobInline: 64e6 } : {});
   download(blob, name + '.zip');
   self.iscLastSave = { name: name + '.zip', entries: entries.map(e => e.name), blob };   // (the browser test reads it)
-  REC.msg = `saved ${name}.zip (${(blob.size / 1e6).toFixed(1)} MB${bigTiff})`;
+  REC.msg = `saved ${name}.zip (${(blob.size / 1e6).toFixed(1)} MB${bigTiff})` + (noPhotons ? `, without the photon list: ${noPhotons}` : '');
   showInfo();
 }
 // ---- a multi-D Record's Save (2026-11-23): always a .zip of the movie file(s) in the format chosen, index.csv (a row
@@ -1787,7 +1857,9 @@ async function saveRecording(c, name, say = () => {}) {
 // OME-TIFF (default): one file, the frames as taken then one blank frame every blank plane's page points at (no copy);
 // an Image per position, XYTZC. ImageJ: a hyperstack per position (C x Z x T, c fastest; ImageJ reads the pages back
 // to back, so each file is a Blob of the frames in that order, blank frames where a cell is short). Flat: the frames
-// as taken. No ground truth for a plan yet (a run of blocks is not one movie job).
+// as taken. Ground truth (2026-11-29): the plan's settings file (the live sample's history, the plan's blocks its
+// recorded runs) rendered again with the sink on, as a "continue the live sample" Record's: gt/ with frames.csv (a row
+// per frame taken: index.csv's "frame taken"), the localizations or density stacks, and the photon arrivals.
 const PLAN_FORMATS = [['ome', 'OME-TIFF', 'movie.ome.tif: one file, a series per position (C, Z, T); Fiji (Bio-Formats), napari, tifffile'],
   ['imagej', 'ImageJ hyperstack per position', '<position>.tif: C × Z × T each; Fiji / ImageJ open them as hyperstacks'],
   ['flat', 'One flat stack', 'movie.tif: every frame in the order taken; index.csv says what each page is']];
@@ -1803,8 +1875,11 @@ function openSavePlan() {
     `<label class="part"><input type="checkbox" checked disabled> <b>Index</b><span class="s">index.csv, a row per page: position, z, channel, t, block, time, blank</span></label>` +
     '<label class="part"><input type="checkbox" id="svSet"> <b>Settings file</b><span class="s">settings.isc.json: the settings, the plan and the ' +
     'sample\'s light (☰ › Load)</span></label>' +
+    '<label class="part"><input type="checkbox" id="svGt"> <b>Ground truth</b><span class="s">gt/: frames.csv (a row per frame taken), ' +
+    'localizations.csv or density stacks. Computed on save; takes a while</span></label>' +
+    photRows() +
     `<div class="msg">${L0.P.length} position${L0.P.length > 1 ? 's' : ''} × ${L0.Z.length} z × ${L0.C.length} channel${L0.C.length > 1 ? 's' : ''} × up to ${L0.T} frames` +
-    ` (${PLAY.n} recorded${PLAY.n < PLAY.plan.blocks.reduce((s, b) => s + b.frames, 0) ? ', stopped early' : ''}). No ground truth for a plan yet. Saved as a .zip.</div>` +
+    ` (${PLAY.n} recorded${PLAY.n < PLAY.plan.blocks.reduce((s, b) => s + b.frames, 0) ? ', stopped early' : ''}). Saved as a .zip.</div>` +
     '<progress id="svBar" max="1" hidden style="width:100%"></progress>' +
     '<div class="row"><span class="sp"></span><button id="svCancel">Cancel</button><button id="svGo">Save</button></div>');
   const q = s => box.querySelector(s);
@@ -1813,16 +1888,29 @@ function openSavePlan() {
   const note = () => { q('#svFmtNote').textContent = PLAN_FORMATS.find(f => f[0] === q('#svFmt').value)[2]; };
   q('#svFmt').addEventListener('change', note);
   note();
-  q('#svSet').checked = saveOpts().settings && !!PLAY.settings;
+  const o = saveOpts();
+  q('#svSet').checked = o.settings && !!PLAY.settings;
   q('#svSet').disabled = !PLAY.settings;
+  q('#svGt').checked = o.gt && !!PLAY.settings;
+  q('#svGt').disabled = !PLAY.settings;
+  photFill(q, o);
+  const sync = () => photSync(q);
+  q('#svGt').addEventListener('change', sync);
+  if (q('#svPhot')) q('#svPhot').addEventListener('change', sync);
+  sync();
   q('#svCancel').onclick = () => D.closeDialog();
   q('#svGo').onclick = async () => {
-    const c = { settings: q('#svSet').checked, format: q('#svFmt').value };
+    const c = { settings: q('#svSet').checked, format: q('#svFmt').value, gt: q('#svGt').checked, minCore: o.minCore, phot: photRead(q, o) };
     store.set('saveFormat', c.format);
+    store.set('saveOpts', JSON.stringify({ ...o, settings: c.settings, gt: c.gt, phot: c.phot }));
     const name = (q('#svName').value.trim() || name0).replace(/[\\/:*?"<>|]+/g, '_');
     q('#svGo').disabled = true;
     try {
-      await savePlan(c, name, t => { q('#svFmtNote').textContent = t; q('#svBar').hidden = false; q('#svBar').removeAttribute('value'); });
+      await savePlan(c, name, (t, fr) => {
+        q('#svFmtNote').textContent = t;
+        q('#svBar').hidden = false;
+        if (fr === null || fr === undefined) q('#svBar').removeAttribute('value'); else q('#svBar').value = fr;
+      });
       D.closeDialog();
     } catch (e) {
       q('#svBar').hidden = true;
@@ -1831,10 +1919,12 @@ function openSavePlan() {
     }
   };
 }
-// c = {settings, format}
+// c = {settings, format, gt, minCore, phot}
 async function savePlan(c, name, say = () => {}) {
   const M = self.ISC_MDA, P = PLAY.plan, n = PLAY.n, px = PLAY.w * PLAY.h, st = PLAY.store;
-  iscTrack('save-tiff', { source: 'record', frames: iscTrack.framesBucket(n), settings: !!c.settings, gt: false, plan: c.format });
+  const gt = !!c.gt && !!PLAY.settings, ph = gt ? photOn(c.phot) : null;
+  let noPhotons = '';
+  iscTrack('save-tiff', { source: 'record', frames: iscTrack.framesBucket(n), settings: !!c.settings, gt, photons: !!ph, plan: c.format });
   const Lay = M.layout(P.blocks, n, P.plan.positions), files = M.files(Lay, c.format), blank = new Uint16Array(px);
   const extra = [`insiliscope.version=${self.ISC_VERSION || ''}`, `insiliscope.recorded=${new Date().toISOString()}`,
     'insiliscope.plan=a multi-D Record: index.csv says each page\'s position, z, channel, time'];
@@ -1855,6 +1945,18 @@ async function savePlan(c, name, say = () => {}) {
   }
   entries.push({ name: 'index.csv', data: M.indexCsv(Lay, P.blocks, files, P.place) });
   if (c.settings && PLAY.settings) entries.push({ name: 'settings.isc.json', data: playSettingsText() });
+  if (gt) {
+    // The plan's ground truth: its settings file's runs rendered again with the sink on (L.groundTruth).
+    const t0 = performance.now();
+    const files = await L.groundTruth({ text: playSettingsText(), min: Math.max(0, +c.minCore || 0), vol: GT_VOL, dyeCsv: false,
+      dir: PLAY.disk && PLAY.disk.dir, photons: photText(ph), photRun: photRunText(ph) },
+      (fr, stage, info) => say(`Ground truth: ${stage === 'setup' ? 'preparing' : stage === 'files' ? 'writing files'
+        : `frame ${info && info.frame || Math.round(fr * n)} of ${info && info.frames || n}`} (${Math.round((performance.now() - t0) / 1000)} s)`,
+        stage && stage !== 'frames' && stage !== 'ground truth' ? null : fr));
+    for (const [nm, b] of files) entries.push({ name: 'gt/' + nm, data: b });
+    if (ph) noPhotons = await photRefused(files);
+    say('Packing ...');
+  }
   entries.push({ name: 'README.txt', data: `inSiliScope multi-D recording ${name}, saved ${new Date().toISOString()} (viewer ${self.ISC_VERSION || ''}).\n\n` +
     `${n} frames of ${PLAY.w} x ${PLAY.h} px, 16-bit, ${+(PLAY.pxUm * 1000).toFixed(2)} nm pixels, one continuing live sample.\n` +
     `${Lay.P.length} position(s) x ${Lay.Z.length} z x ${Lay.C.length} channel(s) x up to ${Lay.T} frames; blank planes where a ` +
@@ -1863,11 +1965,12 @@ async function savePlan(c, name, say = () => {}) {
     'index.csv          a row per page of every file: position, x/y/z (um), z index, channel, t, block, frame in block, frame taken, ' +
     'exposure (ms), the sample\'s time (s), padding, the block\'s settings\n' +
     'channels:\n' + Lay.C.map((ch, i) => `  ${i}: ${ch.name}`).join('\n') + '\n' +
-    (c.settings && PLAY.settings ? 'settings.isc.json  the settings, the plan and the sample\'s light: ☰ › Load in the viewer\n' : '') });
+    (c.settings && PLAY.settings ? 'settings.isc.json  the settings, the plan and the sample\'s light: ☰ › Load in the viewer\n' : '') +
+    (gt ? 'gt/                the ground truth (gt/README.txt); its frames are the frames taken, in order (index.csv: frame taken)\n' : '') });
   const blob = await self.iscZip.zip(entries, PLAY.disk ? { blobInline: 64e6 } : {});
   download(blob, name + '.zip');
   self.iscLastSave = { name: name + '.zip', entries: entries.map(e => e.name), blob };   // (the browser test reads it)
-  REC.msg = `saved ${name}.zip (${(blob.size / 1e6).toFixed(1)} MB)`;
+  REC.msg = `saved ${name}.zip (${(blob.size / 1e6).toFixed(1)} MB)` + (noPhotons ? `, without the photon list: ${noPhotons}` : '');
   showInfo();
 }
 $('lv_playSave').addEventListener('click', openSave);

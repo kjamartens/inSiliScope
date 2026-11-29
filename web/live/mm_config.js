@@ -3269,6 +3269,7 @@ self.ISC_MM_TIERS = {
 "CellField.Microtubules_DyeExtCoeff": "Expert",
 "CellField.Microtubules_DyeFluorescentPct": "Expert",
 "CellField.Microtubules_DyeInitialOnSec": "Expert",
+"CellField.Microtubules_DyeLifetimeNs": "Expert",
 "CellField.Microtubules_DyeOffSec": "Expert",
 "CellField.Microtubules_DyeOnSec": "Expert",
 "CellField.Microtubules_DyePhotonBudget": "Expert",
@@ -3319,6 +3320,7 @@ self.ISC_MM_TIERS = {
 "CellField.NuclearLamina_DyeExtCoeff": "Expert",
 "CellField.NuclearLamina_DyeFluorescentPct": "Expert",
 "CellField.NuclearLamina_DyeInitialOnSec": "Expert",
+"CellField.NuclearLamina_DyeLifetimeNs": "Expert",
 "CellField.NuclearLamina_DyeOffSec": "Expert",
 "CellField.NuclearLamina_DyeOnSec": "Expert",
 "CellField.NuclearLamina_DyePhotonBudget": "Expert",
@@ -3353,6 +3355,7 @@ self.ISC_MM_TIERS = {
 "CellField.NuclearPores_DyeExtCoeff": "Expert",
 "CellField.NuclearPores_DyeFluorescentPct": "Expert",
 "CellField.NuclearPores_DyeInitialOnSec": "Expert",
+"CellField.NuclearPores_DyeLifetimeNs": "Expert",
 "CellField.NuclearPores_DyeOffSec": "Expert",
 "CellField.NuclearPores_DyeOnSec": "Expert",
 "CellField.NuclearPores_DyePhotonBudget": "Expert",
@@ -3419,11 +3422,13 @@ self.ISC_MM_TIERS = {
 "Fluorophores.Dye1_ExtCoeff": "Expert",
 "Fluorophores.Dye1_FluorescentPct": "Expert",
 "Fluorophores.Dye1_InitialOnSec": "Expert",
+"Fluorophores.Dye1_LifetimeNs": "Expert",
 "Fluorophores.Dye1_OffSec": "Expert",
 "Fluorophores.Dye1_OnSec": "Expert",
 "Fluorophores.Dye1_PhotonBudget": "Expert",
 "Fluorophores.Dye1_PhotonCv": "Expert",
 "Fluorophores.Dye1_PreExtCoeff": "Expert",
+"Fluorophores.Dye1_PreLifetimeNs": "Expert",
 "Fluorophores.Dye1_PrePhotonBudget": "Expert",
 "Fluorophores.Dye1_PreQy": "Expert",
 "Fluorophores.Dye1_Primed": "Expert",
@@ -3439,11 +3444,13 @@ self.ISC_MM_TIERS = {
 "Fluorophores.Dye2_ExtCoeff": "Expert",
 "Fluorophores.Dye2_FluorescentPct": "Expert",
 "Fluorophores.Dye2_InitialOnSec": "Expert",
+"Fluorophores.Dye2_LifetimeNs": "Expert",
 "Fluorophores.Dye2_OffSec": "Expert",
 "Fluorophores.Dye2_OnSec": "Expert",
 "Fluorophores.Dye2_PhotonBudget": "Expert",
 "Fluorophores.Dye2_PhotonCv": "Expert",
 "Fluorophores.Dye2_PreExtCoeff": "Expert",
+"Fluorophores.Dye2_PreLifetimeNs": "Expert",
 "Fluorophores.Dye2_PrePhotonBudget": "Expert",
 "Fluorophores.Dye2_PreQy": "Expert",
 "Fluorophores.Dye2_Primed": "Expert",
@@ -3459,11 +3466,13 @@ self.ISC_MM_TIERS = {
 "Fluorophores.Dye3_ExtCoeff": "Expert",
 "Fluorophores.Dye3_FluorescentPct": "Expert",
 "Fluorophores.Dye3_InitialOnSec": "Expert",
+"Fluorophores.Dye3_LifetimeNs": "Expert",
 "Fluorophores.Dye3_OffSec": "Expert",
 "Fluorophores.Dye3_OnSec": "Expert",
 "Fluorophores.Dye3_PhotonBudget": "Expert",
 "Fluorophores.Dye3_PhotonCv": "Expert",
 "Fluorophores.Dye3_PreExtCoeff": "Expert",
+"Fluorophores.Dye3_PreLifetimeNs": "Expert",
 "Fluorophores.Dye3_PrePhotonBudget": "Expert",
 "Fluorophores.Dye3_PreQy": "Expert",
 "Fluorophores.Dye3_Primed": "Expert",
@@ -3535,6 +3544,7 @@ self.ISC_MM_TIERS = {
 "Nanorulers.Docking_DyeExtCoeff": "Expert",
 "Nanorulers.Docking_DyeFluorescentPct": "Expert",
 "Nanorulers.Docking_DyeInitialOnSec": "Expert",
+"Nanorulers.Docking_DyeLifetimeNs": "Expert",
 "Nanorulers.Docking_DyeOffSec": "Expert",
 "Nanorulers.Docking_DyeOnSec": "Expert",
 "Nanorulers.Docking_DyePhotonBudget": "Expert",
@@ -7242,6 +7252,15 @@ self.ISC_MM_CFG = {
 },
 {
 "dev": "CellField",
+"prop": "Microtubules_DyeLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"mt-dye.lifetime-ns": null
+}
+},
+{
+"dev": "CellField",
 "prop": "NuclearPores_DyeFluorescentPct",
 "tier": "Expert",
 "kind": "num",
@@ -7355,6 +7374,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "npc-dye.photon-budget": null
+}
+},
+{
+"dev": "CellField",
+"prop": "NuclearPores_DyeLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"npc-dye.lifetime-ns": null
 }
 },
 {
@@ -7475,6 +7503,15 @@ self.ISC_MM_CFG = {
 }
 },
 {
+"dev": "CellField",
+"prop": "NuclearLamina_DyeLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"lamin-dye.lifetime-ns": null
+}
+},
+{
 "dev": "Nanorulers",
 "prop": "Docking_DyeFluorescentPct",
 "tier": "Expert",
@@ -7589,6 +7626,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "ruler-dye.photon-budget": null
+}
+},
+{
+"dev": "Nanorulers",
+"prop": "Docking_DyeLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"ruler-dye.lifetime-ns": null
 }
 },
 {
@@ -7710,6 +7756,15 @@ self.ISC_MM_CFG = {
 },
 {
 "dev": "Fluorophores",
+"prop": "Dye1_LifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye1.lifetime-ns": null
+}
+},
+{
+"dev": "Fluorophores",
 "prop": "Dye1_PreQy",
 "tier": "Expert",
 "kind": "num",
@@ -7724,6 +7779,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "dye1.pre-ext-coeff": null
+}
+},
+{
+"dev": "Fluorophores",
+"prop": "Dye1_PreLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye1.pre-lifetime-ns": null
 }
 },
 {
@@ -7881,6 +7945,15 @@ self.ISC_MM_CFG = {
 },
 {
 "dev": "Fluorophores",
+"prop": "Dye2_LifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye2.lifetime-ns": null
+}
+},
+{
+"dev": "Fluorophores",
 "prop": "Dye2_PreQy",
 "tier": "Expert",
 "kind": "num",
@@ -7895,6 +7968,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "dye2.pre-ext-coeff": null
+}
+},
+{
+"dev": "Fluorophores",
+"prop": "Dye2_PreLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye2.pre-lifetime-ns": null
 }
 },
 {
@@ -8052,6 +8134,15 @@ self.ISC_MM_CFG = {
 },
 {
 "dev": "Fluorophores",
+"prop": "Dye3_LifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye3.lifetime-ns": null
+}
+},
+{
+"dev": "Fluorophores",
 "prop": "Dye3_PreQy",
 "tier": "Expert",
 "kind": "num",
@@ -8066,6 +8157,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "dye3.pre-ext-coeff": null
+}
+},
+{
+"dev": "Fluorophores",
+"prop": "Dye3_PreLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"dye3.pre-lifetime-ns": null
 }
 },
 {

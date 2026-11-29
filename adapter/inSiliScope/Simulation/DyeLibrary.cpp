@@ -238,7 +238,7 @@ const std::vector<std::string>& DyeFieldNames()
    static const std::vector<std::string> v = {
       "fluorescent-pct", "qy", "ext-coeff", "pre-qy", "pre-ext-coeff", "ex-peak-nm", "em-peak-nm", "ex-width-nm",
       "em-width-nm", "on-sec", "off-sec", "bleach-prob", "photon-cv", "initial-on-sec", "activation-405",
-      "spont-activation", "primed", "photon-budget", "pre-photon-budget",
+      "spont-activation", "primed", "photon-budget", "pre-photon-budget", "lifetime-ns", "pre-lifetime-ns",
    };
    return v;
 }
@@ -259,6 +259,23 @@ bool ApplyField(DyeData& d, int mode, const std::string& k, double v, std::strin
          return false;
       }
       (k == "qy" || k == "pre-qy" ? st.qy : st.extCoeff) = v;
+      return true;
+   }
+   if (k == "lifetime-ns" || k == "pre-lifetime-ns")
+   {
+      const bool pre = k.compare(0, 4, "pre-") == 0;
+      StateData& st = pre ? d.pre : d.main;
+      if (!st.present)
+      {
+         err = std::string(d.name) + " has no " + (pre ? "pre" : "main") + " state ('" + k + "')";
+         return false;
+      }
+      if (!(v > 0))
+      {
+         err = "'" + k + "' must be above 0";
+         return false;
+      }
+      st.lifetimeNs = v;
       return true;
    }
    if (k == "ex-peak-nm" || k == "em-peak-nm" || k == "ex-width-nm" || k == "em-width-nm")
@@ -402,6 +419,7 @@ bool StatePhotophysics(const StateData& st, const LightPath& lp, StatePhysics& o
    out.lambdaNm = std::isfinite(det.lambdaNm) ? det.lambdaNm : st.emMaxNm;
    out.detectedPerSec = kEm * lp.eta * det.fraction;
    out.color = st.emHex;
+   out.lifetimeSec = Given(st.lifetimeNs) ? st.lifetimeNs * 1e-9 : 0.0;
    return true;
 }
 
