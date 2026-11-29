@@ -55,6 +55,9 @@ constexpr double kAvogadro = 6.02214076e23;
 constexpr double kMaxGridFloats = 400e6;
 // The z column dye tiles cover (world um): every cell of the model sits in it.
 constexpr double kColumnMinUm = -5.0, kColumnMaxUm = 50.0;
+// A tile's counts over its whole column in one pass while that grid is at most this many cells (9 MB of floats: the
+// default 100 nm planes; finer planes take the histogram first, as before).
+constexpr size_t kOnePassCells = 2400000;
 const double kPi = 3.14159265358979323846;
 
 size_t DefaultTileBudget()
@@ -384,6 +387,50 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
       err = "WideField: too many z planes (raise the plane thickness)";
       return false;
    }
+   const size_t n2All = static_cast<size_t>(kTile) * kTile;
+   t.bytes = sizeof(Tile);
+   if (static_cast<size_t>(nH) * n2All <= kOnePassCells)
+   {
+      // One pass per population over the column's whole height (2026-11-29; the second one's walk is the core's
+      // memo of the first, the window being the same): the height histogram first and then each population over
+      // the planes it found were three walks of the tile's dye blocks -- most of a large field's cold start. The
+      // planes are the same: plane k is [k dz, (k + 1) dz) either way, and no dye lies on a plane's edge (the dye
+      // lattice's phase, core dyes at (g + kPhase) / 1e4 um).
+      thread_local std::vector<float> all;
+      all.resize(n2All * static_cast<size_t>(nH));
+      for (int pop = 0; pop < 2; ++pop)
+      {
+         const int mask = pop == 0 ? bleachingMask : persistentMask;
+         long c = 0;
+         if (mask)
+            c = src.Density3d(x0, y0, x1, y1, kLo * dz, kHi * dz, kTile, kTile, static_cast<int>(nH), mask, all.data());
+         if (c < 0)
+         {
+            err = "WideField: dye density query failed";
+            return false;
+         }
+         (pop == 0 ? t.nBleaching : t.nPersistent) = c;
+         if (c == 0)
+            continue;
+         for (long i = 0; i < nH; ++i)
+         {
+            const float* row = all.data() + static_cast<size_t>(i) * n2All;
+            for (size_t cell = 0; cell < n2All; ++cell)
+            {
+               const float v = row[cell];
+               if (v == 0.0f)
+                  continue;
+               WidefieldSparsePlane& pl = t.planes[kLo + i];
+               pl.cell[pop].push_back(static_cast<uint32_t>(cell));
+               pl.count[pop].push_back(v);
+            }
+         }
+      }
+      for (const auto& kv : t.planes)
+         for (int pop = 0; pop < 2; ++pop)
+            t.bytes += kv.second.cell[pop].size() * (sizeof(uint32_t) + sizeof(float)) + 64;
+      return true;
+   }
    std::vector<float> hist(static_cast<size_t>(nH));
    const long n = src.Density3d(x0, y0, x1, y1, kLo * dz, kHi * dz, 1, 1, static_cast<int>(nH),
                                 bleachingMask | persistentMask, hist.data());
@@ -392,7 +439,6 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
       err = "WideField: dye density query failed";
       return false;
    }
-   t.bytes = sizeof(Tile);
    if (n == 0)
       return true;
    long first = 0, last = nH - 1;

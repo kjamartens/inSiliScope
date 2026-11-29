@@ -307,6 +307,9 @@ bool SampleSource::Sites(double x0, double y0, double x1, double y1, double zMin
 {
    if (!world_)
       return false;
+   // (The room the vector has, not what the last call left in it: a caller that asks strip after strip into one
+   // vector had every strip larger than the one before queried twice, once to learn its size.)
+   out.resize(out.capacity() - out.capacity() % ISC_SITE_STRIDE);
    int32_t cap = static_cast<int32_t>(out.size() / ISC_SITE_STRIDE);
    for (;;)
    {

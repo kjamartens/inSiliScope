@@ -2639,7 +2639,7 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
    ix.rect[2] = static_cast<double>(bx0 + nbx);
    ix.rect[3] = static_cast<double>(by0 + nby);
    std::vector<double> rows;
-   std::vector<uint32_t> key, at, pos;
+   std::vector<uint32_t> key, at, runHist;
    std::vector<size_t> base;   // per structure: its first slot in this strip, less at[] of its first bin
    size_t dyes = 0;
    double sitesSec = 0;
@@ -2663,20 +2663,52 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
          ix.s.emplace_back();
          ix.s.back().start.assign(static_cast<size_t>(c0 * nby) + 1, 0);
       }
-      // By (structure, bin) (counting sort), then each bin by height.
+      // By (structure, bin) (counting sort), then each bin by height. In runs of rows (2026-11-29, on all cores when
+      // parallel): each run counts its keys, a run's rows go after the earlier runs' of the same key -- the slots
+      // the one loop over the rows gave.
       key.resize(n);
       at.assign(nst * nb + 1, 0);
-      for (size_t i = 0; i < n; ++i)
+      constexpr size_t kRun = 1 << 16;
+      const size_t nRuns = (n + kRun - 1) / kRun, nk = nst * nb;
+      runHist.assign(nRuns * nk, 0);
+      std::atomic<bool> bad{ false };
+      auto countRun = [&](size_t c) {
+         uint32_t* h = runHist.data() + c * nk;
+         const size_t e = std::min(n, (c + 1) * kRun);
+         for (size_t i = c * kRun; i < e; ++i)
+         {
+            const double* r = &rows[i * ISC_SITE_STRIDE];
+            const long bx = static_cast<long>(std::floor(r[0])) - bx0 - c0;
+            const long by = static_cast<long>(std::floor(r[1])) - by0;
+            if (bx < 0 || bx >= c1 - c0 || by < 0 || by >= nby)
+            {
+               bad.store(true);   // (the core's filter says it cannot be)
+               return;
+            }
+            key[i] = static_cast<uint32_t>(static_cast<size_t>(r[4]) * nb + static_cast<size_t>(bx * nby + by));
+            h[key[i]]++;
+         }
+      };
+      if (parallel)
+         ParallelFor(static_cast<unsigned>(nRuns), [&](unsigned c) { countRun(c); });
+      else
+         for (size_t c = 0; c < nRuns; ++c)
+            countRun(c);
+      if (bad.load())
+         return false;
+      // (a run's histogram becomes its keys' first slots, relative to the key's first)
+      for (size_t k = 0; k < nk; ++k)
       {
-         const double* r = &rows[i * ISC_SITE_STRIDE];
-         const long bx = static_cast<long>(std::floor(r[0])) - bx0 - c0;
-         const long by = static_cast<long>(std::floor(r[1])) - by0;
-         if (bx < 0 || bx >= c1 - c0 || by < 0 || by >= nby)
-            return false;   // (the core's filter says it cannot be)
-         key[i] = static_cast<uint32_t>(static_cast<size_t>(r[4]) * nb + static_cast<size_t>(bx * nby + by));
-         at[key[i] + 1]++;
+         uint32_t sum = 0;
+         for (size_t c = 0; c < nRuns; ++c)
+         {
+            const uint32_t v = runHist[c * nk + k];
+            runHist[c * nk + k] = sum;
+            sum += v;
+         }
+         at[k + 1] = sum;
       }
-      for (size_t k = 0; k < nst * nb; ++k)
+      for (size_t k = 0; k < nk; ++k)
          at[k + 1] += at[k];
       base.resize(nst);
       for (size_t st = 0; st < nst; ++st)
@@ -2685,13 +2717,21 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
          base[st] = d.v.size();   // + at[k] - at[st nb] = bin k's first slot
          d.v.resize(d.v.size() + (at[(st + 1) * nb] - at[st * nb]));
       }
-      pos.assign(at.begin(), at.end() - 1);
-      for (size_t i = 0; i < n; ++i)
-      {
-         const double* r = &rows[i * ISC_SITE_STRIDE];
-         const size_t st = key[i] / nb;
-         ix.s[st].v[base[st] + pos[key[i]]++ - at[st * nb]] = { r[2], r[0], r[1] };
-      }
+      auto placeRun = [&](size_t c) {
+         uint32_t* h = runHist.data() + c * nk;
+         const size_t e = std::min(n, (c + 1) * kRun);
+         for (size_t i = c * kRun; i < e; ++i)
+         {
+            const double* r = &rows[i * ISC_SITE_STRIDE];
+            const size_t st = key[i] / nb;
+            ix.s[st].v[base[st] + at[key[i]] + h[key[i]]++ - at[st * nb]] = { r[2], r[0], r[1] };
+         }
+      };
+      if (parallel)
+         ParallelFor(static_cast<unsigned>(nRuns), [&](unsigned c) { placeRun(c); });
+      else
+         for (size_t c = 0; c < nRuns; ++c)
+            placeRun(c);
       auto sortBins = [&](size_t k0, size_t k1) {
          for (size_t k = k0; k < k1; ++k)
          {
