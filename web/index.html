@@ -4762,7 +4762,7 @@ function iscEngine(M) {
     warmFlags = d;   // (the page's gpuFlags: a live frame's too, below)
     if (!splatBackend && M._isc_gpu_splat && self.IscSplatGpu && self.ISC_SPLAT_WGSL && self.IscWfGpu && self.ISC_WF_WGSL) {
       if (!wfHost) wfHost = self.IscWfGpu.create(self.ISC_WF_WGSL, !!d.gpuAnyAdapter);
-      splatBackend = wfHost.then(host => host && self.IscSplatGpu.create(host.device, [self.ISC_SPLAT_WGSL, self.ISC_WF_WGSL], host.adapterInfo || 'WebGPU'))
+      splatBackend = wfHost.then(host => host && self.IscSplatGpu.create(host.device, d.wfGpuLive ? [self.ISC_SPLAT_WGSL, self.ISC_WF_WGSL] : self.ISC_SPLAT_WGSL, host.adapterInfo || 'WebGPU'))
         .catch(e => { console.warn('the blink splat on the CPU:', e.message || e); return null; });
     }
     return splatBackend || Promise.resolve(null);
@@ -5096,17 +5096,17 @@ function iscEngine(M) {
       }
       // A live frame's blinks and noise on WebGPU too (2026-11-29; LiveScope's HostNoise): the splat installed before
       // the worker's first live frame, by the flags its GPU was made ready with (none with ?gpu=0: the CPU).
+      // The live frames do not wait for it (2026-11-29: the pipelines' compile held the second live frame of a
+      // page back ~3 s; the first frame is under way before the GPU is asked for): they are the CPU's until it is in.
       if (d.type === 'live' && !liveSplat && warmFlags) {
         liveSplat = true;
-        // ... and, asked for with ?wfgpu=live (gpuFlags' wfGpuLive), the mean-field scenes' convolutions
-        // (isc_gpu_wf_live: the module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a
-        // WideField focus step took twice the threaded CPU's time (Iris Xe, 2026-11-29: ~410 + ~1170 ms against
-        // ~180 + ~650 ms; every bleach-basis image uploads and transforms all its planes, and reads back through
-        // two canvas passes).
-        return splatGpu(warmFlags).then(() => {
+        // With ?wfgpu=live (gpuFlags' wfGpuLive) the mean-field scenes' convolutions too (isc_gpu_wf_live: the
+        // module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
+        // twice the threaded CPU's time (Iris Xe, 2026-11-29: ~410 + ~1170 ms against ~180 + ~650 ms; every
+        // bleach-basis image uploads and transforms all its planes, and reads back through two canvas passes).
+        splatGpu(warmFlags).then(() => {
           if (M._isc_gpu_wf_live) M._isc_gpu_wf_live(M.iscGpu && !warmFlags.noGpu && !warmFlags.noWfGpu && warmFlags.wfGpuLive ? 1 : 0);
-          return handle(d, post);
-        });
+        }).catch(e => console.warn('live frames on the CPU:', e && e.message || e));
       }
       if (d.type === 'live') return liveFrame(d, post);
       if (d.type === 'live-prefetch') {

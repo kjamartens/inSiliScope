@@ -41,6 +41,8 @@ await runViewer('viewer live GPU', {
     await open(query);
     await page.evaluate(() => document.getElementById('lv_live').click());
     await page.waitForFunction(n => liveState.frames >= n, FRAMES, { timeout: 150000 });
+    // (live starts on the CPU and moves to the GPU once its pipelines are compiled: wait for it)
+    if (!/gpu=0/.test(query)) await page.waitForFunction(() => /GPU/.test(JSON.stringify(liveState.paths || '')), null, { timeout: 60000 }).catch(() => {});
     const r = await page.evaluate(async () => {
       const L = liveState, ms = [], f0 = L.frames;
       while (L.frames < f0 + 10) { const f = L.frames; await new Promise(r => setTimeout(r, 5)); if (L.frames !== f) ms.push(L.ms); }
@@ -61,6 +63,9 @@ await runViewer('viewer live GPU', {
       document.getElementById('lv_live').click();
     });
     await page.waitForFunction(() => liveState.frames >= 8, null, { timeout: 150000 });
+    if (/wfgpu=live/.test(query)) await page.waitForFunction(() => liveState.wfGpu === 2, null, { timeout: 60000 }).catch(() => {});
+    // a fresh sample from here on in both runs (the wait above lit the sample for a time of its own)
+    await page.evaluate(async () => { const f = liveState.frames; document.getElementById('lv_fresh').click(); while (liveState.frames < f + 8) await new Promise(r => setTimeout(r, 20)); });
     const r = await page.evaluate(async () => {
       const L = liveState, z = document.getElementById('mv_z'), z0 = +z.value, ms = [];
       for (let k = 1; k <= 3; k++) {
