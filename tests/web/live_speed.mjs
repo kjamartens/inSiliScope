@@ -17,7 +17,7 @@ import { loadWasmScope } from '../parity/wasm_scope.mjs';
 
 const args = process.argv.slice(2);
 let modulePath = new URL('../../web/insiliscope_module.js', import.meta.url);
-let frames = 60, profile = false, hash = false, mt = null, xstep = 0, x0 = 0, xfrom = 0, xevery = 1, slowMs = 0, paceMs = 0, prefetchUm = 0, zstep = 0, z0 = 0.5, maxSteps = Infinity, ystep = 0, y0 = 0, dump = null;
+let frames = 60, profile = false, hash = false, mt = null, xstep = 0, x0 = 0, xfrom = 0, xevery = 1, slowMs = 0, paceMs = 0, prefetchUm = 0, zstep = 0, z0 = 0.5, maxSteps = Infinity, ystep = 0, y0 = 0, dump = null, prefetchTiles = false;
 const spec = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--module') modulePath = args[++i];
@@ -38,6 +38,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--dump') { dump = args[++i]; writeFileSync(dump, new Uint8Array(0)); }
   else if (args[i] === '--y0') y0 = +args[++i];
   else if (args[i] === '--prefetch') prefetchUm = +args[++i];
+  else if (args[i] === '--prefetch-tiles') { prefetchUm = +args[++i]; prefetchTiles = true; }   // the dye tiles ahead (isc_live_prefetch_tiles)
   else spec.push(args[i]);
 }
 const M = mt ? await createRequire(import.meta.url)(path.resolve(mt))()
@@ -60,7 +61,7 @@ for (let f = 0; f < frames; f++) {
   let pf = 0;
   if (prefetchUm > 0 && paceMs > dt + 2) {   // a paced live loop's spare time spent warming around the FOV
     const tp = performance.now();
-    M._isc_live_prefetch(sp, prefetchUm, paceMs - dt - 2);
+    (prefetchTiles ? M._isc_live_prefetch_tiles : M._isc_live_prefetch)(sp, prefetchUm, paceMs - dt - 2);
     pf = performance.now() - tp;
   }
   let line = `frame ${String(f).padStart(3)}  ${dt.toFixed(1).padStart(8)} ms  (prefetch ${pf.toFixed(1)} ms)`;
@@ -78,7 +79,7 @@ for (let f = 0; f < frames; f++) {
   if (slowMs && dt > slowMs && M._isc_live_profile_json) {   // the phases of a slow frame
     const j = JSON.parse(M.UTF8ToString(M._isc_live_profile_json()));
     const rows = Object.entries(j.phases).filter(([, v]) => v.totalMs > 2).sort((a, b) => b[1].totalMs - a[1].totalMs);
-    console.log('     ' + rows.slice(0, 6).map(([k, v]) => `${k} ${v.totalMs.toFixed(0)}`).join(', '));
+    console.log('     ' + rows.slice(0, +(process.env.ISC_SLOW_ROWS || 6)).map(([k, v]) => `${k} ${v.totalMs.toFixed(0)}`).join(', '));
   }
 }
 const tenth = Math.max(1, Math.floor(frames / 10)), parts = [];

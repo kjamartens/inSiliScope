@@ -1034,6 +1034,16 @@ ISC_API int32_t isc_live_prefetch(const char* spec, double marginUm, double budg
       return 0;
    return g_live.Prefetch(s, marginUm, budgetMs) ? 1 : 0;
 }
+// The live loop's spare time (2026-11-29, web/live/live.js's live-prefetch job): the mean-field scenes' dye tiles within
+// marginUm of the spec's FOV (LiveScope::PrefetchTiles). 1 when none is missing, else 0 (the budget ran out).
+ISC_API int32_t isc_live_prefetch_tiles(const char* spec, double marginUm, double budgetMs)
+{
+   std::string err;
+   sim::ScopeSpec s;
+   if (!sim::ParseScopeSpec(spec ? spec : "", s, err))
+      return 1;
+   return g_live.PrefetchTiles(s, marginUm, budgetMs) ? 1 : 0;
+}
 // A saved session's light replayed (LiveScope::Advance: what isc_live_frames(spec, n, countLight) does to the sample,
 // without rendering). 0, or -1 (message in errOut). isc_live_time(): the sample's time (s since the world was made).
 ISC_API int32_t isc_live_advance(const char* spec, int32_t n, int32_t countLight, char* errOut, int32_t errCap)

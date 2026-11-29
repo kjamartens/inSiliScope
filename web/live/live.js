@@ -315,6 +315,7 @@ function worker() {
   if (L.worker) return L.worker;
   if (!genWorkers.ok) return null;
   L.worker = spawnGenWorker({ mt: true, remote: 'live', gpuWarm: true });   // (the threaded module where the page is cross-origin isolated)
+  L.pfBusy = false; L.pfDone = null;   // (the tiles ahead, prefetchAround: a new worker has none)
   L.worker.onmessage = e => onResult(e.data);
   // a failure here stops live only (the shared handler would move every worker to the main thread)
   L.worker.onerror = e => { e.preventDefault(); L.err = workerErrorText(e.message || 'the live worker failed'); L.pending = null; L.worker.terminate(); L.worker = null; L.worldKey = null; setLive(false); };
@@ -345,7 +346,22 @@ function request(n, ov) {
   w.postMessage(job);
   syncIdle();
 }
+// The spare time between paced frames (2026-11-29): the dye tiles around the field are made ahead (a live-prefetch job,
+// isc_live_prefetch_tiles), so a stage move into them does not wait for its dyes -- a new row of tiles was the
+// 0.5-1.5 s frame of a move. One job at a time, of the idle time's length (the next frame's request queues behind it);
+// nothing once the surroundings of this place are in, on a remote engine or during a Record.
+const PREFETCH_UM = 8, PREFETCH_MIN_MS = 12;
+function prefetchAround(idleMs) {
+  if (!L.on || REC.on || L.remote || L.pfBusy || !L.worker || !(idleMs >= PREFETCH_MIN_MS)) return;
+  const spec = L.spec || '';
+  // (the place and the scene: everything but the focus and what changes per frame)
+  const key = spec.split(' ').filter(t => !/^(z|start-sec|frame0|frames)=/.test(t)).join(' ');
+  if (!spec || L.pfDone === key) return;
+  L.pfBusy = true;
+  L.worker.postMessage({ type: 'live-prefetch', id: 'pf' + (++L.id), spec, key, marginUm: PREFETCH_UM, budgetMs: idleMs });
+}
 function onResult(d) {
+  if (d.type === 'live-prefetch') { L.pfBusy = false; if (d.done) L.pfDone = d.key; return; }
   const job = L.pending;
   if (!job || d.id !== job.id) return;
   if (d.type === 'movie-progress') { if (job.fresh) onRecProgress(d); return; }
@@ -388,6 +404,7 @@ function onResult(d) {
     const ask = () => { if (L.on && !document.hidden && !REC.on) request(); };
     const askIn = L.nextDue - t - L.trip - 2;   // (2 ms for the message's way)
     if (askIn <= 0) ask(); else L.reqTimer = setTimeout(ask, askIn);
+    prefetchAround(askIn - 6);
     draw(d);
     showPerf();
   };

@@ -254,6 +254,9 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
 // the user: the estimate and its largest parts, the RAM, the largest square FOV that would fit. A spec the estimate
 // cannot read gives "" (the render reports its own error).
 std::string ScopeMemoryRefusal(const ScopeSpec& spec, int framesInFlight);
+// A live view's spare time: the mean-field scenes' dye tiles within marginUm of the spec's FOV made ahead, while
+// budgetMs lasts. True when none is missing.
+bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs);
 
 // Progress of a movie, per frame: ("frames", fraction done, a JSON object
 // {"frame","frames","blinks","backends":[...]} naming which backend drew each

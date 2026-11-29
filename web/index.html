@@ -924,9 +924,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=f7f5289c7c52"></script>
+<script src="insiliscope_module.js?v=1e7b25f1c558"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=5ceab92368c4"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=f764a3267671"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -4754,7 +4754,7 @@ function iscEngine(M) {
       if (d.disk && !d.diskOpen && !d.diskError)
         return diskOpen(d.disk.path).then(h => { d.diskOpen = h; return handle(d, post); },
           e => { d.diskError = String(e && e.message || e || 'no disk storage'); return handle(d, post); });
-      const w = d.type === 'movie' || d.type === 'live' || d.type === 'live-replay' || d.type === 'gt' || d.type === 'gt-run' || d.type === 'gt-files' || d.type === 'options' || d.type === 'setup' || d.type === 'panel' || d.type === 'fiducials' || d.type.startsWith('bf-') ? 0 : useWorld(d.seed, d.p);
+      const w = d.type === 'movie' || d.type === 'live' || d.type === 'live-prefetch' || d.type === 'live-replay' || d.type === 'gt' || d.type === 'gt-run' || d.type === 'gt-files' || d.type === 'options' || d.type === 'setup' || d.type === 'panel' || d.type === 'fiducials' || d.type.startsWith('bf-') ? 0 : useWorld(d.seed, d.p);
       if (d.type === 'fiducials') {
         // The fiducial beads whose centre lies in a rect (isc_fiducials_in_window, ABI 15: tx, ty, i, x, y, z (um),
         // d (nm) each), on the beads' own world.
@@ -4963,6 +4963,18 @@ function iscEngine(M) {
         return [{ type: 'bf-end', id: d.id }, []];
       }
       if (d.type === 'live') return liveFrame(d, post);
+      if (d.type === 'live-prefetch') {
+        // The live loop's spare time (web/live/live.js): the dye tiles around the field made ahead, while the budget
+        // lasts (isc_live_prefetch_tiles: 1 = none missing).
+        let done = 1;
+        if (M._isc_live_prefetch_tiles) {
+          const n = M.lengthBytesUTF8(d.spec) + 1, s = M._malloc(n);
+          M.stringToUTF8(d.spec, s, n);
+          done = M._isc_live_prefetch_tiles(s, d.marginUm, d.budgetMs);
+          M._free(s);
+        }
+        return [{ type: 'live-prefetch', id: d.id, key: d.key, done }, []];
+      }
       if (d.type === 'options') {
         // the movie options the module knows (isc_scope_options: name \t default \t help \t part \t value names per line)
         const n = M._isc_scope_options(0, 0) + 1, b = M._malloc(n);

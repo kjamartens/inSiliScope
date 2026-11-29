@@ -483,6 +483,62 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
    return true;
 }
 
+bool WidefieldDyeTiles::Prefetch(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask,
+                                 int persistentMask, double marginUm, double budgetMs)
+{
+   const auto t0 = TimingClock::now();
+   const long m = static_cast<long>(std::ceil(std::max(0.0, marginUm) / rect.pitchUm));
+   const long tx0 = FloorDiv(rect.ix0 - m, kTile), tx1 = FloorDiv(rect.ix0 + static_cast<long>(rect.nx) - 1 + m, kTile);
+   const long ty0 = FloorDiv(rect.iy0 - m, kTile), ty1 = FloorDiv(rect.iy0 + static_cast<long>(rect.ny) - 1 + m, kTile);
+   const double cx = (rect.ix0 + 0.5 * rect.nx) / kTile - 0.5, cy = (rect.iy0 + 0.5 * rect.ny) / kTile - 0.5;
+   std::vector<std::pair<double, std::pair<long, long>>> missing;
+   {
+      std::lock_guard<std::mutex> g(mutex_);
+      if (pitch_ != rect.pitchUm || zPlane_ != rect.zPlaneUm || zMin_ != rect.zMinUm || zMax_ != rect.zMaxUm ||
+          world_ != world || bleachingMask_ != bleachingMask || persistentMask_ != persistentMask)
+         return true;
+      for (long ty = ty0; ty <= ty1; ++ty)
+         for (long tx = tx0; tx <= tx1; ++tx)
+            if (!tiles_.count({ tx, ty }))
+               missing.push_back({ std::hypot(tx - cx, ty - cy), { tx, ty } });
+   }
+   std::sort(missing.begin(), missing.end());
+   size_t made = 0;
+   for (const auto& mt : missing)
+   {
+      const double left = budgetMs - 1000.0 * TimingSince(t0);
+      {
+         std::lock_guard<std::mutex> g(mutex_);
+         if (bytes_ > budget_)
+            break;   // (no room: nothing is let go for a tile that may never be looked at)
+      }
+      // (At least most of what the last tile took; a refusal lowers the bar, so a slow tile -- new cells -- does not
+      // keep every later one out: a tile now and then runs over the spare time rather than land in a frame.)
+      if (!(left > 0) || left < 0.6 * lastFillMs_)
+      {
+         lastFillMs_ *= 0.7;
+         TimingLog("wf.tiles-ahead", TimingSince(t0), (std::to_string(made) + " made, " + std::to_string(missing.size() - made) + " left").c_str());
+         return false;
+      }
+      const auto tf = TimingClock::now();
+      auto fresh = std::make_shared<Tile>();
+      std::string err;
+      if (!Fill(src, mt.second.first, mt.second.second, bleachingMask, persistentMask, *fresh, err))
+         return true;
+      lastFillMs_ = 1000.0 * TimingSince(tf);
+      std::lock_guard<std::mutex> g(mutex_);
+      if (pitch_ != rect.pitchUm || world_ != world || bleachingMask_ != bleachingMask || persistentMask_ != persistentMask)
+         return true;
+      fresh->used = clock_;
+      if (tiles_.insert({ mt.second, fresh }).second)
+         bytes_ += fresh->bytes;
+      ++made;
+   }
+   if (made)
+      TimingLog("wf.tiles-ahead", TimingSince(t0), (std::to_string(made) + " made, 0 left").c_str());
+   return true;
+}
+
 bool WidefieldDyeTiles::Planes(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask,
                                int persistentMask, WidefieldDyePlanes& out, std::string& err)
 {
@@ -2391,6 +2447,18 @@ void WidefieldScene::MakeBleachImages()
    images_.specBleach.assign(keepSpectra_ ? bleach_.size() : 0, std::vector<cfloat>());
    for (size_t j = 0; j < bleach_.size(); ++j)
       ChannelImage(bleach_[j], plan_, images_.bleach[j], keepSpectra_ ? &images_.specBleach[j] : nullptr);
+}
+
+bool WidefieldScene::PrefetchTiles(SampleSource& src, double marginUm, double budgetMs)
+{
+   if (!haveSpec_ || !tiles_)
+      return true;
+   WidefieldGridSpec column = rect_;
+   column.zMinUm = kColumnMinUm;
+   column.zMaxUm = kColumnMaxUm;
+   const int bMask = spec_.bleachingMask >= 0 ? spec_.bleachingMask : src.BleachingMask();
+   const int pMask = spec_.persistentMask >= 0 ? spec_.persistentMask : src.PersistentMask();
+   return tiles_->Prefetch(src, column, spec_.worldVersion, bMask, pMask, marginUm, budgetMs);
 }
 
 bool WidefieldScene::RefocusBleachImages(unsigned long long serial)

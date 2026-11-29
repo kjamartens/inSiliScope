@@ -3313,7 +3313,10 @@ struct MovieCache
                best = &o, bestMove = mv;
          }
       if (!best)
+      {
+         TimingLog("fl.column-anew.none", 0.0);
          return false;
+      }
       const double inf = std::numeric_limits<double>::infinity();
       const double cx0 = best->rect[0], cy0 = best->rect[1], cx1 = best->rect[2], cy1 = best->rect[3];
       std::vector<std::vector<double>> add, rem;
@@ -3361,11 +3364,17 @@ struct MovieCache
                continue;
             }
             if (j < r.size() && r[j] < v)
+            {
+               TimingLog("fl.column-anew.lacks", 0.0);
                return false;   // (a height left that the column lacks: make the column anew)
+            }
             kept.push_back(v);
          }
          if (j != r.size())
+         {
+            TimingLog("fl.column-anew.tail", 0.0);
             return false;
+         }
          c.z[st].resize(kept.size() + a.size());
          std::merge(kept.begin(), kept.end(), a.begin(), a.end(), c.z[st].begin());
       }
@@ -9669,6 +9678,32 @@ bool PrefetchScope(const ScopeSpec& spec, double marginUm, double budgetMs, Ligh
    cache.source.SetClockMap(nullptr);
    TimingLog("prefetch.core", TimingSince(tCore), (std::to_string(budgetMs) + " ms budget").c_str());
    return ok;
+}
+
+// The mean-field scenes' dye tiles around the FOV made ahead (WidefieldScene::PrefetchTiles), in a live view's spare
+// time. True when none is missing (or there is no scene of this world).
+bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
+{
+   const auto t0 = TimingClock::now();
+   ScopeSetup S;
+   std::string err;
+   if (!MakeScopeSetup(spec, S, err))
+      return true;
+   MovieCache& cache = SharedMovieCache();
+   std::unique_lock<std::mutex> lock(cache.mutex, std::try_to_lock);
+   if (!lock.owns_lock() || !cache.haveWorld || !cache.world.SameWorld(S.cf))
+      return true;
+   bool all = true;
+   for (auto& kv : cache.meanField)
+   {
+      if (!kv.second || !kv.second->has)
+         continue;
+      const double left = budgetMs - 1000.0 * TimingSince(t0);
+      if (!(left > 0))
+         return false;
+      all = kv.second->scene.PrefetchTiles(cache.source, marginUm, left) && all;
+   }
+   return all;
 }
 
 // No light: the camera's noise on zero photons (dark current, read noise,

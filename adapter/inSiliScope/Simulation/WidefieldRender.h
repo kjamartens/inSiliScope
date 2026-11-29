@@ -156,6 +156,12 @@ public:
    // ISC_STRUCT_s). False (with err) on a failure.
    bool Planes(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask, int persistentMask,
                WidefieldDyePlanes& out, std::string& err);
+   // A live view's spare time (2026-11-29): the tiles of rect grown by marginUm that are not held yet, the nearest
+   // first, while the budget lasts (a tile is started only when the time left is most of the last one's) and the
+   // cache has room -- so a stage move into them finds its dyes counted (a new row of tiles was the 0.5-1.5 s frame of
+   // a move in the viewer). Nothing when the cache is another grid's or world's. True when none is missing.
+   bool Prefetch(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask, int persistentMask,
+                 double marginUm, double budgetMs);
    size_t Bytes() const;
    void Clear();
 
@@ -175,6 +181,7 @@ private:
    long world_ = -1;
    int bleachingMask_ = -1, persistentMask_ = -1;
    size_t bytes_ = 0, budget_ = 0;
+   double lastFillMs_ = 0;   // (Prefetch: what a tile took)
    unsigned long long clock_ = 0;
 };
 
@@ -497,6 +504,8 @@ public:
    // map for the current focus). single: one map, wb itself (it holds that
    // frame only).
    void SetBleachWeights(const std::vector<float>& wb, bool single = false);
+   // The dye tiles around the scene's rect made ahead (WidefieldDyeTiles::Prefetch). True when none is missing.
+   bool PrefetchTiles(SampleSource& src, double marginUm, double budgetMs);
    // The basis as the SetBleachWeights that left BasisSerial() == serial made it, its images at the scene's focus now
    // (after an Update that moved the focus alone): no channel is built again, so their plane spectra are the cache's
    // (2026-11-29: a drifting movie anchored the same weights again at every 10 nm of focus). False when that basis
