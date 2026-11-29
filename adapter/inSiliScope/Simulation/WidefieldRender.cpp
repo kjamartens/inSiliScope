@@ -2347,6 +2347,15 @@ void WidefieldScene::MakeBleachImages()
       ChannelImage(bleach_[j], plan_, images_.bleach[j], keepSpectra_ ? &images_.specBleach[j] : nullptr);
 }
 
+bool WidefieldScene::RefocusBleachImages(unsigned long long serial)
+{
+   if (!bleachValid_ || serial != basisSerial_ || !haveSpec_ || !psf_ || defer_)
+      return false;
+   ++imagesVersion_;
+   MakeBleachImages();
+   return true;
+}
+
 bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vector<double>& a) const
 {
    a.clear();
@@ -2406,15 +2415,26 @@ bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vecto
       }
       return true;
    }
-   for (size_t i = 0; i < n; ++i)
-   {
-      double v = 0.0;
-      for (size_t j = 0; j < bleach_.size(); ++j)
-         v += a[j] * bleach_[j].weight[i];
-      if (std::fabs(wb[i] - v) > tol)
-         return false;
-   }
-   return true;
+   // (Each entry its own; a drifting movie asks per population and frame: on all cores. A nested call runs serially.)
+   constexpr size_t kRun = 1 << 14;
+   std::atomic<bool> off{ false };
+   ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+      if (off.load(std::memory_order_relaxed))
+         return;
+      const size_t e = std::min(n, (static_cast<size_t>(c) + 1) * kRun);
+      for (size_t i = static_cast<size_t>(c) * kRun; i < e; ++i)
+      {
+         double v = 0.0;
+         for (size_t j = 0; j < bleach_.size(); ++j)
+            v += a[j] * bleach_[j].weight[i];
+         if (std::fabs(wb[i] - v) > tol)
+         {
+            off.store(true, std::memory_order_relaxed);
+            return;
+         }
+      }
+   });
+   return !off.load();
 }
 
 bool WidefieldScene::ScalarOfBleaching(const std::vector<float>& wb, double& c) const

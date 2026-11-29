@@ -497,6 +497,12 @@ public:
    // map for the current focus). single: one map, wb itself (it holds that
    // frame only).
    void SetBleachWeights(const std::vector<float>& wb, bool single = false);
+   // The basis as the SetBleachWeights that left BasisSerial() == serial made it, its images at the scene's focus now
+   // (after an Update that moved the focus alone): no channel is built again, so their plane spectra are the cache's
+   // (2026-11-29: a drifting movie anchored the same weights again at every 10 nm of focus). False when that basis
+   // no longer stands: SetBleachWeights then.
+   bool RefocusBleachImages(unsigned long long serial);
+   unsigned long long BasisSerial() const { return basisSerial_; }
    // True (and a) if wb is in the anchored basis: wb = sum_j a_j phi_j.
    bool BleachCoefficients(const std::vector<float>& wb, std::vector<double>& a) const;
    // The weight entries (SetWeightMap's, per band) some dye cell of the slab reads: its tile and, interpolated, the four

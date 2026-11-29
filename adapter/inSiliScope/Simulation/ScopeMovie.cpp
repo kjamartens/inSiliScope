@@ -3672,6 +3672,8 @@ struct MeanFieldNode
    std::map<double, WidefieldImages> driftImages;
    std::vector<float> driftAnchor;
    bool driftAnchored = false;
+   // The scene's basis serial after it was anchored at driftAnchor (0: not yet): a new focus takes that basis' images.
+   unsigned long long driftBasisSerial = 0;
    bool deferred = false;   // a weighted scene's images left to the GPU host (BuildMeanField)
    // A stepping pattern's state drawn in fewer of the movie's frames than a bleach basis has images: each of its frames
    // made alone at its own weights (WidefieldScene::RenderExact; BuildMeanFieldNode).
@@ -4578,6 +4580,8 @@ struct FluorescenceMovie::Impl
    // weighted population: frame 0's photons, with rates each entry decayed to
    // frame f on the bleach basis -- every focus's images anchored alike).
    void DriftMeanField(Population& p, size_t j, long f, double z, const DriftNm& d, std::vector<float>& img);
+   // Its parts' seconds over a movie (phases fl.drift.weights / .images / .coefficients / .shift).
+   double driftSecWeights = 0, driftSecImages = 0, driftSecCoef = 0, driftSecShift = 0;
    DriftFocusGrid driftGrid;
 };
 
@@ -5393,6 +5397,8 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    // not hold anchors a new one (and new images).
    std::vector<float> wb;
    std::vector<double> coef;
+   bool haveCoef = false;   // coef is wb's on the scene's basis as it stands (no image made since)
+   auto tD = TimingClock::now();
    if (p.weighted)
    {
       wb = p.wb0;
@@ -5400,17 +5406,26 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
       {
          const std::vector<float>& rate = *p.rates;
          const double k = f * S.expSec;
-         for (size_t i = 0; i < wb.size(); ++i)
-            if (wb[i] != 0.0f)
-               wb[i] = static_cast<float>(p.wb0[i] * std::exp(-k * rate[i]));
+         // (each entry its own: on all cores, ~1 M entries per population and frame)
+         constexpr size_t kRun = 1 << 14;
+         ParallelFor(static_cast<unsigned>((wb.size() + kRun - 1) / kRun), [&](unsigned c) {
+            const size_t e = std::min(wb.size(), (static_cast<size_t>(c) + 1) * kRun);
+            for (size_t i = static_cast<size_t>(c) * kRun; i < e; ++i)
+               if (wb[i] != 0.0f)
+                  wb[i] = static_cast<float>(p.wb0[i] * std::exp(-k * rate[i]));
+         });
       }
-      if (!nd.driftAnchored || !scene.BleachCoefficients(wb, coef))
+      haveCoef = nd.driftAnchored && scene.BleachCoefficients(wb, coef);
+      if (!haveCoef)
       {
          nd.driftAnchor = wb;
          nd.driftAnchored = true;
          nd.driftImages.clear();
+         nd.driftBasisSerial = 0;
       }
    }
+   driftSecWeights += TimingSince(tD);
+   tD = TimingClock::now();
    int k = 0;
    double w = 0.0;
    driftGrid.Weights(d.z, k, w);
@@ -5428,8 +5443,16 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
       scene.SetDeferImages(false);
       if (!scene.Update(cache.source, ill, ws, *nd.slot->psf, err))
          return nullptr;
+      haveCoef = false;
       if (p.weighted)
-         scene.SetBleachWeights(nd.driftAnchor, !p.rates);   // (every focus's basis alike: the anchor's)
+      {
+         // Every focus's basis alike, the anchor's: made once, its images taken again at each new focus.
+         if (!(nd.driftBasisSerial && scene.RefocusBleachImages(nd.driftBasisSerial)))
+         {
+            scene.SetBleachWeights(nd.driftAnchor, !p.rates);
+            nd.driftBasisSerial = scene.BasisSerial();
+         }
+      }
       else if (!scene.Images().HasSpectra())
          scene.ComputeCpuImages();
       return &(nd.driftImages[focus] = scene.Images());
@@ -5438,10 +5461,15 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    const WidefieldImages* i1 = (w != 0.0 && k + 1 < driftGrid.n) ? imagesAt(k + 1) : nullptr;
    if (!i0)
       return;
-   if (p.weighted && !scene.BleachCoefficients(wb, coef))
+   driftSecImages += TimingSince(tD);
+   tD = TimingClock::now();
+   if (p.weighted && !haveCoef && !scene.BleachCoefficients(wb, coef))
       coef = scene.AnchorCoefficients();
+   driftSecCoef += TimingSince(tD);
+   tD = TimingClock::now();
    const double pitchNm = scene.Grid().pitchUm * 1000.0;
    RenderShiftedImages(*i0, i1, i1 ? w : 0.0, coef, d.x / pitchNm, d.y / pitchNm, img);
+   driftSecShift += TimingSince(tD);
 }
 
 void FluorescenceMovie::Impl::TakeImage(Population& p, size_t j)
@@ -8576,6 +8604,14 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    tPops.Log("fl.frame.continuous");
    tNoise.Log("fl.frame.noise (batches)");
    tWrite.Log("fl.frame.onFrame");
+   if (m.driftSecWeights + m.driftSecImages + m.driftSecCoef + m.driftSecShift > 0)
+   {
+      TimingLog("fl.drift.weights", m.driftSecWeights);
+      TimingLog("fl.drift.images", m.driftSecImages);
+      TimingLog("fl.drift.coefficients", m.driftSecCoef);
+      TimingLog("fl.drift.shift", m.driftSecShift);
+      m.driftSecWeights = m.driftSecImages = m.driftSecCoef = m.driftSecShift = 0;
+   }
    if (m.fid)
       TimingLog("fl.fiducials", tFid, (std::to_string(m.fid->sites) + " beads").c_str());
    if (m.slide)
