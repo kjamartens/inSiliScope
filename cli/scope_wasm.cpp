@@ -1034,6 +1034,8 @@ ISC_API int32_t isc_live_prefetch(const char* spec, double marginUm, double budg
       return 0;
    return g_live.Prefetch(s, marginUm, budgetMs) ? 1 : 0;
 }
+// The dye cache's cap of the worlds made from now on (sim::SetDyeCacheDyes): the page sets it by the device's memory.
+ISC_API void isc_dye_cache_dyes(double dyes) { sim::SetDyeCacheDyes(dyes); }
 // The live loop's spare time (2026-11-29, web/live/live.js's live-prefetch job): the mean-field scenes' dye tiles within
 // marginUm of the spec's FOV (LiveScope::PrefetchTiles). 1 when none is missing, else 0 (the budget ran out).
 ISC_API int32_t isc_live_prefetch_tiles(const char* spec, double marginUm, double budgetMs)

@@ -2929,6 +2929,9 @@ private:
 };
 #endif
 
+// Two rects of one size, a rounding apart (CountRect, MovedColumn): um.
+constexpr double kSameSizeUm = 1e-9;
+
 struct MovieCache
 {
    std::mutex mutex;
@@ -3306,7 +3309,8 @@ struct MovieCache
       const SlabColumn* best = nullptr;
       double bestMove = 1.0;
       for (const SlabColumn& o : slabColumns)
-         if (o.version == dyeVersion && o.rect[2] - o.rect[0] == w && o.rect[3] - o.rect[1] == h)
+         if (o.version == dyeVersion && std::fabs((o.rect[2] - o.rect[0]) - w) <= kSameSizeUm &&
+             std::fabs((o.rect[3] - o.rect[1]) - h) <= kSameSizeUm)   // (within a rounding: CountRect)
          {
             const double mv = (std::fabs(o.rect[0] - x0) + std::fabs(o.rect[1] - y0)) / (0.5 * std::min(w, h));
             if (mv < bestMove)
@@ -3321,11 +3325,35 @@ struct MovieCache
       const double cx0 = best->rect[0], cy0 = best->rect[1], cx1 = best->rect[2], cy1 = best->rect[3];
       std::vector<std::vector<double>> add, rem;
       std::vector<double> rows;
+      double colSites = 0, colCells = 0, colGenerate = 0, colBuilt = 0, colBlocks = 0, colDyes = 0;
+      struct ColLog
+      {
+         double &s, &c, &g, &b, &k, &d;
+         ~ColLog()
+         {
+            if (s > 0.02)
+            {
+               TimingLog("fl.column.sites", s);
+               TimingLog("fl.column.cells", c);
+               TimingLog("fl.column.generate", g);
+            }
+         }
+      } colLog{ colSites, colCells, colGenerate, colBuilt, colBlocks, colDyes };
       auto take = [&](double a0, double b0, double a1, double b1, std::vector<std::vector<double>>& to) {
          if (!(a1 > a0) || !(b1 > b0))
             return true;
+         const auto tS = TimingClock::now();
          if (!source.Sites(a0, b0, a1, b1, -inf, inf, rows))
             return false;
+         // (what the strip's walk took in the core: the cells' assets, the dye blocks made; phases fl.column.*)
+         double q[11] = { 0 };
+         isc::QueryTimesOut(q, 11);
+         colSites += TimingSince(tS);
+         colCells += q[1];
+         colGenerate += q[2];
+         colBuilt += q[10];
+         colBlocks += q[6];
+         colDyes += static_cast<double>(rows.size() / ISC_SITE_STRIDE);
          for (size_t i = 0; i + ISC_SITE_STRIDE <= rows.size(); i += ISC_SITE_STRIDE)
          {
             const size_t st = static_cast<size_t>(rows[i + 4]);
@@ -3335,11 +3363,11 @@ struct MovieCache
          }
          return true;
       };
-      // x first ([x0, x1) x [cy0, cy1)), then y.
-      bool ok = x0 >= cx0 ? take(cx0, cy0, x0, cy1, rem) && take(cx1, cy0, x1, cy1, add)
-                          : take(x0, cy0, cx0, cy1, add) && take(x1, cy0, cx1, cy1, rem);
-      ok = ok && (y0 >= cy0 ? take(x0, cy0, x1, y0, rem) && take(x0, cy1, x1, y1, add)
-                            : take(x0, y0, x1, cy0, add) && take(x0, y1, x1, cy1, rem));
+      // x first ([x0, x1) x [cy0, cy1)), then y; each edge by itself (take(a, b) with a >= b is empty).
+      bool ok = take(x0, cy0, cx0, cy1, add) && take(cx0, cy0, x0, cy1, rem) && take(cx1, cy0, x1, cy1, add) &&
+                take(x1, cy0, cx1, cy1, rem);
+      ok = ok && take(x0, y0, x1, cy0, add) && take(x0, cy0, x1, y0, rem) && take(x0, cy1, x1, y1, add) &&
+           take(x0, y1, x1, cy1, rem);
       if (!ok)
          return false;
       const size_t ns = std::max({ best->z.size(), add.size(), rem.size() });
@@ -3469,10 +3497,23 @@ struct MovieCache
    long CountRect(double x0, double y0, double x1, double y1, double zLo, double zHi, int mask, bool whole = true)
    {
       float one = 0;
+      bool coreFailed = false;
       auto core = [&](double a0, double b0, double a1, double b1, double zl, double zh) -> long {
          if (!(a1 > a0) || !(b1 > b0) || !(zh > zl))
             return 0;
-         return source.Density3d(a0, b0, a1, b1, zl, zh, 1, 1, 1, mask, &one);
+         // (what a piece's walk took in the core: phases fl.count.*)
+         const auto tC = TimingClock::now();
+         const long got = source.Density3d(a0, b0, a1, b1, zl, zh, 1, 1, 1, mask, &one);
+         double q[11] = { 0 };
+         isc::QueryTimesOut(q, 11);
+         TimingLog("fl.count.core", TimingSince(tC));
+         TimingLog("fl.count.generate", q[2]);
+         if (got < 0)
+         {
+            coreFailed = true;
+            return 0;
+         }
+         return got;
       };
       const double w = x1 - x0, h = y1 - y0;
       const bool zFinite = std::isfinite(zLo) && std::isfinite(zHi);
@@ -3481,7 +3522,12 @@ struct MovieCache
       if (ScopeShortcuts())
          for (const SlabCount& c : slabCounts)
          {
-            if (c.version != dyeVersion || c.mask != mask || c.box[2] - c.box[0] != w || c.box[3] - c.box[1] != h)
+            // (The same size within a rounding, kSameSizeUm: x1 - x0 of a rect moved by the stage differs in its last
+            // bit where an edge crosses a power of two -- 2, 4, 8, 16, 32 um --, and an exact test then counted the
+            // whole field again, 0.5-2 s of a stage move in the viewer, 2026-11-29. The pieces below take each edge
+            // by itself, so the sizes need not be equal.)
+            if (c.version != dyeVersion || c.mask != mask || std::fabs((c.box[2] - c.box[0]) - w) > kSameSizeUm ||
+                std::fabs((c.box[3] - c.box[1]) - h) > kSameSizeUm)
                continue;
             const double mv = (std::fabs(c.box[0] - x0) + std::fabs(c.box[1] - y0)) / (0.5 * std::min(w, h));
             double mz = 0.0;
@@ -3498,32 +3544,32 @@ struct MovieCache
                best = &c, bestCost = mv + mz;
          }
       if (!best)
-         return whole ? core(x0, y0, x1, y1, zLo, zHi) : -2;
+      {
+         if (!whole)
+            return -2;
+         TimingLog("fl.count.whole", 0.0);   // (no kept count nearby: the whole box)
+         const long all = core(x0, y0, x1, y1, zLo, zHi);
+         return coreFailed ? -1 : all;
+      }
       const double cx0 = best->box[0], cy0 = best->box[1], cx1 = best->box[2], cy1 = best->box[3];
       const double cLo = best->box[4], cHi = best->box[5];
       long n = best->n;
-      // x first ([x0, x1) x [cy0, cy1) at the kept z bounds), then y, then the z bounds over the new rect.
-      long a, r;
-      if (x0 >= cx0)
-         r = core(cx0, cy0, x0, cy1, cLo, cHi), a = core(cx1, cy0, x1, cy1, cLo, cHi);
-      else
-         a = core(x0, cy0, cx0, cy1, cLo, cHi), r = core(x1, cy0, cx1, cy1, cLo, cHi);
-      if (a < 0 || r < 0)
+      // x first ([x0, x1) x [cy0, cy1) at the kept z bounds), then y, then the z bounds over the new rect. Each edge
+      // by itself: what the rect left there (core(a, b) with a < b counts, the other order is empty) and what it
+      // entered.
+      const long xl = core(x0, cy0, cx0, cy1, cLo, cHi) - core(cx0, cy0, x0, cy1, cLo, cHi);
+      const long xr = core(cx1, cy0, x1, cy1, cLo, cHi) - core(x1, cy0, cx1, cy1, cLo, cHi);
+      const long yl = core(x0, y0, x1, cy0, cLo, cHi) - core(x0, cy0, x1, y0, cLo, cHi);
+      const long yr = core(x0, cy1, x1, y1, cLo, cHi) - core(x0, y1, x1, cy1, cLo, cHi);
+      if (coreFailed)
          return -1;
-      n += a - r;
-      if (y0 >= cy0)
-         r = core(x0, cy0, x1, y0, cLo, cHi), a = core(x0, cy1, x1, y1, cLo, cHi);
-      else
-         a = core(x0, y0, x1, cy0, cLo, cHi), r = core(x0, y1, x1, cy1, cLo, cHi);
-      if (a < 0 || r < 0)
-         return -1;
-      n += a - r;
+      n += xl + xr + yl + yr;
       if (zLo != cLo || zHi != cHi)
       {
          // [zLo, zHi) = [cLo, cHi) + [zLo, cLo) - [cLo, zLo) + [cHi, zHi) - [zHi, cHi) (one of each pair empty)
          const long a0 = core(x0, y0, x1, y1, zLo, cLo), r0 = core(x0, y0, x1, y1, cLo, zLo);
          const long a1 = core(x0, y0, x1, y1, cHi, zHi), r1 = core(x0, y0, x1, y1, zHi, cHi);
-         if (a0 < 0 || r0 < 0 || a1 < 0 || r1 < 0)
+         if (coreFailed)
             return -1;
          n += a0 - r0 + a1 - r1;
       }
@@ -5033,6 +5079,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    const SampleQuery& Q = S.qWhole;
    if (MapZDependent(mp, st))
       cache.SlabQuantilesKept(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, st, kSurveyHeights, zs);
+   TimingLog("fl.survey.heights", TimingSince(tSurvey));
    if (zs.empty())
       zs.push_back(S.q.zCullCentreUm);
    std::vector<double> key = { static_cast<double>(mp.serial), Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, S.q.originXUm,

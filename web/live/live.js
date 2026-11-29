@@ -315,7 +315,7 @@ function worker() {
   if (L.worker) return L.worker;
   if (!genWorkers.ok) return null;
   L.worker = spawnGenWorker({ mt: true, remote: 'live', gpuWarm: true });   // (the threaded module where the page is cross-origin isolated)
-  L.pfBusy = false; L.pfDone = null;   // (the tiles ahead, prefetchAround: a new worker has none)
+  L.pfBusy = false; L.pfDone = null; L.pfStarved = 0;   // (the tiles ahead, prefetchAround: a new worker has none)
   L.worker.onmessage = e => onResult(e.data);
   // a failure here stops live only (the shared handler would move every worker to the main thread)
   L.worker.onerror = e => { e.preventDefault(); L.err = workerErrorText(e.message || 'the live worker failed'); L.pending = null; L.worker.terminate(); L.worker = null; L.worldKey = null; setLive(false); };
@@ -350,7 +350,7 @@ function request(n, ov) {
 // isc_live_prefetch_tiles), so a stage move into them does not wait for its dyes -- a new row of tiles was the
 // 0.5-1.5 s frame of a move. One job at a time, of the idle time's length (the next frame's request queues behind it);
 // nothing once the surroundings of this place are in, on a remote engine or during a Record.
-const PREFETCH_UM = 8, PREFETCH_MIN_MS = 12;
+const PREFETCH_UM = 8, PREFETCH_MIN_MS = 12, PREFETCH_SLICE_MS = 40;
 function prefetchAround(idleMs) {
   if (!L.on || REC.on || L.remote || L.pfBusy || !L.worker || !(idleMs >= PREFETCH_MIN_MS)) return;
   const spec = L.spec || '';
@@ -404,7 +404,10 @@ function onResult(d) {
     const ask = () => { if (L.on && !document.hidden && !REC.on) request(); };
     const askIn = L.nextDue - t - L.trip - 2;   // (2 ms for the message's way)
     if (askIn <= 0) ask(); else L.reqTimer = setTimeout(ask, askIn);
-    prefetchAround(askIn - 6);
+    // The tiles ahead: in the idle time, or -- frames slower than the exposure, a drag: there is none -- a short
+    // slice after every third frame (it queues behind the frame just asked for).
+    if (askIn - 6 >= PREFETCH_MIN_MS) { L.pfStarved = 0; prefetchAround(askIn - 6); }
+    else if (++L.pfStarved >= 3) { L.pfStarved = 0; prefetchAround(PREFETCH_SLICE_MS); }
     draw(d);
     showPerf();
   };

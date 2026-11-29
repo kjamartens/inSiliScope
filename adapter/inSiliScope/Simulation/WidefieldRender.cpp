@@ -2834,7 +2834,9 @@ void WidefieldScene::RenderFrameProgressive(const std::vector<float>& wb, std::v
    if (successorOnly_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
    {
       // (A plain scene: the basis ended before its successor was made, or another pose or weights: RenderFrame's new
-      // basis at once, the partial successor dropped.)
+      // basis at once, the partial successor dropped. Made an image per frame instead, as a stepping pattern's state
+      // below, a frame would depend on the frames rendered before it: ctest live_scope's replay and recording checks,
+      // tried 2026-11-29.)
       pending_ = Pending();
       lastFast_ = false;
       RenderFrame(wb, cam);

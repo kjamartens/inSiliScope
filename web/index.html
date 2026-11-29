@@ -924,9 +924,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=1e7b25f1c558"></script>
+<script src="insiliscope_module.js?v=9fe1b6838f78"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=f764a3267671"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=7bdcc5a33a58"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -4304,6 +4304,15 @@ const ISC_ABI = 2, ISC_CELL_STRIDE = 14, ISC_SITE_STRIDE = 5;
 // core params); every answer is a pure function of those, the labels and the request.
 function iscEngine(M) {
   if (M._isc_abi_version() !== 21) throw new Error('insiliscope core ABI ' + M._isc_abi_version() + ', viewer expects 21');
+  // The dyes the engine keeps (isc_dye_cache_dyes; its own default is 4 M, from when the heap's cap was 2 GB and a dye
+  // record 32 bytes -- less than one 256 px WideField field with its margin, ~6 M, so a stage move made the dyes of
+  // the strip it left again): by the device, 2026-11-29. 24 M records are 384 MB of this worker's heap (cap 4 GB);
+  // a phone, or a device that says it has little memory, keeps the 4 M.
+  if (M._isc_dye_cache_dyes) {
+    const nav = self.navigator || {}, gb = nav.deviceMemory || 8;
+    const phone = /Mobi|Android|iPhone|iPad/i.test(nav.userAgent || '');
+    M._isc_dye_cache_dyes(phone || gb <= 2 ? 4e6 : gb < 8 ? 12e6 : 24e6);
+  }
   const ISC_NUC_SLICES = 17, ISC_NUC_PTS = 48;   // nucleus rings per cell (drawNucleus, the x-z view)
   const nonCore = new Set();   // UI-only params the core does not know, learned on first use
   let world = 0, worldKey = '', buf = 0, bufBytes = 0, ints = 0;

@@ -76,6 +76,7 @@ for (let f = 0; f < frames; f++) {
     line += '  ' + h.toString(16).padStart(8, '0');
   }
   console.log(line);
+  if (slowMs && dt > slowMs) console.log(`     heap ${((M.HEAPU8 || M.HEAPF64 || { buffer: { byteLength: 0 } }).buffer.byteLength / 1048576).toFixed(0)} MB`);
   if (slowMs && dt > slowMs && M._isc_live_profile_json) {   // the phases of a slow frame
     const j = JSON.parse(M.UTF8ToString(M._isc_live_profile_json()));
     const rows = Object.entries(j.phases).filter(([, v]) => v.totalMs > 2).sort((a, b) => b[1].totalMs - a[1].totalMs);

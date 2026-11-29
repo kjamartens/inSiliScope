@@ -9,6 +9,8 @@
 
 #include "SampleSource.h"
 
+#include <atomic>
+
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
@@ -29,7 +31,23 @@ constexpr double kDyeCacheDyes = 4e6;
 #else
 constexpr double kDyeCacheDyes = 16e6;
 #endif
+// The cap in use: the platform's unless a host set its own (SetDyeCacheDyes).
+std::atomic<double>& DyeCacheCap()
+{
+   static std::atomic<double> cap{ kDyeCacheDyes };
+   return cap;
+}
 } // namespace
+
+void SetDyeCacheDyes(double dyes)
+{
+   DyeCacheCap().store(std::min(64e6, std::max(1e6, dyes)));
+}
+
+double DyeCacheDyes()
+{
+   return DyeCacheCap().load();
+}
 
 int SampleSettings::LabelMode(int s) const
 {
@@ -114,7 +132,7 @@ bool SampleSource::Configure(const SampleSettings& s, std::string& err)
          err = "could not create the cell-field world";
          return false;
       }
-      isc_world_set_dye_cache(w, kDyeCacheDyes);
+      isc_world_set_dye_cache(w, DyeCacheDyes());
       isc_world_set_dye_cache_hard(w, dyeHardCap_);
       isc_world_free(world_);
       world_ = w;
@@ -252,7 +270,7 @@ void SampleSource::TrimDyeCache(double xUm, double yUm)
    float one = 0;
    isc_world_set_dye_cache(world_, 0);
    Density3d(xUm, yUm, xUm + 1e-3, yUm + 1e-3, -1e9, 1e9, 1, 1, 1, AllStructures(), &one);
-   isc_world_set_dye_cache(world_, kDyeCacheDyes);
+   isc_world_set_dye_cache(world_, DyeCacheDyes());
 }
 
 bool SampleSource::Events(const SampleQuery& q, std::vector<BlinkEvent>& out)
