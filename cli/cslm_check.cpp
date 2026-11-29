@@ -222,6 +222,108 @@ void Band()
    Check(near < 0.02 * lit && far == 0.0, F("band: 1.5 um away %.3g of it (the tails), 4 um away %.3g", near / lit, far));
 }
 
+// The pinhole (2026-11-29): its pass P against the Airy disc's encircled energy, a wide one, the 1/z^2 sectioning, the
+// sweep map, and the factored detection C(q) P(q - x) against the sweep summed spot position by spot position with the
+// disk around each.
+void Pinhole()
+{
+   {
+      // Low NA (the scalar Debye spot = Airy to ~1 %): a disk of radius 0.61 lambda / NA (1 AU across) holds 83.8 %.
+      const double nm = 500, na = 0.3, lam = nm * 1e-3;
+      FocusedSpot s;
+      s.Make(nm, na, 1.337, 12);
+      std::vector<double> P;
+      s.PinholePassProfile(0.61 * lam / na, 0.0, 0.01, 2, P);
+      Check(std::fabs(P[0] - 0.838) < 0.012, F("1 AU in focus passes %.4f (Airy 0.838)", P[0]));
+      s.PinholePassProfile(20.0, 2.0, 0.01, 2, P);
+      Check(P[0] > 0.99, F("a 20 um pinhole passes %.4f of a plane 2 um out", P[0]));
+   }
+   {
+      // High NA: z^2 P(0, z) tends to a constant (the confocal 1/z^2), also past the spot's last plane.
+      FocusedSpot s;
+      s.Make(600, 1.2, 1.337, 12);
+      const double a = 0.5 * 1.22 * 0.6 / 1.2;
+      std::vector<double> P4, P8, P20;
+      s.PinholePassProfile(a, 4.0, 0.01, 2, P4);
+      s.PinholePassProfile(a, 8.0, 0.01, 2, P8);
+      s.PinholePassProfile(a, 20.0, 0.01, 2, P20);
+      const double c4 = 16 * P4[0], c8 = 64 * P8[0], c20 = 400 * P20[0];
+      Check(std::fabs(c8 / c4 - 1) < 0.15 && std::fabs(c20 / c8 - 1) < 0.05,
+            F("z^2 P(0, z) at 4, 8, 20 um: %.4g, %.4g, %.4g", c4, c8, c20));
+   }
+   auto L = Make(1.2, 1.0, 6.0, 0.1, 1.0, 5.0, 561);
+   const ScanLight& S = *L->Scan();
+   const ScanProgram& g = S.Program();
+   const double a = 0.5 * 1.22 * 0.6 / 1.2;
+   std::vector<ScanRun> mean, band;
+   double nMean, nBand;
+   S.MeanRuns(mean, nMean);
+   const double E = 10 * g.lineSec;
+   S.FrameRuns(1, E, band, nBand);
+   {
+      double worst = 0;
+      for (double y : { -1.0, 0.03, 0.51 })
+         worst = std::max(worst, std::fabs(S.SweepAt(a, mean, nMean, 0.2, y) - 1.0));
+      Check(worst < 0.02, F("sweep map: a whole scan's interior = 1 (worst %.3g)", worst));
+      const double in = S.SweepAt(a, band, nBand, 0.0, g.LineY(15)), out = S.SweepAt(a, band, nBand, 0.0, g.LineY(30));
+      Check(std::fabs(in / (g.scanSec / E) - 1) < 0.02 && out == 0.0,
+            F("sweep map: in the band %.4g (T / E %.4g), out of it %.3g", in, g.scanSec / E, out));
+      auto im = S.SweepImageOf(a, mean, nMean, -0.5, -0.5, 0.1, 11, 11);
+      Check(std::fabs((*im)[60] - S.SweepAt(a, mean, nMean, 0.0, 0.0)) < 0.02, F("sweep image pixel %.4f", (*im)[60]));
+   }
+   // Factored against brute force: sum over the sweep, in steps of 5 nm, of the spot's light at the dye x the disk at q.
+   const FocusedSpot& sp = S.Spot(0);
+   auto brute = [&](const std::vector<ScanRun>& runs, double qx, double qy, double dxu, double dyu, double z) {
+      const double d = 0.005;
+      double s = 0.0;
+      for (const ScanRun& r : runs)
+         for (int k = r.k1; k <= r.k2; ++k)
+         {
+            const double ly = g.LineY(k);
+            if (std::fabs(ly - qy) >= a)
+               continue;
+            const double w = std::sqrt(a * a - (ly - qy) * (ly - qy));
+            const double lo = std::max(r.xs, qx - w), hi = std::min(r.xe, qx + w);
+            for (double x = lo; x < hi; x += d)
+            {
+               const double e = std::min(hi, x + d);
+               std::vector<ScanRun> seg(1);
+               seg[0].k1 = seg[0].k2 = k;
+               seg[0].xs = x;
+               seg[0].xe = e;
+               seg[0].w = r.w;
+               s += sp.Sum(g, seg, dxu, dyu, z);
+            }
+         }
+      return s;
+   };
+   auto factored = [&](const std::vector<ScanRun>& runs, double qx, double qy, double dxu, double dyu, double z) {
+      std::vector<double> P;
+      const double r = std::hypot(qx - dxu, qy - dyu), dr = 0.002;
+      sp.PinholePassProfile(a, z, dr, static_cast<int>(r / dr) + 3, P);
+      const int i = static_cast<int>(r / dr);
+      const double t = r / dr - i;
+      const double Pv = (1 - t) * P[static_cast<size_t>(i)] + t * P[static_cast<size_t>(i + 1)];
+      // (the chords in the disk x the disk's mean light P / (pi a^2): the sweep map of norm 1 x P)
+      return Pv * S.SweepAt(a, runs, 1.0, qx, qy);
+   };
+   double worst = 0, worstEdge = 0;
+   struct Case { const std::vector<ScanRun>* runs; double qx, qy, dx, dy, z; bool edge; };
+   const Case cases[] = { { &mean, 0.10, 0.02, 0.0, 0.0, 0.0, false },  { &mean, 0.4, 0.3, 0.0, 0.0, 1.5, false },
+                          { &band, 0.0, g.LineY(15), 0.05, g.LineY(15), 0.0, false },
+                          { &band, 0.0, g.LineY(19) + 0.02, 0.3, g.LineY(17), 2.0, true } };
+   for (const Case& c : cases)
+   {
+      const double b = brute(*c.runs, c.qx, c.qy, c.dx, c.dy, c.z);
+      const double f = factored(*c.runs, c.qx, c.qy, c.dx, c.dy, c.z);
+      (c.edge ? worstEdge : worst) = std::max(c.edge ? worstEdge : worst, std::fabs(f / b - 1));
+      std::printf("      pinhole case z %.1f: brute %.5g, factored %.5g\n", c.z, b, f);
+   }
+   Check(worst < 0.015, F("detection C(q) P(q - x) = the swept spot through the disk within %.3g", worst));
+   // At a band's edge the disk is swept on one side only, where a defocused spot's light is not its disk mean.
+   Check(worstEdge < 0.05, F("... at a band's edge, 2 um out of focus, within %.3g", worstEdge));
+}
+
 void InExcitation()
 {
    auto L = Make(1.2, 1.0, 8.0, 0.1, 1.0, 5.0, 561);
@@ -289,6 +391,7 @@ int main()
    Windows();
    Interior();
    Band();
+   Pinhole();
    InExcitation();
    const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
    std::printf("cslm: %s (%d failure%s), %.2f s\n", g_fail ? "FAILED" : "ok", g_fail, g_fail == 1 ? "" : "s", sec);

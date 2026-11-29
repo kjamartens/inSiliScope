@@ -142,6 +142,11 @@ public:
       bool fine = true;
    };
    Grid GridOf(int j, const ScanProgram& g) const;
+   // The pinhole pass (2026-11-29, spec/ALGORITHM.md "CSLM pinhole"): P(r, z) = the share of the spot's light at |z|
+   // from the focus within a disk of radius aUm whose centre is r from the spot's axis (the spot's plane convolved with
+   // the disk: 1 for a wide pinhole). Its radial profile at zRel on r = i dr (i < n), planes interpolated in |z|;
+   // beyond the last plane the geometric limit's self-similarity (P(r, z) = (z1 / z)^2 P(r z1 / z, z1)).
+   void PinholePassProfile(double aUm, double zRel, double dr, int n, std::vector<double>& out) const;
    // In-focus readouts: the peak (1/um^2, unit power), the lateral and axial FWHM (um).
    double PeakPerUm2() const { return peak_; }
    double FwhmLateralUm() const { return fwhmLat_; }
@@ -179,6 +184,16 @@ private:
    const Tables& TablesOf(int j, const ScanProgram& g) const;
    mutable std::mutex tableMutex_;
    mutable std::vector<std::unique_ptr<Tables>> tables_;
+   // Per plane and pinhole radius, P on r = i dr up to the plane's reach + a (made on first use).
+   struct Pass
+   {
+      int j = 0;
+      double a = 0, dr = 1;
+      std::vector<double> P;
+   };
+   const Pass& PassOf(int j, double aUm) const;
+   mutable std::mutex passMutex_;
+   mutable std::list<Pass> passes_;   // (a list: references stay valid)
 };
 
 // The scan and a spot per line (kept by the BfpLight it makes).
@@ -202,6 +217,13 @@ public:
    double PeakPerSetting(int l) const;
    // Line l's plane j under runs x norm on its grid (FocusedSpot::PlaneImage), memoised (kScanImageBytes).
    std::shared_ptr<const ScanPlaneImage> PlaneImageOf(int l, int j, const std::vector<ScanRun>& runs, double norm) const;
+   // The pinhole's sweep (2026-11-29): the frame light, relative to the setting, of a unit-power disk of radius aUm
+   // swept as the spot is (runs x norm): how much of the scan passed within a of (x, y). A whole scan's interior = 1.
+   double SweepAt(double aUm, const std::vector<ScanRun>& runs, double norm, double x, double y) const;
+   // Its means over the pixels of an nx x ny grid (pixel (i, j) centred at (x0 + i dx, y0 + j dx); sub x sub samples a
+   // pixel), memoised by the arguments (kSweepImages).
+   std::shared_ptr<const std::vector<float>> SweepImageOf(double aUm, const std::vector<ScanRun>& runs, double norm,
+                                                          double x0, double y0, double dx, int nx, int ny) const;
    size_t Bytes() const;
 
 private:
@@ -217,6 +239,8 @@ private:
       size_t bytes = 0;                                                  // 0 while being made
    };
    mutable std::list<Made> images_;
+   mutable std::mutex sweepMutex_;
+   mutable std::list<std::pair<uint64_t, std::shared_ptr<const std::vector<float>>>> sweeps_;
 };
 
 // The CSLM light as a BfpLight (memoised by the parameters): its cycle mean a volume per line (relative to the focal
