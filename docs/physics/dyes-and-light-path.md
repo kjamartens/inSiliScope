@@ -81,6 +81,22 @@ activates at the spontaneous rate plus \(a_{405} I_{405}\) plus, for primed conv
 \(k_{on} c\) [[jungmann2010](../references.md#jungmann2010)] (\(k_{on}\) of the order of \(10^6\) /M/s, an *estimate*),
 with \(c\) the imager concentration (`mt-imager-nm`, MM `CellField.Microtubules_ImagerNanoMol`).
 
+**Fluorescence lifetime and single photons.** The frames use the rates above: a dye's light grows in proportion to the
+laser power, without limit. The ground truth's [photon arrivals](../ground-truth.md#photon-arrivals) look at one dye
+at a time and so at its cycle: after an excitation the dye stays excited for its fluorescence lifetime \(\tau\) on
+average (exponential) before it can be excited again, and it emits at most one photon per cycle. With \(p = \eta F\,
+\mathrm{QY}\) the chance that a cycle ends in a detected photon, the gap between two detected photons is the sum of
+\(n\) cycles, \(n\) geometric with mean \(1/p\), each an exponential wait for the excitation (mean \(1/k_{exc}\)) plus
+an exponential decay (mean \(\tau\)). The detected rate is then
+
+\[ \frac{p\,k_{exc}}{1 + k_{exc}\,\tau}, \]
+
+the frames' rate at low power and \(p/\tau\) at saturation, and no two photons of one dye arrive closer than a cycle
+allows (antibunching). At the default DNA-PAINT light \(k_{exc}\tau \approx 0.002\). Lifetimes are FPbase's where it
+has them [[lambert2019](../references.md#lambert2019)] (Alexa Fluor 647 1.0 ns, ATTO 655 1.8 ns, mScarlet 3.9 ns);
+Cy5 (1.0 ns), Cy3B (2.8 ns) and mEGFP (2.6 ns) are *estimates* and every other dye takes 2.5 ns (*estimate*); the dye
+field **Fluorescence lifetime** sets it. Triplet and other short dark states are not modelled.
+
 ## Light-path presets
 
 `data/dyes/light_path.json` defines the lasers (405, 488, 561, 640, 730 nm and a custom line), dichroics, emission

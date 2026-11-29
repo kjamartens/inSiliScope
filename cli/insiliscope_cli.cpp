@@ -89,6 +89,10 @@ void Usage()
                "  --gt-out <dir>         write the ground truth to dir (see its README.txt)\n"
                "  --gt-min n             localizations: photons in the 500 nm square around a blink (300)\n"
                "  --gt-volume xy,z       density stacks' voxel in nm (10,10; 0 = none)\n"
+               "  --gt-photons <opts>    also the single photon arrivals on the sensor (t, x, y; a dye one photon per\n"
+               "                         excitation-and-decay cycle): 1 for the defaults, or key=value pairs in quotes:\n"
+               "                         format=npy|npz|csv sources=dyes,beads,background,dark subpixel=1\n"
+               "                         columns=source,id,wavelength max=<photons> antibunch=0\n"
                "\n"
                "  --progress 1           print '@@isc-frame <k>' as frame k (1, 2, ...) is written (a front end's\n"
                "                         progress bar; tools/isc_render.py)\n"
@@ -127,7 +131,7 @@ int RunCli(int argc, char** argv)
    double splatAt[3] = { 0, 0, 0 }, dyesRect[4] = { 0, 0, 0, 0 }, dyesZ[2] = { -1e9, 1e9 }, dyesT[2] = { 0, 1 };
    double densityZ[3] = { 0, 4, 8 }, densityUp = 1;
    bool haveDyesRect = false;
-   std::string historyBefore, gtOut;
+   std::string historyBefore, gtOut, gtPhotons;
    double gtMin = 300, gtVol[2] = { 10, 10 };
    bool progress = false;   // --progress 1: a line per frame written
    bool estimate = false;   // --estimate 1: the sizes, memory and disk, no movie
@@ -145,6 +149,7 @@ int RunCli(int argc, char** argv)
       if (a == "--geometry-detail" && i + 1 < argc) { geometryDetail = std::atof(argv[++i]) != 0; continue; }
       if (a == "--history-before" && i + 1 < argc) { historyBefore = argv[++i]; continue; }
       if (a == "--gt-out" && i + 1 < argc) { gtOut = argv[++i]; continue; }
+      if (a == "--gt-photons" && i + 1 < argc) { gtPhotons = argv[++i]; continue; }
       if (a == "--progress" && i + 1 < argc) { progress = std::atof(argv[++i]) != 0; continue; }
       if (a == "--estimate" && i + 1 < argc) { estimate = std::atof(argv[++i]) != 0; continue; }
       if (a == "--bigtiff" && i + 1 < argc) { bigTiff = std::atof(argv[++i]) != 0; continue; }
@@ -436,15 +441,25 @@ int RunCli(int argc, char** argv)
    // --gt-out: every movie below fills it (GroundTruth.h); written when the frames are.
    sim::GroundTruth gt;
    gt.minCorePhotons = gtMin;
+   if (!gtPhotons.empty() && gtPhotons != "0") {
+      std::string perr;
+      if (!sim::ParsePhotonOptions(gtPhotons == "1" ? "on=1" : "on=1 " + gtPhotons, gt.photons.opt, perr)) {
+         std::fprintf(stderr, "--gt-photons: %s\n", perr.c_str());
+         return 2;
+      }
+      if (gtOut.empty()) { std::fprintf(stderr, "--gt-photons needs --gt-out <dir>\n"); return 2; }
+   }
    sim::GroundTruthScope gtScope(gtOut.empty() ? nullptr : &gt);
    const auto writeGt = [&]() {
       if (gtOut.empty()) return true;
       const auto tg = std::chrono::steady_clock::now();
       bool ok = true;
+      std::string lastName;
       gt.Files([&](const std::string& name, std::string&& bytes) {
          if (!ok) return;
          const std::string path = gtOut + "/" + name;
-         FILE* f = std::fopen(path.c_str(), "wb");
+         FILE* f = std::fopen(path.c_str(), name == lastName ? "ab" : "wb");   // (a name again: its next part)
+         lastName = name;
          const bool wrote = f && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
          if (f) std::fclose(f);
          if (!wrote) { std::fprintf(stderr, "cannot write %s (does the directory exist?)\n", path.c_str()); ok = false; }
@@ -452,6 +467,10 @@ int RunCli(int argc, char** argv)
       if (!ok) return false;
       std::printf("%s: ground truth, %zu frames, %zu emitter rows, %zu continuous dyes (%.3f s)\n", gtOut.c_str(), gt.frames.size(),
                   gt.emitters.size(), gt.Dyes().size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - tg).count());
+      if (gt.photons.opt.on && gt.photons.refused)
+         std::fprintf(stderr, "warning: no photon list. %s", gt.photons.Readme().c_str());
+      else if (gt.photons.opt.on)
+         std::printf("%s/%s: %lld photons\n", gtOut.c_str(), gt.photons.FileName().c_str(), static_cast<long long>(gt.photons.Total()));
       return true;
    };
    if (!loaded.history.empty()) {

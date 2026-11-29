@@ -106,22 +106,30 @@ try {
     `20 frames, a chunk per block with its x, z, exposure, setting: ${per.join(' ')}`);
   check(run.x === before.x && run.y === before.y && run.z === before.z, 'the stage and focus where they were');
   // Save each format
-  const save = async (format, settings) => {
-    await page.evaluate(({ format, settings }) => {
+  // gt: with the ground truth and its photon arrivals (dyes and beads)
+  const save = async (format, settings, gt = false) => {
+    await page.evaluate(({ format, settings, gt }) => {
       self.iscLastSave = null;
       document.getElementById('lv_playSave').click();
       const box = document.querySelector('#setDlg .box');
       box.querySelector('#svFmt').value = format;
       box.querySelector('#svSet').checked = settings;
+      box.querySelector('#svGt').checked = gt;
+      box.querySelector('#svGt').dispatchEvent(new Event('change'));
+      if (gt) {
+        box.querySelector('#svPhot').checked = true;
+        box.querySelector('#svPhot').dispatchEvent(new Event('change'));
+        box.querySelector('#svPhotBg').checked = false;
+      }
       box.querySelector('#svGo').click();
-    }, { format, settings });
-    await page.waitForFunction(() => self.iscLastSave && self.iscLastSave.blob, null, { timeout: 60000 });
+    }, { format, settings, gt });
+    await page.waitForFunction(() => self.iscLastSave && self.iscLastSave.blob, null, { timeout: gt ? 240000 : 60000 });
     const b64 = await page.evaluate(async () => {
       const b = new Uint8Array(await self.iscLastSave.blob.arrayBuffer());
       let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
       return btoa(s);
     });
-    const f = path.join(dir, format + '.zip');
+    const f = path.join(dir, format + (gt ? '-gt' : '') + '.zip');
     fs.writeFileSync(f, Buffer.from(b64, 'base64'));
     return f;
   };
@@ -155,6 +163,55 @@ try {
       `ImageJ: ${JSON.stringify(I)}`);
     check(F && F.names.join() === 'README.txt,index.csv,movie.tif' && F.tifs[0][1][0][1].join() === '20,64,64' && F.rows === 20 && F.pad === 0, `flat: ${JSON.stringify(F)}`);
     if (!o) console.log(txt);
+  }
+  // ---- the plan's ground truth and photon arrivals (2026-11-29): its settings file's runs rendered again; the cli
+  // gives the same files from the zip's settings ----
+  {
+    const tg = Date.now();
+    const zg = await save('flat', true, true);
+    const gtSec = (Date.now() - tg) / 1000;
+    if (!py) console.log('skip  the plan\'s ground truth (no Python with numpy)');
+    else {
+      const script = [
+        'import sys, json, zipfile, io, csv',
+        'import numpy as np',
+        'z = zipfile.ZipFile(sys.argv[1]); names = sorted(z.namelist())',
+        'fr = list(csv.DictReader(io.StringIO(z.read("gt/frames.csv").decode())))',
+        'p = np.load(io.BytesIO(z.read("gt/photons.npy")))',
+        't0 = np.array([float(r["t_start_s"]) for r in fr]); t1 = t0 + np.array([float(r["exposure_s"]) for r in fr])',
+        'k = np.searchsorted(t0, p["t"], side="right") - 1',
+        'inside = bool(np.all((k >= 0) & (p["t"] < t1[np.clip(k, 0, len(t1) - 1)])))',
+        'per = np.bincount(np.clip(k, 0, len(t0) - 1), minlength=len(t0))',
+        'idx = list(csv.DictReader(io.StringIO(z.read("index.csv").decode())))',
+        'ts = sorted(float(r[c]) for r in idx for c in r if c.startswith("t_s") or c == "time_s")[:1]',
+        'print(json.dumps({"names": names, "frames": len(fr), "photons": int(len(p)), "cols": list(p.dtype.names), "inside": inside,',
+        '  "sorted": bool(np.all(np.diff(p["t"]) >= 0)), "lit": int((per > 0).sum()), "exp": sorted({r["exposure_s"] for r in fr}),',
+        '  "readme": "single photon arrivals" in z.read("gt/README.txt").decode(), "loc": "gt/localizations.csv" in names}))'].join('\n');
+      let o = null, txt = '';
+      try { txt = execFileSync(py, ['-I', '-c', script, zg], { encoding: 'utf8' }); o = JSON.parse(txt); } catch (e) { txt = String(e.stderr || e); }
+      check(o && o.names.includes('gt/frames.csv') && o.names.includes('gt/photons.npy') && o.loc && o.frames === 20 && o.exp.length === 2,
+        `a plan saved with its ground truth (${gtSec.toFixed(1)} s): gt/ with a frames.csv row per frame taken (${o && o.frames}, exposures ${o && o.exp.join(' / ')})`);
+      check(o && o.photons > 1000 && o.cols.join() === 't,x,y' && o.inside && o.sorted && o.lit === 20 && o.readme,
+        `its photon arrivals: ${o && o.photons} photons in time order, each inside a frame, every one of the 20 frames lit`);
+      if (!o) console.log(txt);
+      const cli = process.env.ISC_CLI || path.join(ROOT, 'build/msvc/cli/Release/insiliscope_cli.exe');
+      if (!fs.existsSync(cli)) console.log(`skip  the cli's reproduction of the plan's ground truth (no ${cli})`);
+      else {
+        const un = ['import sys, zipfile', 'zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])'].join('\n');
+        const ud = path.join(dir, 'plan-gt'), cd = path.join(dir, 'plan-gt-cli');
+        execFileSync(py, ['-I', '-c', un, zg, ud]);
+        fs.mkdirSync(cd, { recursive: true });
+        let cerr = '';
+        try {
+          execFileSync(cli, ['--settings', path.join(ud, 'settings.isc.json'), '--out', path.join(cd, 'm.tif'), '--gt-out', cd,
+            '--gt-photons', 'sources=dyes,beads'], { stdio: 'pipe' });
+        } catch (e) { cerr = String(e.stderr || e.message); }
+        const files = fs.readdirSync(path.join(ud, 'gt'));
+        const diff = files.filter(n => !fs.existsSync(path.join(cd, n)) || !fs.readFileSync(path.join(cd, n)).equals(fs.readFileSync(path.join(ud, 'gt', n))));
+        check(!cerr && !diff.length, `insiliscope_cli --settings --gt-photons: the plan's ${files.length} ground-truth files byte for byte` +
+          (cerr ? ': ' + cerr.slice(0, 300) : diff.length ? ' (differ: ' + diff.join(', ') + ')' : ''));
+      }
+    }
   }
   // ---- settings by the names their help shows, matrices as one value (2026-11-23): the phase matrix under SIM2D ----
   await page.evaluate(() => {

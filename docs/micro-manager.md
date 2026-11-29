@@ -382,6 +382,7 @@ Specimen: a field of cells with their labelled structures.
 | `Microtubules_DyePrePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Microtubules_DyePhotonCv` | Expert | 0.5 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Microtubules_DyePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Microtubules_DyeLifetimeNs` | Expert | 1.8 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Microtubules_Orientation` | Expert | Free | `Free`, `Fixed`, `Random` | Dipole orientation of the microtubules' dyes. |
 | `Microtubules_OrientPolarDeg` | Expert | 90 | 0 .. 180 | Fixed dipole: polar angle. |
 | `Microtubules_OrientAzimuthDeg` | Expert | 0 | -360 .. 360 | Fixed dipole: azimuth. |
@@ -400,6 +401,7 @@ Specimen: a field of cells with their labelled structures.
 | `NuclearPores_DyePrePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearPores_DyePhotonCv` | Expert | 0.5 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearPores_DyePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `NuclearPores_DyeLifetimeNs` | Expert | 2.8 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearPores_Orientation` | Expert | Free | `Free`, `Fixed`, `Random` | Dipole orientation of the nuclear pores' dyes. |
 | `NuclearPores_OrientPolarDeg` | Expert | 90 | 0 .. 180 | Fixed dipole: polar angle. |
 | `NuclearPores_OrientAzimuthDeg` | Expert | 0 | -360 .. 360 | Fixed dipole: azimuth. |
@@ -418,6 +420,7 @@ Specimen: a field of cells with their labelled structures.
 | `NuclearLamina_DyePrePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearLamina_DyePhotonCv` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearLamina_DyePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `NuclearLamina_DyeLifetimeNs` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `NuclearLamina_Orientation` | Expert | Free | `Free`, `Fixed`, `Random` | Dipole orientation of the nuclear lamina' dyes. |
 | `NuclearLamina_OrientPolarDeg` | Expert | 90 | 0 .. 180 | Fixed dipole: polar angle. |
 | `NuclearLamina_OrientAzimuthDeg` | Expert | 0 | -360 .. 360 | Fixed dipole: azimuth. |
@@ -461,6 +464,7 @@ Specimen: DNA-origami nanorulers on the coverslip (mount them with SampleHolder)
 | `Docking_DyePrePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Docking_DyePhotonCv` | Expert | 0.5 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Docking_DyePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Docking_DyeLifetimeNs` | Expert | 1.8 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
 | `Docking_Orientation` | Expert | Free | `Free`, `Fixed`, `Random` | Dipole orientation of the docking strands' dyes. |
 | `Docking_OrientPolarDeg` | Expert | 90 | 0 .. 180 | Fixed dipole: polar angle. |
 | `Docking_OrientAzimuthDeg` | Expert | 0 | -360 .. 360 | Fixed dipole: azimuth. |
@@ -534,8 +538,10 @@ The dyes: label mode, photophysics readouts, custom dyes.
 | `Dye1_PrePhotonBudget` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_PhotonCv` | Expert | 0.5 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_PhotonBudget` | Expert | 100000 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye1_LifetimeNs` | Expert | 1 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_PreQy` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_PreExtCoeff` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye1_PreLifetimeNs` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_ExPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_ExWidthNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_EmPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
@@ -554,8 +560,10 @@ The dyes: label mode, photophysics readouts, custom dyes.
 | `Dye2_PrePhotonBudget` | Expert | 200000 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_PhotonCv` | Expert | 0.5 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_PhotonBudget` | Expert | 100000 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye2_LifetimeNs` | Expert | 2.5 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_PreQy` | Expert | 0.84 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_PreExtCoeff` | Expert | 63400 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye2_PreLifetimeNs` | Expert | 2.5 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_ExPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_ExWidthNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye2_EmPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
@@ -574,8 +582,10 @@ The dyes: label mode, photophysics readouts, custom dyes.
 | `Dye3_PrePhotonBudget` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_PhotonCv` | Expert | 0.5 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_PhotonBudget` | Expert | 100000 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye3_LifetimeNs` | Expert | 2.6 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_PreQy` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_PreExtCoeff` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
+| `Dye3_PreLifetimeNs` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_ExPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_ExWidthNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye3_EmPeakNm` | Expert | 0 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |

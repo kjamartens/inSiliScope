@@ -23,6 +23,7 @@ chose it then), so the Save box has it sooner. All photons are expected values, 
 | `gt/dyes.csv` | Dye list (WideField) | one row per dye |
 | `gt/gt_volume_<target>.tif` | continuous dyes | detected photons per voxel |
 | `gt/voxelize.html` | Dye list | makes a stack at any voxel size from `dyes.csv` |
+| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)) |
 | `open_in_napari.py` | always | opens the recording in napari ([below](#open-it-in-napari)) |
 
 Dye and blink positions lie on a 0.1 nm lattice (the simulation keeps each dye's position to 0.1 nm, at most 0.05 nm
@@ -98,6 +99,72 @@ A stack from a table at any voxel size: ☰ › Tools › **Voxelize ground trut
 list (works offline). Drop the zip or a table on it, then choose the positions (dyes or binding sites), the value
 (detected or emitted photons, or a count), the targets (a channel each or one stack), voxel size, bit depth and file
 type. It uses the same code as the density stacks.
+
+## Photon arrivals
+
+**Photon arrivals** (Save box at Advanced and Expert, under Ground truth; cli `--gt-photons`) adds a list of single
+photons on the sensor: one row per detected photon, in time order. It is for detectors that time-stamp photons
+(SPAD arrays, time-tagging cameras) and for methods that use the photon statistics.
+
+```bash
+insiliscope_cli --settings settings.isc.json --out movie.tif --gt-out gt --gt-photons "sources=dyes,beads columns=source,id,wavelength"
+```
+
+```python
+import numpy
+p = numpy.load("gt/photons.npy")        # or photons.npz: the same names
+p["t"], p["x"], p["y"]                   # seconds, pixel column, pixel row
+```
+
+| Column | Meaning |
+|---|---|
+| `t` | the sample's time in seconds, as `frames.csv`'s `t_start_s` (a frame lasts its exposure; there is no gap between frames) |
+| `x`, `y` | the pixel the photon lands in; (0, 0) is the image's top-left pixel |
+| `x_sub`, `y_sub` | *sub-pixel position*: the landing point in pixels (an integer is a pixel's centre) |
+| `source` | *source and emitter*: 0 dye, 1 bead, 2 background (flat background, free DNA-PAINT imager, fluorescent slide), 3 dark count (the `.csv` writes the names) |
+| `id` | *source and emitter*: the dye's `id` as in `localizations.csv` and `dyes.csv`; 0 for light with no single emitter |
+| `wavelength_nm` | *wavelength*: drawn from the source's detected spectrum (emission × dichroic × emission filter × camera QE); 0 for a dark count |
+
+What the list is:
+
+- **A random draw of its own.** The movie's frames show the expected light plus the camera's noise; the list draws
+  photons from the same expected light: the same blinks with the same on and off times, the same dyes, drift and
+  illumination pattern. It is not the movie's shot noise, so binning the list per frame and pixel gives an image like
+  the movie's, not the movie's pixel values. The movie is the same with and without the list.
+- **A dye emits one photon at a time.** Each dye runs through cycles of excitation (at its excitation rate *k* in the
+  light it sees) and decay (its fluorescence lifetime τ, the dye field **Fluorescence lifetime**); a cycle ends in a
+  detected photon with probability *p* (quantum yield × collection × light path × camera QE). So a dye's photons
+  are antibunched: no two arrive closer than a cycle allows. Its mean detected rate is *p k* / (1 + *k* τ): the
+  frames' rate at low power, levelling off at *p* / τ at high power. The README gives how many photons this takes
+  off the frames' expected values (0.2 % at the DNA-PAINT defaults).
+- **Everything else is Poisson**: beads (many dyes each), the background, the free imager, the slide and the dark
+  counts arrive at random times within the frame, uniformly over their pixel.
+- **Positions.** A dye's photon lands at a point drawn from its PSF at the dye's defocus in that frame (the finely
+  sampled PSF, not the pixel grid), around the dye's drifted position. Photons that miss the sensor are left out.
+  Every blink is in, also those the localization table and the image leave out for being dim.
+- **Blinking labels at very high density** (frames drawn as a mean field, off by default) and the light of beads
+  have no emitter id.
+
+The list gets large. A photon takes 12 bytes in the `.npy` (29 with every column), about 30 in the `.csv`. The free
+DNA-PAINT imager alone gives hundreds of photons per pixel per frame at the defaults, far more than the blinks:
+leave **background** out unless you need it. Past the limit of 50 million photons (20 million in the browser; cli
+`max=`) no list is written, the rest of the ground truth is, and the README says how many photons each source asked
+for.
+
+| Option (cli `--gt-photons "..."`) | Default | Meaning |
+|---|---|---|
+| `format=npy`, `npz`, `csv` | `npy` | a NumPy structured array; a NumPy archive with an array per column (lightly compressed); a table |
+| `sources=dyes,beads,background,dark` | `dyes,beads,background` | the light that goes in |
+| `subpixel=1` | 0 | the `x_sub`, `y_sub` columns |
+| `columns=source,id,wavelength` | none | the optional columns |
+| `max=<photons>` | 5e7 | the limit |
+| `antibunch=0` | 1 | 0: dyes are Poisson sources at the frames' rate (no cycle, no saturation) |
+
+Not in the list: the transmitted lamp's light, pulsed excitation (the lasers are continuous, so there is no
+micro-time relative to a pulse), afterpulsing, dead time and crosstalk of a real photon-counting sensor.
+
+A multi-D Record's Save has the same two boxes: its ground truth lists the frames in the order taken (`index.csv`'s
+*frame taken* says which position, z and channel each is).
 
 ## Open it in napari
 

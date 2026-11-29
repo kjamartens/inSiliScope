@@ -1626,6 +1626,72 @@ shape is its "Blobby"); the engine's and the viewer's field of view `size` 128 -
   images still show the old cell until new spots are chosen; `adapter_pixel_hash` (the adapter's real defaults) moved
   in every config and was rewritten.
 
+## Photon arrivals (2026-11-29)
+
+An optional part of the ground truth (`Simulation/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
+"Photon arrivals"): a list of single detected photons (time, pixel; optionally the sub-pixel landing point, source,
+emitter id, wavelength). The frames stay what they are: the expected light per pixel and one noise chain. The list is
+a second random draw of the same expected light (the user's choice: making the frames the binned list would change
+every seeded movie and cost the GPU and mean-field paths). So a movie is bit for bit the same with and without it.
+
+**A dye is a single-photon emitter.** A two-level cycle: excitation at rate k = `StatePhysics::excitationPerSec` x
+the light at the dye (the excitation factor; a blink's `excite`), then the excited state's decay, mean tau = the
+state's fluorescence lifetime (`StateData::lifetimeNs`, data/dyes/library.json; FPbase's value, a dye's own, or the
+library's 2.5 ns *estimate*). A cycle ends in a detected photon with probability p = `detectedPerSec /
+excitationPerSec` (quantum yield x collection x path x QE; x the blink's log-normal brightness: its spread is taken
+as a spread of the detected fraction, not of the light). The gap between two detected photons is then exact and
+cheap: n ~ Geometric(p) cycles, gap = Gamma(n) / k + Gamma(n) tau (two independent Gamma draws with the same n).
+Mean rate p k / (1 + k tau): the engine's linear rate at low power, saturating at p / tau. The engine's frames do
+not saturate, so the list holds fewer dye photons than the frames' expected values by k tau / (1 + k tau) (0.2 % at
+the DNA-PAINT defaults; the user accepted this; the README gives the number). `antibunch=0`: a Poisson process at
+the engine's rate. Not modelled: triplet and other dark states within a blink (bunching at microseconds), pulsed
+excitation.
+
+- A blink: one train per (event, frame) over the part of the frame it is ON, so a pattern stepping with the frame
+  and the drift apply per frame; the train restarts at a frame's edge (the first photon waits one gap from the
+  segment's start: an error of about one gap per frame). Every event the frame's ground truth holds (splatted or
+  binned), from its true position, with no `blink-min-photons`, halo or core cut.
+- A continuous dye (WideField, dSTORM initial ON, PALM pre state): a train per frame of its window too (one train
+  per movie was tried first: the list then depended on how a recording is cut into movies, a live sample's runs
+  frame by frame against one movie of n frames), at that frame's light under a pattern stepping with the frame
+  (unless the population takes the cycle mean), from the windows the dye list fetches in 2 um strips (fetched for the photons too when the list is off; mean-field populations alike).
+- The landing point: the dye's camera position in the photon's frame (drift in) plus an offset drawn from its PSF
+  kernel plane at that frame's defocus (`PsfSampler`: the plane's cell masses, a row marginal and per-row
+  cumulative tables per (kernel, plane), made on first use, the least recently used let go beyond 128 natively / 24
+  in WASM; uniform inside a cell; a Gaussian PSF: a normal draw). The whole plane, no halo cut. Off the sensor: left
+  out.
+- A wavelength per photon from the state's detected spectrum (emission x dichroic x emission filter x QE on the
+  spectra grid, uniform inside a 1 nm bin), drawn always (the list does not depend on the columns asked for).
+
+**Light of many emitters is Poisson per pixel**, uniform in the frame and in the pixel, from an expected image of the
+term (`PixelPhotons`): the background (the frame before anything is added: flat background and free imager; its
+wavelengths a mix of the imager dyes' spectra by their light, the flat part white light through the path), the slide
+(its components' spectra by their light), the beads (their image rendered once more; a mix of their components',
+gold's scatter the laser line), a blink population's mean-field frames (no events exist; filed as dye light, id 0),
+and the dark counts (`darkCurrentElectrons` per pixel, no wavelength). Per-pixel Poisson draws of a bead's image are
+the same process as a Poisson number per bead spread by its footprint. Not in: the transmitted lamp.
+
+**Draws.** pcg4d counter draws of 53 bits (`PhotonRng`; the camera's `CounterRng` has 23: 6 ns of a 50 ms frame) on
+`seed ^ "PHOT"`, keyed (the recording's frame number, the emitter's key = a hash of its id, structure and state,
+x the event's start for a blink) or (frame, the sensor's pixel index, a salt per term). Nothing depends on threads,
+on the order of the queries, on how a recording is cut into movies or on a movie's strips. Nor on the platform
+(2026-11-29: the viewer's list and the cli's were one ulp apart in 0.1 % of the times): the draws use no system log,
+cos or exp, whose last bit differs between musl (WASM) and MSVC -- `PhotonLog` (frexp and the atanh series: exact
+operations only), the polar method for normals, summed exponential waits for a Poisson number -- and a host's rates
+(the excitation factor comes through the system's exp) are taken at single precision (`PhotonRound`). A strip adds the emitters whose centre it owns
+(`GroundTruth::Window::Owns`; their photons land anywhere on the sensor) and the per-pixel light of the rows it
+owns; the file sorts each frame's photons by (t, y, x, source, id). ctest `photon_arrivals`: strips = whole byte for
+byte.
+
+**The limit.** Photons are held (24 bytes each) until the files are written. Each batch tells the sink its mean
+number first (`PhotonSink::Expect`); past `maxPhotons` (50 M natively, 20 M in WASM) the list is let go and no more
+is made: the run goes on, the README says how far it was and what each source asked for. (The plan was a refusal
+before the first frame from an estimate; counting as it goes needs no second estimate and stops within a frame.)
+
+**Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
+`vox::Deflate`, kept when smaller; an `.npy` instead when a column would pass 4 GB: no Zip64), `.csv`; in parts of
+2^20 rows (`GroundTruth::FileSink`: a name given again right after itself continues that file).
+
 ## Known limitations / not yet done
 
 - **Wobble path length ×**'s own slider now goes down to 0.9 (from a 1.0 floor), but

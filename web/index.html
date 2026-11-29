@@ -924,9 +924,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=8f727d8c5833"></script>
+<script src="insiliscope_module.js?v=bb9a3a95fb4c"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=e168e664184e"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=6db56bea5d9d"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -1049,6 +1049,7 @@ const DYE_FIELD_ROWS = [
   ['pre-photon-budget', 'Pre-state budget', 'photons', 'PALM: photons the pre (e.g. green) state emits before it bleaches (0 = never).', (d, m) => d.modes[m].prePhotonBudget || 0, ['PALM']],
   ['photon-cv', 'Brightness spread', 'CV', 'Coefficient of variation of the per-blink (log-normal) brightness.', (d, m) => d.modes[m].photonCV, ['dSTORM', 'PALM', 'DNA-PAINT']],
   ['photon-budget', 'Photon budget', 'photons', 'WideField: photons a dye emits before it bleaches (exponential; 0 = never).', (d, m) => d.modes[m].photonBudget, ['WideField']],
+  ['lifetime-ns', 'Fluorescence lifetime', 'ns', 'Mean time between excitation and the photon (main state). Used only by the photon arrivals of the ground truth: a dye emits one photon per excitation-and-decay cycle, so no two of its photons arrive closer than that allows.', d => d.states.main.lifetimeNs, null],
 ];
 // A change of a target's mode (a dye pick or the mode select) also sets its labelled sites to the target's typical
 // % in that mode (data/dyes/library.json typicalLabels: microtubules DNA-PAINT 70 %, dSTORM 3 %, PALM 25 %; docking
@@ -1216,6 +1217,7 @@ const USER_FIELD_ROWS = [
   ...DYE_FIELD_ROWS,
   ['pre-qy', 'Pre-state QY', '', 'Quantum yield of the pre state (e.g. the green form of a photoconvertible FP).', d => d.states.pre.qy, null, d => !!d.states.pre],
   ['pre-ext-coeff', 'Pre-state ε', 'M⁻¹cm⁻¹', 'Extinction coefficient of the pre state at its absorption peak.', d => d.states.pre.extCoeff, null, d => !!d.states.pre],
+  ['pre-lifetime-ns', 'Pre-state lifetime', 'ns', 'Fluorescence lifetime of the pre state (the photon arrivals of the ground truth).', d => d.states.pre.lifetimeNs, null, d => !!d.states.pre && !d.states.pre.isDark],
   ['ex-peak-nm', 'Excitation peak', 'nm', 'Peak of the parametric excitation spectrum.', d => d.states.main.parametric.exPeakNm, null, d => !!d.states.main.parametric],
   ['ex-width-nm', 'Excitation width', 'nm', 'Width of the parametric excitation spectrum.', d => d.states.main.parametric.exWidthNm, null, d => !!d.states.main.parametric],
   ['em-peak-nm', 'Emission peak', 'nm', 'Peak of the parametric emission spectrum.', d => d.states.main.parametric.emPeakNm, null, d => !!d.states.main.parametric],
@@ -4986,18 +4988,40 @@ function iscEngine(M) {
       const gtSink = files => {
         let at = 0;
         // (a write the storage refuses: that file and the rest kept in memory, the reply's diskError says why)
+        // (a name again right after itself: that file's next part -- the photon arrivals come in parts)
         M.onGtFile = (name, bytes) => {
-          if (d.diskOpen && !d.diskError) {
-            try { diskWrite(d.diskOpen, bytes, at); files.push([name, { at, size: bytes.length }]); at += bytes.length; return; }
-            catch (e) { d.diskError = `the disk storage refused ${name} (${e.name === 'QuotaExceededError' ? 'full' : e.message || e})`; }
+          const last = files.length && files[files.length - 1][0] === name ? files[files.length - 1] : null;
+          if (d.diskOpen && !d.diskError && !(last && !('at' in last[1]))) {
+            try {
+              diskWrite(d.diskOpen, bytes, at);
+              if (last) last[1].size += bytes.length; else files.push([name, { at, size: bytes.length }]);
+              at += bytes.length;
+              return;
+            } catch (e) { d.diskError = `the disk storage refused ${name} (${e.name === 'QuotaExceededError' ? 'full' : e.message || e})`; }
           }
-          files.push([name, bytes]);
+          if (last && last.parts) last.parts.push(bytes);
+          else if (last && last[1] instanceof Uint8Array) last.parts = [last[1], bytes];
+          else { const f = [name, bytes]; files.push(f); }
         };
         return files;
+      };
+      // The photon arrivals' options of a ground-truth job (d.photons, a text: PhotonArrivals.h ParsePhotonOptions; none:
+      // off). False with the error.
+      const gtPhotons = text => {
+        const t = String(text || ''), n = M.lengthBytesUTF8(t) + 1, s = M._malloc(n);
+        M.stringToUTF8(t, s, n);
+        try { return M._isc_scope_gt_photons(s) >= 0; } finally { M._free(s); }
       };
       const gtReply = (type, files, extra) => {
         const disk = !!d.diskOpen;
         diskClose(d);
+        for (const f of files) if (f.parts) {   // a file kept in parts: one array
+          const all = new Uint8Array(f.parts.reduce((n, p) => n + p.length, 0));
+          let o = 0;
+          for (const p of f.parts) { all.set(p, o); o += p.length; }
+          f[1] = all;
+          delete f.parts;
+        }
         return [{ type, id: d.id, files, spool: disk ? d.disk.path : null, diskError: d.diskError || '', ...extra },
           files.filter(f => f[1] instanceof Uint8Array).map(f => f[1].buffer)];
       };
@@ -5010,7 +5034,7 @@ function iscEngine(M) {
         M.stringToUTF8(d.text, s, n);
         gtSink(files);   // each file out of the heap as it is made
         let size;
-        try { size = M._isc_scope_gt(s, d.min, d.vol[0], d.vol[1], d.dyeCsv ? 1 : 0); } finally { M._free(s); M.onMovieProgress = null; M.onGtFile = null; }
+        try { size = gtPhotons(d.photons) ? M._isc_scope_gt(s, d.min, d.vol[0], d.vol[1], d.dyeCsv ? 1 : 0) : -1; } finally { M._free(s); M.onMovieProgress = null; M.onGtFile = null; }
         if (size < 0) { diskClose(d); return [{ type: 'gt', id: d.id, error: M.UTF8ToString(M._isc_scope_gt_error()) }, []]; }
         return gtReply('gt', files);
       }
@@ -5023,13 +5047,13 @@ function iscEngine(M) {
         let rc;
         // (a large field in strips, as its Record: isc_movie_strips -1)
         M._isc_movie_strips(-1);
-        try { rc = M._isc_scope_gt_run(s, d.minPhotons, d.dyeCsv ? 1 : 0); } finally { M._free(s); M.onMovieProgress = null; M._isc_movie_strips(0); }
+        try { rc = gtPhotons(d.photons) ? M._isc_scope_gt_run(s, d.minPhotons, d.dyeCsv ? 1 : 0) : -1; } finally { M._free(s); M.onMovieProgress = null; M._isc_movie_strips(0); }
         if (rc < 0) { diskClose(d); return [{ type: 'gt-run', id: d.id, error: M.UTF8ToString(M._isc_scope_gt_error()) }, []]; }
         // d.files = {min, vol, dyeCsv}: the files for the options the box shows, made now (the run kept for others)
         if (!d.files) { diskClose(d); return [{ type: 'gt-run', id: d.id, error: null }, []]; }
         const files = gtSink([]), o = d.files;
         let size;
-        try { size = M._isc_scope_gt_files(o.min, o.vol[0], o.vol[1], o.dyeCsv ? 1 : 0, 1); } finally { M.onGtFile = null; }
+        try { size = gtPhotons(o.photons) ? M._isc_scope_gt_files(o.min, o.vol[0], o.vol[1], o.dyeCsv ? 1 : 0, 1) : -1; } finally { M.onGtFile = null; }
         if (size < 0) { diskClose(d); return [{ type: 'gt-run', id: d.id, error: null, filesError: M.UTF8ToString(M._isc_scope_gt_error()) }, []]; }
         return gtReply('gt-run', files, { error: null, filesFor: o });
       }
@@ -5037,7 +5061,7 @@ function iscEngine(M) {
         // The kept run's files (isc_scope_gt_files), each out of the heap as it is made; the run let go.
         const files = gtSink([]);
         let size;
-        try { size = M._isc_scope_gt_files(d.min, d.vol[0], d.vol[1], d.dyeCsv ? 1 : 0, 0); } finally { M.onGtFile = null; }
+        try { size = gtPhotons(d.photons) ? M._isc_scope_gt_files(d.min, d.vol[0], d.vol[1], d.dyeCsv ? 1 : 0, 0) : -1; } finally { M.onGtFile = null; }
         if (size < 0) { diskClose(d); return [{ type: 'gt-files', id: d.id, error: M.UTF8ToString(M._isc_scope_gt_error()) }, []]; }
         return gtReply('gt-files', files);
       }

@@ -197,6 +197,56 @@ await runViewer('viewer save', { watchdogSec: 240, viewport: { width: 1200, heig
       await page.evaluate(() => { for (const id of ['lv_recW', 'lv_recH']) { const e = document.getElementById(id); e.value = ''; e.dispatchEvent(new Event('change')); } });
     }
 
+    // The photon arrivals (Advanced and Expert): rows under Ground truth, greyed without it; a Save with them (dyes and
+    // beads, the source and emitter columns) = the cli's file from the zip's settings
+    {
+      await page.evaluate(() => {
+        document.getElementById('lv_recN').value = 8;
+        document.getElementById('lv_rec').click();
+        document.getElementById('lv_recGo').click();
+      });
+      await page.waitForFunction(() => liveState.play.on && liveState.play.w === 64 && liveState.play.n === 8, null, { timeout: 120000 });
+      await openBox();
+      const basic = await page.evaluate(() => !!document.getElementById('svPhot'));
+      const level0 = await page.evaluate(() => { const l = document.body.dataset.level; document.body.dataset.level = 'advanced'; document.getElementById('setDlg').hidden = true; return l; });
+      await openBox();
+      const rows = await page.evaluate(() => {
+        const g = id => document.getElementById(id), gt = g('svGt');
+        gt.checked = false; gt.dispatchEvent(new Event('change'));
+        const off = g('svPhot').disabled && g('svPhotFmt').disabled;
+        gt.checked = true; gt.dispatchEvent(new Event('change'));
+        const mid = !g('svPhot').disabled && g('svPhotFmt').disabled;
+        g('svPhot').checked = true; g('svPhot').dispatchEvent(new Event('change'));
+        const on = !g('svPhotFmt').disabled && !g('svPhotBg').disabled;
+        g('svPhotBg').checked = false; g('svPhotBg').dispatchEvent(new Event('change'));
+        g('svPhotSrc').checked = true;
+        return { off, mid, on, fmt: g('svPhotFmt').value, dyes: g('svPhotDyes').checked };
+      });
+      check(!basic && rows.off && rows.mid && rows.on && rows.fmt === 'npy' && rows.dyes,
+        'Photon arrivals: no row at Basic; at Advanced under Ground truth, greyed without it, its options with it (.npy, dyes on)');
+      const [dlP] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.evaluate(() => {
+        document.getElementById('svSet').checked = true;
+        document.getElementById('svGo').click();
+      })]);
+      const zp = unzip(fs.readFileSync(await dlP.path())), ph = zp['gt/photons.npy'];
+      const hl = ph ? ph[8] | (ph[9] << 8) : 0, head = ph ? new TextDecoder().decode(ph.subarray(10, 10 + hl)) : '';
+      const nPh = ph ? (ph.length - 10 - hl) / 17 : 0;
+      check(!!ph && /\('t', '<f8'\), \('x', '<u2'\), \('y', '<u2'\), \('source', '\|u1'\), \('id', '<u4'\)/.test(head) && Number.isInteger(nPh) && nPh > 1000 &&
+        /single photon arrivals/.test(new TextDecoder().decode(zp['gt/README.txt'])),
+        `a Save with them: gt/photons.npy, ${nPh} photons (time, pixel, source, id), the README describes it`);
+      if (fs.existsSync(cli)) {
+        const pd = path.join(dir, 'phot');
+        fs.mkdirSync(path.join(pd, 'gt'), { recursive: true });
+        fs.writeFileSync(path.join(pd, 'settings.isc.json'), zp['settings.isc.json']);
+        execFileSync(cli, ['--settings', path.join(pd, 'settings.isc.json'), '--out', path.join(pd, 'm.tif'), '--gt-out', path.join(pd, 'gt'),
+          '--gt-photons', 'sources=dyes,beads columns=source,id'], { stdio: 'pipe' });
+        const pt = Object.keys(zp).filter(n => /^gt\/.*\.(csv|txt|npy)$/.test(n));
+        const pdiff = pt.filter(n => !same(fs.readFileSync(path.join(pd, 'gt', n.slice(3))), zp[n]));
+        check(!pdiff.length, `insiliscope_cli --gt-photons: the same list and tables, byte for byte${pdiff.length ? ' (differ: ' + pdiff.join(', ') + ')' : ''}`);
+      }
+      await page.evaluate(l => { document.body.dataset.level = l; localStorage.removeItem('saveOpts'); }, level0);
+    }
+
     const tool = await page.evaluate(() => { const a = document.getElementById('voxelizeLink'); return a && a.closest('#menu') ? a.getAttribute('href') : null; });
     check(tool === 'voxelize.html', `☰ › Tools links the converter (${tool})`);
     // voxelize.html: the saved zip itself, its one table (no picker)

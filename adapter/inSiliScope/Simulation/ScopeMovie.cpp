@@ -3227,6 +3227,10 @@ struct Group
    PsfKernelCache blinkKernel;
    double sigmaPx = 1;
    double detectedFraction = 0, detectedPerSec = 0, perFrame = 0;
+   // The photon arrivals (PhotonArrivals.h): the state's excitation rate and fluorescence lifetime (its single-photon
+   // cycle) and its detected spectrum (a photon's wavelength).
+   double excitationPerSec = 0, lifetimeSec = 0;
+   WavelengthSampler colour;
    ExcitationShares shares;   // its state's excitation per laser line (Excitation.h)
    // The binned blink regime's grid and kernel spectra (main groups).
    BinnedBlinkRenderer binned;
@@ -3770,6 +3774,9 @@ struct FluorescenceMovie::Impl
    bool varies = false;
    // A ground truth's run that reads no image (Begin): no PSF kernel, mean-field scene or continuous light per frame.
    bool gtNoImages = false;
+   // The photon arrivals' wavelengths of the light with no emitter: the background and free imager, the slide, the
+   // beads (each a mix of its parts' detected spectra, weighted by their light).
+   WavelengthSampler phBgColour, phSlideColour, phBeadColour;
    bool driftsPhase = false;
    long period = 1;
    std::map<long, std::shared_ptr<const Excitation>> excStates;
@@ -5699,6 +5706,17 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       g.detectedFraction = wanted[i].st->detectedFraction;
       g.detectedPerSec = wanted[i].st->detectedPerSec;
       g.perFrame = wanted[i].st->detectedPerSec * S.expSec;
+      g.excitationPerSec = wanted[i].st->excitationPerSec;
+      g.lifetimeSec = wanted[i].st->lifetimeSec;
+      if (ActiveGroundTruth() && ActiveGroundTruth()->photons.opt.on)
+      {
+         const DyeData& dd = S.labels[static_cast<size_t>(g.structure)].eff.dye;
+         Spectrum ex, em;
+         std::string e;
+         if (StateSpectra(g.pre ? dd.pre : dd.main, ex, em, e))
+            g.colour.Mix(em, { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe });
+         g.colour.Finish();
+      }
       for (const StatePhysics::LineShare& l : wanted[i].st->lineShares)
          g.shares.push_back({ l.nm, l.share });
    }
@@ -5874,6 +5892,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    for (const Group& g : m.groups)
       if (g.pre || S.labels[static_cast<size_t>(g.structure)].mode != MODE_WIDEFIELD)
          m.gtNoImages = false;
+   // The photon arrivals of the dyes (PhotonArrivals.h): every continuous dye's windows, and the kernels their
+   // photons' landing points are drawn from (also in a run that reads no image).
+   const bool phDyes = ActiveGroundTruth() && ActiveGroundTruth()->photons.Wants(PhotonDye);
 
    // The PSF kernels compute while the blinks are queried (as the camera's
    // stack generation does); serially under Emscripten.
@@ -5883,7 +5904,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    auto kernels = [&]() {
       const auto tk = TimingClock::now();
       for (Group& g : m.groups)
-         if (!m.gtNoImages)
+         if (!m.gtNoImages || phDyes)
       {
          if (psfOk && !ScopePsfKernel(spec, g.lambdaNm, g.kernel, psfErr))
             psfOk = false;
@@ -6298,7 +6319,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                if (q.needWindows)
                   mask |= int32_t(1) << q.structure;
             if (const GroundTruth* gt = ActiveGroundTruth())
-               if (gt->dyeList)
+               if (gt->dyeList || phDyes)
                   mask = -1;
             if (!ScopeShortcuts())
                mask = -1;
@@ -6375,10 +6396,116 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : S.q.zCullCentreUm - 3.5,
                   S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : S.q.zCullCentreUm + 3.5);
       (void)um;
-      if (gt->dyeList && !m.pops.empty())
+      PhotonSink& ps = gt->photons;
+      if (ps.opt.on)
+      {
+         ps.width = S.W;
+         ps.height = S.sensorH ? S.sensorH : S.H;
+         if (gt->window.frames)
+            ps.framesOf += S.N;
+      }
+      if ((gt->dyeList || phDyes) && !m.pops.empty())
       {
          const auto sec = [&](double fr) { return S.q.tSec + (fr - S.q.frameIndex) * S.expSec; };
          const double t0 = S.t0Sec, t1 = S.t0Sec + S.N * S.expSec;
+         // The photon arrivals of one continuous dye over the movie (PhotonArrivals.h): a train per frame of its
+         // window, each photon placed by its frame's drift and focus through the PSF plane there.
+         const long phBase = gt->frameBase;
+         const uint32_t phSeed = PhotonSeed(S.seed) ^ 0x434F4E54u;
+         std::vector<std::vector<Photon>> phLocal(phDyes ? static_cast<size_t>(S.N) : 0);
+         std::vector<double> phTimes;
+         double phExp = 0, phSat = 0;
+         long phSince = 0;
+         const auto dyePhotons = [&](const BlinkEvent& e, const Population& p, const Group& g, double a, double tOn,
+                                     double tOff) {
+            if (!ps.Active() || !(g.excitationPerSec > 0))
+               return;
+            const double w0 = std::max(t0, tOn), w1 = std::min(t1, tOff);
+            if (!(w1 > w0))
+               return;
+            const double pd = PhotonRound(g.detectedPerSec / g.excitationPerSec), tau = g.lifetimeSec;
+            const uint32_t key = PhotonEmitterKey(e.id, e.structure, e.state);
+            const bool ab = ps.opt.antibunch;
+            const double xPx = e.xUm * 1000.0 / S.p.pixelSizeNm, yPx = e.yUm * 1000.0 / S.p.pixelSizeNm;
+            int zLast = -1;
+            std::shared_ptr<const PsfSampler::Table> table;
+            const auto place = [&](PhotonRng& u) {
+               for (double t : phTimes)
+               {
+                  const long f = std::max(0L, std::min(S.N - 1, static_cast<long>(std::floor((t - t0) / S.expSec))));
+                  double dx = 0, dy = 0, zf = m.zStage;
+                  if (S.driftOn)
+                  {
+                     dx = S.drift[static_cast<size_t>(f)].x / S.p.pixelSizeNm;
+                     dy = S.drift[static_cast<size_t>(f)].y / S.p.pixelSizeNm;
+                     zf -= S.drift[static_cast<size_t>(f)].z / 1000.0;
+                  }
+                  double ox = 0, oy = 0;
+                  if (g.kernel.valid)
+                  {
+                     const int z = g.kernel.NearestZIndex(e.zNm / 1000.0 - zf);
+                     if (z != zLast || !table)
+                     {
+                        table = ps.sampler.For(g.kernel, z);
+                        zLast = z;
+                     }
+                     if (!table)
+                        continue;
+                     table->Draw(u, ox, oy);
+                  }
+                  else
+                     PsfSampler::Gaussian(g.sigmaPx, u, ox, oy);
+                  const uint16_t nm = g.colour.Draw(u.Uniform());
+                  ps.Add(phLocal[static_cast<size_t>(f)], t, xPx + dx + ox, yPx + dy + oy, gt->window.rowY0, PhotonDye,
+                         e.id, nm);
+               }
+            };
+            // A train per frame (as a blink's: the list is the same however a recording is cut into movies -- a live
+            // sample's runs, a movie frame by frame), at that frame's light under a pattern stepping with the frame.
+            const bool stepping = m.varies && !p.meanLight;
+            if (!stepping && !(a > 0))
+               return;
+            const long fa = std::max(0L, static_cast<long>(std::floor((w0 - t0) / S.expSec)));
+            const long fb = std::min(S.N - 1, static_cast<long>(std::floor((w1 - t0) / S.expSec)));
+            for (long f = fa; f <= fb; ++f)
+            {
+               const double s0 = std::max(w0, t0 + f * S.expSec), s1 = std::min(w1, t0 + (f + 1) * S.expSec);
+               if (!(s1 > s0))
+                  continue;
+               const double af = !stepping ? a : a > 0 ? m.ExciteAtFrame(f, g.shares, e.xUm, e.yUm, e.zNm) : 0.0;
+               if (!(af > 0))
+                  continue;
+               PhotonRng u(phSeed, static_cast<uint32_t>(phBase + f), key);
+               phTimes.clear();
+               const double kx = PhotonRound(g.excitationPerSec * af);   // (single precision: as a blink's)
+               EmitterTrain(u, s0, s1, kx, pd, tau, ab, phTimes);
+               phExp += p.rate * af * (s1 - s0);
+               phSat += (p.rate * af - EmitterRate(kx, pd, tau, ab)) * (s1 - s0);
+               place(u);
+            }
+            if (++phSince >= 4096)
+            {
+               // (the limit, checked as the dyes go: a refused list stops here)
+               ps.saturated += phSat;
+               ps.Expect(PhotonDye, phExp);
+               phExp = phSat = 0;
+               phSince = 0;
+            }
+         };
+         const auto phFlush = [&]() {
+            if (!phDyes)
+               return;
+            ps.saturated += phSat;
+            ps.Expect(PhotonDye, phExp);
+            phExp = phSat = 0;
+            phSince = 0;
+            for (long f = 0; f < S.N; ++f)
+               if (!phLocal[static_cast<size_t>(f)].empty())
+               {
+                  ps.Take(phBase + f, std::move(phLocal[static_cast<size_t>(f)]));
+                  phLocal[static_cast<size_t>(f)].clear();
+               }
+         };
          const auto addDyes = [&](const std::vector<BlinkEvent>& windows, const std::vector<double>& windowClock) {
          for (const Population& p : m.pops)
          {
@@ -6417,9 +6544,13 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                d.photonsPerSec = p.rate * std::max(0.0, a);
                d.detectedTotal = d.photonsPerSec * std::max(0.0, std::min(t1, d.tOffSec) - std::max(t0, d.tOnSec));
                d.emittedTotal = d.detectedTotal * lab.emittedPerDetected;
-               gt->AddDye(d);
+               if (phDyes)
+                  dyePhotons(e, p, g, a, d.tOnSec, d.tOffSec);
+               if (gt->dyeList)
+                  gt->AddDye(d);
             }
          }
+         phFlush();
          };
          if (haveWindows)
             addDyes(windows, windowClock);
@@ -7029,6 +7160,108 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    std::vector<std::vector<GtBeadFp>> gtBeadFp;
    const long gtBase = gt ? gt->frameBase : 0;
    const size_t gtEmFrom = gt ? gt->emitters.size() : 0;
+   // The photon arrivals (PhotonArrivals.h): per slot the frame's background before anything else is added.
+   PhotonSink* const ps = gt && gt->photons.opt.on ? &gt->photons : nullptr;
+   const uint32_t phSeed = PhotonSeed(S.seed);
+   std::vector<std::vector<float>> phBg(ps ? slots : 0);
+   std::vector<float> phTerm;
+   if (ps)
+   {
+      // The wavelengths of the light with no emitter: mixes of its parts' detected spectra.
+      const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe };
+      m.phBgColour = WavelengthSampler();
+      m.phSlideColour = WavelengthSampler();
+      m.phBeadColour = WavelengthSampler();
+      const double um = pixelNm / 1000.0;
+      for (size_t s = 0; s < S.labels.size(); ++s)
+         if (S.Mounted(static_cast<int>(s)))
+         {
+            Spectrum ex, em;
+            std::string e;
+            const double w = S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec;
+            if (w > 0 && StateSpectra(S.labels[s].eff.dye.main, ex, em, e))
+               m.phBgColour.Mix(em, path, w);
+         }
+      // (the flat background has no spectrum of its own: white light through the path)
+      m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, S.p.backgroundPhotons);
+      auto emOf = [&](const std::string& id) -> const Spectrum* {
+         for (const std::string& t : FiducialTypeIds())
+         {
+            const FiducialTypeData& T = FiducialTypeAt(IndexOf(FiducialTypeIds(), t));
+            for (int ci = 0; ci < T.componentCount; ++ci)
+               if (id == FiducialComponentAt(T.firstComponent + ci).id)
+                  return SpectrumByKey(FiducialComponentAt(T.firstComponent + ci).em);
+         }
+         return nullptr;
+      };
+      if (m.slide)
+         for (const SlideMovie::Comp& C : m.slide->comps)
+         {
+            double mean = 0;
+            for (float v : C.base)
+               mean += v;
+            Spectrum ex, em;
+            std::string e;
+            const int di = IndexOf(DyeIds(), C.c.id);
+            if (const Spectrum* sp = emOf(C.c.id))
+               m.phSlideColour.Mix(*sp, path, mean);
+            else if (di >= 0 && StateSpectra(DyeAt(di).main, ex, em, e))
+               m.phSlideColour.Mix(em, path, mean);
+            else
+               m.phSlideColour.MixLine(C.c.lambdaNm, mean);
+         }
+      if (m.fid)
+         for (const FiducialMovieComponent& F : m.fid->comps)
+         {
+            double rate = 0;
+            for (const FiducialBeadSite& e : F.beads)
+               rate += e.rate;
+            if (const Spectrum* sp = emOf(F.c.id))
+               m.phBeadColour.Mix(*sp, path, rate);
+            else
+               m.phBeadColour.MixLine(F.lambdaNm, rate);   // (gold's scatter: the laser line)
+         }
+      m.phBgColour.Finish();
+      m.phSlideColour.Finish();
+      m.phBeadColour.Finish();
+   }
+   // One term of a frame's light with no emitter (an expected image, or a constant per pixel), as photons: the rows
+   // this window owns, in bands on threads.
+   auto phPixels = [&](long f, const float* image, double flat, uint32_t salt, PhotonSource src,
+                       const WavelengthSampler* colour) {
+      if (!ps || !ps->Wants(src))
+         return;
+      unsigned r0 = 0, r1 = H;
+      while (r0 < H && !gt->window.Owns(r0))
+         ++r0;
+      while (r1 > r0 && !gt->window.Owns(r1 - 1))
+         --r1;
+      if (r1 <= r0)
+         return;
+      double mean = 0;
+      if (image)
+         for (size_t i = static_cast<size_t>(r0) * W; i < static_cast<size_t>(r1) * W; ++i)
+            mean += image[i] > 0 ? image[i] : 0;
+      else
+         mean = flat * (r1 - r0) * W;
+      if (!ps->Expect(src, mean))
+         return;
+      const unsigned bands = std::min(16u, r1 - r0);
+      std::vector<std::vector<Photon>> parts(bands);
+      const double tf = S.t0Sec + f * S.expSec;
+      ParallelFor(bands, [&](unsigned b) {
+         const unsigned a0 = r0 + (r1 - r0) * b / bands, a1 = r0 + (r1 - r0) * (b + 1) / bands;
+         if (image)
+            PixelPhotons(*ps, image, W, a0, a1, gt->window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
+                         S.expSec, 1.0, src, colour, parts[b]);
+         else
+            FlatPhotons(*ps, flat, W, a0, a1, gt->window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
+                        S.expSec, src, parts[b]);
+      });
+      for (unsigned b = 1; b < bands; ++b)
+         parts[0].insert(parts[0].end(), parts[b].begin(), parts[b].end());
+      ps->Take(gtBase + f, std::move(parts[0]));
+   };
    if (gt)
    {
       gt->width = W;
@@ -7204,6 +7437,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          }
          if (gt)
             gtOther[k] = photons[k];   // (the frame before its blinks)
+         if (ps)
+            phBg[k] = photons[k];
          double dx = 0.0, dy = 0.0;
          if (opt.driftPx)
             opt.driftPx(f, dx, dy);
@@ -7309,6 +7544,20 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                      for (size_t i = 0; i < n; ++i)
                         (*img2)[i] += static_cast<float>(static_cast<double>(mp) * (*image)[i]);
                }
+               if (ps && ps->Wants(PhotonDye))
+               {
+                  // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
+                  phTerm.assign(n, 0.0f);
+                  if (p.weighted)
+                     m.BlinkWeightedFrame(p, f, zf, phTerm, nullptr);
+                  else if (const std::vector<float>* image = unweighted())
+                  {
+                     const float mp = static_cast<float>(m.FramePhotons(p, f));
+                     for (size_t i = 0; i < n; ++i)
+                        phTerm[i] = static_cast<float>(static_cast<double>(mp) * (*image)[i]);
+                  }
+                  phPixels(f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &g.colour);
+               }
                p.meanFieldFrames++;
                paths[static_cast<size_t>(k)].push_back("blinks: mean-field (FFT)");
                continue;
@@ -7407,6 +7656,12 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             // (into the frame only: the ground truth's copy has no beads)
             RenderFiducials(photons[static_cast<size_t>(k)], W, H, *m.fid, f, zf, pixelNm, !drift && !opt.driftPx, ddx,
                             ddy);
+            if (ps && ps->Wants(PhotonBead))
+            {
+               phTerm.assign(n, 0.0f);
+               RenderFiducials(phTerm, W, H, *m.fid, f, zf, pixelNm, !drift && !opt.driftPx, ddx, ddy);
+               phPixels(f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour);
+            }
             const double sec = TimingSince(tb);
             m.fid->sec += sec;
             tFid += sec;
@@ -7429,6 +7684,12 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                RenderSlide(img, *m.slide, f, fr);
                if (img2)
                   RenderSlide(*img2, *m.slide, f, fr);
+               if (ps && ps->Wants(PhotonBackground))
+               {
+                  phTerm.assign(n, 0.0f);
+                  RenderSlide(phTerm, *m.slide, f, fr);
+                  phPixels(f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour);
+               }
             }
             m.slide->sec += TimingSince(ts);
             paths[static_cast<size_t>(k)].push_back("slide: " + std::to_string(m.slide->comps.size()) + " dyes, " +
@@ -7599,6 +7860,92 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                      gt->emitters.push_back(rows[b]);
             }
             TimingLog("fl.ground-truth", TimingSince(tg));
+            // The photon arrivals (PhotonArrivals.h): every blink of the frame (no blink-min-photons, halo or core
+            // cut) as its dye's train over the part of the frame it is ON, each photon's landing point drawn from its
+            // PSF plane; then the background and the dark counts per pixel.
+            if (ps && ps->Wants(PhotonDye))
+            {
+               const auto tp = TimingClock::now();
+               for (size_t gj = 0; gj < m.groups.size(); ++gj)
+               {
+                  const std::vector<BlinkEvent>& ev = gtEv[static_cast<size_t>(k)][gj];
+                  const Group& g = m.groups[gj];
+                  if (ev.empty() || !(g.excitationPerSec > 0))
+                     continue;
+                  const PsfKernelCache* kern = g.kernel.valid ? &g.kernel : nullptr;
+                  const double pd0 = g.detectedPerSec / g.excitationPerSec;
+                  const unsigned chunks = static_cast<unsigned>(std::min<size_t>(ev.size(), 16));
+                  std::vector<std::vector<Photon>> parts(chunks);
+                  std::vector<double> exps(chunks, 0.0), sats(chunks, 0.0);
+                  ParallelFor(chunks, [&](unsigned c) {
+                     std::vector<BlinkEvent> single(1);
+                     std::vector<FrameEmitter> one;
+                     std::vector<double> times;
+                     for (size_t ei = ev.size() * c / chunks; ei < ev.size() * (c + 1) / chunks; ++ei)
+                     {
+                        const BlinkEvent& e = ev[ei];
+                        single[0] = e;
+                        one.clear();
+                        CollectFrameEmitters(single, f, W, H, pixelNm, g.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
+                        if (one.empty())
+                           continue;
+                        const FrameEmitter& em = one[0];
+                        if (!gt->window.Owns(em.yPx) || !(em.photons > 0) || !(em.overlap > 0))
+                           continue;
+                        // Its light (the excitation's factor: the rate of its cycles) and its brightness (the
+                        // blink's own factor: the chance a cycle is detected).
+                        const double bright = e.brightness > 0 ? e.brightness : 1.0;
+                        const double light = em.photons / (g.perFrame * em.overlap * bright);
+                        // (to single precision: the excitation factor comes through the system's exp, whose last bit
+                        // differs between platforms; the list must not)
+                        const double kx = PhotonRound(g.excitationPerSec * light), pd = PhotonRound(pd0 * bright);
+                        const double a = std::max(static_cast<double>(f), e.tStart), b = std::min(f + 1.0, e.tEnd);
+                        const double s0 = S.t0Sec + a * S.expSec, s1 = S.t0Sec + b * S.expSec;
+                        PhotonRng u(phSeed, static_cast<uint32_t>(gtBase + f),
+                                    PhotonEmitterKey(e.id, e.structure, e.state) ^
+                                       static_cast<uint32_t>(std::llround((S.t0Sec + e.tStart * S.expSec) * 1e6)));
+                        times.clear();
+                        EmitterTrain(u, s0, s1, kx, pd, g.lifetimeSec, ps->opt.antibunch, times);
+                        exps[c] += em.photons;
+                        sats[c] += em.photons - EmitterRate(kx, pd, g.lifetimeSec, ps->opt.antibunch) * (s1 - s0);
+                        std::shared_ptr<const PsfSampler::Table> table = kern ? ps->sampler.For(*kern, em.zIndex) : nullptr;
+                        if (kern && !table)
+                           continue;
+                        for (double t : times)
+                        {
+                           double ox = 0, oy = 0;
+                           if (table)
+                              table->Draw(u, ox, oy);
+                           else
+                              PsfSampler::Gaussian(g.sigmaPx, u, ox, oy);
+                           const uint16_t nm = g.colour.Draw(u.Uniform());
+                           ps->Add(parts[c], t, em.xPx + ox, em.yPx + oy, gt->window.rowY0, PhotonDye, e.id, nm);
+                        }
+                     }
+                  });
+                  double ex = 0, sat = 0;
+                  for (unsigned c = 0; c < chunks; ++c)
+                  {
+                     ex += exps[c];
+                     sat += sats[c];
+                     if (c)
+                        parts[0].insert(parts[0].end(), parts[c].begin(), parts[c].end());
+                  }
+                  ps->saturated += sat;
+                  if (ps->Expect(PhotonDye, ex))
+                     ps->Take(gtBase + f, std::move(parts[0]));
+               }
+               TimingLog("fl.photons-blinks", TimingSince(tp));
+            }
+            if (ps)
+            {
+               const auto tp = TimingClock::now();
+               phPixels(f, phBg[static_cast<size_t>(k)].data(), 0, 1, PhotonBackground, &m.phBgColour);
+               phPixels(f, nullptr, cam.darkCurrentElectrons, 4, PhotonDark, nullptr);
+               if (gt->window.frames)
+                  ps->framesSeen = gtBase + f + 1;
+               TimingLog("fl.photons-pixels", TimingSince(tp));
+            }
          }
       }
       tPops.Stop();
