@@ -8,6 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "LiveScope.h"
+#include "Timing.h"
 
 #include "GroundTruth.h"
 
@@ -85,8 +86,11 @@ int LiveScope::Begin(const ScopeSpec& specIn, long n, bool countLight, Step& st,
    // The frames' light (the adapter's MakeLightState at the drifted pose: the beam's place, the HILO pivot at the
    // focus); they start at the sample's time now.
    st.lit = countLight && lightsSample;
-   if (!MakeLightState(spec, st.lit, st.light, err))
-      return -1;
+   {
+      TimingScope tLight("live.light-state");
+      if (!MakeLightState(spec, st.lit, st.light, err))
+         return -1;
+   }
    spec["start-sec"] = history_.T();
    spec["frame0"] = static_cast<double>(frameCounter_);   // the frame program: where in its cycle these frames are
    return 1;
@@ -110,6 +114,7 @@ void LiveScope::Finish(const Step& st, long n)
    // The frames' light goes into the history (the next frame sees it), one frame at a time as live mode adds it; the
    // sample's time runs from its first light on (the adapter's rule: before it every dye is fresh and DNA-PAINT's
    // binding stationary), and the drift moves on.
+   TimingScope tAdvance("live.history-advance");
    for (long f = 0; f < n; ++f)
    {
       if (st.lit || history_.Lit())

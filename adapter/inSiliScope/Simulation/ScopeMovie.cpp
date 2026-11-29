@@ -3795,10 +3795,10 @@ bool MapZDependent(const ClockMapView& m, int st)
 
 // A place's clock pair (world um) and, DOSE, its epochs' bounds (mc.bound.size() of them). blink: the blinks' (PALM:
 // the activation alone), else a continuous population's (PALM's pre state: with its bleaching).
-void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, double z, double& a, double& b,
-                 double* bounds)
+// (mc: the structure's clock, m.s[st], or its slice at z, ClockMapView::SliceAt: many places at one height.)
+void ClockPairAt(const ClockMapView& m, const MapClock& mc, bool blink, double x, double y, double z, double& a,
+                 double& b, double* bounds)
 {
-   const MapClock& mc = m.s[static_cast<size_t>(st)];
    if (mc.mode == ISC_CLOCK_GLOBAL)
    {
       a = mc.tOpen;
@@ -3807,19 +3807,25 @@ void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, 
    }
    if (mc.mode == ISC_CLOCK_DOSE)
    {
-      a = m.Clock(st, x, y, z);
-      b = m.Rate(st, x, y, z);
+      a = m.Eval(mc.total, x, y, z, mc.totalC);
+      b = m.Eval(mc.rate, x, y, z, mc.rateC);
       for (size_t e = 0; e < mc.bound.size(); ++e)
          bounds[e] = m.Eval(mc.bound[e], x, y, z);
       return;
    }
-   a = m.Hazard(st, x, y, z, mc.tOpen);
-   b = m.Rate(st, x, y, z);
+   a = m.HazardOf(mc, x, y, z, mc.tOpen);
+   b = m.Eval(mc.rate, x, y, z, mc.rateC);
    if (!blink)
    {
       a += m.Eval(mc.bleachTotal, x, y, z);
       b += m.Eval(mc.bleachRate, x, y, z);
    }
+}
+
+void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, double z, double& a, double& b,
+                 double* bounds)
+{
+   ClockPairAt(m, m.s[static_cast<size_t>(st)], blink, x, y, z, a, b, bounds);
 }
 
 // Each epoch's decay rate per clock second of a continuous population (PopulationLambda under the epoch's labels;
@@ -4772,10 +4778,11 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
          std::vector<double> bd(mc.bound.size());
          std::vector<BlinkKineticsSegment> segs;
          const double z = (static_cast<double>(k0 + static_cast<long>(kk)) + 0.5) * dz;
+         const MapClock atZ = m.SliceAt(st, z);   // (the terms that count at this height)
          for (size_t i = 0; i < np; ++i)
          {
             double A = 0, B = 0;
-            ClockPairAt(m, st, blink, pts[i].first, pts[i].second, z, A, B, bd.data());
+            ClockPairAt(m, atZ, blink, pts[i].first, pts[i].second, z, A, B, bd.data());
             for (size_t t = 0; t < kTimes; ++t)
             {
                double v = 0;
@@ -4831,10 +4838,11 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
    ParallelFor(static_cast<unsigned>(E->nb * nty), [&](unsigned row) {
       const size_t band = row / nty, ty = row % nty;
       std::vector<double> bd(mc.bound.size());
+      const MapClock atZ = m.SliceAt(st, bandZ[band]);
       for (size_t tx = 0; tx < ntx; ++tx)
       {
          const size_t i = band * nt + ty * ntx + tx;
-         ClockPairAt(m, st, blink, tileX(tx), tileY(ty), bandZ[band], E->a[i], E->b[i], bd.data());
+         ClockPairAt(m, atZ, blink, tileX(tx), tileY(ty), bandZ[band], E->a[i], E->b[i], bd.data());
          std::copy(bd.begin(), bd.begin() + static_cast<long>(E->nBounds), E->bounds.begin() + static_cast<long>(i * E->nBounds));
       }
    });

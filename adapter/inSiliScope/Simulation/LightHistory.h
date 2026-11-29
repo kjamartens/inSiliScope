@@ -197,6 +197,10 @@ public:
    // A dye's clock at tOpen and its rate (= the core's, isc_continuous_in_map), and its clock at T = t.
    double Clock(int st, double x, double y, double z) const;
    double Rate(int st, double x, double y, double z) const;
+   // A structure's clock for places at one height: its fields without the terms whose depth factor is 0 at z (a maps'
+   // planes away from z; the same sums). With HazardOf / Eval on it: what Clock, Rate, Hazard give there.
+   MapClock SliceAt(int st, double z) const;
+   double HazardOf(const MapClock& c, double x, double y, double z, double t) const;
    double ClockAt(int st, double x, double y, double z, double t) const;
    // ACTIVATION: the hazard a dye at (x, y, z) has had by T = t (the steps, then the rate).
    double Hazard(int st, double x, double y, double z, double t) const;
@@ -260,6 +264,20 @@ private:
       std::unordered_map<uint64_t, Chunk> chunks;
       long i0 = 0, j0 = 0, i1 = -1, j1 = -1;   // the nodes held (i1 < i0: none)
       void Add(const Footprint& f, double a, double a2);
+      // A shared footprint (a maps' plane, MakeFootprint's memo: every record at one stage place has the same one):
+      // kept as the footprint x its summed weights, not written into chunks (2026-11-29: a CSLM focus scrub wrote
+      // 25 planes of ~220k nodes per focus visited, 66 MB each). At most kHeld apart; the oldest then goes into the
+      // chunks. G and G2 are the chunks' plus the held ones'.
+      struct Held
+      {
+         std::shared_ptr<const Footprint> f;
+         double a = 0, a2 = 0;
+      };
+      static constexpr size_t kHeld = 4;
+      std::vector<Held> held;
+      void AddShared(const std::shared_ptr<const Footprint>& f, double a, double a2);
+      void Cover(const Footprint& f);
+      void Absorb(const SparseGrid& o);   // + another grid of the same lattice
       double G(long i, long j) const;
       double G2(long i, long j) const;
       bool Empty() const { return i1 < i0; }
@@ -300,6 +318,7 @@ private:
    };
    static void SetReference(Chapter& c, const LightState& light);
    static bool SameChapter(const Chapter& c, const LightState& light);
+   void FoldEqualChapters();
    static bool SamePoses(const Chapter& c, const std::vector<LightPose>& a, const std::vector<LightPose>& b);
    static std::vector<std::shared_ptr<const Footprint>> MakeFootprints(const Chapter& c,
                                                                        const std::vector<LightPose>& poses);

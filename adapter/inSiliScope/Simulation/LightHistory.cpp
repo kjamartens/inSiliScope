@@ -8,6 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "LightHistory.h"
+#include "Timing.h"
 #include "Parallel.h"
 
 #include <algorithm>
@@ -277,13 +278,17 @@ double MapDepth::At(double z) const
 
 double ClockMapView::Term(const MapTerm& t, double x, double y, double z) const
 {
+   // The depth factor first: a term that is 0 at this height adds nothing, so its grid is not read (2026-11-29: of a
+   // maps' ~25 planes per focus visited only the two whose tents hold z count; the sum is the same).
+   const double d = t.depth >= 0 ? depths[static_cast<size_t>(t.depth)].At(z) : 1.0;
+   if (d == 0.0)
+      return 0.0;
    double g = 1.0;
    if (t.grid >= 0)
    {
       const double dz = z - t.zp;
       g = grids[static_cast<size_t>(t.grid)].At(x - t.ox - dz * t.sx, y - t.oy - dz * t.sy);
    }
-   const double d = t.depth >= 0 ? depths[static_cast<size_t>(t.depth)].At(z) : 1.0;
    return t.scale * g * d;
 }
 
@@ -313,9 +318,32 @@ double ClockMapView::ClockAt(int st, double x, double y, double z, double t) con
    return Clock(st, x, y, z) + Rate(st, x, y, z) * (t - c.tOpen);
 }
 
+MapClock ClockMapView::SliceAt(int st, double z) const
+{
+   MapClock c = s[static_cast<size_t>(st)];
+   auto cut = [&](MapField& f) {
+      f.erase(std::remove_if(f.begin(), f.end(), [&](const MapTerm& t) {
+                 return t.depth >= 0 && depths[static_cast<size_t>(t.depth)].At(z) == 0.0;
+              }), f.end());
+   };
+   cut(c.total);
+   cut(c.rate);
+   cut(c.bleachTotal);
+   cut(c.bleachRate);
+   for (MapField& f : c.bound)
+      cut(f);
+   for (MapStep& p : c.steps)
+      cut(p.field);
+   return c;
+}
+
 double ClockMapView::Hazard(int st, double x, double y, double z, double t) const
 {
-   const MapClock& c = s[static_cast<size_t>(st)];
+   return HazardOf(s[static_cast<size_t>(st)], x, y, z, t);
+}
+
+double ClockMapView::HazardOf(const MapClock& c, double x, double y, double z, double t) const
+{
    double H = 0;
    for (const MapStep& p : c.steps)
    {
@@ -325,7 +353,7 @@ double ClockMapView::Hazard(int st, double x, double y, double z, double t) cons
       H += t >= p.t1 ? inc : inc * ((t - p.t0) / (p.t1 - p.t0));
    }
    if (t > c.tOpen)
-      H += Rate(st, x, y, z) * (t - c.tOpen);
+      H += Eval(c.rate, x, y, z, c.rateC) * (t - c.tOpen);
    return H;
 }
 
@@ -393,6 +421,87 @@ void ClockMapView::Encode()
 
 // ---- the history ----
 
+void LightHistory::SparseGrid::AddShared(const std::shared_ptr<const Footprint>& f, double a, double a2)
+{
+   if (!f || !f->nx || !f->ny)
+      return;
+   if (f.use_count() < 2 || f->v.size() < 4 * kChunkNodes)
+   {
+      Add(*f, a, a2);   // (its own, or small: as before)
+      return;
+   }
+   Cover(*f);
+   for (Held& h : held)
+      if (h.f == f)
+      {
+         h.a += a;
+         h.a2 += a2;
+         return;
+      }
+   if (held.size() >= kHeld)
+   {
+      const Held old = held.front();
+      held.erase(held.begin());
+      Add(*old.f, old.a, old.a2);
+   }
+   held.push_back({ f, a, a2 });
+}
+
+void LightHistory::SparseGrid::Absorb(const SparseGrid& o)
+{
+   if (o.Empty())
+      return;
+   if (Empty())
+   {
+      i0 = o.i0;
+      j0 = o.j0;
+      i1 = o.i1;
+      j1 = o.j1;
+   }
+   else
+   {
+      i0 = std::min(i0, o.i0);
+      j0 = std::min(j0, o.j0);
+      i1 = std::max(i1, o.i1);
+      j1 = std::max(j1, o.j1);
+   }
+   for (const auto& kv : o.chunks)
+   {
+      Chunk& ch = chunks[kv.first];
+      if (ch.g.empty())
+      {
+         ch = kv.second;
+         continue;
+      }
+      for (size_t k = 0; k < kChunkNodes; ++k)
+      {
+         ch.g[k] += kv.second.g[k];
+         ch.g2[k] += kv.second.g2[k];
+      }
+   }
+   for (const Held& h : o.held)
+      AddShared(h.f, h.a, h.a2);
+}
+
+void LightHistory::SparseGrid::Cover(const Footprint& f)
+{
+   const long fi1 = f.i0 + f.nx - 1, fj1 = f.j0 + f.ny - 1;
+   if (Empty())
+   {
+      i0 = f.i0;
+      j0 = f.j0;
+      i1 = fi1;
+      j1 = fj1;
+   }
+   else
+   {
+      i0 = std::min(i0, f.i0);
+      j0 = std::min(j0, f.j0);
+      i1 = std::max(i1, fi1);
+      j1 = std::max(j1, fj1);
+   }
+}
+
 void LightHistory::SparseGrid::Add(const Footprint& f, double a, double a2)
 {
    if (!f.nx || !f.ny)
@@ -442,16 +551,33 @@ double LightHistory::SparseGrid::G(long i, long j) const
 {
    const long cx = FloorDiv(i, kChunk), cy = FloorDiv(j, kChunk);
    auto it = chunks.find((static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) | static_cast<uint32_t>(cy));
-   return it == chunks.end() ? 0.0
-                             : it->second.g[static_cast<size_t>(j - cy * kChunk) * kChunk + static_cast<size_t>(i - cx * kChunk)];
+   double v = it == chunks.end() ? 0.0
+                                 : it->second.g[static_cast<size_t>(j - cy * kChunk) * kChunk + static_cast<size_t>(i - cx * kChunk)];
+   for (const Held& h : held)
+   {
+      const Footprint& f = *h.f;
+      if (i >= f.i0 && i < f.i0 + f.nx && j >= f.j0 && j < f.j0 + f.ny)
+         v += h.a * f.v[static_cast<size_t>(j - f.j0) * f.nx + static_cast<size_t>(i - f.i0)];
+   }
+   return v;
 }
 
 double LightHistory::SparseGrid::G2(long i, long j) const
 {
    const long cx = FloorDiv(i, kChunk), cy = FloorDiv(j, kChunk);
    auto it = chunks.find((static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) | static_cast<uint32_t>(cy));
-   return it == chunks.end() ? 0.0
-                             : it->second.g2[static_cast<size_t>(j - cy * kChunk) * kChunk + static_cast<size_t>(i - cx * kChunk)];
+   double v = it == chunks.end() ? 0.0
+                                 : it->second.g2[static_cast<size_t>(j - cy * kChunk) * kChunk + static_cast<size_t>(i - cx * kChunk)];
+   for (const Held& h : held)
+   {
+      const Footprint& f = *h.f;
+      if (i >= f.i0 && i < f.i0 + f.nx && j >= f.j0 && j < f.j0 + f.ny)
+      {
+         const double x = f.v[static_cast<size_t>(j - f.j0) * f.nx + static_cast<size_t>(i - f.i0)];
+         v += h.a2 * (x * x);
+      }
+   }
+   return v;
 }
 
 void LightHistory::SetReference(Chapter& c, const LightState& light)
@@ -480,6 +606,51 @@ void LightHistory::SetReference(Chapter& c, const LightState& light)
    c.grids.assign(c.comps.size(), SparseGrid());
    c.labels.reset();   // (a dark chapter's came from its env)
 }
+
+namespace {
+// The maps' footprints kept (MakeFootprint): by the light object, the plane and the pose's place on the lattice.
+struct FootprintKey
+{
+   std::shared_ptr<const BfpLight> maps;
+   std::vector<double> n;
+};
+struct FootprintMemo
+{
+   std::mutex mutex;
+   struct Item
+   {
+      std::weak_ptr<const BfpLight> maps;   // (weak: the memo keeps no light's volumes alive)
+      std::vector<double> n;
+      std::shared_ptr<const LightHistory::Footprint> fp;
+   };
+   std::vector<Item> items;   // most recent last
+};
+constexpr size_t kFootprintMemo = 512;   // (~20 focus steps' planes; ~30 KB each at a 256 px field)
+FootprintMemo& SharedFootprintMemo()
+{
+   static FootprintMemo m;
+   return m;
+}
+std::shared_ptr<const LightHistory::Footprint> FootprintMemoFind(const FootprintKey& key)
+{
+   FootprintMemo& m = SharedFootprintMemo();
+   std::lock_guard<std::mutex> g(m.mutex);
+   for (size_t i = m.items.size(); i-- > 0;)
+      if (m.items[i].n == key.n && m.items[i].maps.lock() == key.maps)
+         return m.items[i].fp;
+   return nullptr;
+}
+void FootprintMemoStore(FootprintKey&& key, std::shared_ptr<const LightHistory::Footprint> fp)
+{
+   FootprintMemo& m = SharedFootprintMemo();
+   std::lock_guard<std::mutex> g(m.mutex);
+   m.items.erase(std::remove_if(m.items.begin(), m.items.end(), [](const FootprintMemo::Item& it) { return it.maps.expired(); }),
+                 m.items.end());
+   if (m.items.size() >= kFootprintMemo)
+      m.items.erase(m.items.begin(), m.items.begin() + static_cast<long>(kFootprintMemo / 4));
+   m.items.push_back({ key.maps, std::move(key.n), std::move(fp) });
+}
+} // namespace
 
 bool LightHistory::SameChapter(const Chapter& c, const LightState& light)
 {
@@ -510,6 +681,23 @@ std::shared_ptr<const LightHistory::Footprint> LightHistory::MakeFootprint(const
    auto fp = std::make_shared<Footprint>();
    const Chapter::Comp& q = c.comps[static_cast<size_t>(j)];
    const Excitation::Component& k = c.ex->ComponentAt(j);
+   // A maps' plane (CSLM, light sheet, ...): its footprint is the plane's values on the lattice about the pose, the
+   // same numbers at every focus while the light is the same object (its volumes are kept relative to the focus) --
+   // kept (2026-11-29: a CSLM focus step spent ~170 ms making 25 of them again).
+   FootprintKey fkey;
+   const bool keyed = !c.flat && !q.legacy && k.depthTable && poses.size() == 1 && c.ex->Spec().maps &&
+                      !c.ex->Spec().maps->IsSlim();
+   if (keyed)
+   {
+      const LightPose& p = poses[0];
+      const double d = c.ex->Spec().pivotUm - k.zMid;
+      fkey.maps = c.ex->Spec().maps;
+      fkey.n = { static_cast<double>(k.mapLine), static_cast<double>(k.mapPart), static_cast<double>(k.mapPlane), c.h,
+                 p.ax, p.ay, k.ox, k.oy, q.cosI, c.ex->ReachUm(kLightReach), q.sx, q.sy, p.pivot * q.sx, p.pivot * q.sy,
+                 d * k.sx, d * k.sy };
+      if (auto hit = FootprintMemoFind(fkey))
+         return hit;
+   }
    const double R = c.flat ? 0.0 : c.ex->ReachUm(kLightReach), Rx = R / q.cosI;
    const double Ry = q.legacy ? R : R / q.cosI;
    std::vector<std::array<long, 4>> rects;
@@ -577,6 +765,50 @@ std::shared_ptr<const LightHistory::Footprint> LightHistory::MakeFootprint(const
          }
       });
    }
+   if (keyed)
+   {
+      // A maps' plane is made over the whole light's window (a CSLM scan's out-of-focus cone: 943 x 943 nodes of a
+      // 236 um square about a 13 um field, x 25 planes per focus visited: 180 MB a record, 1-2 s to merge 8). As any
+      // footprint it reaches out to kLightReach of its peak: cut to the box of the nodes above that (0 beyond).
+      double peak = 0.0;
+      for (double v : fp->v)
+         peak = std::max(peak, v);
+      const double cut = kLightReach * peak;
+      long a0 = fp->nx, a1 = -1, b0 = fp->ny, b1 = -1;
+      for (long jj = 0; jj < fp->ny; ++jj)
+      {
+         const double* row = fp->v.data() + static_cast<size_t>(jj) * fp->nx;
+         long ra = -1, rb = -1;
+         for (long ii = 0; ii < fp->nx; ++ii)
+            if (row[ii] > cut)
+            {
+               if (ra < 0)
+                  ra = ii;
+               rb = ii;
+            }
+         if (ra >= 0)
+         {
+            a0 = std::min(a0, ra);
+            a1 = std::max(a1, rb);
+            b0 = std::min(b0, jj);
+            b1 = jj;
+         }
+      }
+      auto cropped = std::make_shared<Footprint>();
+      if (a1 >= a0 && b1 >= b0)
+      {
+         cropped->i0 = fp->i0 + a0;
+         cropped->j0 = fp->j0 + b0;
+         cropped->nx = static_cast<int>(a1 - a0 + 1);
+         cropped->ny = static_cast<int>(b1 - b0 + 1);
+         cropped->v.resize(static_cast<size_t>(cropped->nx) * cropped->ny);
+         for (long jj = b0; jj <= b1; ++jj)
+            std::copy(fp->v.begin() + static_cast<long>(jj * fp->nx + a0), fp->v.begin() + static_cast<long>(jj * fp->nx + a1 + 1),
+                      cropped->v.begin() + static_cast<long>((jj - b0) * cropped->nx));
+      }
+      fp = cropped;
+      FootprintMemoStore(std::move(fkey), fp);
+   }
    return fp;
 }
 
@@ -588,7 +820,7 @@ void LightHistory::Merge(const Record& r)
    if (r.lit)
       for (size_t j = 0; j < r.fps.size() && j < c.grids.size(); ++j)
          if (r.fps[j])
-            c.grids[j].Add(*r.fps[j], r.mag * dt, r.mag * r.mag * dt);
+            c.grids[j].AddShared(r.fps[j], r.mag * dt, r.mag * r.mag * dt);
 }
 
 void LightHistory::CloseOpen()
@@ -605,9 +837,59 @@ void LightHistory::CloseOpen()
    else if (recent_.front().t1 < T_ - 2 * kLightRecentSec)
       while (n < recent_.size() && recent_[n].t1 < T_ - kLightRecentSec)
          ++n;
+   const auto tMerge = TimingClock::now();
+   size_t nodes = 0;
    for (size_t i = 0; i < n; ++i)
+   {
       Merge(recent_[i]);
+      for (const auto& f : recent_[i].fps)
+         nodes += f ? f->v.size() : 0;
+   }
+   if (n)
+      TimingLog("lh.merge", TimingSince(tMerge), (std::to_string(n) + " records, " + std::to_string(nodes) + " nodes").c_str());
    recent_.erase(recent_.begin(), recent_.begin() + static_cast<long>(n));
+   FoldEqualChapters();
+}
+
+// A closed maps' chapter whose records are all merged goes into an earlier chapter of the same light (the same
+// focus step: LightState's lightKey) when every chapter between has the same kinetic env (one epoch: only the dose
+// counts, not when it came): a focus scrubbed back and forth made a chapter per step, each 25 planes in every later
+// map (2026-11-29). The sums are the chapters' apart, up to the additions' order.
+void LightHistory::FoldEqualChapters()
+{
+   for (size_t ci = chapters_.size(); ci-- > 1;)
+   {
+      if (ci + 1 == chapters_.size())
+         continue;   // (the last takes the next records)
+      const Chapter& c = chapters_[ci];
+      if (!c.lit || !c.ex || !c.ex->Mapped())
+         continue;
+      bool used = haveOpen_ && open_.chapter == ci;
+      for (const Record& r : recent_)
+         used = used || r.chapter == ci;
+      if (used)
+         continue;
+      for (size_t e = ci; e-- > 0;)
+      {
+         Chapter& o = chapters_[e];
+         if (o.envKey != c.envKey)
+            break;
+         if (!o.lit || o.lightKey != c.lightKey || o.h != c.h || o.refTotal != c.refTotal ||
+             o.grids.size() != c.grids.size())
+            continue;
+         for (size_t j = 0; j < c.grids.size(); ++j)
+            o.grids[j].Absorb(c.grids[j]);
+         o.mergedSec += c.mergedSec;
+         chapters_.erase(chapters_.begin() + static_cast<long>(ci));
+         for (Record& r : recent_)
+            if (r.chapter > ci)
+               --r.chapter;
+         if (haveOpen_ && open_.chapter > ci)
+            --open_.chapter;
+         ++version_;
+         break;
+      }
+   }
 }
 
 void LightHistory::Advance(double dtSec, const LightState& light)
@@ -735,6 +1017,7 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
          return e.second;
 
    // The labels: the current spec's, and each chapter's light's under it.
+   auto tLh = TimingClock::now();
    std::vector<LabelPhysics> curLabels;
    if (!ScopeEnvLabels(cur, curEnv, curLabels, err))
       return nullptr;
@@ -742,6 +1025,8 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       if (!LabelsOf(*c, cur, curKey, err))
          return nullptr;
    const std::vector<int> mounted = ScopeMountedStructures(cur);
+   TimingLog("lh.map-labels", TimingSince(tLh));
+   tLh = TimingClock::now();
 
    // The records: the closed ones (the open one too when the light is another), and the rate's.
    std::vector<const Record*> closed;
@@ -773,6 +1058,8 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       }
    }
 
+   TimingLog("lh.map-footprints", TimingSince(tLh));
+   tLh = TimingClock::now();
    auto view = std::make_shared<ClockMapView>();
    ClockMapView& m = *view;
    static std::atomic<uint64_t> serials{ 0 };
@@ -871,10 +1158,26 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
    // record's light came): its merged G plus each lit record's footprint x mag x dt, node by node, in time order -- the
    // sum of the separate terms (G's and each record's) up to the additions' order, as one grid. The records stay apart
    // in the history (PALM's activation steps). -1: nothing there.
-   auto foldedGrid = [&](size_t ci, int cj, size_t rb, size_t re) -> int32_t {
+   // (a group's fold is the same for every structure that folds the same chapters)
+   std::map<std::pair<std::vector<size_t>, int>, int32_t> foldedOf;
+   // (group: the chapters folded, in time order -- ci alone, or with the later ones of the same light, a maps' focus
+   // visited again; each one's closed records are the run [rb, re) of its entry in runs.)
+   auto foldedGrid = [&](const std::vector<size_t>& group, const std::vector<std::pair<size_t, size_t>>& runs,
+                         int cj) -> int32_t {
+      const size_t ci = group.front();
+      const auto fk = std::make_pair(group, cj);
+      const auto fit = foldedOf.find(fk);
+      if (fit != foldedOf.end())
+         return fit->second;
+      const int32_t made = [&]() -> int32_t {
       const Chapter& c = *chs[ci];
-      const SparseGrid* grid = static_cast<size_t>(cj) < c.grids.size() && !c.grids[static_cast<size_t>(cj)].Empty()
-                                  ? &c.grids[static_cast<size_t>(cj)] : nullptr;
+      std::vector<const SparseGrid*> gridsIn;
+      for (size_t g : group)
+      {
+         const Chapter& gc = *chs[g];
+         if (static_cast<size_t>(cj) < gc.grids.size() && !gc.grids[static_cast<size_t>(cj)].Empty())
+            gridsIn.push_back(&gc.grids[static_cast<size_t>(cj)]);
+      }
       long ea = 0, eb = -1, fa = 0, fb = -1;
       bool any = false;
       auto cover = [&](long i0, long j0, long i1, long j1) {
@@ -886,10 +1189,11 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
          }
          ea = std::min(ea, i0), eb = std::max(eb, i1), fa = std::min(fa, j0), fb = std::max(fb, j1);
       };
-      if (grid)
+      for (const SparseGrid* grid : gridsIn)
          cover(grid->i0, grid->j0, grid->i1, grid->j1);
       std::vector<std::pair<const Footprint*, double>> recs;
-      for (size_t k = rb; k < re; ++k)
+      for (size_t gi = 0; gi < group.size(); ++gi)
+      for (size_t k = runs[group[gi]].first; k < runs[group[gi]].second; ++k)
       {
          const Record& r = *closed[k];
          if (!r.lit || static_cast<size_t>(cj) >= r.fps.size() || !r.fps[static_cast<size_t>(cj)])
@@ -920,7 +1224,9 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       for (long j = ja; j <= jb; ++j)
          for (long i = ia; i <= ib; ++i)
          {
-            double v = grid ? grid->G(i, j) : 0.0;
+            double v = 0.0;
+            for (const SparseGrid* grid : gridsIn)
+               v += grid->G(i, j);
             for (const auto& fr : recs)
             {
                const Footprint& f = *fr.first;
@@ -932,6 +1238,9 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       const int32_t idx = static_cast<int32_t>(m.grids.size());
       m.grids.push_back(std::move(gr));
       return idx;
+      }();
+      foldedOf[fk] = made;
+      return made;
    };
    // TIRF's depth factor of a structure's main (or pre) state in a chapter's component (and its square), on
    // kLightDepthStepUm.
@@ -1044,10 +1353,26 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
          };
          std::vector<int> termEpoch;
          size_t ri = 0;
+         std::vector<char> foldedInto(chs.size(), 0);
+         std::vector<std::pair<size_t, size_t>> runs(chs.size(), { 0, 0 });   // each chapter's closed records
+         for (size_t k = 0; k < closed.size();)
+         {
+            size_t e = k;
+            while (e < closed.size() && closed[e]->chapter == closed[k]->chapter)
+               ++e;
+            runs[closed[k]->chapter] = { k, e };
+            k = e;
+         }
          for (size_t ci = 0; ci < chs.size(); ++ci)
          {
             const bool counts = epochOf[ci] >= 0;
             const int nc = static_cast<int>(chs[ci]->comps.size());
+            if (kLightFoldDose && foldedInto[ci])
+            {
+               while (ri < closed.size() && closed[ri]->chapter == ci)
+                  ++ri;
+               continue;   // (in an earlier chapter's terms)
+            }
             if (counts && kLightFoldDose)
             {
                // One term per component: the merged grid and the closed records folded (a SIM focus scrub had made
@@ -1055,9 +1380,20 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
                size_t re = ri;
                while (re < closed.size() && closed[re]->chapter == ci)
                   ++re;
+               // A maps' chapter: with the later chapters of the same light and epoch (a focus visited again).
+               std::vector<size_t> group(1, ci);
+               if (chs[ci]->ex && chs[ci]->ex->Mapped())
+                  for (size_t cg = ci + 1; cg < chs.size(); ++cg)
+                     if (epochOf[cg] == epochOf[ci] && chs[cg]->lit && chs[cg]->lightKey == chs[ci]->lightKey &&
+                         chs[cg]->envKey == chs[ci]->envKey && chs[cg]->h == chs[ci]->h &&
+                         chs[cg]->refTotal == chs[ci]->refTotal && chs[cg]->comps.size() == chs[ci]->comps.size())
+                     {
+                        group.push_back(cg);
+                        foldedInto[cg] = 1;
+                     }
                for (int cj = 0; cj < nc; ++cj)
                {
-                  const int32_t gi = foldedGrid(ci, cj, ri, re);
+                  const int32_t gi = foldedGrid(group, runs, cj);
                   if (gi >= 0)
                   {
                      mc.total.push_back(term(ci, cj, gi, 1.0));
@@ -1293,7 +1629,10 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
                mc.bleachRate.push_back(term(rate->chapter, cj, gi, rate->mag));
          }
    }
+   TimingLog("lh.map-terms", TimingSince(tLh));
+   tLh = TimingClock::now();
    m.Encode();
+   TimingLog("lh.map-encode", TimingSince(tLh));
    memo_[1] = std::move(memo_[0]);
    memo_[0] = { key, view };
    return view;
