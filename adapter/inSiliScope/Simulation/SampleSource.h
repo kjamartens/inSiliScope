@@ -97,7 +97,7 @@ struct SampleQuery
 };
 
 // The dye cache's cap of the worlds made from now on (dyes; the core keeps the blocks a query uses beyond it): the
-// platform's default -- 16 M natively, 4 M in the browser -- unless a host that knows its memory sets its own
+// platform's default -- 16 M natively, 12 M in the browser -- unless a host that knows its memory sets its own
 // (2026-11-29: the viewer's page, by the device; a dye record is 16 bytes, with a blink mode's schedules up to ~40).
 // Within 1 M .. 64 M.
 void SetDyeCacheDyes(double dyes);

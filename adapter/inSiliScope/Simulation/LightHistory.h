@@ -196,6 +196,11 @@ public:
    void Encode();
    double Term(const MapTerm& t, double x, double y, double z) const;
    double Eval(const MapField& f, double x, double y, double z, double c = 0.0) const;
+   // Eval at n places of one row (y, z; their x in xs): out[k] = Eval(f, xs[k], y, z, c), the same sums (each
+   // place's terms added in the field's order), with what a term has per row -- its depth factor, the grid's rows
+   // and their weight -- made once (2026-11-29: the mean field's map entries, a place at a time, were a third of a
+   // stage move's frame in the viewer).
+   void EvalRow(const MapField& f, const double* xs, size_t n, double y, double z, double c, double* out) const;
    // A dye's clock at tOpen and its rate (= the core's, isc_continuous_in_map), and its clock at T = t.
    double Clock(int st, double x, double y, double z) const;
    double Rate(int st, double x, double y, double z) const;

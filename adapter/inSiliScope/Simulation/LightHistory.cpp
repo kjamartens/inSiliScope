@@ -301,6 +301,56 @@ double ClockMapView::Eval(const MapField& f, double x, double y, double z, doubl
    return s0;
 }
 
+void ClockMapView::EvalRow(const MapField& f, const double* xs, size_t n, double y, double z, double c, double* out) const
+{
+   for (size_t k = 0; k < n; ++k)
+      out[k] = c;
+   for (const MapTerm& t : f)
+   {
+      // Term(t, x, y, z) = t.scale * g * d, as there: d first, 0 adds nothing.
+      const double d = t.depth >= 0 ? depths[static_cast<size_t>(t.depth)].At(z) : 1.0;
+      if (d == 0.0)
+      {
+         for (size_t k = 0; k < n; ++k)
+            out[k] += 0.0;
+         continue;
+      }
+      if (t.grid < 0)
+      {
+         const double v = t.scale * 1.0 * d;
+         for (size_t k = 0; k < n; ++k)
+            out[k] += v;
+         continue;
+      }
+      // MapGrid::At(u, w) with w's part once: the same numbers.
+      const MapGrid& g = grids[static_cast<size_t>(t.grid)];
+      const double dz = z - t.zp, w = y - t.oy - dz * t.sy;
+      const double fy = (w - g.y0) / g.h, iy = std::floor(fy);
+      const bool rowIn = iy >= -1 && iy < g.ny;
+      const int32_t j = rowIn ? static_cast<int32_t>(iy) : 0;
+      const double ty = fy - iy;
+      const double* r0 = rowIn && j >= 0 && j < g.ny ? g.v.data() + static_cast<size_t>(j) * g.nx : nullptr;
+      const double* r1 = rowIn && j + 1 >= 0 && j + 1 < g.ny ? g.v.data() + static_cast<size_t>(j + 1) * g.nx : nullptr;
+      for (size_t k = 0; k < n; ++k)
+      {
+         double gv = 0.0;
+         const double fx = (xs[k] - t.ox - dz * t.sx - g.x0) / g.h, ix = std::floor(fx);
+         if (rowIn && ix >= -1 && ix < g.nx)
+         {
+            const int32_t i = static_cast<int32_t>(ix);
+            const double tx = fx - ix;
+            const bool c0 = i >= 0 && i < g.nx, c1 = i + 1 >= 0 && i + 1 < g.nx;
+            const double v00 = r0 && c0 ? r0[i] : 0.0, v10 = r0 && c1 ? r0[i + 1] : 0.0;
+            const double v01 = r1 && c0 ? r1[i] : 0.0, v11 = r1 && c1 ? r1[i + 1] : 0.0;
+            const double a = v00 + (v10 - v00) * tx;
+            const double b = v01 + (v11 - v01) * tx;
+            gv = a + (b - a) * ty;
+         }
+         out[k] += t.scale * gv * d;
+      }
+   }
+}
+
 double ClockMapView::Clock(int st, double x, double y, double z) const
 {
    const MapClock& c = s[static_cast<size_t>(st)];
@@ -627,6 +677,62 @@ struct FootprintMemo
    std::vector<Item> items;   // most recent last
 };
 constexpr size_t kFootprintMemo = 512;   // (~20 focus steps' planes; ~30 KB each at a 256 px field)
+// Where a maps' plane lies about its pose (um from the pose's axis: the box its footprint was cut to), per light and
+// plane: a place on another part of the lattice step evaluates the plane there alone (FootprintExtent*).
+struct FootprintExtentMemo
+{
+   struct Item
+   {
+      std::weak_ptr<const BfpLight> maps;
+      std::vector<double> n;
+      double box[4];   // x0, y0, x1, y1
+   };
+   std::mutex mutex;
+   std::vector<Item> items;
+};
+FootprintExtentMemo& SharedFootprintExtents()
+{
+   static FootprintExtentMemo m;
+   return m;
+}
+bool FootprintExtentFind(const std::shared_ptr<const BfpLight>& maps, const std::vector<double>& n, double box[4])
+{
+   FootprintExtentMemo& m = SharedFootprintExtents();
+   std::lock_guard<std::mutex> g(m.mutex);
+   for (const auto& it : m.items)
+      if (it.n == n && it.maps.lock() == maps)
+      {
+         std::copy(it.box, it.box + 4, box);
+         return true;
+      }
+   return false;
+}
+void FootprintExtentStore(const std::shared_ptr<const BfpLight>& maps, const std::vector<double>& n, const double box[4])
+{
+   FootprintExtentMemo& m = SharedFootprintExtents();
+   std::lock_guard<std::mutex> g(m.mutex);
+   m.items.erase(std::remove_if(m.items.begin(), m.items.end(),
+                                [](const FootprintExtentMemo::Item& it) { return it.maps.expired(); }), m.items.end());
+   for (auto& it : m.items)
+      if (it.n == n && it.maps.lock() == maps)
+      {
+         it.box[0] = std::min(it.box[0], box[0]);
+         it.box[1] = std::min(it.box[1], box[1]);
+         it.box[2] = std::max(it.box[2], box[2]);
+         it.box[3] = std::max(it.box[3], box[3]);
+         return;
+      }
+   if (m.items.size() >= 256)
+      m.items.erase(m.items.begin(), m.items.begin() + 64);
+   FootprintExtentMemo::Item it;
+   it.maps = maps;
+   it.n = n;
+   std::copy(box, box + 4, it.box);
+   m.items.push_back(std::move(it));
+}
+// (set while a footprint is made over its whole window after the extent's box proved too small)
+thread_local bool tFootprintWhole = false;
+
 FootprintMemo& SharedFootprintMemo()
 {
    static FootprintMemo m;
@@ -698,9 +804,40 @@ std::shared_ptr<const LightHistory::Footprint> LightHistory::MakeFootprint(const
                  d * k.sx, d * k.sy };
       if (auto hit = FootprintMemoFind(fkey))
          return hit;
+      // A stage place a whole number of lattice steps from another has the same footprint, moved by those nodes
+      // (2026-11-29: a CSLM stage move made its 25 planes again, 4 s on one thread at 256 px, 0.5-3 s in the
+      // viewer). So a plane is made at the place within half a step of the origin (to 1e-9 um: the same numbers
+      // whichever place asked first) and taken from there by the nodes between.
+      const long kx = std::lround(p.ax / c.h), ky = std::lround(p.ay / c.h);
+      const double ax0 = std::round((p.ax - static_cast<double>(kx) * c.h) * 1e9) / 1e9;
+      const double ay0 = std::round((p.ay - static_cast<double>(ky) * c.h) * 1e9) / 1e9;
+      if (p.ax != ax0 || p.ay != ay0)
+      {
+         LightPose p0 = p;
+         p0.ax = ax0;
+         p0.ay = ay0;
+         const std::shared_ptr<const Footprint> base = MakeFootprint(c, j, std::vector<LightPose>(1, p0));
+         auto moved = std::make_shared<Footprint>(*base);
+         if (moved->nx && moved->ny)
+         {
+            moved->i0 += kx;
+            moved->j0 += ky;
+         }
+         FootprintMemoStore(std::move(fkey), moved);
+         return moved;
+      }
    }
    const double R = c.flat ? 0.0 : c.ex->ReachUm(kLightReach), Rx = R / q.cosI;
    const double Ry = q.legacy ? R : R / q.cosI;
+   constexpr long kExtentGuard = 3;
+   bool clamped = false;
+   std::vector<double> extKey;
+   if (keyed)
+   {
+      const double d = c.ex->Spec().pivotUm - k.zMid;
+      extKey = { static_cast<double>(k.mapLine), static_cast<double>(k.mapPart), static_cast<double>(k.mapPlane), c.h,
+                 k.ox, k.oy, q.cosI, R, q.sx, q.sy, poses[0].pivot * q.sx, poses[0].pivot * q.sy, d * k.sx, d * k.sy };
+   }
    std::vector<std::array<long, 4>> rects;
    long i0 = LONG_MAX, j0 = LONG_MAX, i1 = LONG_MIN, j1 = LONG_MIN;
    for (const LightPose& p : poses)
@@ -720,6 +857,21 @@ std::shared_ptr<const LightHistory::Footprint> LightHistory::MakeFootprint(const
          const double cu = p.ax + k.ox - p.pivot * q.sx, cw = p.ay + k.oy - p.pivot * q.sy;
          r = { NodeAtOrAbove(cu - Rx, c.h), NodeAtOrAbove(cw - Ry, c.h), NodeAtOrBelow(cu + Rx, c.h),
                NodeAtOrBelow(cw + Ry, c.h) };
+         // A maps' plane made before at another place of the lattice step: only where it reached then, and
+         // kExtentGuard nodes around (below: a box that comes out touching that edge is made over the whole window).
+         double ext[4];
+         if (keyed && !tFootprintWhole && FootprintExtentFind(c.ex->Spec().maps, extKey, ext))
+         {
+            const std::array<long, 4> e = { NodeAtOrBelow(p.ax + ext[0], c.h) - kExtentGuard,
+                                            NodeAtOrBelow(p.ay + ext[1], c.h) - kExtentGuard,
+                                            NodeAtOrAbove(p.ax + ext[2], c.h) + kExtentGuard,
+                                            NodeAtOrAbove(p.ay + ext[3], c.h) + kExtentGuard };
+            if (e[0] > r[0] || e[1] > r[1] || e[2] < r[2] || e[3] < r[3])
+            {
+               clamped = true;
+               r = { std::max(r[0], e[0]), std::max(r[1], e[1]), std::min(r[2], e[2]), std::min(r[3], e[3]) };
+            }
+         }
       }
       rects.push_back(r);
       if (r[2] >= r[0] && r[3] >= r[1])
@@ -806,6 +958,24 @@ std::shared_ptr<const LightHistory::Footprint> LightHistory::MakeFootprint(const
          for (long jj = b0; jj <= b1; ++jj)
             std::copy(fp->v.begin() + static_cast<long>(jj * fp->nx + a0), fp->v.begin() + static_cast<long>(jj * fp->nx + a1 + 1),
                       cropped->v.begin() + static_cast<long>((jj - b0) * cropped->nx));
+      }
+      if (clamped && cropped->nx && cropped->ny &&
+          (a0 <= kExtentGuard - 2 || b0 <= kExtentGuard - 2 || a1 >= fp->nx - (kExtentGuard - 1) ||
+           b1 >= fp->ny - (kExtentGuard - 1)))
+      {
+         // (the plane reaches further here than where it was looked at: the whole window, as a first one)
+         tFootprintWhole = true;
+         const std::shared_ptr<const Footprint> whole = MakeFootprint(c, j, poses);
+         tFootprintWhole = false;
+         return whole;
+      }
+      if (cropped->nx && cropped->ny)
+      {
+         const LightPose& p = poses[0];
+         const double box[4] = { NodeAt(cropped->i0, c.h) - p.ax, NodeAt(cropped->j0, c.h) - p.ay,
+                                 NodeAt(cropped->i0 + cropped->nx - 1, c.h) - p.ax,
+                                 NodeAt(cropped->j0 + cropped->ny - 1, c.h) - p.ay };
+         FootprintExtentStore(c.ex->Spec().maps, extKey, box);
       }
       fp = cropped;
       FootprintMemoStore(std::move(fkey), fp);

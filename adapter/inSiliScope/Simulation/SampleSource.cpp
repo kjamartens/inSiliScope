@@ -27,7 +27,10 @@ namespace {
 // in xy come back from the cache, not regenerated. In the browser (where the movie world lives across movies) a 4M
 // soft cap: a 256 px WideField movie uses ~4M dyes, which the cap never evicts while they are in use.
 #if defined(__EMSCRIPTEN__)
-constexpr double kDyeCacheDyes = 4e6;
+// (12 M since 2026-11-29, the user's choice; 4 M before, from when the heap's cap was 2 GB and a dye record 32 bytes:
+// less than one 256 px WideField field with its margin, ~6 M. 192 MB of records; the viewer's page sets its own by
+// the device, SetDyeCacheDyes: 24 M on a desktop, 4 M on a phone.)
+constexpr double kDyeCacheDyes = 12e6;
 #else
 constexpr double kDyeCacheDyes = 16e6;
 #endif

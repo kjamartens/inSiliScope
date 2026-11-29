@@ -5013,6 +5013,27 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
       const size_t band = row / nty, ty = row % nty;
       std::vector<double> bd(mc.bound.size());
       const MapClock atZ = m.SliceAt(st, bandZ[band]);
+      if (atZ.mode == ISC_CLOCK_DOSE)
+      {
+         // A DOSE clock's pair and bounds are fields read at the row's places: a row at a time (EvalRow: ClockPairAt's
+         // numbers).
+         thread_local std::vector<double> xs, row;
+         xs.resize(ntx);
+         row.resize(ntx);
+         for (size_t tx = 0; tx < ntx; ++tx)
+            xs[tx] = tileX(tx);
+         const size_t i0 = band * nt + ty * ntx;
+         const double y = tileY(ty), z = bandZ[band];
+         m.EvalRow(atZ.total, xs.data(), ntx, y, z, atZ.totalC, E->a.data() + i0);
+         m.EvalRow(atZ.rate, xs.data(), ntx, y, z, atZ.rateC, E->b.data() + i0);
+         for (size_t e = 0; e < E->nBounds; ++e)
+         {
+            m.EvalRow(atZ.bound[e], xs.data(), ntx, y, z, 0.0, row.data());
+            for (size_t tx = 0; tx < ntx; ++tx)
+               E->bounds[(i0 + tx) * E->nBounds + e] = row[tx];
+         }
+         return;
+      }
       for (size_t tx = 0; tx < ntx; ++tx)
       {
          const size_t i = band * nt + ty * ntx + tx;
