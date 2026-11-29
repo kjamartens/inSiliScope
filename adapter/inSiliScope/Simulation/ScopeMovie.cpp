@@ -3097,6 +3097,45 @@ struct MovieCache
             n += ix->Count(static_cast<int>(s), x0, y0, x1, y1, zLo, zHi);
       return n;
    }
+   // The heights, sorted, of structure s's dyes in the index bins the rect's edge cuts (those inside the rect), at
+   // every height: per index, rect and structure.
+   struct CutMemo
+   {
+      const DyeIndex* ix = nullptr;
+      uint64_t version = 0;
+      double rect[4] = { 0, 0, 0, 0 };
+      int s = 0;
+      std::shared_ptr<const std::vector<double>> z;
+   };
+   std::vector<CutMemo> cutMemos;   // the most recently made last
+   std::shared_ptr<const std::vector<double>> CutHeights(const DyeIndex& ix, int s, double x0, double y0, double x1,
+                                                         double y1)
+   {
+      const double rect[4] = { x0, y0, x1, y1 };
+      for (const CutMemo& c : cutMemos)
+         if (c.ix == &ix && c.version == ix.version && c.s == s && std::equal(rect, rect + 4, c.rect))
+            return c.z;
+      const double inf = std::numeric_limits<double>::infinity();
+      auto z = std::make_shared<std::vector<double>>();
+      ix.Bins(s, x0, y0, x1, y1, -inf, inf, [&](const DyeIndex::Dye* b, const DyeIndex::Dye* e, bool full) {
+         if (full)
+            return;
+         for (const DyeIndex::Dye* p = b; p < e; ++p)
+            if (DyeIndex::In(*p, x0, y0, x1, y1))
+               z->push_back(p->z);
+      });
+      std::sort(z->begin(), z->end());
+      CutMemo c;
+      c.ix = &ix;
+      c.version = ix.version;
+      std::copy(rect, rect + 4, c.rect);
+      c.s = s;
+      c.z = z;
+      if (cutMemos.size() >= 8)
+         cutMemos.erase(cutMemos.begin());
+      cutMemos.push_back(std::move(c));
+      return z;
+   }
    // The heights of structure s's dyes in the rect and [zLo, zHi) at K quantiles ((k + 1/2) / K: the m-th smallest,
    // m = floor((k + 1/2) / K n); none without dyes): the smallest height h with more than m of them at or below it, by
    // bisection over the doubles in order (their bits, sign folded), counting the bins' sorted heights.
@@ -3107,23 +3146,22 @@ struct MovieCache
       const DyeIndex* ix = IndexOver(x0, y0, x1, y1, true);
       if (!ix)
          return false;
-      // The rect's heights in [zLo, zHi): whole bins as runs, the cut bins' dyes in the rect sorted in one.
+      // The rect's heights in [zLo, zHi): whole bins as runs, the cut bins' dyes in the rect sorted in one -- that
+      // one kept per rect at every height (CutHeights; 2026-11-29: the rect's edge bins hold ~400 k dyes at 128 px,
+      // filtered and sorted again at every focus step, most of the survey's ~10 ms), its part in [zLo, zHi) here.
       std::vector<std::pair<const DyeIndex::Dye*, const DyeIndex::Dye*>> runs;
-      std::vector<double> cut;
       size_t n = 0;
       ix->Bins(s, x0, y0, x1, y1, zLo, zHi, [&](const DyeIndex::Dye* b, const DyeIndex::Dye* e, bool full) {
          if (full)
          {
             runs.push_back({ b, e });
             n += static_cast<size_t>(e - b);
-            return;
          }
-         for (const DyeIndex::Dye* p = b; p < e; ++p)
-            if (DyeIndex::In(*p, x0, y0, x1, y1))
-               cut.push_back(p->z);
       });
-      std::sort(cut.begin(), cut.end());
-      n += cut.size();
+      const std::shared_ptr<const std::vector<double>> all = CutHeights(*ix, s, x0, y0, x1, y1);
+      const double* const cutB = std::lower_bound(all->data(), all->data() + all->size(), zLo);
+      const double* const cutE = std::lower_bound(cutB, all->data() + all->size(), zHi);
+      n += static_cast<size_t>(cutE - cutB);
       auto key = [](double v) {
          uint64_t b;
          std::memcpy(&b, &v, sizeof b);
@@ -3136,22 +3174,27 @@ struct MovieCache
          return v;
       };
       auto atOrBelow = [&](double t) {
-         size_t c = static_cast<size_t>(std::upper_bound(cut.begin(), cut.end(), t) - cut.begin());
+         size_t c = static_cast<size_t>(std::upper_bound(cutB, cutE, t) - cutB);
          for (const auto& r : runs)
             c += static_cast<size_t>(std::upper_bound(r.first, r.second, t, DyeIndex::Above) - r.first);
          return c;
       };
-      for (int k = 0; n > 0 && k < K; ++k)
+      // (Each quantile its own bisection: side by side, 2026-11-29 -- ~60 steps over every bin's heights each, most
+      // of a live focus step's survey.)
+      if (n > 0)
       {
-         const size_t m = static_cast<size_t>((k + 0.5) / K * static_cast<double>(n));
-         // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)).
-         uint64_t lo = key(zLo) - 1, hi = key(zHi);
-         while (hi - lo > 1)
-         {
-            const uint64_t mid = lo + (hi - lo) / 2;
-            (atOrBelow(value(mid)) > m ? hi : lo) = mid;
-         }
-         out.push_back(value(hi));
+         out.assign(static_cast<size_t>(K), 0.0);
+         ParallelFor(static_cast<unsigned>(K), [&](unsigned k) {
+            const size_t m = static_cast<size_t>((k + 0.5) / K * static_cast<double>(n));
+            // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)).
+            uint64_t lo = key(zLo) - 1, hi = key(zHi);
+            while (hi - lo > 1)
+            {
+               const uint64_t mid = lo + (hi - lo) / 2;
+               (atOrBelow(value(mid)) > m ? hi : lo) = mid;
+            }
+            out[k] = value(hi);
+         });
       }
       return true;
    }
@@ -4966,32 +5009,68 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    if (sp.key != key)
    {
       sp = MovieCache::SurveyPoints();
-      std::vector<double> bd(mc.bound.size());
+      // The places in raster order, each one's light and clock pair on all cores (2026-11-29: ~10 ms of a live
+      // focus step at 128 px, one by one), then kept in that order: the same points and sums.
+      std::vector<double> xs, ys;
       for (double y = Q.y0Um + kSurveyStepUm / 2; y < Q.y1Um; y += kSurveyStepUm)
          for (double x = Q.x0Um + kSurveyStepUm / 2; x < Q.x1Um; x += kSurveyStepUm)
-            for (double z : zs)
-            {
-               ++sp.n;
-               if (shaped && !(ExciteAt(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
-                  continue;
-               double a = 0, b = 0;
-               ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
-               if (mc.mode == ISC_CLOCK_DOSE && !(b > 0))
-                  continue;
-               sp.a.push_back(a);
-               sp.b.push_back(b);
-               sp.bounds.insert(sp.bounds.end(), bd.begin(), bd.begin() + static_cast<long>(nb));
-            }
+         {
+            xs.push_back(x);
+            ys.push_back(y);
+         }
+      const size_t nz = zs.size(), np = xs.size() * nz, nbAll = mc.bound.size();
+      std::vector<char> keep(np, 0);
+      std::vector<double> pa(np), pb(np), pbd(np * nb);
+      constexpr size_t kRun = 256;
+      ParallelFor(static_cast<unsigned>((np + kRun - 1) / kRun), [&](unsigned c) {
+         std::vector<double> bd(nbAll);
+         const size_t i1 = std::min(np, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            const double x = xs[i / nz], y = ys[i / nz], z = zs[i % nz];
+            if (shaped && !(ExciteAt(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
+               continue;
+            double a = 0, b = 0;
+            ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
+            if (mc.mode == ISC_CLOCK_DOSE && !(b > 0))
+               continue;
+            keep[i] = 1;
+            pa[i] = a;
+            pb[i] = b;
+            std::copy(bd.begin(), bd.begin() + static_cast<long>(nb), pbd.begin() + static_cast<long>(i * nb));
+         }
+      });
+      sp.n = static_cast<long>(np);
+      for (size_t i = 0; i < np; ++i)
+         if (keep[i])
+         {
+            sp.a.push_back(pa[i]);
+            sp.b.push_back(pb[i]);
+            sp.bounds.insert(sp.bounds.end(), pbd.begin() + static_cast<long>(i * nb), pbd.begin() + static_cast<long>((i + 1) * nb));
+         }
       sp.key.swap(key);
    }
    double sumS = 0, sumSH = 0;
    const size_t lit = sp.a.size();
-   for (size_t i = 0; i < lit; ++i)
    {
-      double Sv = 0, h = 0;
-      PopulationAt(mc, p.lam, sp.a[i], sp.b[i], nb ? &sp.bounds[i * nb] : nullptr, S.t0Sec, Sv, h);
-      sumS += Sv;
-      sumSH += Sv * h;
+      // (Each place's survival on all cores, summed in order.)
+      std::vector<double> sv(lit), sh(lit);
+      constexpr size_t kRun = 1024;
+      ParallelFor(static_cast<unsigned>((lit + kRun - 1) / kRun), [&](unsigned c) {
+         const size_t i1 = std::min(lit, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            double Sv = 0, h = 0;
+            PopulationAt(mc, p.lam, sp.a[i], sp.b[i], nb ? &sp.bounds[i * nb] : nullptr, S.t0Sec, Sv, h);
+            sv[i] = Sv;
+            sh[i] = Sv * h;
+         }
+      });
+      for (size_t i = 0; i < lit; ++i)
+      {
+         sumS += sv[i];
+         sumSH += sh[i];
+      }
    }
    p.surveyed = true;
    p.nZLit = sp.n ? static_cast<long>(std::llround(static_cast<double>(p.nZ) * static_cast<double>(lit) /
@@ -9437,6 +9516,19 @@ std::string ScopeMemoryRefusal(const ScopeSpec& spec, int framesInFlight)
    const double budget = MemoryBudgetBytes();
    if (!(budget > 0))
       return std::string();
+   // A small field is not estimated (2026-11-29, the user's choice: 512 px a side and below; here also at most
+   // kNoEstimateUm across, so a coarse pixel's wide field is still checked): the estimate counts the dyes in sample
+   // windows of a world of its own, 0.12-0.7 s before every cold movie, and such a field's few GB at most are not
+   // what the check is for.
+   {
+      constexpr unsigned kNoEstimatePx = 512;
+      constexpr double kNoEstimateUm = 64.0;
+      unsigned W = 0, H = 0;
+      ScopeSensorDims(spec, W, H);
+      const double um = ScopeSpecGet(spec, "pixel-nm") / 1000.0;
+      if (W <= kNoEstimatePx && H <= kNoEstimatePx && std::max(W, H) * um <= kNoEstimateUm)
+         return std::string();
+   }
    ScopeMemoryEstimate e;
    std::string err;
    if (!EstimateScopeMemory(spec, framesInFlight, e, err) || e.Total() <= budget)
