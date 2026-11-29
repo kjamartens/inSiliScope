@@ -554,6 +554,12 @@ public:
    // longer holds: a new one at once) and only makes the successor ahead, kPendingPlanesPerFrame planes a frame while
    // the basis holds (past kPrebuildAt of its span), its spectra kept: no ~100-170 ms frame where a basis ends.
    void SetSuccessorOnly(bool on) { successorOnly_ = on; }
+   // How closely a Chebyshev bleach basis holds its frames, as a fraction of the weights (the terms dropped sum to
+   // at most this; a frame is taken from the basis when every weight is within twice it): kBasisTolerance 1e-6 by
+   // default (then the check is the 1e-5 of before, bit for bit). A live stepping pattern's states take 1e-4
+   // (2026-11-29, the user's choice: 5 images per state and window instead of 7).
+   static constexpr double kBasisTolerance = 1e-6;
+   void SetBasisTolerance(double rel) { basisTol_ = rel > kBasisTolerance ? rel : kBasisTolerance; }
    void SetWindowed(bool on) { windowed_ = on; }
    // windowSec: the window's start (the host's time): a basis is taken only when its window has begun (2026-11-11:
    // the next window's entries can equal the current ones; taken at once, unmade, LatticeSIM3D stalled 3 s a state).
@@ -881,6 +887,7 @@ private:
    void StartPending(const std::vector<float>& wb);
    void MakePendingImage(size_t maxPlanes = std::numeric_limits<size_t>::max());   // (whole: the image done now)
    bool successorOnly_ = false;
+   double basisTol_ = kBasisTolerance;
    void AdoptPending();
    // The frame of wb from a basis of wb alone (RenderExact's), the scene's basis untouched; or from the pending
    // basis' first image (fromPending).

@@ -4782,6 +4782,10 @@ constexpr double kBasisSpanSec = 4.0;
 // before), at 20 s 112 ms (steady 40 ms), at 40 s fewer still but its bands, judged over 80 s, moved the frames by
 // 0.3 % rms from the 4 s ones (20 s: within the bands' 1 %).
 constexpr double kLiveStateSpanSec = 20.0;
+// ... and holds its frames to this fraction of the weights (WidefieldScene::SetBasisTolerance; 2026-11-29, the user's
+// choice: 0.01 % instead of 0.0001 %, 5 Chebyshev images per state and window instead of 7 at tau ~1.4 -- the images
+// a live SIM view keeps making, ~60 of every 100 frames).
+constexpr double kLiveStateBasisTol = 1e-4;
 // Under TIRF a mean-field dye plane is at most the light's decay depth / this thick (BuildMeanFieldNode).
 constexpr double kTirfPlanesPerDecay = 6.0;
 // A stepping pattern's state scene makes no bleach basis for a movie that draws it in fewer frames than this (each such
@@ -5491,6 +5495,9 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       // A live state's window changed to the one its next basis was made for: that basis (no pause).
       if (nd.progressive && varies && p.state != ISC_STATE_BLINK)
          slot.scene.AdoptPrepared(E.edges, slot.cellMap, E.rates, spanSec, E.tqSec);
+      // A live stepping pattern's state holds its basis to kLiveStateBasisTol (fewer images per window); any other
+      // scene to the default.
+      slot.scene.SetBasisTolerance(nd.progressive && varies ? kLiveStateBasisTol : WidefieldScene::kBasisTolerance);
       slot.scene.SetWeightBands(E.edges);
       slot.scene.SetWeightMap(slot.cellMap);
       nd.sceneZ = zStage;

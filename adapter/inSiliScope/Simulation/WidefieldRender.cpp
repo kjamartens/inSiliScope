@@ -2262,12 +2262,12 @@ std::vector<double> ChebExp(double tau, unsigned n)
 // The terms of a Chebyshev basis that holds exp(-tau (y + 1) / 2) to 1e-6 (the dropped coefficients' sum bounds the
 // error; BleachCoefficients checks to 1e-5 of the largest weight): 3 .. kChebTerms. 5 terms hold to tau ~ 0.5, 6 to 1,
 // 8 to 2, 12 to ~9.
-unsigned ChebTermsFor(double tau)
+unsigned ChebTermsFor(double tau, double tol = WidefieldScene::kBasisTolerance)
 {
    const std::vector<double> c = ChebExp(std::max(0.0, tau), 2 * WidefieldScene::kChebTerms);
    double tail = 0.0;   // sum of |c_j|, j >= m
    unsigned m = static_cast<unsigned>(c.size());
-   while (m > 3 && tail + std::fabs(c[m - 1]) <= 1e-6)
+   while (m > 3 && tail + std::fabs(c[m - 1]) <= tol)
       tail += std::fabs(c[--m]);
    return std::min(m, WidefieldScene::kChebTerms);
 }
@@ -2357,7 +2357,7 @@ void WidefieldScene::BuildBleachChannels(const std::vector<float>& wb, bool sing
    cheb_ = true;
    // (Rates: the terms the host's decay span needs at the largest rate; few for a slow bleach, and every term is an
    // image to make at each refocus.)
-   const unsigned terms = hostRates ? ChebTermsFor(rateTau_ * doseMax_) : kChebTerms;
+   const unsigned terms = hostRates ? ChebTermsFor(rateTau_ * doseMax_, basisTol_) : kChebTerms;
    spanTau_ = hostRates ? rateTau_ * doseMax_ : 0.0;
    for (unsigned j = 0; j < terms; ++j)
    {
@@ -2516,7 +2516,8 @@ bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vecto
    float wMax = 0.0f;
    for (float v : wb)
       wMax = std::max(wMax, std::fabs(v));
-   const double tol = 1e-5 * std::max(static_cast<double>(wMax), 1e-30);
+   // (the default tolerance: 1e-5, as before it was a setting; a looser one: twice it)
+   const double tol = (basisTol_ > kBasisTolerance ? 2.0 * basisTol_ : 1e-5) * std::max(static_cast<double>(wMax), 1e-30);
    if (indexed)
    {
       // Disjoint supports: the sum has one term (the others add 0).
