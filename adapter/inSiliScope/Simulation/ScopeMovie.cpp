@@ -3148,36 +3148,42 @@ struct MovieCache
       uint64_t version = 0;
       double rect[4] = { 0, 0, 0, 0 };
       int s = 0;
-      std::shared_ptr<const std::vector<double>> z;
+      std::shared_ptr<const std::vector<double>> z;        // the bins' runs, one after another
+      std::shared_ptr<const std::vector<size_t>> ends;     // run k = z[ends[k] .. ends[k + 1])
    };
    std::vector<CutMemo> cutMemos;   // the most recently made last
-   std::shared_ptr<const std::vector<double>> CutHeights(const DyeIndex& ix, int s, double x0, double y0, double x1,
-                                                         double y1)
+   CutMemo CutHeights(const DyeIndex& ix, int s, double x0, double y0, double x1, double y1)
    {
       const double rect[4] = { x0, y0, x1, y1 };
       for (const CutMemo& c : cutMemos)
          if (c.ix == &ix && c.version == ix.version && c.s == s && std::equal(rect, rect + 4, c.rect))
-            return c.z;
+            return c;
       const double inf = std::numeric_limits<double>::infinity();
       auto z = std::make_shared<std::vector<double>>();
+      // (Each bin's dyes are sorted by height already, so those of a bin that are in the rect are too: a run per
+      // bin, z[ends[k] .. ends[k + 1]), none sorted again -- a rect that creeps under drift asks every frame, and
+      // sorting the ~400 k heights of a 256 px field's edge bins was most of its survey.)
+      auto ends = std::make_shared<std::vector<size_t>>(1, 0);
       ix.Bins(s, x0, y0, x1, y1, -inf, inf, [&](const DyeIndex::Dye* b, const DyeIndex::Dye* e, bool full) {
          if (full)
             return;
          for (const DyeIndex::Dye* p = b; p < e; ++p)
             if (DyeIndex::In(*p, x0, y0, x1, y1))
                z->push_back(p->z);
+         if (z->size() > ends->back())
+            ends->push_back(z->size());
       });
-      std::sort(z->begin(), z->end());
       CutMemo c;
       c.ix = &ix;
       c.version = ix.version;
       std::copy(rect, rect + 4, c.rect);
       c.s = s;
       c.z = z;
+      c.ends = ends;
       if (cutMemos.size() >= 8)
          cutMemos.erase(cutMemos.begin());
-      cutMemos.push_back(std::move(c));
-      return z;
+      cutMemos.push_back(c);
+      return c;
    }
    // The heights of structure s's dyes in the rect and [zLo, zHi) at K quantiles ((k + 1/2) / K: the m-th smallest,
    // m = floor((k + 1/2) / K n); none without dyes): the smallest height h with more than m of them at or below it, by
@@ -3201,10 +3207,20 @@ struct MovieCache
             n += static_cast<size_t>(e - b);
          }
       });
-      const std::shared_ptr<const std::vector<double>> all = CutHeights(*ix, s, x0, y0, x1, y1);
-      const double* const cutB = std::lower_bound(all->data(), all->data() + all->size(), zLo);
-      const double* const cutE = std::lower_bound(cutB, all->data() + all->size(), zHi);
-      n += static_cast<size_t>(cutE - cutB);
+      const CutMemo cutAll = CutHeights(*ix, s, x0, y0, x1, y1);
+      std::vector<std::pair<const double*, const double*>> cutRuns;
+      for (size_t k = 0; k + 1 < cutAll.ends->size(); ++k)
+      {
+         const double* const b0 = cutAll.z->data() + (*cutAll.ends)[k];
+         const double* const e0 = cutAll.z->data() + (*cutAll.ends)[k + 1];
+         const double* const b = std::lower_bound(b0, e0, zLo);
+         const double* const e = std::lower_bound(b, e0, zHi);
+         if (e > b)
+         {
+            cutRuns.push_back({ b, e });
+            n += static_cast<size_t>(e - b);
+         }
+      }
       auto key = [](double v) {
          uint64_t b;
          std::memcpy(&b, &v, sizeof b);
@@ -3217,7 +3233,9 @@ struct MovieCache
          return v;
       };
       auto atOrBelow = [&](double t) {
-         size_t c = static_cast<size_t>(std::upper_bound(cutB, cutE, t) - cutB);
+         size_t c = 0;
+         for (const auto& r : cutRuns)
+            c += static_cast<size_t>(std::upper_bound(r.first, r.second, t) - r.first);
          for (const auto& r : runs)
             c += static_cast<size_t>(std::upper_bound(r.first, r.second, t, DyeIndex::Above) - r.first);
          return c;
@@ -3229,12 +3247,48 @@ struct MovieCache
          out.assign(static_cast<size_t>(K), 0.0);
          ParallelFor(static_cast<unsigned>(K), [&](unsigned k) {
             const size_t m = static_cast<size_t>((k + 0.5) / K * static_cast<double>(n));
-            // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)).
+            // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)). Each run keeps the part the answer can still be in
+            // (2026-11-29): the heights at or below the lower bound are counted for good (below), those above the
+            // upper bound never count again, so a step searches what is left of each run, not the run -- the same
+            // counts; ~60 steps over ~1700 runs' whole lengths were most of a survey on one thread.
+            std::vector<std::pair<const DyeIndex::Dye*, const DyeIndex::Dye*>> rw = runs;
+            std::vector<std::pair<const double*, const double*>> cw = cutRuns;
+            std::vector<const DyeIndex::Dye*> ru(rw.size());
+            std::vector<const double*> cu(cw.size());
+            size_t below = 0;   // heights at or below the lower bound
             uint64_t lo = key(zLo) - 1, hi = key(zHi);
             while (hi - lo > 1)
             {
                const uint64_t mid = lo + (hi - lo) / 2;
-               (atOrBelow(value(mid)) > m ? hi : lo) = mid;
+               const double t = value(mid);
+               size_t c = below;
+               for (size_t i = 0; i < cw.size(); ++i)
+               {
+                  cu[i] = std::upper_bound(cw[i].first, cw[i].second, t);
+                  c += static_cast<size_t>(cu[i] - cw[i].first);
+               }
+               for (size_t i = 0; i < rw.size(); ++i)
+               {
+                  ru[i] = std::upper_bound(rw[i].first, rw[i].second, t, DyeIndex::Above);
+                  c += static_cast<size_t>(ru[i] - rw[i].first);
+               }
+               if (c > m)
+               {
+                  hi = mid;
+                  for (size_t i = 0; i < cw.size(); ++i)
+                     cw[i].second = cu[i];
+                  for (size_t i = 0; i < rw.size(); ++i)
+                     rw[i].second = ru[i];
+               }
+               else
+               {
+                  lo = mid;
+                  below = c;
+                  for (size_t i = 0; i < cw.size(); ++i)
+                     cw[i].first = cu[i];
+                  for (size_t i = 0; i < rw.size(); ++i)
+                     rw[i].first = ru[i];
+               }
             }
             out[k] = value(hi);
          });
@@ -6619,9 +6673,20 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       tPhase = TimingClock::now();
       const double zLo = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : -1e3;
       const double zHi = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : 1e3;
-      const double g = kMapMarginUm, x0 = S.q.x0Um - g, y0 = S.q.y0Um - g, x1 = S.q.x1Um + g, y1 = S.q.y1Um + g;
+      const double g = kMapMarginUm;
+      double x0 = S.q.x0Um - g, y0 = S.q.y0Um - g, x1 = S.q.x1Um + g, y1 = S.q.y1Um + g;
       if (hostMap)
+      {
+         // A host's map over the box grown to whole um (2026-11-29): the same values wherever it is read (the box only
+         // says which nodes are copied), and a field that creeps -- drift, a few nm a frame -- asks for the same map
+         // frame after frame, so the history's memo answers and the mean field's entries on it stand. Every frame
+         // under drift made the map, its entries and their weights again.
+         x0 = std::floor(x0);
+         y0 = std::floor(y0);
+         x1 = std::ceil(x1);
+         y1 = std::ceil(y1);
          m.map = history->BuildMap(spec, *light, x0, y0, x1, y1, zLo, zHi, err);
+      }
       else
       {
          LightState own;
@@ -10035,7 +10100,8 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
 
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past, bool carryRunningImages,
-                        const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight)
+                        const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight,
+                        bool anchorMeanField)
 {
    // A past: the sample lit by its light from 0 to start-sec, then by the movie's (a light history of two records
    // over the query; the field stops grown to it), as the adapter's movies read theirs. A host's history instead:
@@ -10086,6 +10152,7 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       // RenderCombinedMovie up to its noise chain.
       FluorescenceMovie fm;
       fm.CarryRunningImages(carryRunningImages);
+      fm.AnchorMeanField(anchorMeanField);
       ScopeSetup S;
       BrightfieldSpec bs;
       if (!fm.Begin(spec, false, err, nullptr, hist, light) || !MakeScopeSetup(spec, S, err) ||
@@ -10161,6 +10228,7 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    }
    FluorescenceMovie fm;
    fm.CarryRunningImages(carryRunningImages);
+   fm.AnchorMeanField(anchorMeanField);   // (a live host under drift: a pose that moves every frame)
    FluorescenceFrameOptions opt;
    opt.onPhotons = onPhotons;
    return fm.Begin(spec, false, err, nullptr, hist, light) && fm.Render(noFrames, info, err, progress, &opt);

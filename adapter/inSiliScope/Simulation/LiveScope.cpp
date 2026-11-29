@@ -79,7 +79,11 @@ int LiveScope::Begin(const ScopeSpec& specIn, long n, bool countLight, Step& st,
    st.posY = y - st.d.y / 1000.0;
    spec["x"] = st.posX;
    spec["y"] = st.posY;
-   spec["z"] = z - st.d.z / 1000.0;
+   // The drift's focus part on a 10 nm grid, as the adapter's live mode (fixed there on purpose: a focus that moves
+   // every frame refocuses every mean-field scene and its bleach basis every frame; 10 nm is far below the PSF's
+   // 100 nm planes). The stage's own z stays exact. (2026-11-29: the viewer's live frames under drift took the exact
+   // z and, without AnchorMeanField below, a new pose every frame: ~115 ms a frame against ~21 without drift.)
+   spec["z"] = z - (p.drift.On() ? std::floor(st.d.z / 10.0 + 0.5) * 0.01 : st.d.z / 1000.0);
    for (const char* k : { "drift-xy-nm-per-sqrt-sec", "drift-z-nm-per-sqrt-sec", "drift-xy-speed-nm-per-sec",
                           "drift-z-speed-nm-per-sec" })
       spec[k] = 0;
@@ -236,7 +240,7 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
       }
       ++done;
       return true;
-   }, mi, err, nullptr, true, &paths, &history_, &st.light);
+   }, mi, err, nullptr, true, &paths, &history_, &st.light, p.drift.On());
    if (!ok)
       return false;
    if (done != n)

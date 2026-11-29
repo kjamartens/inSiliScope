@@ -77,6 +77,6 @@ using ScopePhotonSink = std::function<bool(long f, const std::vector<float>& pho
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past = nullptr, bool carryRunningImages = false,
                         const ScopeProgress* progress = nullptr, LightHistory* history = nullptr,
-                        const LightState* light = nullptr);
+                        const LightState* light = nullptr, bool anchorMeanField = false);
 
 } // namespace sim

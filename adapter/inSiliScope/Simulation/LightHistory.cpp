@@ -1180,9 +1180,13 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
    std::string key = Num(static_cast<double>(version_)) + "|" + (extends ? std::string("x") : Num(T_)) + "|" + curKey +
                      "|" + Num(x0) + "," + Num(y0) + "," + Num(x1) + "," + Num(y1) + "," + Num(z0) + "," + Num(z1) +
                      "|" + (light.lit ? "L" : "D") + light.envKey + "|" + light.lightKey + "|" + Num(light.total);
-   for (const LightPose& p : light.poses)
-      key += "|" + Num(p.ax) + "," + Num(p.ay) + "," + Num(p.pivot) + "," + Num(p.x0) + "," + Num(p.y0) + "," +
-             Num(p.x1) + "," + Num(p.y1) + "," + Num(p.w);
+   // (A light that extends the open record -- its poses within the pose tolerance of the record's -- makes the map
+   // from the record's own footprints, whatever its poses: they are not in the key then. 2026-11-29: a field that
+   // creeps under drift had a new key, a new map and new mean-field entries on it every frame.)
+   if (!extends)
+      for (const LightPose& p : light.poses)
+         key += "|" + Num(p.ax) + "," + Num(p.ay) + "," + Num(p.pivot) + "," + Num(p.x0) + "," + Num(p.y0) + "," +
+                Num(p.x1) + "," + Num(p.y1) + "," + Num(p.w);
    for (const auto& e : memo_)
       if (e.second && e.first == key)
          return e.second;
