@@ -68,6 +68,8 @@
 #include "insiliscope/insiliscope.h"
 
 #include <cstdint>
+#include <array>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -306,6 +308,18 @@ private:
       // The labels of its light under the current spec (memo: the current spec's key).
       std::string labelsKey;
       std::shared_ptr<const std::vector<LabelPhysics>> labels;
+      // Its components' depth tables as the maps read them (BuildMap's depthFor: by component, structure, kind and
+      // length), kept while the labels stand: a maps' chapter per focus visited made 25 tables of ~4400 samples
+      // again for every map.
+      // (A table kept as its middle: lead zeros before it, its last value carrying on after -- a tent is ~200 of
+      // the ~4400 samples.)
+      struct KeptDepth
+      {
+         size_t lead = 0;
+         std::vector<double> mid;
+      };
+      mutable std::string depthKey;
+      mutable std::map<std::array<long, 4>, KeptDepth> depthMemo;
    };
    struct Record
    {

@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <map>
 
@@ -1117,16 +1118,14 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       gridOf[k] = idx;
       return idx;
    };
-   auto recordGrid = [&](const Record& r, int cj, bool sq) -> int32_t {
-      if (static_cast<size_t>(cj) >= r.fps.size() || !r.fps[static_cast<size_t>(cj)])
-         return -1;
-      const std::pair<const void*, int> k(r.fps[static_cast<size_t>(cj)].get(), sq ? 1 : 0);
+   // A footprint of component cj of chapter c over the box, once per map (a record's; a maps' plane's, which every
+   // record at one stage place shares).
+   auto footGrid = [&](const Footprint& f, const Chapter& c, int cj, bool sq) -> int32_t {
+      const std::pair<const void*, int> k(&f, sq ? 1 : 0);
       auto it = gridOf.find(k);
       if (it != gridOf.end())
          return it->second;
       int32_t idx = -1;
-      const Footprint& f = *r.fps[static_cast<size_t>(cj)];
-      const Chapter& c = *chs[r.chapter];
       long ia, ja, ib, jb;
       nodeRect(c, cj, ia, ja, ib, jb);
       ia = std::max(ia, f.i0);
@@ -1153,6 +1152,11 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       }
       gridOf[k] = idx;
       return idx;
+   };
+   auto recordGrid = [&](const Record& r, int cj, bool sq) -> int32_t {
+      if (static_cast<size_t>(cj) >= r.fps.size() || !r.fps[static_cast<size_t>(cj)])
+         return -1;
+      return footGrid(*r.fps[static_cast<size_t>(cj)], *chs[r.chapter], cj, sq);
    };
    // A chapter's component with its closed records folded in (2026-11-13; DOSE: only the dose counts, not when each
    // record's light came): its merged G plus each lit record's footprint x mag x dt, node by node, in time order -- the
@@ -1269,16 +1273,145 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
       const double top = std::max(kLightDepthStepUm, std::min(std::max(z1, 0.0) + kLightDepthStepUm,
                                                               kc.depthTable ? c.ex->ComponentDepthTopUm(cj) : 30.0 * dMax));
       const size_t n = static_cast<size_t>(std::ceil(top / d.dz)) + 1;
-      for (size_t i = 0; i < n; ++i)
+      if (c.depthKey != c.labelsKey)
       {
-         const double v = c.ex->ComponentDepth(cj, static_cast<double>(i) * d.dz, sh);
-         d.v.push_back(sq ? v * v : v);
+         c.depthMemo.clear();
+         c.depthKey = c.labelsKey;
+      }
+      const std::array<long, 4> mk = { static_cast<long>(cj), static_cast<long>(st), (sq ? 1L : 0L) + (pre ? 2L : 0L),
+                                       static_cast<long>(n) };
+      auto kept = c.depthMemo.find(mk);
+      if (kept != c.depthMemo.end())
+      {
+         const Chapter::KeptDepth& kd = kept->second;
+         d.v.assign(n, 0.0);
+         std::copy(kd.mid.begin(), kd.mid.end(), d.v.begin() + static_cast<long>(kd.lead));
+         if (!kd.mid.empty())
+            std::fill(d.v.begin() + static_cast<long>(kd.lead + kd.mid.size()), d.v.end(), kd.mid.back());
+      }
+      else
+      {
+         for (size_t i = 0; i < n; ++i)
+         {
+            const double v = c.ex->ComponentDepth(cj, static_cast<double>(i) * d.dz, sh);
+            d.v.push_back(sq ? v * v : v);
+         }
+         if (c.depthMemo.size() < 4096)
+         {
+            Chapter::KeptDepth kd;
+            size_t a = 0, b = n;
+            while (a < n && d.v[a] == 0.0)
+               ++a;
+            while (b > a + 1 && d.v[b - 1] == d.v[b - 2])
+               --b;
+            kd.lead = a;
+            kd.mid.assign(d.v.begin() + static_cast<long>(a), d.v.begin() + static_cast<long>(std::max(a, b)));
+            c.depthMemo[mk] = std::move(kd);
+         }
       }
       const int32_t idx = static_cast<int32_t>(m.depths.size());
       m.depths.push_back(std::move(d));
       depthOf[k] = idx;
       return idx;
    };
+
+   // BFP maps (CSLM, ...): every focus step is a chapter of ~25 planes, each a footprint x its tent in z, and the
+   // chapters at one stage place share the footprints (MakeFootprint's memo). A field's terms over them are then
+   // sum_c scale_c w_c F_k(x, y) d_ck(z) = F_k(x, y) x sum_c scale_c w_c d_ck(z): one term per footprint with the
+   // summed depth table (the tables are samples on one grid, kLightDepthStepUm from 0, read linearly: the same sum),
+   // however many foci were visited (2026-11-29: 25 terms and a grid per focus in every map before). A chapter
+   // takes part while its grids are footprints x weights alone (SparseGrid::held, no chunk written).
+   auto planeChapter = [&](const Chapter& c) {
+      if (!kLightFoldDose || !c.lit || !c.ex || !c.ex->Mapped() || c.comps.empty())
+         return false;
+      for (size_t j = 0; j < c.comps.size(); ++j)
+         if (!c.ex->ComponentAt(static_cast<int>(j)).depthTable || (j < c.grids.size() && !c.grids[j].chunks.empty()))
+            return false;
+      return true;
+   };
+   struct PlaneSum
+   {
+      const Footprint* f = nullptr;
+      const Chapter* c = nullptr;
+      int cj = 0, key = 0;
+      std::vector<double> v;   // the summed depth table (its last value carries on)
+   };
+   auto addPlane = [&](std::vector<PlaneSum>& ps, const Footprint* f, const Chapter& c, int cj, int key, int32_t depth,
+                       double scale) {
+      if (!f || !f->nx || !f->ny || depth < 0 || scale == 0.0)
+         return;
+      const std::vector<double>& d = m.depths[static_cast<size_t>(depth)].v;
+      if (d.empty())
+         return;
+      const Chapter::Comp& q = c.comps[static_cast<size_t>(cj)];
+      PlaneSum* p = nullptr;
+      for (PlaneSum& o : ps)
+      {
+         const Chapter::Comp& oq = o.c->comps[static_cast<size_t>(o.cj)];
+         if (o.f == f && o.key == key && o.c->h == c.h && oq.sx == q.sx && oq.sy == q.sy)
+         {
+            p = &o;
+            break;
+         }
+      }
+      if (!p)
+      {
+         PlaneSum n;
+         n.f = f;
+         n.c = &c;
+         n.cj = cj;
+         n.key = key;
+         n.v.assign(d.size(), 0.0);
+         ps.push_back(std::move(n));
+         p = &ps.back();
+      }
+      if (p->v.size() < d.size())
+         p->v.resize(d.size(), p->v.back());
+      for (size_t i = 0; i < p->v.size(); ++i)
+         p->v[i] += scale * (i < d.size() ? d[i] : d.back());
+   };
+   auto emitPlanes = [&](std::vector<PlaneSum>& ps, const std::function<void(const MapTerm&, int)>& out) {
+      for (PlaneSum& p : ps)
+      {
+         const int32_t gi = footGrid(*p.f, *p.c, p.cj, false);
+         if (gi < 0)
+            continue;
+         MapDepth d;
+         d.z0 = 0;
+         d.dz = kLightDepthStepUm;
+         d.v = std::move(p.v);
+         MapTerm t;
+         t.grid = gi;
+         t.depth = static_cast<int32_t>(m.depths.size());
+         m.depths.push_back(std::move(d));
+         t.sx = p.c->comps[static_cast<size_t>(p.cj)].sx;
+         t.sy = p.c->comps[static_cast<size_t>(p.cj)].sy;
+         t.scale = 1.0;
+         out(t, p.key);
+      }
+   };
+   // (planeTerms: a plane chapter's contributions to ps, its merged footprints and its closed records [rb, re).)
+   auto planeTerms = [&](std::vector<PlaneSum>& ps, const Chapter& c, int cj, int key, int32_t depth, double scale,
+                         size_t rb, size_t re) {
+      if (static_cast<size_t>(cj) < c.grids.size())
+         for (const SparseGrid::Held& h : c.grids[static_cast<size_t>(cj)].held)
+            addPlane(ps, h.f.get(), c, cj, key, depth, scale * h.a);
+      for (size_t k = rb; k < re; ++k)
+      {
+         const Record& r = *closed[k];
+         if (r.lit && static_cast<size_t>(cj) < r.fps.size() && r.fps[static_cast<size_t>(cj)])
+            addPlane(ps, r.fps[static_cast<size_t>(cj)].get(), c, cj, key, depth, scale * (r.mag * (r.t1 - r.t0)));
+      }
+   };
+   std::vector<std::pair<size_t, size_t>> runs(chs.size(), { 0, 0 });   // each chapter's closed records
+   for (size_t k = 0; k < closed.size();)
+   {
+      size_t e = k;
+      while (e < closed.size() && closed[e]->chapter == closed[k]->chapter)
+         ++e;
+      runs[closed[k]->chapter] = { k, e };
+      k = e;
+   }
 
    for (int st = 0; st < ISC_STRUCT_COUNT; ++st)
    {
@@ -1354,15 +1487,7 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
          std::vector<int> termEpoch;
          size_t ri = 0;
          std::vector<char> foldedInto(chs.size(), 0);
-         std::vector<std::pair<size_t, size_t>> runs(chs.size(), { 0, 0 });   // each chapter's closed records
-         for (size_t k = 0; k < closed.size();)
-         {
-            size_t e = k;
-            while (e < closed.size() && closed[e]->chapter == closed[k]->chapter)
-               ++e;
-            runs[closed[k]->chapter] = { k, e };
-            k = e;
-         }
+         std::vector<PlaneSum> planes;
          for (size_t ci = 0; ci < chs.size(); ++ci)
          {
             const bool counts = epochOf[ci] >= 0;
@@ -1372,6 +1497,18 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
                while (ri < closed.size() && closed[ri]->chapter == ci)
                   ++ri;
                continue;   // (in an earlier chapter's terms)
+            }
+            if (counts && planeChapter(*chs[ci]))
+            {
+               // A maps' chapter of footprints: into the planes' sums, by epoch.
+               for (int cj = 0; cj < nc; ++cj)
+               {
+                  const MapTerm t0 = term(ci, cj, -1, 1.0);
+                  planeTerms(planes, *chs[ci], cj, epochOf[ci], t0.depth, t0.scale, runs[ci].first, runs[ci].second);
+               }
+               while (ri < closed.size() && closed[ri]->chapter == ci)
+                  ++ri;
+               continue;
             }
             if (counts && kLightFoldDose)
             {
@@ -1386,7 +1523,8 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
                   for (size_t cg = ci + 1; cg < chs.size(); ++cg)
                      if (epochOf[cg] == epochOf[ci] && chs[cg]->lit && chs[cg]->lightKey == chs[ci]->lightKey &&
                          chs[cg]->envKey == chs[ci]->envKey && chs[cg]->h == chs[ci]->h &&
-                         chs[cg]->refTotal == chs[ci]->refTotal && chs[cg]->comps.size() == chs[ci]->comps.size())
+                         chs[cg]->refTotal == chs[ci]->refTotal && chs[cg]->comps.size() == chs[ci]->comps.size() &&
+                         !planeChapter(*chs[cg]))
                      {
                         group.push_back(cg);
                         foldedInto[cg] = 1;
@@ -1429,6 +1567,10 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
                }
             }
          }
+         emitPlanes(planes, [&](const MapTerm& t, int epoch) {
+            mc.total.push_back(t);
+            termEpoch.push_back(epoch);
+         });
          for (size_t e = 1; e < mc.epochs.size(); ++e)
          {
             MapField b;
@@ -1597,10 +1739,22 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
          return t;
       };
       size_t ri = 0;
+      std::vector<PlaneSum> planes;
       for (size_t ci = 0; ci < chs.size(); ++ci)
       {
          const bool counts = lam(ci) > 0;
          const int nc = static_cast<int>(chs[ci]->comps.size());
+         if (counts && planeChapter(*chs[ci]))
+         {
+            for (int cj = 0; cj < nc; ++cj)
+            {
+               const MapTerm t0 = term(ci, cj, -1, 1.0);
+               planeTerms(planes, *chs[ci], cj, 0, t0.depth, t0.scale, runs[ci].first, runs[ci].second);
+            }
+            while (ri < closed.size() && closed[ri]->chapter == ci)
+               ++ri;
+            continue;
+         }
          if (counts)
             for (int cj = 0; cj < nc; ++cj)
             {
@@ -1621,6 +1775,7 @@ std::shared_ptr<const ClockMapView> LightHistory::Build(const ScopeSpec& cur, co
             }
          }
       }
+      emitPlanes(planes, [&](const MapTerm& t, int) { mc.bleachTotal.push_back(t); });
       if (rate && lam(rate->chapter) > 0)
          for (int cj = 0; cj < static_cast<int>(chs[rate->chapter]->comps.size()); ++cj)
          {
