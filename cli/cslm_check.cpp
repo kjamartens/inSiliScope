@@ -18,12 +18,18 @@
 //                            scan light's; MeanAt (the volume) = the analytic
 //                            mean; the prepared plane = PlaneMean; a bead's
 //                            ratio is the frame's over the mean.
+//                  Movies:   the pinhole on a fluorescent slide's photon
+//                            images: a thin layer passes most of its light,
+//                            a thick one far less than its thickness (the
+//                            sectioning); a wide pinhole = no pinhole; a band
+//                            frame's unswept rows dark under the pinhole.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "BfpField.h"
 #include "Excitation.h"
 #include "ScanSpot.h"
+#include "ScopeMovie.h"
 
 #include <algorithm>
 #include <chrono>
@@ -382,6 +388,67 @@ void InExcitation()
    Check(std::isfinite(ratio) && ratio >= 0, F("bead ratio frame / mean = %.4g", ratio));
 }
 
+// A movie's photon images (no noise), the mean over its central half.
+double CentreMean(const std::string& text, int frame = 0, int rowLo = -1, int rowHi = -1)
+{
+   ScopeSpec spec;
+   std::string err;
+   std::vector<std::vector<float>> out;
+   bool ok = ParseScopeSpec(text, spec, err);
+   FluorescenceMovie fm;
+   FluorescenceFrameOptions opt;
+   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+      out.push_back(ph);
+      return true;
+   };
+   ScopeMovieInfo info;
+   ok = ok && fm.Begin(spec, false, err, nullptr) &&
+        fm.Render([](long, const std::vector<uint16_t>&) { return true; }, info, err, nullptr, &opt);
+   if (!ok || static_cast<int>(out.size()) <= frame)
+   {
+      std::printf("  %s: %s\n", text.c_str(), err.c_str());
+      Check(false, "movie");
+      return 0;
+   }
+   const int W = static_cast<int>(std::lround(std::sqrt(static_cast<double>(out[0].size()))));
+   const int y0 = rowLo >= 0 ? rowLo : W / 4, y1 = rowHi >= 0 ? rowHi : 3 * W / 4;
+   double s = 0;
+   long n = 0;
+   for (int y = y0; y < y1; ++y)
+      for (int x = W / 4; x < 3 * W / 4; ++x, ++n)
+         s += out[static_cast<size_t>(frame)][static_cast<size_t>(y) * W + x];
+   return s / std::max(1L, n);
+}
+
+void Movies()
+{
+   // A 64 px field (6.4 um), 64 lines of 100 nm; dwell 12.2 us: one whole scan per 50 ms frame.
+   const std::string base = "specimen=3 size=64 frames=1 light-preset=Slide-561 sim-type=CSLM cslm-flyback-us=0 "
+                            "cslm-dwell-us=12.20703125 ";
+   const std::string thin = base + "slide-thickness-um=0.2 z=0.1 ", thick = base + "slide-thickness-um=5 z=0.1 ";
+   const double thinOpen = CentreMean(thin + "cslm-pinhole-au=0"), thickOpen = CentreMean(thick + "cslm-pinhole-au=0");
+   const double thin1 = CentreMean(thin + "cslm-pinhole-au=1"), thick1 = CentreMean(thick + "cslm-pinhole-au=1");
+   // (5 AU: a radius of ~1.3 um, within the central half's distance to the field's edge: the factoring holds; a
+   // pinhole wider than the field does not, spec/ALGORITHM.md "CSLM pinhole")
+   const double thinWide = CentreMean(thin + "cslm-pinhole-au=5");
+   std::printf("  slide: open thin %.1f thick %.1f; 1 AU thin %.1f thick %.1f; 5 AU thin %.1f\n", thinOpen, thickOpen,
+               thin1, thick1, thinWide);
+   // (open, the thick layer's far heights get less of the scan's light in the field: the cone spreads past it)
+   Check(thickOpen / thinOpen > 5 && thickOpen / thinOpen < 25, F("open: thick / thin %.2f, at most 25", thickOpen / thinOpen));
+   Check(thin1 / thinOpen > 0.3 && thin1 / thinOpen < 0.95, F("1 AU: a thin layer at the focus passes %.3f", thin1 / thinOpen));
+   Check(thick1 / thin1 < 0.4 * thickOpen / thinOpen,
+         F("1 AU sections: thick / thin %.2f (open %.2f)", thick1 / thin1, thickOpen / thinOpen));
+   Check(thinWide / thinOpen > 0.9 && thinWide / thinOpen <= 1.01, F("5 AU: a thin layer passes nearly all, %.4f", thinWide / thinOpen));
+   // A 75 ms scan: frame 0 sweeps lines 0 .. 42; rows 52.. are dark under the pinhole, lit (out of focus) without.
+   const std::string band = "specimen=3 size=64 frames=1 light-preset=Slide-561 sim-type=CSLM cslm-flyback-us=0 "
+                            "cslm-dwell-us=18.310546875 slide-thickness-um=5 z=0.1 ";
+   const double darkOpen = CentreMean(band + "cslm-pinhole-au=0", 0, 52, 64);
+   const double dark1 = CentreMean(band + "cslm-pinhole-au=1", 0, 52, 64);
+   const double lit1 = CentreMean(band + "cslm-pinhole-au=1", 0, 8, 32);
+   std::printf("  band: unswept rows open %.2f, 1 AU %.4f (swept %.1f)\n", darkOpen, dark1, lit1);
+   Check(darkOpen > 0 && dark1 < 1e-3 * lit1, "1 AU: the unswept rows dark");
+}
+
 } // namespace
 
 int main()
@@ -393,6 +460,7 @@ int main()
    Band();
    Pinhole();
    InExcitation();
+   Movies();
    const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
    std::printf("cslm: %s (%d failure%s), %.2f s\n", g_fail ? "FAILED" : "ok", g_fail, g_fail == 1 ? "" : "s", sec);
    return g_fail ? 1 : 0;

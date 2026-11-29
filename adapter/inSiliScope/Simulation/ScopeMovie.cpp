@@ -30,6 +30,8 @@
 #include "Timing.h"
 
 #include "SampleSource.h"
+#include "ScanSpot.h"
+#include "BfpField.h"
 #include "Drift.h"
 #include "PsfGeneratorBridge.h"
 #include "SMLMZernike.h"
@@ -316,6 +318,7 @@ const OptionTable& Options()
          { "cslm-dwell-us", 2, "Lasers.ScanDwellUs: the CSLM type's pixel dwell time, us: the spot moves one scan pixel per dwell along a line (estimate: a typical galvo scan)" },
          { "cslm-flyback-us", 10, "Lasers.ScanFlybackUs: the CSLM type's line flyback, us, the spot dark (estimate)" },
          { "cslm-fill", 1, "Lasers.ScanFill: the CSLM type's pupil fill: the excitation NA is this x the objective's NA (angles past the critical angle of the medium dropped)" },
+         { "cslm-pinhole-au", 1, "EmissionPath.PinholeAU: the CSLM type's confocal pinhole, Airy units (1 AU = 1.22 lambda_em / NA across, in the sample) in front of the camera, descanned and re-scanned at the same place (spec/ALGORITHM.md \"CSLM pinhole\"): the out-of-focus fluorescence is rejected; 0 = no pinhole (the camera takes all the light the scan excites). Only under CSLM" },
          { "frame0", 0, "the movie's first frame's index in the sample's frame sequence (the frame program: a live producer passes its running counter here; a stack starts at 0). Not a user setting" },
          { "chamber-height-um", 100, "Lasers.ChamberHeightUm: depth of the imager solution over the coverslip (estimate: a tape/flow chamber), um; the DNA-PAINT free-imager background is its column integral of the excitation (epi: all of it; HILO: the sheet; TIRF: ~ the penetration depth)" },
          { "ex-filter", idx(ExcitationFilterIds(), DefaultExcitationFilter()), "ExcitationFilter: laser clean-up filter in front of the dichroic; each laser line is scaled by its transmission there (names accepted)" },
@@ -2151,6 +2154,184 @@ bool ScopePsfKernel(const ScopeSpec& spec, double wavelengthNm, PsfKernelCache& 
    return ComputePsfKernelCache(req, cache, err);
 }
 
+// The CSLM pinhole (2026-11-29, spec/ALGORITHM.md "CSLM pinhole"): its radius in the sample, um (0: none), for light of
+// wavelength lambdaNm: half of au x 1.22 lambda / NA.
+double ScopePinholeRadiusUm(const ScopeSpec& spec, double lambdaNm)
+{
+   const double au = ScopeSpecGet(spec, "cslm-pinhole-au");
+   if (!(au > 0) || !SimTypeIsScan(static_cast<int>(ScopeSpecGet(spec, "sim-type"))))
+      return 0.0;
+   return 0.5 * au * 1.22 * lambdaNm / 1000.0 / std::max(1e-6, ScopeSpecGet(spec, "na"));
+}
+
+// A kernel stack seen through the pinhole: each plane (defocus dz) x sum over the scan's lines of the line's share x
+// the pass P_l(r, |dz|) (FocusedSpot::PinholePassProfile), r the sample's distance from the emitter; a plane's sum is
+// then the light the pinhole passes from a dye that far from the focus (< 1). Memoised (the base's serial, the radius,
+// the weights, the scan light).
+PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light, double aUm,
+                             const ExcitationShares& shares, double pixelNm)
+{
+   const ScanLight* sc = light ? light->Scan() : nullptr;
+   if (!base.valid || !sc || !(aUm > 0) || base.Planes().empty())
+      return base;
+   // The lines' weights (the shares at the scan's lines; none: equal).
+   std::vector<double> w(static_cast<size_t>(sc->LineCount()), 0.0);
+   double tot = 0.0;
+   for (int l = 0; l < sc->LineCount(); ++l)
+      for (const ExcitationLine& s : shares)
+         if (std::fabs(s.nm - sc->Spot(l).Nm()) < 0.5)
+            w[static_cast<size_t>(l)] += s.share;
+   for (double v : w)
+      tot += v;
+   for (double& v : w)
+      v = tot > 0 ? v / tot : 1.0 / w.size();
+   struct Entry
+   {
+      uint64_t serial = 0;
+      double a = 0, pixelNm = 0;
+      std::vector<double> w;
+      std::shared_ptr<const BfpLight> light;
+      PsfKernelCache kernel;
+   };
+   static std::mutex mu;
+   static std::list<Entry> memo;
+   {
+      std::lock_guard<std::mutex> lk(mu);
+      for (auto it = memo.begin(); it != memo.end(); ++it)
+         if (it->serial == base.Serial() && it->a == aUm && it->pixelNm == pixelNm && it->w == w && it->light == light)
+         {
+            memo.splice(memo.begin(), memo, it);
+            return it->kernel;
+         }
+   }
+   const auto tk = TimingClock::now();
+   const int os = std::max(1, base.oversampling), S = base.sizeOversampled, hw = base.halfWidthOversampled;
+   const double pitch = pixelNm / 1000.0 / os;   // um per oversampled sample
+   const double dr = pitch / 2;
+   const int nr = static_cast<int>(std::ceil(hw * std::sqrt(2.0) * pitch / dr)) + 3;
+   PsfKernelPlanes d;
+   d.planes = base.Planes();
+   const int nz = static_cast<int>(d.planes.size());
+   ParallelFor(static_cast<unsigned>(nz), [&](unsigned iz) {
+      const double dz = std::fabs((static_cast<int>(iz) - nz / 2) * base.zStepNm / 1000.0);
+      std::vector<double> P(static_cast<size_t>(nr), 0.0), one;
+      for (int l = 0; l < sc->LineCount(); ++l)
+      {
+         if (!(w[static_cast<size_t>(l)] > 0))
+            continue;
+         sc->Spot(l).PinholePassProfile(aUm, dz, dr, nr, one);
+         for (int i = 0; i < nr; ++i)
+            P[static_cast<size_t>(i)] += w[static_cast<size_t>(l)] * one[static_cast<size_t>(i)];
+      }
+      std::vector<float>& pl = d.planes[iz];
+      for (int y = 0; y < S; ++y)
+         for (int x = 0; x < S; ++x)
+         {
+            const double r = std::hypot(x - hw, y - hw) * pitch / dr;
+            const int i = std::min(nr - 2, static_cast<int>(r));
+            const double t = std::min(1.0, r - i);
+            const double p = (1 - t) * P[static_cast<size_t>(i)] + t * P[static_cast<size_t>(i) + 1];
+            float& v = pl[static_cast<size_t>(y) * S + x];
+            v = static_cast<float>(v * p);
+         }
+   });
+   PsfKernelCache K = base;
+   K.halo.reset();
+   K.SetData(std::move(d));
+   TimingLog("fl.pinhole-kernel", TimingSince(tk));
+   std::lock_guard<std::mutex> lk(mu);
+   memo.push_front({ base.Serial(), aUm, pixelNm, w, light, K });
+   while (memo.size() > 6)
+      memo.pop_back();
+   return K;
+}
+
+// A pinhole kernel's pass at a defocus dzUm (the light of a dye that far from the focus that reaches the camera, per
+// detected photon without one): its planes' sums, linear between them; beyond the stack the geometric 1 / z^2 from
+// its end plane.
+struct PinholePass
+{
+   std::vector<double> sums;   // per plane
+   double zStepUm = 0;
+   void Of(const PsfKernelCache& K)
+   {
+      // (memoised by the kernel's serial: a live frame's movie finds its kernels in the memo, the sums too)
+      static std::mutex mu;
+      static std::list<std::pair<uint64_t, std::vector<double>>> memo;
+      zStepUm = K.zStepNm / 1000.0;
+      {
+         std::lock_guard<std::mutex> lk(mu);
+         for (const auto& e : memo)
+            if (e.first == K.Serial())
+            {
+               sums = e.second;
+               return;
+            }
+      }
+      const auto& planes = K.Planes();
+      sums.assign(planes.size(), 0.0);
+      ParallelFor(static_cast<unsigned>(planes.size()), [&](unsigned z) {
+         double s = 0.0;
+         for (float v : planes[z])
+            s += v;
+         sums[z] = s;
+      });
+      std::lock_guard<std::mutex> lk(mu);
+      memo.emplace_front(K.Serial(), sums);
+      while (memo.size() > 8)
+         memo.pop_back();
+   }
+   bool Empty() const { return sums.empty(); }
+   double At(double dzUm) const
+   {
+      if (sums.empty())
+         return 1.0;
+      const int nz = static_cast<int>(sums.size()), c = nz / 2;
+      const double zEnd = std::max(1e-9, std::min(c, nz - 1 - c) * zStepUm);
+      if (std::fabs(dzUm) > zEnd || zStepUm <= 0)
+      {
+         const double end = dzUm < 0 ? sums.front() : sums.back();
+         const double r = zEnd / std::max(zEnd, std::fabs(dzUm));
+         return end * r * r;
+      }
+      const double u = c + dzUm / zStepUm;
+      const int i = std::max(0, std::min(nz - 2, static_cast<int>(std::floor(u))));
+      const double t = std::min(1.0, std::max(0.0, u - i));
+      return (1 - t) * sums[static_cast<size_t>(i)] + t * sums[static_cast<size_t>(i) + 1];
+   }
+   // Its integral over defocus [lo, hi] (um): the light a uniform layer passes, per its photons per um.
+   double Integral(double lo, double hi) const
+   {
+      if (!(hi > lo))
+         return 0.0;
+      if (sums.empty())
+         return hi - lo;
+      const int nz = static_cast<int>(sums.size()), c = nz / 2;
+      const double zEnd = std::max(1e-9, std::min(c, nz - 1 - c) * zStepUm);
+      double s = 0.0;
+      // Beyond the stack: end x zEnd^2 / z^2, exactly.
+      auto tail = [&](double z1, double z2, double end) { return end * zEnd * zEnd * (1.0 / z1 - 1.0 / z2); };
+      if (hi > zEnd)
+      {
+         s += tail(std::max(lo, zEnd), hi, sums.back());
+         hi = std::min(hi, zEnd);
+      }
+      if (lo < -zEnd)
+      {
+         s += tail(std::max(zEnd, -hi), -lo, sums.front());
+         lo = std::max(lo, -zEnd);
+      }
+      if (hi > lo)
+      {
+         const int n = std::max(1, static_cast<int>(std::ceil((hi - lo) / std::max(1e-6, zStepUm / 2))));
+         const double h = (hi - lo) / n;
+         for (int i = 0; i < n; ++i)
+            s += h * At(lo + (i + 0.5) * h);
+      }
+      return s;
+   }
+};
+
 namespace {
 
 // Movies made by one process (the cli; the viewer's worker, one after the
@@ -3824,6 +4005,24 @@ struct FluorescenceMovie::Impl
    // its imager part's mean.
    bool shaped = false;
    double axisX = 0, axisY = 0;
+   // The CSLM pinhole (cslm-pinhole-au > 0; spec/ALGORITHM.md "CSLM pinhole"): the scan's light kept here, S.excite the
+   // setting's uniform light (a dye emits at the setting's rate: the scan's frame light reaches the camera through the
+   // frame's sweep map instead, PinSweep, and its light at other heights through the pinhole kernels); the sweep map's
+   // radius (um) and each group's pass.
+   bool pinhole = false;
+   std::shared_ptr<const BfpLight> pinLight;
+   double pinSweepUm = 0;
+   std::vector<PinholePass> pinPass;   // per group
+   // The frame's sweep map on the camera pixels (ScanLight::SweepImageOf: 1 inside a whole scan, its share in a band).
+   std::shared_ptr<const std::vector<float>> PinSweep(long f) const
+   {
+      std::vector<ScanRun> runs;
+      double norm = 0;
+      const ScanLight& sc = *pinLight->Scan();
+      sc.FrameRuns(static_cast<long long>(S.frame0) + f, S.expSec, runs, norm);
+      const double um = S.p.pixelSizeNm / 1000.0;
+      return sc.SweepImageOf(pinSweepUm, runs, norm, -axisX, -axisY, um, static_cast<int>(S.W), static_cast<int>(S.H));
+   }
    std::vector<float> bgMap;
    double imagerMean = 0;
    std::vector<double> exciteKey;
@@ -5793,6 +5992,31 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    // shaped beam without one, the movie's own (the past start-sec under the
    // movie's light, then the movie: one record); the mean field per weight
    // entry of either (MapEntries). Neither: start-sec everywhere.
+   // The CSLM pinhole: the scan's light kept for the sweep maps and the kernels, the emission at the setting's
+   // uniform light (the kinetics keep the scan's mean through the clock map, made from the spec).
+   m.pinhole = false;
+   m.pinLight.reset();
+   m.pinPass.clear();
+   if (S.excite.Scan() && ScopePinholeRadiusUm(spec, 600) > 0)
+   {
+      m.pinhole = true;
+      m.pinLight = S.excite.Spec().maps;
+      ExcitationSpec u = S.excite.Spec();
+      u.maps.reset();
+      u.beams = BeamSet();
+      u.profile = ILLUM_FLAT;
+      u.bfp = 0;
+      m.S.excite.Make(u);
+      // One sweep map for every label: at the detected light's mean wavelength (the maps of the labels' radii differ
+      // only within a radius of the scan's edges).
+      double lam = 0, wsum = 0;
+      for (const Group& g : m.groups)
+      {
+         lam += g.detectedPerSec * g.lambdaNm;
+         wsum += g.detectedPerSec;
+      }
+      m.pinSweepUm = ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640);
+   }
    m.shaped = !S.excite.Uniform();
    const bool hostMap = history != nullptr && light != nullptr;
    m.axisX = (S.W - 1) / 2.0 * um;
@@ -5840,7 +6064,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          {
             k.push_back(-3.0);
             k.push_back(es.expSec);
-            k.push_back(ScanPeriodFrames(es.expSec, sc->Program().scanSec) == 0 ? static_cast<double>(es.frame) : 0.0);
+            // (a pinhole: the emission's light is the setting's, the frames' sweeps on the camera)
+            k.push_back(ScanPeriodFrames(es.expSec, sc->Program().scanSec) == 0 && !m.pinhole ? static_cast<double>(es.frame)
+                                                                                              : 0.0);
+            k.push_back(m.pinhole ? ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
          }
          m.exciteKey.insert(m.exciteKey.end() - 1, k.begin(), k.end());
       }
@@ -5854,7 +6081,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             m.ExciteFor(st);
    }
    m.map.reset();
-   if (hostMap || m.shaped)
+   if (hostMap || m.shaped || m.pinhole)
    {
       tPhase = TimingClock::now();
       const double zLo = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : -1e3;
@@ -5963,6 +6190,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       {
          if (psfOk && !ScopePsfKernel(spec, g.lambdaNm, g.kernel, psfErr))
             psfOk = false;
+         // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
+         if (psfOk && m.pinhole)
+            g.kernel = PinholeKernel(g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm);
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
          const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
@@ -5973,6 +6203,13 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          }
          else if (psfOk)
             g.blinkKernel = g.kernel;
+      }
+      if (m.pinhole)
+      {
+         m.pinPass.assign(m.groups.size(), PinholePass());
+         for (size_t i = 0; i < m.groups.size(); ++i)
+            if (m.groups[i].kernel.valid)
+               m.pinPass[i].Of(m.groups[i].kernel);
       }
       psfSec = TimingSince(tk);
    };
@@ -6188,6 +6425,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                err = psfErr;
                return false;
             }
+            // (the pinhole's, as the groups': a borrowed kernel is one already)
+            if (m.pinhole)
+               F.kernel = PinholeKernel(F.kernel, m.pinLight, ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
+                                        pixelNm);
          }
          F.sigmaPx = GaussianSigmaPx(F.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
          if (F.kernel.valid)
@@ -6195,6 +6436,13 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             F.kernel.PrepareSplat();   // the bead splats read the block sums in parallel bands
             F.B = BeadKernelFor(F.kernel, pixelNm);
             // The halo: the point PSF at the component's wavelength over a window twice the FOV, one sample per pixel.
+            // (Not through a CSLM pinhole: it passes nothing that far from the spot, and the halo would rescale the
+            // kernel's window to the open PSF's share; no far Gaussian either: beyond the stack the pass is ~1/z^2.)
+            if (m.pinhole)
+            {
+               FM->comps.push_back(std::move(F));
+               continue;
+            }
             PsfGeneratorRequest hr;
             if (!ScopePsfRequest(spec, F.lambdaNm, hr, psfErr))
             {
@@ -6574,6 +6822,21 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       if (S.Mounted(static_cast<int>(s)))
          m.imagerPerFrame = m.imagerPerFrame + S.labels[s].ImagerBackgroundPerPxPerSec(um);
    m.imagerPerFrame *= S.expSec;
+   if (m.pinhole)
+   {
+      // The CSLM pinhole: each free imager's column through the pinhole, sum over the chamber's heights of its pass at
+      // their defocus (PinholePass::Integral; the label's main kernel), at the movie's focus.
+      const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage, H0 = S.lp.chamberHeightUm;
+      m.imagerPerFrame = 0;
+      for (size_t s = 0; s < S.labels.size(); ++s)
+         if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
+         {
+            const int gi = groupOf(static_cast<int>(s), false);
+            const PinholePass none;
+            const PinholePass& pp = gi >= 0 && static_cast<size_t>(gi) < m.pinPass.size() ? m.pinPass[static_cast<size_t>(gi)] : none;
+            m.imagerPerFrame += S.labels[s].ImagerPerPxPerUmPerSec(um) * pp.Integral(-zf, H0 - zf) * S.expSec;
+         }
+   }
    m.bg = S.p.backgroundPhotons + m.imagerPerFrame;
    // A shaped excitation: the background per pixel -- the flat background x
    // the beam's footprint on the coverslip (no field factor; it includes
@@ -6702,6 +6965,18 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             SlideMovie::Geometry G;
             G.shares = c.lineShares;
             std::vector<double> map(n, Hl);   // a uniform beam: the column
+            if (m.pinhole)
+            {
+               // The CSLM pinhole: the layer's column through it (its pass over the layer's heights at their defocus),
+               // the kernel at the dye's wavelength through the pinhole.
+               PsfKernelCache K;
+               std::string kErr;
+               PinholePass pp;
+               if (ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid)
+                  pp.Of(PinholeKernel(K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm));
+               const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage;
+               map.assign(n, pp.Integral(-zf, Hl - zf));
+            }
             if (m.shaped)
             {
                BgJob job;
@@ -6914,8 +7189,9 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
       blinks += m.byGroup[gi].size();
       sp.groups.push_back(std::move(sg));
    }
-   if (sp.groups.empty() || blinks != m.eventCount || m.varies)
-      return FluorescenceSimplePlan();   // no blinks, blinks of another group (none should be), or a pattern per frame
+   if (sp.groups.empty() || blinks != m.eventCount || m.varies || m.pinhole)
+      return FluorescenceSimplePlan();   // no blinks, blinks of another group (none should be), a pattern per frame or a
+                                         // pinhole's sweep map
    sp.ok = true;
    sp.backgroundPhotons = m.bg;
    sp.backgroundMap = m.bgMap.empty() ? nullptr : &m.bgMap;
@@ -7139,7 +7415,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // the CPU's.
    SplatGpuHost* gpuSplat = nullptr;
    std::vector<int> gpuKernelOf(m.groups.size(), -1);
-   if (noisePtr && !gt)
+   if (noisePtr && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
    {
       std::vector<const PsfKernelCache*> ks;
       for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
@@ -7511,6 +7787,23 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                                                     std::to_string(m.slide->geos.empty() ? 0 : m.slide->geos[0].nodes) +
                                                     " heights");
          }
+         // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
+         // each pixel's pinhole image this frame), before the lamp and the noise.
+         if (m.pinhole && !(m.gtNoImages && noPixels))
+         {
+            const auto tp = TimingClock::now();
+            const std::shared_ptr<const std::vector<float>> cf = m.PinSweep(f);
+            if (cf && cf->size() == n)
+            {
+               if (!noPixels)
+                  for (size_t i = 0; i < n; ++i)
+                     photons[static_cast<size_t>(k)][i] *= (*cf)[i];
+               if (gt)
+                  for (size_t i = 0; i < n; ++i)
+                     gtOther[static_cast<size_t>(k)][i] *= (*cf)[i];
+            }
+            TimingLog("fl.pinhole-sweep", TimingSince(tp));
+         }
          if (gt)
          {
             const auto tg = TimingClock::now();
@@ -7549,6 +7842,16 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             const double gtCoreHalf = GroundTruth::kCoreBoxNm / 2 / pixelNm;   // the core's half side, camera px
             const RenderExtras& gi = blinkInto;
             const bool beads = m.fid && !m.fid->comps.empty();
+            // A CSLM pinhole: a blink's light on the camera x the frame's sweep map at it.
+            const std::shared_ptr<const std::vector<float>> gtCf = m.pinhole ? m.PinSweep(f) : nullptr;
+            auto cfAt = [&](double xPx, double yPx) {
+               if (!gtCf || gtCf->size() != n)
+                  return 1.0;
+               const long xi = std::lround(xPx), yi = std::lround(yPx);
+               if (xi < 0 || yi < 0 || xi >= static_cast<long>(W) || yi >= static_cast<long>(H))
+                  return 0.0;
+               return static_cast<double>((*gtCf)[static_cast<size_t>(yi) * W + static_cast<size_t>(xi)]);
+            };
             // The blinks drawn, with their photons on the camera and the light under their PSF.
             for (size_t gj = 0; gj < m.groups.size(); ++gj)
             {
@@ -7584,7 +7887,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                      continue;   // (in its core it is fewer still)
                   // its core first: a blink short of the threshold there needs no footprint (the row is not kept)
                   const double core = FootprintCore(W, H, kern, em.zIndex, g.sigmaPx, em.xPx, em.yPx, gtCoreHalf);
-                  if (!(em.photons * core >= gt->minCorePhotons))
+                  const double cfe = cfAt(em.xPx, em.yPx);
+                  if (!(em.photons * core * cfe >= gt->minCorePhotons))
                      continue;
                   const EmitterFootprint fp = FootprintWithCore(gtScratch[c], W, H, kern, em.zIndex, g.sigmaPx, em.xPx,
                                                                 em.yPx, gtBg, core);
@@ -7604,11 +7908,11 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                   r.zFocusNm = e.zNm - zf * 1000.0;
                   r.onFraction = em.overlap;
                   r.detected = em.photons;
-                  r.onCamera = em.photons * fp.onCamera;
+                  r.onCamera = em.photons * fp.onCamera * cfe;
                   r.emitted = em.photons * epd;
                   r.bg = fp.bg;
                   r.bgCentre = fp.bgCentre;
-                  r.core = em.photons * fp.core;
+                  r.core = em.photons * fp.core * cfe;
                   r.excite = e.excite;
                   keep[ei] = r.core >= gt->minCorePhotons;
                }
