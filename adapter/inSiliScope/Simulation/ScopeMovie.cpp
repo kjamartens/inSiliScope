@@ -2553,6 +2553,49 @@ struct MovieCache
    // most recently made last (kSharedEntries kept).
    std::vector<std::pair<std::vector<double>, std::shared_ptr<const MapEntries>>> sharedEntries;
    bool live = false;   // the movie is a live frame (CarryRunningImages)
+   // SlabQuantiles' answers by rect, heights, structure and count while dyeVersion stands (2026-11-29): the survey of a
+   // light that changes with height asked for the same quantiles every frame (~50 ms at 256 px, a walk over the dye
+   // index); the dyes' heights are fixed by the world and labels, so the answer is the same.
+   struct QuantileMemo
+   {
+      uint64_t version = 0;
+      double box[6] = {};
+      int s = 0, K = 0;
+      bool ok = false;
+      std::vector<double> z;
+   };
+   std::vector<QuantileMemo> quantileMemos;   // the most recently used last
+   static constexpr size_t kQuantileMemos = 8;
+   bool SlabQuantilesKept(double x0, double y0, double x1, double y1, double zLo, double zHi, int s, int K,
+                          std::vector<double>& out)
+   {
+      const double box[6] = { x0, y0, x1, y1, zLo, zHi };
+      for (size_t i = 0; i < quantileMemos.size(); ++i)
+      {
+         const QuantileMemo& q = quantileMemos[i];
+         if (q.version == dyeVersion && q.s == s && q.K == K && std::equal(box, box + 6, q.box))
+         {
+            QuantileMemo keep = q;
+            quantileMemos.erase(quantileMemos.begin() + static_cast<long>(i));
+            quantileMemos.push_back(keep);
+            out = keep.z;
+            return keep.ok;
+         }
+      }
+      QuantileMemo q;
+      q.version = dyeVersion;
+      std::copy(box, box + 6, q.box);
+      q.s = s;
+      q.K = K;
+      q.ok = SlabQuantiles(x0, y0, x1, y1, zLo, zHi, s, K, out);
+      q.z = out;
+      if (!q.ok)
+         return false;   // (a failed query is asked again)
+      quantileMemos.push_back(std::move(q));
+      if (quantileMemos.size() > kQuantileMemos)
+         quantileMemos.erase(quantileMemos.begin());
+      return true;
+   }
 #if !defined(__EMSCRIPTEN__)
    // Dye counts from dye indexes (DyeIndex): each spans the rect asked grown by kDyeIndexPadUm, so the FOV's slab, a
    // live FOV that drifts (a new rect every frame) and a focus scrub share one. Live (native) keeps one made ahead
@@ -4501,7 +4544,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    // (a window: the whole sensor's raster, so it switches as the whole movie does; positions in the window's frame)
    const SampleQuery& Q = S.qWhole;
    if (MapZDependent(mp, st))
-      cache.SlabQuantiles(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, st, kSurveyHeights, zs);
+      cache.SlabQuantilesKept(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, st, kSurveyHeights, zs);
    if (zs.empty())
       zs.push_back(S.q.zCullCentreUm);
    std::vector<double> key = { static_cast<double>(mp.serial), Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, S.q.originXUm,

@@ -953,8 +953,13 @@ Cost (live WideField x2 at 256 px, a band frame):
 - one thread: ~0.47 s a frame (1.7 s with the FFT images; SIM2D 0.76)
 - 12 threads: ~200 ms
 
-What is left: the per-frame mean-field state, and `Survey`'s height quantiles (~50 ms, any light that changes with
-height). Not yet: the pinhole, the slide per
+What is left:
+- the per-frame mean-field state;
+- `Survey`'s points: a band frame is a new state, ~20 ms.
+
+`Survey`'s height quantiles are now kept per rect while `dyeVersion` stands (2026-11-29,
+`MovieCache::SlabQuantilesKept`, bit for bit). Before, they cost ~50 ms every frame under any light that changes with
+height; TIRF epi's survey went from 50 to 0.2 ms. Not yet: the pinhole, the slide per
 frame, GPU.
 
 **Exact light history (2026-10-15/16, core ABI 14, spec/ALGORITHM.md "Exact light history", spec/PORT.md 23; branch
