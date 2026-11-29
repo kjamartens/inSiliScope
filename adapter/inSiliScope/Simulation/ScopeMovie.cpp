@@ -43,6 +43,7 @@
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
