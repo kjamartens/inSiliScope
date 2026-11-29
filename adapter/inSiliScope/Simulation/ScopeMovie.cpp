@@ -1006,6 +1006,37 @@ struct NoiseSetup
    }
 };
 
+// A movie's camera maps: a function of the seed, the size and the camera's six numbers, so the last ones made are
+// kept (2026-11-29: three maps of normals from one serial generator at every movie's start -- every live frame's).
+// A window's (a strip's rows) are made each time.
+std::shared_ptr<const NoiseSetup> SharedNoise(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0,
+                                              bool window, const SimulationParams& p)
+{
+   if (window)
+      return std::make_shared<const NoiseSetup>(seed, W, H, sensorH, rowY0, p);
+   struct Kept
+   {
+      std::array<double, 9> key{};
+      std::shared_ptr<const NoiseSetup> maps;
+   };
+   static std::mutex mutex;
+   static Kept kept[2];   // most recent first
+   const std::array<double, 9> key = { static_cast<double>(seed), static_cast<double>(W), static_cast<double>(H),
+                                       p.offsetAdu, p.offsetStdAdu, p.gainPhotonsPerAdu, p.pixelGainStdFraction,
+                                       p.readNoiseElectrons, p.pixelReadNoiseStdFraction };
+   {
+      std::lock_guard<std::mutex> g(mutex);
+      for (Kept& k : kept)
+         if (k.maps && k.key == key)
+            return k.maps;
+   }
+   auto made = std::make_shared<const NoiseSetup>(seed, W, H, p);
+   std::lock_guard<std::mutex> g(mutex);
+   kept[1] = std::move(kept[0]);
+   kept[0] = { key, made };
+   return made;
+}
+
 // The dye slots and per-structure overrides of a spec (JS dyeOverrides).
 void SpecOverrides(const ScopeSpec& spec, std::vector<DyeSlot>& slots, std::vector<DyeOverrides>& byStructure)
 {
@@ -4854,14 +4885,22 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
    if (!blink && n)
    {
       auto r = std::make_shared<std::vector<float>>(n);
-      bool equal = true;
       const double h0 = PopulationDecay(mc, p.lam, E->b[0]);
-      for (size_t i = 0; i < n; ++i)
-      {
-         const double h = PopulationDecay(mc, p.lam, E->b[i]);
-         (*r)[i] = static_cast<float>(h);
-         equal = equal && h == h0;
-      }
+      std::atomic<bool> differs{ false };
+      constexpr size_t kRun = 1 << 14;
+      ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+         bool d = false;
+         const size_t i1 = std::min(n, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            const double h = PopulationDecay(mc, p.lam, E->b[i]);
+            (*r)[i] = static_cast<float>(h);
+            d = d || h != h0;
+         }
+         if (d)
+            differs.store(true, std::memory_order_relaxed);
+      });
+      const bool equal = !differs.load();
       E->decay0 = h0;
       if (!equal)
          E->rates = r;
@@ -5232,19 +5271,25 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       auto weightsAt = [&](const MapEntries& En, double tSec, std::vector<float>& wb) {
          const size_t n = En.Count();
          wb.assign(n, 0.0f);
-         double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
-         float lv = 0.0f;
-         for (size_t i = 0; i < n; ++i)
-         {
-            const double* bd = En.Bounds(i);
-            if (!(En.a[i] == la && En.b[i] == lb && (!bd || std::equal(bd, bd + En.nBounds, En.Bounds(i - 1)))))
+         // (In runs on all cores, 2026-11-29: an entry's value is its clock pair's alone, so a run's first entry is
+         // made afresh and the values are the serial loop's.)
+         constexpr size_t kRun = 1 << 13;
+         ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+            double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
+            float lv = 0.0f;
+            const size_t i0 = static_cast<size_t>(c) * kRun, i1 = std::min(n, i0 + kRun);
+            for (size_t i = i0; i < i1; ++i)
             {
-               lv = static_cast<float>(PopulationPhotons(mc, p.lam, p.rate, En.a[i], En.b[i], bd, tSec, S.expSec));
-               la = En.a[i];
-               lb = En.b[i];
+               const double* bd = En.Bounds(i);
+               if (!(i > i0 && En.a[i] == la && En.b[i] == lb && (!bd || std::equal(bd, bd + En.nBounds, En.Bounds(i - 1)))))
+               {
+                  lv = static_cast<float>(PopulationPhotons(mc, p.lam, p.rate, En.a[i], En.b[i], bd, tSec, S.expSec));
+                  la = En.a[i];
+                  lb = En.b[i];
+               }
+               wb[i] = lv;
             }
-            wb[i] = lv;
-         }
+         });
       };
       // A live state's window changed to the one its next basis was made for: that basis (no pause).
       if (nd.progressive && varies && p.state != ISC_STATE_BLINK)
@@ -7647,9 +7692,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // onPhotons adds its own: a live frame skips building three maps).
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const bool noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
-   std::unique_ptr<NoiseSetup> noisePtr;
+   std::shared_ptr<const NoiseSetup> noisePtr;
    if (!opt.onPhotons && !noPixels)
-      noisePtr.reset(S.window ? new NoiseSetup(S.seed, W, H, S.sensorH, S.rowY0, S.p) : new NoiseSetup(S.seed, W, H, S.p));
+      noisePtr = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
    const CameraNoiseParams cam = S.p.Camera();
    TimingSum tBlinks, tPops, tNoise, tWrite;
    double tFid = 0;   // the beads' part of tPops
@@ -8549,6 +8594,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             });
          }
       }
+      else if (!opt.onPhotons && nb == 1)
+         // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
+         ApplyNoiseChain(photons[0], adu[0], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
+                         noisePtr->noiseSeed, static_cast<uint32_t>(f0), true, noisePtr->pixelBase);
       else if (!opt.onPhotons)
          ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
             ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
@@ -8796,15 +8845,17 @@ static bool BrightfieldFrames(const ScopeSpec& spec, const ScopeSetup& S, const 
                  bs.absorptionPerUm, flux, p.drift.xyNmPerSqrtSec, p.drift.zNmPerSqrtSec);
    info.description = desc;
    DriftInfo(S, info);
-   const NoiseSetup noise = S.window ? NoiseSetup(S.seed, W, H, S.sensorH, S.rowY0, p) : NoiseSetup(S.seed, W, H, p);
+   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, p);
+   const NoiseSetup& noise = *noiseKept;
    std::vector<uint16_t> adu;
    TimingSum tNoise, tWrite;
    for (long f = 0; f < N; f++)
    {
       const std::vector<float>& photons = lamp.At(scene, S, f);
       tNoise.Start();
+      // (The frames go one by one: each one's noise in row bands on all cores; the draws are per pixel, the same.)
       ApplyNoiseChain(photons, adu, W, H, p.Camera(), noise.offsetMap, noise.gainMap, noise.rnMap, noise.noiseSeed,
-                      static_cast<uint32_t>(f), false, noise.pixelBase);
+                      static_cast<uint32_t>(f), true, noise.pixelBase);
       tNoise.Stop();
       tWrite.Start();
       GroundTruthPlainFrame(S, spec, f);
@@ -9505,9 +9556,9 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
                  S.seed, S.W, S.p.pixelSizeNm, S.expSec * 1000, S.N);
    info.description = desc;
    const bool noPixels = GroundTruthNoPixels();
-   std::unique_ptr<NoiseSetup> noise;
+   std::shared_ptr<const NoiseSetup> noise;
    if (!noPixels)
-      noise.reset(S.window ? new NoiseSetup(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.p) : new NoiseSetup(S.seed, S.W, S.H, S.p));
+      noise = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
    const std::vector<float> photons(static_cast<size_t>(S.W) * S.H, 0.0f);
    std::vector<uint16_t> adu;
    if (noPixels)
@@ -9549,7 +9600,8 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
    if (!lamp.Begin(spec, S, cache.brightfield, err))
       return false;
    const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
-   const NoiseSetup noise = S.window ? NoiseSetup(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.p) : NoiseSetup(S.seed, S.W, S.H, S.p);
+   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
+   const NoiseSetup& noise = *noiseKept;
    const CameraNoiseParams cam = S.p.Camera();
    std::vector<float> sum;
    std::vector<uint16_t> adu;
