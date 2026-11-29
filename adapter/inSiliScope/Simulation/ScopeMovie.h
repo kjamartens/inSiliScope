@@ -297,6 +297,17 @@ struct FluorescenceFrameOptions
    // are in) -- a host that splats the blinks itself (the adapter's GPU,
    // FluorescenceSimplePlan, FluorescenceSimpleGroup::splatFrame) adds the rest.
    bool populationsOnly = false;
+   // With onPhotons: the host's own camera noise, for the frames whose blinks the GPU splats (the viewer's WebGPU,
+   // SetDefaultBlinkSplatGpu; 2026-11-29, live frames): the GPU's noise stream is keyed (seed, frame0 + f), on the
+   // movie's camera maps (NoiseSetup: the maps a live host makes from the same seed), and such a frame goes to onAdu
+   // as ADU instead of onPhotons. A frame without GPU blinks, and every frame without a GPU host, goes to onPhotons
+   // as before. Unset onAdu: off.
+   struct HostNoise
+   {
+      uint32_t seed = 0, frame0 = 0;
+      std::function<bool(long f, const std::vector<uint16_t>& adu)> onAdu;
+   };
+   HostNoise hostNoise;
 };
 
 // The inputs a dye's rates depend on (ScopeKineticEnv): the options of the

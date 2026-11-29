@@ -924,9 +924,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=8894225684b7"></script>
+<script src="insiliscope_module.js?v=74233ca22882"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=81228cb49c44"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=8e78b91b3436"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -4635,8 +4635,9 @@ function iscEngine(M) {
   // splats; a failure leaves the CPU in charge (the reason in the console).
   // warmGpu: the device and the splat's pipelines made ahead (the movie and live workers at their start: the
   // pipeline's compile, ~2.5 s, would otherwise fall into the first Record).
-  let splatBackend = null;
+  let splatBackend = null, warmFlags = null, liveSplat = false;
   function warmGpu(d) {
+    warmFlags = d;   // (the page's gpuFlags: a live frame's too, below)
     if (!splatBackend && M._isc_gpu_splat && self.IscSplatGpu && self.ISC_SPLAT_WGSL && self.IscWfGpu && self.ISC_WF_WGSL) {
       if (!wfHost) wfHost = self.IscWfGpu.create(self.ISC_WF_WGSL, !!d.gpuAnyAdapter);
       splatBackend = wfHost.then(host => host && self.IscSplatGpu.create(host.device, self.ISC_SPLAT_WGSL, host.adapterInfo || 'WebGPU'))
@@ -4970,6 +4971,12 @@ function iscEngine(M) {
       if (d.type === 'bf-end') {
         if (bfOpen.has(d.h)) { M._isc_bf_end(d.h); bfOpen.delete(d.h); }
         return [{ type: 'bf-end', id: d.id }, []];
+      }
+      // A live frame's blinks and noise on WebGPU too (2026-11-29; LiveScope's HostNoise): the splat installed before
+      // the worker's first live frame, by the flags its GPU was made ready with (none with ?gpu=0: the CPU).
+      if (d.type === 'live' && !liveSplat && warmFlags) {
+        liveSplat = true;
+        return splatGpu(warmFlags).then(() => handle(d, post));
       }
       if (d.type === 'live') return liveFrame(d, post);
       if (d.type === 'live-prefetch') {

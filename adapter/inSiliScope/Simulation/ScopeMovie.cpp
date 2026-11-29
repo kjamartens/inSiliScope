@@ -8100,7 +8100,11 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const bool noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
    std::shared_ptr<const NoiseSetup> noisePtr;
-   if (!opt.onPhotons && !noPixels)
+   // (hostAdu: a host with its own noise whose GPU-splatted frames take it on the GPU, FluorescenceFrameOptions::
+   // HostNoise: the maps are needed there)
+   const bool hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
+                        DefaultBlinkSplatGpu();
+   if ((!opt.onPhotons || hostAdu) && !noPixels)
       noisePtr = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
    const CameraNoiseParams cam = S.p.Camera();
    TimingSum tBlinks, tPops, tNoise, tWrite;
@@ -8959,13 +8963,14 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       }
       tPops.Stop();
       tNoise.Start();
+      bool batchAdu = false;   // (hostAdu: this batch's frames are ADU, made on the GPU)
       if (noPixels)
          for (long k = 0; k < nb; ++k)
          {
             if (adu[static_cast<size_t>(k)].size() != n)
                adu[static_cast<size_t>(k)].assign(n, 0);
          }
-      else if (gpuSplat && !opt.onPhotons &&
+      else if (gpuSplat && (!opt.onPhotons || hostAdu) &&
                std::any_of(gpuEms.begin(), gpuEms.begin() + std::min<long>(nb, static_cast<long>(gpuEms.size())),
                            [](const std::vector<GpuSplatEmitter>& e) { return !e.empty(); }))
       {
@@ -8980,20 +8985,24 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          std::vector<std::vector<uint16_t>*> os(static_cast<size_t>(nb));
          for (long k = 0; k < nb; ++k)
          {
-            ids[static_cast<size_t>(k)] = static_cast<uint32_t>(f0 + k);
+            ids[static_cast<size_t>(k)] = (hostAdu ? opt.hostNoise.frame0 : 0u) + static_cast<uint32_t>(f0 + k);
             xs[static_cast<size_t>(k)] = &photons[static_cast<size_t>(k)];
             os[static_cast<size_t>(k)] = &adu[static_cast<size_t>(k)];
          }
          std::string e;
          const auto tg = TimingClock::now();
-         const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam, noisePtr->noiseSeed, os, e);
+         const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam,
+                                                hostAdu ? opt.hostNoise.seed : noisePtr->noiseSeed, os, e);
          TimingLog("gpu.splat-frames", TimingSince(tg), ok ? nullptr : e.c_str());
+         batchAdu = ok && hostAdu;
          if (!ok)
          {
             for (long k = 0; k < nb; ++k)
                cpuSplatGpuGroups(f0, k);
             gpuSplat = nullptr;
             std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
+            // (a host with its own noise: the photons go to it, below)
+            if (!opt.onPhotons)
             ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
                ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
                                noisePtr->noiseSeed, static_cast<uint32_t>(f0 + static_cast<long>(k)), false,
@@ -9017,8 +9026,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       {
          blinks += frameBlinks[static_cast<size_t>(k)];
          binnedFrames += frameBinned[static_cast<size_t>(k)];
-         more = opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
-                              : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
+         more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
+                : opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
+                                : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
          if (progress && *progress)
          {
             // Which backend drew this frame: the SMLM splat for blinks, mean-field or per dye per population.
@@ -10326,7 +10336,7 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past, bool carryRunningImages,
                         const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight,
-                        bool anchorMeanField)
+                        bool anchorMeanField, const FluorescenceFrameOptions::HostNoise* hostNoise)
 {
    // A past: the sample lit by its light from 0 to start-sec, then by the movie's (a light history of two records
    // over the query; the field stops grown to it), as the adapter's movies read theirs. A host's history instead:
@@ -10458,6 +10468,8 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    fm.AnchorMeanField(anchorMeanField);   // (a live host under drift: a pose that moves every frame)
    FluorescenceFrameOptions opt;
    opt.onPhotons = onPhotons;
+   if (hostNoise)
+      opt.hostNoise = *hostNoise;   // (the lasers alone: the GPU may splat the blinks and add the host's noise)
    return fm.Begin(spec, false, err, nullptr, hist, light) && fm.Render(noFrames, info, err, progress, &opt);
 }
 

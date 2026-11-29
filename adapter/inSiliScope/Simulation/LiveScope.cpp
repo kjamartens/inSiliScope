@@ -229,6 +229,17 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const GroundTruth* const gt = ActiveGroundTruth();
    const bool noPixels = gt && gt->framesUnused;
+   // The frames whose blinks the viewer's WebGPU splats come back as ADU, this noise applied there (2026-11-29).
+   FluorescenceFrameOptions::HostNoise hostNoise;
+   hostNoise.seed = liveNoiseSeed;
+   hostNoise.frame0 = noiseCounter_;
+   hostNoise.onAdu = [&](long f, const std::vector<uint16_t>& a) {
+      if (f < 0 || f >= n || a.size() != px)
+         return false;
+      std::copy(a.begin(), a.end(), adu.begin() + static_cast<std::ptrdiff_t>(px * static_cast<size_t>(f)));
+      ++done;
+      return true;
+   };
    const bool ok = RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons) {
       if (f < 0 || f >= n || photons.size() != px)
          return false;
@@ -240,7 +251,7 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
       }
       ++done;
       return true;
-   }, mi, err, nullptr, true, &paths, &history_, &st.light, p.drift.On());
+   }, mi, err, nullptr, true, &paths, &history_, &st.light, p.drift.On(), noPixels ? nullptr : &hostNoise);
    if (!ok)
       return false;
    if (done != n)
