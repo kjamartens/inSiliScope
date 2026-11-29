@@ -250,6 +250,62 @@ def profile(cases, bins, path):
     print(f"{path}: {len(res)} cases")
 
 
+DRIFT_HIGH = {"drift-xy-nm-per-sqrt-sec": 5, "drift-xy-speed-nm-per-sec": 25, "drift-z-nm-per-sqrt-sec": 5,
+              "drift-z-speed-nm-per-sec": 25}
+
+
+def bench_cases(cases):
+    """Timing-only cases at realistic fields (not goldens): the 32 px window is all setup and its beam is narrow."""
+    by = {c["name"]: c for c in cases}
+    out = []
+
+    def add(name, src, **over):
+        c = by[src]
+        out.append(dict(c, name=name, spec=dict(c["spec"], **over)))
+
+    for mode, sizes in (("paint", (128, 256)), ("wf", (128, 256, 512)), ("dstorm", (128,)), ("palm", (128,)),
+                        ("sim", (128, 256)), ("cslm", (128,)), ("bf", (128,))):
+        for s in sizes:
+            add(f"{mode}.{s}", f"cellfield.{mode}.t10", size=s)
+    add("sim3d.128", "var.wf.sim3d", size=128)
+    add("latticesim3d.128", "var.wf.latticesim3d", size=128)
+    for mode in ("wf", "sim", "dstorm", "palm", "cslm"):
+        add(f"{mode}.128.drift", f"cellfield.{mode}.t10", size=128, **DRIFT_HIGH)
+    for mode in ("paint", "wf", "sim", "cslm"):
+        add(f"live.{mode}.focus.128", f"live.{mode}.focus", size=128)
+    add("live.sim.move.128", "live.sim.move", size=128)
+    add("live.wf.move.128", "live.wf.move", size=128)
+    return out
+
+
+def frame_ms(run, frames):
+    s = sum(p[1] for p in run["phases"] if p[0].startswith("fl.frame.") or p[0] in ("bf.image", "bf.frame.noise"))
+    return 1000.0 * s / max(1, frames)
+
+
+def bench(cases, bins, path, base):
+    bc = bench_cases(cases)
+    profile(bc, bins, path)
+    res = json.loads(Path(path).read_text(encoding="utf-8"))
+    old = json.loads(Path(base).read_text(encoding="utf-8")) if base else {}
+
+    def cell(v, o, unit):
+        return f"{v:8.2f}{unit}" + (f" ({o / v:4.1f}x)" if o and v > 0 else "")
+
+    print(f"\n{'case':<24} {'cold':>18} {'warm':>18} {'warm frame':>20}")
+    for c in bc:
+        r, o = res[c["name"]], old.get(c["name"])
+        n = c["spec"]["frames"]
+        if r["kind"] == "live":
+            ms, oms = sorted(r["frame_ms"][1:]), sorted(o["frame_ms"][1:]) if o else None
+            print(f"{c['name']:<24} {cell(r['frame_ms'][0] / 1000, o and o['frame_ms'][0] / 1000, ' s'):>18} "
+                  f"{'':>18} {cell(ms[len(ms) // 2], oms and oms[len(oms) // 2], ' ms'):>20}  (first frame; median)")
+        else:
+            print(f"{c['name']:<24} {cell(r['cold']['wall'], o and o['cold']['wall'], ' s'):>18} "
+                  f"{cell(r['warm']['wall'], o and o['warm']['wall'], ' s'):>18} "
+                  f"{cell(frame_ms(r['warm'], n), o and frame_ms(o['warm'], n), ' ms'):>20}")
+
+
 def read_drift(path):
     if not path.exists():
         return None
@@ -357,6 +413,8 @@ def main():
     ap.add_argument("--cold", action="store_true")
     ap.add_argument("--jobs", type=int, default=4, help="served cli processes side by side (default 4)")
     ap.add_argument("--tol", type=float, default=1e-3)
+    ap.add_argument("--bench", metavar="FILE", help="time the larger-field cases (128-512 px, not goldens) into FILE")
+    ap.add_argument("--bench-base", metavar="FILE", help="an earlier --bench FILE: the table shows old / new")
     ap.add_argument("--profile", metavar="FILE", help="time every case's phases (ISC_TIMING) into FILE; no compare")
     ap.add_argument("--bin", default=str(ROOT / "build/msvc/cli/Release"))
     a = ap.parse_args()
@@ -368,6 +426,9 @@ def main():
     if a.only:
         keys = a.only.split(",")
         cases = [c for c in cases if any(k in c["name"] for k in keys)]
+    if a.bench:
+        bench(cases, bins, a.bench, a.bench_base)
+        return 0
     if a.profile:
         profile(cases, bins, a.profile)
         return 0
