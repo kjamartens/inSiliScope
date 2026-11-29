@@ -1629,6 +1629,61 @@ Both are read with Catmull-Rom interpolation. Above 2 lines per spot FWHM the co
 - Live WideField x2 at 256 px on one thread, steady: 1.7 s a frame (Off 20 ms, SIM2D 0.76 s): the cell values per dye
   plane.
 
+## CSLM pinhole: confocal detection on the camera (2026-11-29)
+
+`cslm-pinhole-au` (MM `EmissionPath.PinholeAU`, Advanced; default 1, 0 = none; only under CSLM) puts a confocal
+pinhole in front of the camera. The pinhole is descanned, and the light that passes is re-scanned onto the camera at the
+place it came from (re-scan factor 1; the user's choice: a camera behind the pinhole, as re-scan confocal
+[deluca2013] without its sqrt 2 factor; a point detector / PMT later = other noise on the same path). Its radius in the
+sample is a = AU / 2 x 1.22 lambda_em / NA (`ScopePinholeRadiusUm`).
+
+**The model.** With s(t) the spot's centre, x_d a dye, q a place on the camera (sample units) and disk_a the pinhole's
+indicator, the camera gets
+
+    detected(q) = R_d x int dt h_ex(s(t) - x_d, z) disk_a(q - s(t)) x h_em(q - x_d, z)
+
+[wilson1984]. The pinhole is small next to the scan's structure, so the time integral factors:
+
+    detected(q) ~ R_d x C_f(q) x K_pin(q - x_d, z),   K_pin = h_em x P,   P(r, z) = int_{|s - r| < a} h_ex(s, z) ds
+
+- **P** (`FocusedSpot::PinholePassProfile`): the excitation spot's plane (unit power) convolved with the disk, 0..1;
+  per plane a radial table P(r) = M(a - r) inside the disk (M the cumulative power, exact for the linear profile)
+  plus the arcs of the rings crossing its edge (48 midpoints); planes interpolated in |z|; beyond the last plane the
+  geometric limit's self-similarity (P(r, z) = (z1 / z)^2 P(r z1 / z, z1)).
+- **C_f(q)** (`ScanLight::SweepAt` / `SweepImageOf`): the frame light (relative to the setting) of a unit-power disk of
+  radius a swept as the spot is: what of the frame's scan passed within a of q. 1 inside a whole scan, its share in a
+  band, 0 outside; pixel means (2-8 samples a side), memoised.
+- **R_d**: the dye's rate at the setting's light. A dye no longer emits at the frame's light at its place: that light
+  reaches the camera through C_f and P.
+
+**Its limit.** The factoring takes the scan's coverage near q as the coverage near the dye: it holds when a is small
+next to the distance to the field's edges and to a band's edge (ctest: within 0.9 % inside, 4 % at a band's edge 2 um
+out of focus). A pinhole wider than the scan field does not hold (C_f falls as field^2 / pi a^2). Large-pinhole limit
+inside a whole scan: P -> 1, C_f -> 1, today's camera.
+
+**In the engine** (`FluorescenceMovie::Begin`, `m.pinhole`):
+- The movie's `S.excite` is the setting's uniform light (flat, epi); the scan's `BfpLight` is kept (`pinLight`). The
+  emission is then the same every frame: no mean-field state per frame, no frame in the excitation key. The kinetics
+  keep the scan's long-run mean: the clock map is made from the spec (always under a pinhole).
+- Each group's kernel planes x sum over the lines of the share x P_l(|r|, |dz|) (`PinholeKernel`, memoised by the
+  base's serial, a, the weights and the light); a plane's sum is the pinhole's pass at that defocus (< 1). Every
+  consumer reads it: blinks, binned blinks, per dye, the mean field (CPU and WebGPU), beads, ground truth.
+- Per frame, every fluorescence (blinks, mean field, imager, beads, slide) x C_f before the lamp and the noise; one map
+  per movie, at the detected light's mean wavelength (the labels' radii differ only within a of the edges).
+- The DNA-PAINT imager and the slide: their column through the pinhole, the integral over the layer's heights of the
+  pass at their defocus (`PinholePass::Integral`: the kernel's plane sums, beyond the stack its end x zEnd^2 / z^2,
+  exactly) at the movie's focus.
+- Beads: their own kernel through the pinhole too; no halo window or far Gaussian (the halo would rescale the kernel's
+  window to the open PSF's share; the pinhole passes nothing that far from the spot).
+- Ground truth: a blink's `on_camera` and `core_photons` x C_f at it.
+- The GPU splat (the adapter's and the viewer's) is off under a pinhole.
+
+`cslm-pinhole-au 0` = the open CSLM byte for byte. **Not yet:** a re-scan factor other than 1, a point detector, the
+GPU, aberrations of the excitation spot. **Checks:** ctest `cslm` `Pinhole` (P against the Airy encircled energy at low
+NA, z^2 P -> constant, C_f's interior / band / outside, the factoring against a brute-force sweep) and `Movies` (a
+slide: a thin layer passes ~0.53 at 1 AU, a thick one is sectioned, 5 AU ~ open, a band's unswept rows dark).
+**Cost:** live band frames, 256 px, two WideField labels, 12 threads: ~365 ms open -> ~90 ms at 1 AU.
+
 ## The live events query: a window's block walk remembered (2026-11-27)
 
 A live frame asks the core for the blinks of its window (`isc_events_in_map`). The answer is made per 1 um dye block

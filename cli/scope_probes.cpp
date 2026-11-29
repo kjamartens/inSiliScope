@@ -237,6 +237,8 @@ bool SetupJson(const sim::ScopeSpec& spec, const std::string& path, std::string&
          // The beams and the pattern (SimPattern.h), and the pattern on the focal plane over the FOV (pattern_xy: x
          // fastest, at the focus pivot; a 121 x 121 grid) for the figures.
          ExcitationBeamsJson(j, ex, static_cast<int>(sim::ScopeSpecGet(spec, "sim-type")));
+         // CSLM: the confocal pinhole, Airy units (0: none; its size per label: labels[].pinhole_um)
+         j.KNum("pinhole_au", sim::ScopePinholeRadiusUm(spec, 600) > 0 ? sim::ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
          {
             const int np = 121;
             const double p0 = -0.5 * fovUm, dp = fovUm / (np - 1), zf = ex.Spec().pivotUm;
@@ -289,6 +291,9 @@ bool SetupJson(const sim::ScopeSpec& spec, const std::string& path, std::string&
       j.KNum("imager_nm", L.imagerNm);
       j.KNum("initial_on_s", L.initialOnSec);
       j.KNum("imager_background_per_px_per_s", L.ImagerBackgroundPerPxPerSec(R.p.pixelSizeNm / 1000.0));
+      // CSLM: the pinhole's radius in the sample at the main state's detected light, um (0: none)
+      j.KNum("pinhole_um", L.main.emits ? sim::ScopePinholeRadiusUm(spec, L.main.lambdaNm) : 0.0);
+      j.KNum("detected_nm", L.main.lambdaNm);
       j.Key("label_vector");
       j.Array(L.label.data(), L.label.size());
       j.Key("main");

@@ -28,7 +28,8 @@ yourself.
    field, the Z stage to focus (its position is the focal plane's height above the coverslip).
 5. Pick a **Channel** (the label mode and its dye: `AF647 dSTORM`, `mEos3.2 PALM`, `ATTO655 DNA-PAINT`,
    `mEGFP WideField`, `SIM`: WideField labels under a SIM2D pattern at BFP position 0.75 with 50 nm pixels and 100 ms
-   frames, `BrightField`), an **Illumination** (Epi / HILO / TIRF) and a **Quality** (Fast / Realistic /
+   frames, `CSLM`: WideField labels under the scanned spot, one whole scan per 127.5 ms frame (Advanced: a 25 µm field
+   and a 1 AU pinhole), `BrightField`), an **Illumination** (Epi / HILO / TIRF) and a **Quality** (Fast / Realistic /
    Exhaustive). The **Specimen** group mounts the nanorulers instead of the cells.
 6. Acquire as with a real microscope: snaps, live, sequences and hardware z stacks. Imaging bleaches where you look.
 
@@ -153,6 +154,7 @@ Magnification between objective and camera (sets the pixel size).
 | Property | Tier | Default | Values | Description |
 |---|---|---|---|---|
 | `EmissionMagnification` | Basic | 0.667 | 0.1 .. 10 | Magnification between the objective and the camera (tube lens / relay; goes with the camera). |
+| `PinholeAU` | Advanced | 1 | 0 .. 100 | Pattern CSLM: the confocal pinhole in front of the camera, descanned and re-scanned at the same place (Airy units: 1 AU = 1.22 lambda_em / NA across, in the sample; 0 = none: the camera takes all the light the scan excites). It rejects the out-of-focus fluorescence. |
 
 ### ExcitationFilter
 

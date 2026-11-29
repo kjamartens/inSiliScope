@@ -285,6 +285,8 @@ bool ViewerSetupJson(const sim::ScopeSpec& spec, std::string& out, std::string& 
          j.KNum(std::to_string(nm).c_str(), ex.DepthNm(nm));
       j.Close('}');
       ExcitationBeamsJson(j, ex, static_cast<int>(sim::ScopeSpecGet(spec, "sim-type")));
+      // CSLM: the confocal pinhole, Airy units (0: none; its size per label: labels[].pinhole_um)
+      j.KNum("pinhole_au", sim::ScopePinholeRadiusUm(spec, 600) > 0 ? sim::ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
       j.Close('}');
    }
 
@@ -310,6 +312,8 @@ bool ViewerSetupJson(const sim::ScopeSpec& spec, std::string& out, std::string& 
       j.KStr("dye_id", !L.off && L.eff.dye.id ? L.eff.dye.id : "");
       j.KStr("dye_name", !L.off && L.eff.dye.name ? L.eff.dye.name : "");
       j.KBool("generic", md.present && md.generic);
+      // CSLM: the pinhole's radius in the sample at the main state's detected light, um (0: none)
+      j.KNum("pinhole_um", L.main.emits ? sim::ScopePinholeRadiusUm(spec, L.main.lambdaNm) : 0.0);
       j.Key("label_vector");
       j.Array(L.label.data(), L.label.size());
       j.KNum("on_s_now", L.onSecNow);

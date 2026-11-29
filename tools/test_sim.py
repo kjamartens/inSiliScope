@@ -324,6 +324,12 @@ def main():
     t_scan = float(core.getProperty("Lasers", "ScanTimeSec"))
     assert abs(t_scan - 0.02) < 1e-9, f"125 lines of 125 x 1.28 us: {t_scan} s"
     whole = snap(core).astype(float) - dark
+    # The pinhole (spec/ALGORITHM.md "CSLM pinhole"): 1 AU by default; open, the out-of-focus light comes back.
+    assert abs(float(core.getProperty("EmissionPath", "PinholeAU")) - 1) < 1e-9, "PinholeAU's default"
+    core.setProperty("EmissionPath", "PinholeAU", "0")
+    opened = snap(core).astype(float) - dark
+    core.setProperty("EmissionPath", "PinholeAU", "1")
+    assert opened.mean() > 1.5 * whole.mean(), f"open {opened.mean():.1f} against 1 AU {whole.mean():.1f}"
     core.setProperty("Lasers", "ScanDwellUs", "1.92")
     part = snap(core).astype(float) - dark
     wb, pb = whole.reshape(8, 16, -1).mean(axis=(1, 2)), part.reshape(8, 16, -1).mean(axis=(1, 2))
@@ -332,7 +338,8 @@ def main():
     assert lit.sum() >= 4, f"too few lit row blocks in the whole scan: {wb}"
     assert ratio.min() < 0.3 and ratio.max() > 0.7, f"two thirds of a scan should leave dark rows: {np.round(ratio, 2)}"
     core.setProperty("Lasers", "Pattern", "Off")
-    print(f"CSLM OK: scan 20 ms, a part scan's row blocks at {np.round(ratio, 2)} of the whole scan's")
+    print(f"CSLM OK: scan 20 ms, a part scan's row blocks at {np.round(ratio, 2)} of the whole scan's, "
+          f"open / 1 AU {opened.mean() / whole.mean():.2f}")
     print(f"test_sim OK in {time.time() - t_start:.1f} s")
 
 

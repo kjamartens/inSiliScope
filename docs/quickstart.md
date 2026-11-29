@@ -63,8 +63,8 @@ older builds refuse the DLL.
    microscope: `Camera`, `XYStage`, `ZStage`, `Objective`, `EmissionPath`, `FilterCube`, `Lasers`, `TransmittedLamp`,
    `SampleHolder`, `CellField`, `Nanorulers`, `Fiducials`, `Fluorophores` and `Renderer`, with the config groups
     - `Channel`: one preset per label mode with the cell field's typical dye (`AF647 dSTORM`, `mEos3.2 PALM`,
-      `ATTO655 DNA-PAINT`, `mEGFP WideField`; the nanorulers' docking strands take their own typical dye in that mode)
-      and `BrightField`;
+      `ATTO655 DNA-PAINT`, `mEGFP WideField`; the nanorulers' docking strands take their own typical dye in that mode),
+      `SIM`, `CSLM` (WideField labels under the scanned spot through a 1 AU pinhole) and `BrightField`;
     - `Objective`, `Camera` (Kinetix22 with a 0.667x relay: 97.45 nm pixels at 100x; iXon Ultra 897 with 1.6x: 100 nm),
       `Quality` (Fast / Realistic / Exhaustive), `Drift` (Off / Low / Medium / High / Extreme) and `Specimen`
       (`CellField` / `Nanorulers` / `Beads`, the `SampleHolder` position);

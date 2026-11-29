@@ -119,14 +119,20 @@ def laser_group(nm):
 # The SIM channel (2026-11-12, the user's choice): WideField labels under a SIM2D pattern at BFP position 0.75, a 50 nm
 # pixel (the magnification after the objective that gives it with the startup objective and camera) and 100 ms frames.
 SIM_PATTERN, SIM_BFP, SIM_PIXEL_UM, SIM_EXPOSURE_MS = "SIM2D", 0.75, 0.05, 100
+# The CSLM channel (2026-11-29, the user's ask: "CSLM as an imaging mode with sensible values"): WideField labels under
+# the CSLM pattern, the defaults' raster (100 nm pixels, 2 us dwell, 10 us flyback) over a 25 um field (250 lines: the
+# startup camera's field), one whole scan per frame (250 x (250 x 2 + 10) us = 127.5 ms: every frame alike, no bands),
+# and a 1 AU pinhole (the field and the pinhole are Advanced rows: Basic takes the defaults, the camera's field).
+CSLM_FIELD_UM, CSLM_EXPOSURE_MS, CSLM_PINHOLE_AU = 25, 127.5, 1
 
 
 def channel_presets(tier, typical, modes, info=None, camera=None):
     """Channel: one preset per mode with every target in it and its typical label (the cell field's microtubules and
     nuclear pores, the nanorulers' docking strands; lasers and filters follow the mounted specimen's labels: the Lasers'
-    Auto preset), SIM (WideField labels under a SIM2D pattern), BrightField, and
+    Auto preset), SIM (WideField labels under a SIM2D pattern), CSLM (WideField labels under the scanned spot, one
+    whole scan per frame, a 1 AU pinhole), BrightField, and
     (Advanced, Expert) fluorescence + BrightField through the Multi Shutter. Every preset closes both shutters; the
-    autoshutter opens the Core-Shutter for each image. Every preset but SIM turns the pattern off. The pattern comes
+    autoshutter opens the Core-Shutter for each image. Every preset but SIM and CSLM turns the pattern off. The pattern comes
     before the BFP position (a pattern pick sets the BFP to its type's radius)."""
     closed = [("Lasers", "State", "0"), ("TransmittedLamp", "State", "0")]
     off = [("Lasers", "Pattern", "Off")]
@@ -140,6 +146,11 @@ def channel_presets(tier, typical, modes, info=None, camera=None):
         out.append(("SIM", every_target("WideField") + [("Lasers", "Pattern", SIM_PATTERN), ("Lasers", "BfpPosition", num(SIM_BFP)),
                     ("EmissionPath", "EmissionMagnification", num(relay)), ("Camera", "Exposure", num(SIM_EXPOSURE_MS))]
                     + closed + [("Core", "Shutter", "Lasers")]))
+    if "WideField" in modes:
+        scan = [] if tier == "Basic" else [("Lasers", "ScanFieldUm", num(CSLM_FIELD_UM)),
+                                           ("EmissionPath", "PinholeAU", num(CSLM_PINHOLE_AU))]
+        out.append(("CSLM", every_target("WideField") + [("Lasers", "Pattern", "CSLM")] + scan +
+                    [("Camera", "Exposure", num(CSLM_EXPOSURE_MS))] + closed + [("Core", "Shutter", "Lasers")]))
     out.append(("BrightField", off + closed + [("Core", "Shutter", "TransmittedLamp")]))
     if tier != "Basic":
         out.append((f"{typical['WideField']['dye']} WideField + BrightField",

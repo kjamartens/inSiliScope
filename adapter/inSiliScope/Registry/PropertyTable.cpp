@@ -789,6 +789,11 @@ std::vector<PropDef> BuildTable()
       });
       add(d);
    }
+   // The confocal pinhole (Lasers.Pattern CSLM only; spec/ALGORITHM.md "CSLM pinhole").
+   add(Opt("EmissionPath", "PinholeAU", Tier::Advanced, "cslm-pinhole-au", 0, 100,
+           "Pattern CSLM: the confocal pinhole in front of the camera, descanned and re-scanned at the same place (Airy "
+           "units: 1 AU = 1.22 lambda_em / NA across, in the sample; 0 = none: the camera takes all the light the scan "
+           "excites). It rejects the out-of-focus fluorescence."));
 
    // =========================== ExcitationFilter, Dichroic, EmissionFilter (custom edges) ===========================
    add(Opt("ExcitationFilter", "CustomLoNm", Tier::Expert, "ex-lo-nm", 300, 900,

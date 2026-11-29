@@ -326,6 +326,9 @@ double ScopePresetBfpPosition(const ScopeSpec& spec, double presetBfp);
 // position, the objective and the medium; the HILO sheet pivots at the focal plane (focus-um + z).
 struct ExcitationSpec;
 ExcitationSpec ScopeExcitationSpec(const ScopeSpec& spec);
+// The CSLM pinhole's radius in the sample for light of lambdaNm, um: half of cslm-pinhole-au x 1.22 lambda / NA; 0 without
+// one (cslm-pinhole-au 0 or not CSLM; spec/ALGORITHM.md "CSLM pinhole").
+double ScopePinholeRadiusUm(const ScopeSpec& spec, double lambdaNm);
 // The beams of a spec (SimPattern.h; spec/ALGORITHM.md "Structured illumination"): sim-type's beams at illum-bfp,
 // polarized per sim-polarization, with the program (sim-phases, sim-angles, sim-order, sim-angle0-deg, sim-phase0, the
 // phase drift, the phase matrix sim-pair-phase.<s>.<k>) and the matrix's rows (beam.<j>.<column>) over them; empty beams =

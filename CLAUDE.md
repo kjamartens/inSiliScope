@@ -920,7 +920,7 @@ single-thread viewer module; a full pupil ~2 min native). Not yet: GPU, the slid
 
 **CSLM excitation (2026-11-27, branch `cslm`, spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation", spec/PORT.md
 35, docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"):** `sim-type` 9 CSLM is a focused spot
-scanned line by line over a square field, with camera detection. The pinhole comes later (the user's plan).
+scanned line by line over a square field, with camera detection through a confocal pinhole (2026-11-29, below).
 `Simulation/ScanSpot.*`:
 - `FocusedSpot`: a scalar Debye spot of NA_ex = `cslm-fill` x NA, at most 0.999 n_s. It is numerical up to 40 rad of
   defocus phase, then the geometric limit **cos^3 / z^2**, which is |E|^2 (cos^4 left a 10 % step). Each plane has
@@ -959,8 +959,23 @@ What is left:
 
 `Survey`'s height quantiles are now kept per rect while `dyeVersion` stands (2026-11-29,
 `MovieCache::SlabQuantilesKept`, bit for bit). Before, they cost ~50 ms every frame under any light that changes with
-height; TIRF epi's survey went from 50 to 0.2 ms. Not yet: the pinhole, the slide per
-frame, GPU.
+height; TIRF epi's survey went from 50 to 0.2 ms. Not yet: the slide per frame without a pinhole, GPU.
+
+**The CSLM pinhole (2026-11-29, spec/ALGORITHM.md "CSLM pinhole", spec/PORT.md 36; the user's choices: a camera behind
+a descanned pinhole re-scanned at the same place (a PMT later = its noise on the same path), Airy units, band frames
+exact on the camera, all fluorescence):** `cslm-pinhole-au` (default 1, 0 = none = the open frames byte for byte; MM
+`EmissionPath.PinholeAU`, Advanced; viewer `mv_cslm-pinhole-au`). detected(q) = R_d x C_f(q) x h_em x P, P = the
+excitation spot convolved with the pinhole disk (`FocusedSpot::PinholePassProfile`), C_f the frame's sweep of a
+pinhole-sized disk on the camera (`ScanLight::SweepImageOf`). In the movie (`m.pinhole`): `S.excite` becomes the
+setting's uniform light (the scan's `BfpLight` kept as `pinLight`; the kinetics keep the scan mean through the clock
+map), each kernel through `PinholeKernel` (memoised; its plane sums `PinholePass`, memoised by serial: summing 766 MB
+per frame cost 0.2 s), every fluorescence x C_f per frame (one map per movie, at the detected light's mean wavelength),
+the imager and slide columns by `PinholePass::Integral`, beads without halo, GT blinks x C_f, no GPU splat. Valid while
+the pinhole is small next to the field (a 30 AU one wider than the field is not). Live band frames 256 px ~365 -> ~90
+ms. Setup JSON `excitation.pinhole_au`, `labels[].pinhole_um` (the cli's too, + `detected_nm`). The Channel preset
+**CSLM** (`gen_mm_configs.py` `CSLM_*`: WideField labels, 127.5 ms = one whole scan of the defaults' raster over 25 um;
+Advanced+ `ScanFieldUm` 25, `PinholeAU` 1) = the viewer's Mode CSLM. Checks: ctest `cslm` `Pinhole` / `Movies` (~5 s);
+figure `cslm-pinhole`; gallery `cslm-pinhole` (the `cslm` / `cslm-band` entries pin 0).
 
 **Exact light history (2026-10-15/16, core ABI 14, spec/ALGORITHM.md "Exact light history", spec/PORT.md 23; branch
 `claude/exact-dose`):** every dye of every consumer reads its kinetics at the dose at its own (x, y, z), smooth in all

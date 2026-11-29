@@ -237,6 +237,15 @@ await runViewer('viewer sim', { watchdogSec: 180 }, async ({ page, check }) => {
   const part = await page.waitForFunction(() => /every frame its own part of the scan/.test(document.getElementById('patternReadout').textContent),
     null, { timeout: 90000 }).then(() => true, () => false);
   check(part, `CSLM at 1 us: the scan (65.5 ms) does not divide the frame: "${await ro9()}"`);
+  // The pinhole (spec/ALGORITHM.md "CSLM pinhole"): 1 AU by default, its size per label in the readout; 0 says none.
+  const pin1 = await page.waitForFunction(() => /; pinhole 1 AU = [0-9.]+ µm at \d+ nm/.test(document.getElementById('patternReadout').textContent),
+    null, { timeout: 90000 }).then(() => true, () => false);
+  await set('mv_cslm-pinhole-au', '0');
+  const pin0 = await page.waitForFunction(() => /; no pinhole$/.test(document.getElementById('patternReadout').textContent),
+    null, { timeout: 90000 }).then(() => true, () => false);
+  const pinSpec = await page.evaluate(() => movieSpec());
+  check(pin1 && pin0 && / cslm-pinhole-au=0( |$)/.test(pinSpec), `CSLM pinhole: 1 AU in the readout, 0 = none and in the spec: "${await ro9()}"`);
+  await set('mv_cslm-pinhole-au', '1');
   await set('mv_sim-type', '0');
 
   // The beams at the BFP's centre (below 0.05) with a pattern on: the pattern Off (epi); back above, the pattern again,

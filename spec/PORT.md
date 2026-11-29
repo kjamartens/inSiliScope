@@ -1622,3 +1622,14 @@ Not yet: the pinhole (confocal detection), the slide's per-frame light, GPU.
 2026-11-29: the plane images are shifted lookups into per-plane running sums (`FocusedSpot::GridOf` / `TablesOf`), on a
 grid with the lines on its rows, not an FFT per plane and frame. One maker per image (`ScanLight::Made`). Band frames
 moved ~3e-4.
+
+## 36. CSLM pinhole (2026-11-29)
+
+spec/ALGORITHM.md "CSLM pinhole: confocal detection on the camera". `FocusedSpot::PinholePassProfile`,
+`ScanLight::SweepAt` / `SweepImageOf` (ScanSpot.*); in ScopeMovie.cpp option `cslm-pinhole-au` (default 1 AU, 0 =
+none, part instrument with the `cslm-*` rows), `ScopePinholeRadiusUm`, `PinholeKernel`, `PinholePass`, the movie's
+`pinhole` / `pinLight` / `PinSweep`. Setup JSON `excitation.pinhole_au`, `labels[].pinhole_um`. MM
+`EmissionPath.PinholeAU` (Advanced); a Channel preset `CSLM` (WideField labels, Pattern CSLM, 127.5 ms = one whole scan
+of the defaults' raster over 25 um; Advanced and Expert also `ScanFieldUm` 25 and `PinholeAU` 1). Viewer
+`mv_cslm-pinhole-au` (Advanced), the pattern readout and the Info box's Light. No ABI or golden change; the default
+CSLM frames change (1 AU), `cslm-pinhole-au 0` = the previous frames byte for byte.

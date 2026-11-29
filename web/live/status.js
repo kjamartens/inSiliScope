@@ -124,8 +124,9 @@ function drawFacts() {
     if (ex && ex.scan) {
       // CSLM: a focused spot, no epi / HILO / TIRF beam (the BFP position does not enter)
       const sc = ex.scan;
-      light = 'CSLM';
+      light = 'CSLM' + (ex.pinhole_au > 0 ? ' · ' + ex.pinhole_au + ' AU' : '');
       tip = `CSLM: a spot of NA ${sc.na_ex.toFixed(2)} scanned over ${sc.field_um.toFixed(1)} µm, a scan every ${(sc.scan_sec * 1000).toPrecision(3)} ms` +
+        (ex.pinhole_au > 0 ? `, a pinhole of ${ex.pinhole_au} AU` : ', no pinhole') +
         (lit.length ? '\n' + lit.map(l => `${l.nm} nm: ${+l.kw.toFixed(3)} kW/cm² (the scan field's mean)`).join('\n') : '\nno laser reaches the sample');
     } else if (ex) {
       // (HILO whose light reaches over 100 µm deep -- a beam close to the axis -- reads as Epi: it lights the whole sample)
