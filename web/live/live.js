@@ -354,8 +354,9 @@ const PREFETCH_UM = 8, PREFETCH_MIN_MS = 12, PREFETCH_SLICE_MS = 40;
 function prefetchAround(idleMs) {
   if (!L.on || REC.on || L.remote || L.pfBusy || !L.worker || !(idleMs >= PREFETCH_MIN_MS)) return;
   const spec = L.spec || '';
-  // (the place and the scene: everything but the focus and what changes per frame)
-  const key = spec.split(' ').filter(t => !/^(z|start-sec|frame0|frames)=/.test(t)).join(' ');
+  // (the place, the focus and the scene: everything but what changes per frame; the focus is in it since the
+  // background maps and the lamp's images of the neighbouring foci are made ahead too, 2026-11-29)
+  const key = spec.split(' ').filter(t => !/^(start-sec|frame0|frames)=/.test(t)).join(' ');
   if (!spec || L.pfDone === key) return;
   L.pfBusy = true;
   L.worker.postMessage({ type: 'live-prefetch', id: 'pf' + (++L.id), spec, key, marginUm: PREFETCH_UM, budgetMs: idleMs });
