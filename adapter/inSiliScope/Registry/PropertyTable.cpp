@@ -305,9 +305,11 @@ const std::vector<FieldRow>& FieldRows()
       { "pre-photon-budget", "PrePhotonBudget", { MODE_PALM } },
       { "photon-cv", "PhotonCv", { MODE_DSTORM, MODE_PALM, MODE_DNA_PAINT } },
       { "photon-budget", "PhotonBudget", { MODE_WIDEFIELD } },
+      { "lifetime-ns", "LifetimeNs", {} },   // (2026-11-29) the photon arrivals' single-photon cycle
       // (2026-11-19) the custom dyes' other fields the viewer shows: the pre state and the parametric spectra
       { "pre-qy", "PreQy", {}, true },
       { "pre-ext-coeff", "PreExtCoeff", {}, true },
+      { "pre-lifetime-ns", "PreLifetimeNs", {}, true },
       { "ex-peak-nm", "ExPeakNm", {}, true },
       { "ex-width-nm", "ExWidthNm", {}, true },
       { "em-peak-nm", "EmPeakNm", {}, true },
@@ -336,6 +338,8 @@ double FieldValue(const sim::DyeData& d, int mode, const FieldRow& r)
    if (f == "pre-photon-budget") return std::isnan(m.prePhotonBudget) ? 0.0 : m.prePhotonBudget;
    if (f == "photon-cv") return m.photonCV;
    if (f == "photon-budget") return m.photonBudget;
+   if (f == "lifetime-ns") return d.main.lifetimeNs;
+   if (f == "pre-lifetime-ns") return d.pre.present && !d.pre.isDark ? d.pre.lifetimeNs : sim::kNaN;
    if (f == "pre-qy") return d.pre.present ? d.pre.qy : sim::kNaN;
    if (f == "pre-ext-coeff") return d.pre.present ? d.pre.extCoeff : sim::kNaN;
    if (f == "ex-peak-nm") return d.main.parametric ? d.main.exPeakNm : sim::kNaN;

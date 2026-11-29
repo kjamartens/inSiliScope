@@ -688,6 +688,17 @@ void GroundTruth::Files(const FileSink& sink, double minCore, double volumeLater
       if (!note.empty())
          readme += note + "\n";
    }
+   if (photons.opt.on)
+   {
+      t0 = TimingClock::now();
+      if (!photons.refused)
+      {
+         const std::string name = photons.FileName();
+         photons.Write([&](std::string&& part) { sink(name, std::move(part)); });
+      }
+      TimingLog("gt.photons", TimingSince(t0), std::to_string(photons.Total()).c_str());
+      readme += photons.Readme();
+   }
    sink("README.txt", std::move(readme));
 }
 

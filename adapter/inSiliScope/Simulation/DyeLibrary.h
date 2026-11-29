@@ -75,6 +75,7 @@ struct StateData
    const char* emHex;   // emission colour
    bool parametric;
    double exPeakNm, emPeakNm, exWidthNm, emWidthNm;
+   double lifetimeNs;   // fluorescence lifetime (the photon arrivals' single-photon cycle; PhotonArrivals.h); NaN: dark / absent
 };
 struct PrimedData { bool present; double primeLoNm, primeHiNm, convertLoNm, convertHiNm, perKWcm2SqPerSec; };
 struct ModeData
@@ -243,6 +244,7 @@ struct StatePhysics
    bool emits = false;   // false: a dark state (nothing else is set)
    double excitationPerSec = 0, emissionPerSec = 0, detectedFraction = 0, lambdaNm = 0, detectedPerSec = 0;
    const char* color = nullptr;
+   double lifetimeSec = 0;   // the state's fluorescence lifetime (StateData::lifetimeNs)
    // Each laser line's share of the excitation (lines with none left out; Excitation.h: TIRF's depth depends on the
    // wavelength).
    struct LineShare { double nm, share; };

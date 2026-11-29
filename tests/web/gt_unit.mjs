@@ -174,16 +174,92 @@ const bfOnly = file({
 const e = gt(bfOnly);
 check(rows(e.get('frames.csv')).length === 4, `a BrightField Record: frames.csv, a row per frame (${rows(e.get('frames.csv')).length - 1})`);
 
+// ---- the photon arrivals (Simulation/PhotonArrivals.h; isc_scope_gt_photons before the run and the files) ----
+const photons = t => { const s = str(t), rc = M._isc_scope_gt_photons(s); M._free(s); return rc; };
+check(photons('format=hdf5') < 0 && /format/.test(M.UTF8ToString(M._isc_scope_gt_error())) && photons('') === 0,
+  'isc_scope_gt_photons: an unknown format refused, an empty text off');
+const PH_ALL = 'on=1 subpixel=1 columns=source,id,wavelength', PH_CSV = 'on=1 format=csv sources=dyes,beads';
+photons(PH_ALL);
+const pa = gt(fresh, { min: 5 });
+// an .npy of every column: 29-byte rows after its header
+const npy = b => {
+  const hl = b[8] | (b[9] << 8), head = text(b.subarray(10, 10 + hl)), v = new DataView(b.buffer, b.byteOffset + 10 + hl);
+  const n = (b.length - 10 - hl) / 29, out = [];
+  for (let i = 0; i < n; i++) out.push({ t: v.getFloat64(29 * i, true), x: v.getUint16(29 * i + 8, true), y: v.getUint16(29 * i + 10, true),
+    source: v.getUint8(29 * i + 20), id: v.getUint32(29 * i + 21, true), nm: v.getFloat32(29 * i + 25, true) });
+  return { head, rows: out };
+};
+{
+  const P = pa.has('photons.npy') ? npy(pa.get('photons.npy')) : { head: '', rows: [] };
+  const fr = rows(pa.get('frames.csv')).slice(1).map(r => r.split(',').map(Number));
+  const t0f = fr[0][1], t1f = fr[fr.length - 1][1] + fr[fr.length - 1][2];
+  const inside = P.rows.every((r, i) => r.t >= t0f && r.t < t1f && r.x < 32 && r.y < 32 && (!i || r.t >= P.rows[i - 1].t));
+  const locIds = new Set(rows(pa.get('localizations.csv')).slice(1).map(r => +r.split(',')[3]));
+  const dyeRows = P.rows.filter(r => r.source === 0);
+  check(P.rows.length > 1000 && Number.isInteger(P.rows.length) && /\('t', '<f8'\)/.test(P.head) && inside,
+    `photons.npy beside the tables: ${P.rows.length} photons inside the movie's frames and field, in time order`);
+  check(dyeRows.length > 100 && dyeRows.some(r => locIds.has(r.id)) && dyeRows.every(r => r.id !== 0) && /single photon arrivals/.test(text(pa.get('README.txt'))),
+    `its dye photons carry their dye's id, the localizations' among them (${dyeRows.length} dye photons); the README describes it`);
+  const others = [...a.keys()].filter(k => k !== 'README.txt');
+  check(others.every(k => pa.has(k) && pa.get(k).length === a.get(k).length && pa.get(k).every((v, i) => v === a.get(k)[i])),
+    'the other files as without the photons');
+}
+photons(PH_CSV);
+const pb = gt(hist);
+{
+  const lines = pb.has('photons.csv') ? rows(pb.get('photons.csv')) : [];
+  const fr = rows(pb.get('frames.csv')).slice(1).map(r => r.split(',').map(Number));
+  const ts = lines.slice(1).map(l => +l.split(',')[0]);
+  check(lines[0] === 't_s,x_px,y_px' && ts.length > 100 && ts.every((t, i) => t >= fr[0][1] && t < fr[4][1] + fr[4][2] && (!i || t >= ts[i - 1])),
+    `a Record after a light history, its runs one after another: photons.csv, ${ts.length} photons in its 5 frames`);
+}
+{
+  // a kept run serves the files without the photons, in another format, not other photons
+  photons(PH_ALL);
+  const s = str(fresh), rc = M._isc_scope_gt_run(s, 5, 1);
+  M._free(s);
+  const files = (keep) => { const n = M._isc_scope_gt_files(5, 10, 10, 1, keep); if (n < 0) return null; const p = M._isc_scope_gt_data(), o = unpack(M.HEAPU8.slice(p, p + n)); M._isc_scope_gt_free(); return o; };
+  photons('');
+  const none = files(1);
+  photons(PH_ALL + ' format=npz');
+  const z = files(1);
+  photons('on=1 sources=dyes');
+  const other = files(1);
+  const err = M.UTF8ToString(M._isc_scope_gt_error());
+  photons(PH_ALL);
+  const again = files(0);
+  check(rc === 0 && none && ![...none.keys()].some(k => k.startsWith('photons')) && z && z.has('photons.npz') && z.get('photons.npz')[0] === 0x50 &&
+    other === null && /photon list/.test(err) && again && again.get('photons.npy').length === pa.get('photons.npy').length &&
+    again.get('photons.npy').every((v, i) => v === pa.get('photons.npy')[i]),
+    'a kept run: the files without the photons, as .npz, the same .npy again; other photons refused');
+}
+{
+  // the viewer's way: the list comes in parts under one name
+  const got = [];
+  M.onGtFile = (name, bytes) => got.push([name, bytes.length]);
+  photons(PH_ALL);
+  const s = str(fresh), n = M._isc_scope_gt(s, 5, 10, 10, 1);
+  M._free(s);
+  M.onGtFile = null;
+  const parts = got.filter(g => g[0] === 'photons.npy');
+  check(n > 0 && parts.length >= 1 && parts.reduce((t, g) => t + g[1], 0) === pa.get('photons.npy').length,
+    `Module.onGtFile: photons.npy in ${parts.length} part(s), the same bytes in all`);
+}
+photons('');
+
 // ---- the cli writes the same files ----
 const cli = process.env.ISC_CLI || path.join(ROOT, 'build/msvc/cli/Release/insiliscope_cli.exe');
 if (!fs.existsSync(cli)) console.log(`skip  the cli's --gt-out (no ${cli})`);
 else {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isc-gt-'));
-  for (const [name, t, files] of [['fresh', fresh, a], ['history', hist, b], ['widefield', wf, null], ['lamp', lamp, d], ['brightfield', bfOnly, e]]) {
+  for (const [name, t, files] of [['fresh', fresh, a], ['history', hist, b], ['widefield', wf, null], ['lamp', lamp, d], ['brightfield', bfOnly, e],
+    ['photons', fresh, pa], ['photons-history', hist, pb]]) {
     const d = path.join(dir, name);
     fs.mkdirSync(d);
     fs.writeFileSync(path.join(d, 'f.isc.json'), t);
-    const vol = name === 'widefield' ? ['--gt-volume', '100,50'] : name === 'lamp' ? ['--gt-min', '0'] : name === 'fresh' ? ['--gt-min', '5'] : [];
+    const vol = name === 'widefield' ? ['--gt-volume', '100,50'] : name === 'lamp' ? ['--gt-min', '0'] : name === 'fresh' ? ['--gt-min', '5']
+      : name === 'photons' ? ['--gt-min', '5', '--gt-photons', PH_ALL.replace('on=1 ', '')]
+      : name === 'photons-history' ? ['--gt-photons', PH_CSV.replace('on=1 ', '')] : [];
     execFileSync(cli, ['--settings', path.join(d, 'f.isc.json'), '--out', path.join(d, 'm.tif'), '--gt-out', d, ...vol], { stdio: 'pipe' });
     const want = files || c;
     const same = [...want].every(([n, bytes]) => {

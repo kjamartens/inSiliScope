@@ -4,6 +4,10 @@
     "Modes: dSTORM (bleaching dye: ON at t = 0 for Exp(initialOnSec), then dark; returns at the activation rate; blinks ON Exp(onSec) and bleaches with bleachProb per blink), PALM (photoconversion at the activation rate, then blinks ON Exp(onSec) / dark Exp(offSec), bleachProb per blink; an emissive pre state shines until conversion), DNA-PAINT (persistent site: binding rate k_on x imager concentration, ON Exp(onSec), never bleaches; the free imager adds a uniform background), WideField (always on, bleaches after an exponential photon budget).",
     "dSTORM blocks hold Dempsey et al. 2011 Table 1 (GLOX + 10 mM MEA): detected photons per switching cycle, equilibrium duty cycle, mean switching cycles. tools/gen_dye_library.mjs turns them into onSec / offSec / bleachProb at the reference light path in 'dstormReference' (ON time fixed, so photons per blink scale with the excitation intensity in a simulation)."
   ],
+  "lifetime": {
+    "defaultNs": 2.5,
+    "notes": "Fluorescence lifetime (ns) of an emitting state: the mean time between excitation and the photon, used only by the photon-arrival export (a dye is a single-photon emitter: one cycle = excitation + this decay). FPbase's value where it has one (refs: lambert2019); a dye's own 'lifetimeNs' {main, pre, estimate, notes, refs} otherwise; defaultNs (estimate: organic dyes and fluorescent proteins lie between ~1 and ~4 ns) where neither exists."
+  },
   "dstormReference": {
     "na": 1.4, "immersionIndex": 1.518, "qe": 0.9,
     "byLaser": {
@@ -93,6 +97,7 @@
     {
       "id": "Cy5", "name": "Cy5", "category": "organic dye", "defaultMode": "dSTORM",
       "fpbase": { "dye": "Cy5" },
+      "lifetimeNs": { "main": 1.0, "estimate": true, "notes": "estimate: the commonly quoted ~1 ns of Cy5 in water; no reference checked, FPbase has none." },
       "fluorescentFraction": 1.0,
       "modes": {
         "dSTORM": { "laser": 640, "detectedPhotonsPerCycle": 4254, "dutyCycle": 0.0004, "switchingCycles": 10,
@@ -128,6 +133,7 @@
       "id": "Cy3B", "name": "Cy3B", "category": "organic dye", "defaultMode": "DNA-PAINT",
       "fpbase": { "dye": "Cy3B" },
       "override": { "exMaxNm": 559, "emMaxNm": 570 },
+      "lifetimeNs": { "main": 2.8, "estimate": true, "notes": "estimate: the commonly quoted ~2.8 ns of Cy3B; no reference checked, FPbase has none." },
       "fluorescentFraction": 1.0,
       "modes": {
         "DNA-PAINT": { "photonCV": 0.5, "refs": ["jungmann2014"],
@@ -182,6 +188,7 @@
     {
       "id": "mEGFP", "name": "mEGFP", "category": "fluorescent protein", "defaultMode": "WideField",
       "fpbase": { "protein": "mEGFP" },
+      "lifetimeNs": { "main": 2.6, "estimate": true, "notes": "estimate: the commonly quoted ~2.6 ns of EGFP; no reference checked, FPbase has none for mEGFP." },
       "fluorescentFraction": 0.8,
       "modes": { "WideField": { "photonBudget": 100000, "notes": "photon budget and maturation fraction: estimates" } }
     },

@@ -88,6 +88,7 @@ const char* isc_live_profile_json();
 const char* isc_memory_json();
 int32_t isc_scope_gt_run(const char* settingsJson, double runMin, int32_t dyeCsv);
 double isc_scope_gt_files(double minCore, double volLateralNm, double volAxialNm, int32_t dyeCsv, int32_t keep);
+int32_t isc_scope_gt_photons(const char* options);
 double isc_scope_gt(const char* settingsJson, double minCore, double volLateralNm, double volAxialNm, int32_t dyeCsv);
 const char* isc_scope_gt_error();
 }
@@ -1165,8 +1166,12 @@ private:
    using Files = std::vector<std::pair<std::string, std::string>>;
    void SinkFiles(Files& files)
    {
+      // (a name again right after itself: that file's next part)
       IscHooks().gtFile = [&files](const char* name, const char* data, size_t size) {
-         files.emplace_back(name, std::string(data, size));
+         if (!files.empty() && files.back().first == name)
+            files.back().second.append(data, size);
+         else
+            files.emplace_back(name, std::string(data, size));
          return true;
       };
    }
@@ -1195,6 +1200,7 @@ private:
       Vol(m, nullptr, a, b);
       const int dye = m.Truthy("dyeCsv") ? 1 : 0;
       double size;
+      if (isc_scope_gt_photons(m.Str("photons").c_str()) < 0) return Error(type, id, isc_scope_gt_error());
       if (std::string(type) == "gt")
       {
          ProgressTo(id);
@@ -1215,6 +1221,11 @@ private:
    {
       ProgressTo(id);
       isc_movie_strips(-1);
+      if (isc_scope_gt_photons(m.Str("photons").c_str()) < 0)
+      {
+         Clear();
+         return Error("gt-run", id, isc_scope_gt_error());
+      }
       const int32_t rc = isc_scope_gt_run(m.Str("text").c_str(), m.Num("minPhotons", 300), m.Truthy("dyeCsv") ? 1 : 0);
       Clear();
       if (rc < 0) return Error("gt-run", id, isc_scope_gt_error());
@@ -1232,7 +1243,9 @@ private:
       const Json* mn = fo->Get("min");
       const Json* dc = fo->Get("dyeCsv");
       SinkFiles(files);
-      const double size = isc_scope_gt_files(mn && mn->type == Json::Number ? mn->num : 300, a, b, dc && dc->type == Json::Bool && dc->b ? 1 : 0, 1);
+      const Json* ph = fo->Get("photons");
+      const double size = isc_scope_gt_photons(ph && ph->type == Json::String ? ph->str.c_str() : "") < 0 ? -1 :
+         isc_scope_gt_files(mn && mn->type == Json::Number ? mn->num : 300, a, b, dc && dc->type == Json::Bool && dc->b ? 1 : 0, 1);
       Clear();
       if (size < 0)
       {

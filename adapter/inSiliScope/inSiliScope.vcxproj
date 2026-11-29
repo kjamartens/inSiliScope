@@ -139,6 +139,7 @@
     <ClCompile Include="Simulation\Slide.cpp" />
     <ClCompile Include="Simulation\CsvNumber.cpp" />
     <ClCompile Include="Simulation\GroundTruth.cpp" />
+    <ClCompile Include="Simulation\PhotonArrivals.cpp" />
     <ClCompile Include="Simulation\Voxelize.cpp" />
     <ClCompile Include="Simulation\BlinkExpectation.cpp" />
     <ClCompile Include="Simulation\Illumination.cpp" />

@@ -235,6 +235,15 @@ Upcoming ideas:
   `tests/web/viewer_scope_view.mjs`. [x] Second round: the panels over the world view (the sample keeps loading), the
   light path on top lying down (names only in the tile, details filled), beams dimmed / stopped by the filters, the
   hover marks, equal tile images, the PSF filled as a 2 x 2 grid with the cut's angle. Next: [ ] more panels (camera noise, BrightField pupils) as C++ additions.
+- Photon arrivals (2026-11-29, branch `claude/single-photon-arrival-export-ed474d`, docs/ground-truth.md "Photon
+  arrivals", spec/ALGORITHM.md, spec/PORT.md 35): [x] fluorescence lifetimes in the dye library and a dye field, [x]
+  `Simulation/PhotonArrivals.*` (a dye's excitation-and-decay cycle, PSF and wavelength samplers, per-pixel light,
+  the sink with its limit, `.npy` / `.npz` / `.csv`), [x] the engine's sources (blinks, continuous dyes, beads,
+  background / imager / slide, dark counts; strips), [x] cli `--gt-photons`, [x] the module, server and the Save
+  boxes, [x] a multi-D plan's ground truth; ctest `photon_arrivals`. Next: [ ] references for the lifetime
+  estimates, [ ] the count known before the run (an estimate in the Save box), [ ] the transmitted lamp's photons,
+  [ ] pulsed excitation (micro-times), [ ] a bead id, [ ] a napari layer, [ ] a physics figure of the gaps.
+
 - Ground truth (2026-11-04, branch `gt-export`, docs/ground-truth.md): [x] a Record's settings file reproduces it
   (fresh / continued, `history.recordFrom`), [x] the engine's sink (`Simulation/GroundTruth.*`, `GroundTruthScope`:
   frames bit for bit with and without; photons on the camera through the splat's footprint, PSF-weighted background),
@@ -276,7 +285,7 @@ Upcoming ideas:
 - Multi-D Record (2026-11-23, `web/live/mda.js`, `mda_ui.js`): [x] the plan (positions, nested for blocks over
   positions / Z / any setting, recordings), run as one continuing live sample, [x] its editor (Advanced+), [x] Save:
   OME-TIFF / ImageJ per position / flat + index.csv, [x] the plan in settings files; checks `mda_unit.mjs`,
-  `tiff_unit.mjs`, `viewer_mda.mjs`. Next: [ ] ground truth for a plan, [ ] save to a file as recorded, [ ] a repeat
+  `tiff_unit.mjs`, `viewer_mda.mjs`. [x] ground truth for a plan (2026-11-29, with the photon arrivals). Next: [ ] save to a file as recorded, [ ] a repeat
   (time-lapse) loop with an interval, [ ] fresh-sample / strip plans.
 - Remote server (2026-11-24, branch `remote-server`, docs/remote.md): [x] `insiliscope_server` (`cli/remote_server.cpp`:
   the viewer module's C ABI natively, its worker jobs in C++; a WebSocket on a 0700 Unix socket with a token, TCP for

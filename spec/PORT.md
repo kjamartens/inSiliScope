@@ -1608,3 +1608,33 @@ cellElongMin 0.8, cellBlob 0.6, cellRough 0.05, cellFractalDim 1.2), `ScopeMovie
 rows and its Cell shape list (`Round, smooth` blob 0.6 first, `Blobby` = the old default), `tools/make_cellfield_block.mjs`.
 `ISC_WORLD_VERSION` "2026-11-27". Goldens: old cases explicit on `FIELD0` (bit for bit), new `defaults` cases. No ABI
 change. Generated again: `web/live/mm_config.js`, `docs/micro-manager.md`, the viewer modules, `adapter_pixel_hash_ref.txt`.
+
+## 35. Photon arrivals (2026-11-29)
+
+spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
+
+- Data: `data/dyes/library.json` `lifetime.defaultNs` and per dye `lifetimeNs {main, pre, estimate, notes, refs}`;
+  `tools/gen_dye_library.mjs` puts each emitting state's `lifetimeNs` (the dye's, FPbase's, the default) into
+  `web/dye_library.js` and as `StateData`'s last member into `DyeLibraryData.inc`. `StatePhysics::lifetimeSec`. Dye
+  fields `lifetime-ns`, `pre-lifetime-ns` (`<prefix>-dye.lifetime-ns`, `dye<N>.lifetime-ns`); MM
+  `<Target>_DyeLifetimeNs`, `Fluorophores.Dye<N>_LifetimeNs` / `_PreLifetimeNs` (Expert, the dye field rows); the
+  viewer's dye field rows. No image changes: goldens, `adapter_pixel_hash` and the cli TIFFs unchanged.
+- Engine: `Simulation/PhotonArrivals.h/.cpp` (in `ISC_SIM_SRC` and the vcxproj). `GroundTruth::photons`
+  (`PhotonSink`; its options `PhotonOptions`, text form `ParsePhotonOptions`). `ScopeMovie.cpp`: `Group::
+  excitationPerSec / lifetimeSec / colour`; `Begin`: the continuous dyes (`dyePhotons` in the dye list's loop; the
+  windows fetched, and the PSF kernels made, when the photons want the dyes, also in a run that reads no image);
+  `Render`: `phPixels` per term, the blinks after the frame's rows. Timing phases `fl.photons-blinks`,
+  `fl.photons-pixels`, `gt.photons`.
+- A `GroundTruth` is no longer copyable (the sampler's mutex); hosts keep one by pointer.
+- Hosts: cli `--gt-photons <1 | options text>` (needs `--gt-out`; parts appended to the file). Module:
+  `isc_scope_gt_photons(text)` sets the options of the next `isc_scope_gt_run` (which photons) and
+  `isc_scope_gt_files` (format, columns; an error when the kept run holds other photons); the worker's and the
+  server's `gt` / `gt-run` / `gt-files` jobs carry `photons` (a text; `files.photons` for the files made as a run
+  ends); a file in parts is one entry (the worker's `gtSink`, the server's `SinkFiles`, the packed buffer).
+- Viewer (`web/live/live.js`): Save box rows `svPhot`, `svPhotFmt`, `svPhotDyes/Beads/Bg/Dark`, `svPhotSub/Src/Wl`
+  (Advanced and Expert; `saveOpts().phot`), `photText` / `photRunText`, the run's key `phot`; the multi-D Save has
+  Ground truth and the same rows (its settings file's recorded runs through `settings::RenderMovie`).
+- Checks: ctest `photon_arrivals` (~1.2 s); `tests/web/gt_unit.mjs` (the module's files with the list = the cli's
+  byte for byte, a kept run, parts), `viewer_save.mjs` (the rows, a Save = the cli's), `viewer_mda.mjs` (a plan's
+  ground truth and list = the cli's from the zip's settings). Regenerated: `web/dye_library.js`,
+  `DyeLibraryData.inc`, the viewer modules, `web/live/mm_config.js`, `docs/micro-manager.md`.

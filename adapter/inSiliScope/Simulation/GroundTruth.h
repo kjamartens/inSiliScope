@@ -22,6 +22,7 @@
 #pragma once
 
 #include "CsvNumber.h"
+#include "PhotonArrivals.h"
 
 #include <cstdint>
 #include <functional>
@@ -50,6 +51,9 @@ public:
    // The host drops the frames' pixels (the viewer's Save renders a Record again for its ground truth alone): the
    // movies skip the camera noise and the transmitted lamp and hand over frames of zeros. The ground truth is the same.
    bool framesUnused = false;
+   // Single photon arrivals (PhotonArrivals.h; photons.opt.on): the movies add each frame's detected photons, Files
+   // writes photons.npy / .npz / .csv.
+   PhotonSink photons;
 
    // A label as drawn: a structure's dye in its mode, the main state or the PALM pre state.
    struct Label
@@ -170,12 +174,13 @@ public:
    std::vector<Volume> Volumes(double lateralNm, double axialNm, double capBytes, std::string* note) const;
    // Every file (name, contents): frames.csv; with a blinking label, localizations.csv (the rows with at least
    // minCore photons in their core; the beads in it too); else fiducials.csv for beads; dyes.csv and the volumes
-   // (volumeLateralNm 0: none) with continuous dyes; README.txt describing them.
+   // (volumeLateralNm 0: none) with continuous dyes; the photon arrivals (photons.opt.on); README.txt describing them.
    std::vector<std::pair<std::string, std::string>> Files(double minCore,
                                                           double volumeLateralNm = 10, double volumeAxialNm = 10,
                                                           double volumeCapBytes = 1024.0 * 1024 * 1024) const;
    // The same files handed to sink one at a time as each is made (a WideField ground truth's dyes.csv is ~150 bytes
-   // a dye: the viewer packs each and lets it go, never holding every file and the packed copy at once).
+   // a dye: the viewer packs each and lets it go, never holding every file and the packed copy at once). A name given
+   // again right after itself continues that file (the photon arrivals come in parts).
    using FileSink = std::function<void(const std::string& name, std::string&& bytes)>;
    void Files(const FileSink& sink, double minCore, double volumeLateralNm = 10,
               double volumeAxialNm = 10, double volumeCapBytes = 1024.0 * 1024 * 1024) const;

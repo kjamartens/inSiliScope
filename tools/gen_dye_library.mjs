@@ -57,19 +57,28 @@ const dyes = library.dyes.map(d => {
     fluorescentFraction: d.fluorescentFraction, states: {}, modes: {}, notes: d.notes ?? null, source: null };
   if (d.parametric) {
     const p = d.parametric;
-    out.states.main = { exMaxNm: p.exPeakNm, emMaxNm: p.emPeakNm, extCoeff: p.extCoeff, qy: p.qy, lifetimeNs: null,
+    out.states.main = { exMaxNm: p.exPeakNm, emMaxNm: p.emPeakNm, extCoeff: p.extCoeff, qy: p.qy, lifetimeNs: d.lifetimeNs?.main ?? null,
       emHex: null, isDark: false, parametric: { exPeakNm: p.exPeakNm, emPeakNm: p.emPeakNm, exWidthNm: p.exWidthNm, emWidthNm: p.emWidthNm } };
   } else {
     const e = fp.entities[d.id];
     if (!e) throw new Error(`${d.id}: not in fpbase_spectra.json (run tools/fetch_fpbase.mjs)`);
     out.source = { fpbase: e.url, ref: 'lambert2019' };
     for (const [role, s] of Object.entries(e.states)) {
-      const st = { exMaxNm: s.exMaxNm, emMaxNm: s.emMaxNm, extCoeff: s.extCoeff, qy: s.qy, lifetimeNs: s.lifetimeNs,
+      const st = { exMaxNm: s.exMaxNm, emMaxNm: s.emMaxNm, extCoeff: s.extCoeff, qy: s.qy, lifetimeNs: d.lifetimeNs?.[role] ?? s.lifetimeNs,
         emHex: s.emHex, isDark: s.isDark, fpbaseState: s.state ?? null, spectraFrom: s.spectraFrom ?? null,
         ex: s.ex ? spectrumKey(s.ex) : null, em: s.em ? spectrumKey(s.em) : null };
       if (role === 'main' && d.override) Object.assign(st, d.override, { overridden: Object.keys(d.override) });
       out.states[role] = st;
     }
+  }
+  // Fluorescence lifetime per state (the photon arrivals' single-photon cycle): the dye's own 'lifetimeNs' (library.json),
+  // else FPbase's, else the library's default, marked as an estimate.
+  checkRefs(`${d.id} lifetime`, d.lifetimeNs?.refs);
+  for (const st of Object.values(out.states)) {
+    if (st.isDark) continue;
+    if (st.lifetimeNs == null) { st.lifetimeNs = library.lifetime.defaultNs; st.lifetimeEstimate = true; }
+    else if (d.lifetimeNs?.estimate) st.lifetimeEstimate = true;
+    if (!(st.lifetimeNs > 0)) throw new Error(`${d.id}: lifetimeNs must be > 0`);
   }
   for (const [mode, m] of Object.entries(d.modes)) {
     checkRefs(`${d.id} ${mode}`, m.refs);
@@ -331,10 +340,10 @@ const cFilter = f => {
   return `   { ${str(f.id)}, ${str(f.name)}, nullptr, { ${FILTER_TYPES[i.type]}, ${num(i.edgeNm)}, ${num(i.loNm)}, ${num(i.hiNm)}, `
     + `${bands.length}, { ${bands.map(([a, b]) => `{ ${num(a)}, ${num(b)} }`).join(', ')} } } },`;
 };
-const cState = st => !st ? '{ false, kNaN, kNaN, kNaN, kNaN, false, nullptr, nullptr, nullptr, false, kNaN, kNaN, kNaN, kNaN }'
+const cState = st => !st ? '{ false, kNaN, kNaN, kNaN, kNaN, false, nullptr, nullptr, nullptr, false, kNaN, kNaN, kNaN, kNaN, kNaN }'
   : `{ true, ${num(st.exMaxNm)}, ${num(st.emMaxNm)}, ${num(st.extCoeff)}, ${num(st.qy)}, ${st.isDark ? 'true' : 'false'}, `
     + `${str(st.ex)}, ${str(st.em)}, ${str(st.emHex)}, ${st.parametric ? 'true' : 'false'}, ${num(st.parametric?.exPeakNm)}, `
-    + `${num(st.parametric?.emPeakNm)}, ${num(st.parametric?.exWidthNm)}, ${num(st.parametric?.emWidthNm)} }`;
+    + `${num(st.parametric?.emPeakNm)}, ${num(st.parametric?.exWidthNm)}, ${num(st.parametric?.emWidthNm)}, ${num(st.lifetimeNs)} }`;
 const cMode = m => {
   if (!m) throw new Error('every dye has every mode (GENERIC_MODES)');
   const p = m.primed;
