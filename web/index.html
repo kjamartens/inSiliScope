@@ -2749,8 +2749,26 @@ function fitXZ(visCells, st, cam) {
   if (want > xzWantPx + 2 || (want < xzWantPx - 3 && now - xzFitAt > 800)) {
     xzWantPx = want; xzFitAt = now;
     const r = host.getBoundingClientRect(), h = xzHeightFor(r.height - animBarH());
-    if (Math.abs(h - (parseFloat(cvXZ.style.height) || 0)) >= 2) setTimeout(resizeCanvas, 0);
+    // (once the pointer and the wheel have rested for XZ_REFIT_MS: a wheel zoom changed the fit at every step, and
+    // each refit re-made all four canvases, the WebGL one too, ~170 ms a step -- 2026-11-29)
+    if (Math.abs(h - (parseFloat(cvXZ.style.height) || 0)) >= 2) xzRefitSoon();
   }
+}
+const XZ_REFIT_MS = 200;
+let xzRefitTimer = 0, viewInputAt = -1e9;
+function xzRefitSoon() {
+  clearTimeout(xzRefitTimer);
+  xzRefitTimer = setTimeout(() => {
+    if (performance.now() - viewInputAt < XZ_REFIT_MS) xzRefitSoon(); else resizeCanvas();
+  }, XZ_REFIT_MS);
+}
+for (const type of ['wheel', 'pointermove', 'touchmove'])
+  host.addEventListener(type, ev => { if (type !== 'pointermove' || ev.buttons) viewInputAt = performance.now(); }, { capture: true, passive: true });
+// A canvas's pixel size set only when it differs (an assignment, even of the same value, clears the canvas and
+// re-makes its buffer).
+function sizeCanvas(c, w, h) {
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
 }
 // The height of the image slice shown (a horizontal one), or null.
 function xzSliceZ(st) {
@@ -2763,17 +2781,17 @@ function resizeCanvas() {
   const inset = self.iscMobile && iscMobile.worldInset;   // the world view as the phone's inset (web/live/mobile.js): no side view
   const xzH = els.showXZ.checked && !previewState && !inset ? xzHeightFor(r.height - barH) : 0;
   const mainH = r.height - xzH - barH; // the view (and so the FOV) is the area above the side view
-  cv.width = Math.round(r.width * devicePixelRatio);
-  cv.height = Math.round(mainH * devicePixelRatio);
+  clearTimeout(xzRefitTimer);
+  sizeCanvas(cv, Math.round(r.width * devicePixelRatio), Math.round(mainH * devicePixelRatio));
   cv.style.width = r.width + 'px';
   cv.style.height = mainH + 'px';
   for (const c of [cvBase, cvGl]) {
-    c.width = cv.width; c.height = cv.height;
+    sizeCanvas(c, cv.width, cv.height);
     c.style.width = cv.style.width; c.style.height = cv.style.height;
   }
   cvXZ.style.display = xzH ? 'block' : 'none';
   if (xzH) {
-    cvXZ.width = cv.width; cvXZ.height = Math.round(xzH * devicePixelRatio);
+    sizeCanvas(cvXZ, cv.width, Math.round(xzH * devicePixelRatio));
     cvXZ.style.width = r.width + 'px'; cvXZ.style.height = xzH + 'px';
   }
   host.classList.toggle('xz', !!(xzH + barH));
@@ -3914,6 +3932,14 @@ const mtPathCacheXZ = new WeakMap();
 // paints a cell slice by slice, far to near, with its pores and nucleus in between, so what is nearer covers what is
 // behind it. One Path2D per slice; cached per cell like getMtPathXZ.
 const XZ_SLAB_UM = 0.3;
+// ... and thicker when zoomed out: at least XZ_SLAB_PX of the view's scale, in doublings (2026-11-29: at the default
+// zoom a cell was ~80 slices of under 3 px, each a stroke of its own -- and each group of pores up to 12 more).
+const XZ_SLAB_PX = 6;
+function xzSlabUm(S) {
+  let um = XZ_SLAB_UM;
+  while (um * S < XZ_SLAB_PX * devicePixelRatio && um < 20) um *= 2;
+  return um;
+}
 const mtSlabCacheXZ = new WeakMap();
 function getMtSlabsXZ(mts, t, yl, yh, zc, tag) {
   const minPx = performance.now() < interactingUntil ? MT_MIN_SEG_PX_MOVING : MT_MIN_SEG_PX;
@@ -3924,7 +3950,7 @@ function getMtSlabsXZ(mts, t, yl, yh, zc, tag) {
   if (hit) return hit;
   if (hits.has(tag) && xzLate()) return hits.get(tag);
   const slabs = new Map(), m2 = minPx * minPx, xyz = mts.xyz, lens = mts.lens;
-  const slabOf = wy => Math.floor(wy / XZ_SLAB_UM);
+  const slabUm = xzSlabUm(t.S), slabOf = wy => Math.floor(wy / slabUm);
   let o = 0;
   for (let m = 0; m < lens.length; m++) {
     const len = lens[m];
@@ -3954,7 +3980,7 @@ function getMtSlabsXZ(mts, t, yl, yh, zc, tag) {
 // centre's height in `levels` steps over the cell's height; 1 = a fixed colour), so a group costs a stroke per colour,
 // not one per pore (a pore at a time cost ~30-70 ms per frame with a few detailed cells: every live frame redraws the
 // view).
-const XZ_NPC_SLABS = 4, XZ_NPC_LEVELS = 12, XZ_NUC_LEVELS = 32;
+const XZ_NPC_SLABS = 4, XZ_NPC_LEVELS = 12, XZ_NUC_LEVELS = 32, XZ_NPC_DASH_PX = 4;
 const npcSlabCacheXZ = new WeakMap();
 function getNpcSlabsXZ(npcs, p, arcs, t, yl, yh, zc, height, levels, tag) {
   const key = [t.S, t.cr, t.sr, arcs, p.npcRadiusNm, p.npcRingSepNm, p.npcCornerSpreadNm, yl, yh, zc[0], zc[1], height, levels].join('|');
@@ -3963,17 +3989,26 @@ function getNpcSlabsXZ(npcs, p, arcs, t, yl, yh, zc, height, levels, tag) {
   const hit = hits.get(key);
   if (hit) return hit;
   if (hits.has(tag) && xzLate()) return hits.get(tag);
-  const { pts, ring } = npcPolylines(npcs, p, arcs), nP = npcs.length / 9, per = nP ? pts.length / 4 / nP : 0;
-  const slabs = new Map();
+  // A pore under XZ_NPC_DASH_PX across is one dash of its width (2026-11-29): its rings' polylines, ~64 segments a
+  // pore, were ~3 M sub-pixel segments a frame over the cells in view at the default zoom -- the side view's strokes
+  // took the whole view from ~59 to ~6 frames a second while it moved.
+  const widthPx = 2 * p.npcRadiusNm / 1000 * t.S, dash = widthPx < XZ_NPC_DASH_PX;
+  const { pts, ring } = dash ? { pts: [], ring: [] } : npcPolylines(npcs, p, arcs), nP = npcs.length / 9, per = nP ? pts.length / 4 / nP : 0;
+  const slabs = new Map(), half = Math.max(0.5, widthPx / 2), slabUm = xzSlabUm(t.S);
   for (let i = 0; i < nP; i++) {
     const qx = npcs[9 * i], qy = npcs[9 * i + 1], qz = npcs[9 * i + 2], wy = qx * t.sr + qy * t.cr;
     if (wy < yl || wy > yh || qz < zc[0] || qz > zc[1]) continue;
-    const s = XZ_NPC_SLABS * Math.floor(wy / (XZ_NPC_SLABS * XZ_SLAB_UM)) + XZ_NPC_SLABS - 1;
+    const s = XZ_NPC_SLABS * Math.floor(wy / (XZ_NPC_SLABS * slabUm)) + XZ_NPC_SLABS - 1;
     const lv = levels > 1 && height > 0 ? Math.min(levels - 1, Math.max(0, Math.floor(qz / height * levels))) : 0;
     let sl = slabs.get(s);
     if (!sl) slabs.set(s, sl = new Map());
     let path = sl.get(lv);
     if (!path) sl.set(lv, path = new Path2D());
+    if (dash) {
+      const sx = (qx * t.cr - qy * t.sr) * t.S, sy = -qz * t.S;
+      path.moveTo(sx - half, sy); path.lineTo(sx + half, sy);
+      continue;
+    }
     for (let v = i * per; v < (i + 1) * per; v++) {
       const lx = pts[4 * v], ly = pts[4 * v + 1], sx = (lx * t.cr - ly * t.sr) * t.S, sy = -pts[4 * v + 2] * t.S;
       if (v > i * per && pts[4 * v - 1] === 1 && ring[v - 1] === ring[v]) path.lineTo(sx, sy); else path.moveTo(sx, sy);
@@ -4086,14 +4121,37 @@ function drawXZ(vis, p, F) {
   curCam = cam;
   try { drawXZWith(vis, p, F, cam); } finally { curCam = c0; }
 }
+// A cell's side view kept as a bitmap (2026-11-29): its strokes (microtubules per depth slice, pores per slice and
+// colour, the nucleus, the cell body) are rasterized again only when something they depend on changes -- the zoom,
+// the rotation, the part of the cell within the view's depth, the Z clip, a style, what has loaded. A pan, and the
+// redraw every live frame asks for, then blit one image per cell (at the default zoom the strokes were ~150 ms of
+// GPU work a frame for ~25 cells). The image is the cell centred at a whole pixel: drawn up to half a pixel from
+// where the strokes would land. At most XZ_BM_CELL_PX per cell (a larger one is stroked as before) and XZ_BM_ALL_PX
+// in all (the least recently used go).
+const XZ_BM_CELL_PX = 1.2e6, XZ_BM_ALL_PX = 16e6, XZ_BM_ZOOM = 2.5, XZ_MOVE_Y_UM = 3;
+const xzBitmaps = new Map();   // 'x,y|tag' -> { key, cv, used, mts, npcs, nuc }
+let xzBitmapFrame = 0;
+const xzBitmapStats = self.iscXzBitmapStats = { hit: 0, miss: 0, direct: 0, why: '' };   // (for the draw bench)
+function xzBitmapTrim() {
+  let total = 0;
+  for (const r of xzBitmaps.values()) total += r.cv.width * r.cv.height;
+  if (total <= XZ_BM_ALL_PX) return;
+  for (const [k, r] of [...xzBitmaps.entries()].sort((a, b) => a[1].used - b[1].used)) {
+    if (total <= XZ_BM_ALL_PX || r.used === xzBitmapFrame) break;
+    total -= r.cv.width * r.cv.height;
+    xzBitmaps.delete(k);
+  }
+}
 function drawXZWith(vis, p, F, cam) {
-  const g = ctxXZ, W = cvXZ.width, H = cvXZ.height, dpr = devicePixelRatio, S = cam.S;
+  let g = ctxXZ;
+  const W = cvXZ.width, H = cvXZ.height, dpr = devicePixelRatio, S = cam.S;
   const z0 = H - XZ_FLOOR_PX * dpr, X = u => W / 2 + u * S, Y = z => z0 - z * S;
   // the view's turned-y range at z = 0 (as renderFrame computes it), relative to the pivot
   const halfH = cam.halfV(), y0 = -halfH, y1 = halfH;
   const zc = F.zc, clipped = zc[0] > -1e29 || zc[1] < 1e29;
   xzDeadline = !frameExact && (performance.now() < interactingUntil || animPlaying) ? performance.now() + XZ_BUDGET_MS : Infinity;
   g.clearRect(0, 0, W, H);
+  xzBitmapFrame++;
   // z grid: a 1-2-5 step at least ~26 CSS px apart
   let step = 0.1;
   // (closer, down to ~13 px, when the panel is short, so at least two z lines show)
@@ -4117,12 +4175,34 @@ function drawXZWith(vis, p, F, cam) {
     g.restore();
     g.save(); g.beginPath(); g.rect(0, bandTop, W, bandBot - bandTop); g.clip();
   }
+  // what every cell's side view depends on besides the cell (the bitmaps' key)
+  // (hoisted: the dimmed pass of a Z clip runs above)
+  var styleKey;
+  function xzStyleKey() {
+    if (styleKey) return styleKey;
+    const Zs = F.Z;
+    let h = 2166136261;
+    const u = new Uint32Array(Zs.st.buffer, Zs.st.byteOffset, Zs.st.byteLength >> 2);
+    for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    for (let i = 0; i < Zs.n.length; i++) h = Math.imul(h ^ (Zs.n[i] > 0 ? i + 1 : 0), 16777619);
+    const sel = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+    const mtL = Zs.layer[K['mt.lines']] || {};
+    return (styleKey = [h >>> 0, sel('mtMap'), sel('npcMap'), sel('laminMap'), sel('nucMap'), mtL.width || 0, p.mtLineWidth, F.pxScale,
+      p.npcRadiusNm, p.npcRingSepNm, p.npcCornerSpreadNm, dpr, H, z0].join('|'));
+  }
+  const xzMoving = performance.now() < interactingUntil;
   cellsPass(zc, '', 1);
+  xzBitmapTrim();
   function cellsPass(zc, tagp, dim) {
   for (const cf0 of order) {
     const cf = dim === 1 ? cf0 : Object.assign({}, cf0, { alpha: cf0.alpha * dim });
     const { cell: c, asset } = cf, t = cellXform(c);
-    const yl = y0 - t.oy, yh = y1 - t.oy;
+    // (while the view moves, the part of the cell within the view's depth in steps of XZ_MOVE_Y_UM, outwards: a pan
+    // along y or a zoom then keeps a cell's paths and bitmap for a while -- as the rotation's XZ_TURN_Q; exact at rest)
+    const yl = xzMoving ? Math.floor((y0 - t.oy) / XZ_MOVE_Y_UM) * XZ_MOVE_Y_UM : y0 - t.oy;
+    const yh = xzMoving ? Math.ceil((y1 - t.oy) / XZ_MOVE_Y_UM) * XZ_MOVE_Y_UM : y1 - t.oy;
+    const y0c = yl + t.oy, y1c = yh + t.oy;
+    const drawCell = () => {
     const kMt = K['mt.lines'], kNpc = K['npc.lines'], kNuc = K['nucleus.surface'], kCyto = K['cyto.surface'], kOut = K['cyto.outline'];
     const mts = on(kMt, cf) && asset.mts, npcs = on(kNpc, cf) && asset.npcs;
     const nucY = c.nucOffX * t.sr + c.nucOffY * t.cr;   // the nucleus centre's turned y - the cell centre's
@@ -4155,7 +4235,7 @@ function drawXZWith(vis, p, F, cam) {
     };
     const drawNucleus = () => {
     if (on(kNuc, cf)) {
-      const sec = nucXZSections(c, asset.entry, t, y0, y1), nucCss = slotCss(F, kNuc * IV, cf.alpha, null);
+      const sec = nucXZSections(c, asset.entry, t, y0c, y1c), nucCss = slotCss(F, kNuc * IV, cf.alpha, null);
       const nStops = nucScale(els.nucMap.value);
       let nz0 = Infinity, nz1 = -Infinity;
       for (const q of sec) { nz0 = Math.min(nz0, q.zl, q.zr); nz1 = Math.max(nz1, q.zl, q.zr); }
@@ -4187,7 +4267,7 @@ function drawXZWith(vis, p, F, cam) {
     // far to near: each slice's microtubules, then its pores; the nucleus where the slices pass its centre
     const slabIds = [...new Set([...mtSlabs.map(e => e.i), ...npcSlabs.keys()])].sort((a, b) => a - b);
     const mtBy = new Map(mtSlabs.map(e => [e.i, e.path]));
-    const nucSlab = Math.floor(nucY / XZ_SLAB_UM);
+    const nucSlab = Math.floor(nucY / xzSlabUm(t.S));
     let nucDone = false;
     for (const k of slabIds) {
       if (!nucDone && k > nucSlab) { drawNucleus(); nucDone = true; }
@@ -4199,7 +4279,7 @@ function drawXZWith(vis, p, F, cam) {
     if (!nucDone) drawNucleus();
     const kLam = K['lamin.surface'];
     if (on(kLam, cf)) {   // the lamina's surface: the nuclear envelope's outline in the view's turned-y range, filled
-      const sec = nucXZSections(c, asset.entry, t, y0, y1);
+      const sec = nucXZSections(c, asset.entry, t, y0c, y1c);
       if (sec.length) {
         const css = slotCss(F, kLam * IV, cf.alpha, null), path = new Path2D();
         path.moveTo(X(sec[0].xl), Y(sec[0].zl));
@@ -4242,6 +4322,48 @@ function drawXZWith(vis, p, F, cam) {
       }
     }
     g.globalAlpha = 1;
+    };
+    // the cell's bitmap: taken when nothing it shows has changed, else drawn into and kept
+    const R = c.rOuter + 1, wPx = Math.ceil(2 * R * S) + 8;
+    if (frameExact || typeof OffscreenCanvas === 'undefined' || wPx > 8192 || wPx * H > XZ_BM_CELL_PX || wPx < 1 || H < 1) { xzBitmapStats.direct++; drawCell(); continue; }
+    // (a view depth that holds the whole cell: the same picture wherever its edges are)
+    const key = [xzStyleKey(), dim, t.cr, t.sr, yl <= -R ? 'a' : yl, yh >= R ? 'a' : yh, zc[0], zc[1], cf.alpha, cf.hide, c.height].join('|');
+    const id = c.x + ',' + c.y + '|' + tagp, bx = Math.round(t.ox - wPx / 2);
+    let rec = xzBitmaps.get(id);
+    const same = rec && rec.key === key && rec.mts === asset.mts && rec.npcs === asset.npcs && rec.nuc === asset.entry.nuc;
+    // While the view moves (a wheel zoom, a pinch): the bitmap of another zoom, within XZ_BM_ZOOM of this one, drawn
+    // scaled about the floor line -- every step of a zoom made every cell's bitmap again; at rest they are made
+    // exactly (the frame that follows the gesture).
+    // Past the moving frame's budget (xzLate: the paths would be the last frame's anyway): the cell's last bitmap,
+    // whatever it shows, and a redraw asked for.
+    const lateOld = !same && rec && rec.S > 0 && rec.cv.height === H && xzMoving && xzLate();
+    if ((same || lateOld) && xzMoving && (rec.S !== S || lateOld) && rec.S > 0 && S / rec.S < XZ_BM_ZOOM && rec.S / S < XZ_BM_ZOOM) {
+      const f = S / rec.S, w0 = rec.cv.width;
+      xzBitmapStats.hit++;
+      rec.used = xzBitmapFrame;
+      g.globalAlpha = 1;
+      g.drawImage(rec.cv, t.ox - w0 / 2 * f, z0 - z0 * f, w0 * f, H * f);
+      continue;
+    }
+    // (a bitmap made while the view moved has the moving view's coarser microtubules: not taken at rest)
+    if (!(same && rec.S === S && rec.npcW === F.npcW && (xzMoving || !rec.moving))) {
+      xzBitmapStats.miss++; xzBitmapStats.why = !rec ? 'new' : rec.key !== key ? (rec.key ? 'key' : 'late') : rec.S !== S ? 'zoom' : 'asset';
+      if (!rec) xzBitmaps.set(id, rec = { cv: new OffscreenCanvas(wPx, H) });
+      if (rec.cv.width !== wPx || rec.cv.height !== H) { rec.cv.width = wPx; rec.cv.height = H; }
+      const gb = rec.cv.getContext('2d');
+      gb.setTransform(1, 0, 0, 1, 0, 0); gb.clearRect(0, 0, wPx, H);
+      gb.translate(wPx / 2 - t.ox, 0);
+      g = gb;
+      try { drawCell(); } finally { g = ctxXZ; gb.setTransform(1, 0, 0, 1, 0, 0); }
+      // (past the frame's budget the paths may be the last frame's: not kept as this key's)
+      rec.key = performance.now() > xzDeadline ? null : key;
+      rec.S = S; rec.npcW = F.npcW; rec.moving = xzMoving;
+      rec.mts = asset.mts; rec.npcs = asset.npcs; rec.nuc = asset.entry.nuc;
+    }
+    else xzBitmapStats.hit++;
+    rec.used = xzBitmapFrame;
+    g.globalAlpha = 1;
+    g.drawImage(rec.cv, bx, 0);
   }
   }
   if (clipped) {
