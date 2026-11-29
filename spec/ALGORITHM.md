@@ -1946,3 +1946,37 @@ the top of that section. Full-network labeling can reach millions of points, so 
 microtubules, dyes/blinks, dummy XY stage). **While that file exists, update it in the same commit as
 any change to the core that it describes** (hash channels, defaults, geometry, dye model, function
 names), and re-freeze the golden vectors deliberately (`node tests/parity/golden.mjs --freeze <isc_parity>`).
+
+## The light history under BFP maps: footprints kept (2026-11-29)
+
+Under BFP maps (CSLM, a light sheet, ring TIRF, any maps) a light's chapter has ~25 components, the cycle mean's
+planes, each a footprint (the plane's values on the chapter's 0.25 um lattice about the pose) with a tent in z; and a
+focus on another 0.1 um step is another chapter (the planes are the focus's). A live focus scrub or stage move in
+CSLM made all of it again per step: ~170 ms of footprints per focus step, 25 more terms in every later map per focus
+ever visited, 1-4 s pauses when 8 records of 943 x 943 nodes x 25 planes were merged, ~270 MB kept per focus. What
+is done now, every part the same numbers as before (golden scenes bit for bit):
+
+- **A footprint is kept** per light object, plane and pose (`FootprintMemo`, weak on the light): the planes are kept
+  relative to the focus, so a focus step finds them all.
+- **It is cut** to the box of the nodes above `kLightReach` (1e-4) of its peak, the rule every footprint has; a maps'
+  plane was made over the light's whole window (the scan cone's tails over 236 um about a 13 um field).
+- **A chapter's grid holds it as footprint x weight** (`SparseGrid::held`, at most 4, then into the chunks), not as a
+  copy per record.
+- **A place a whole number of lattice steps from another takes that footprint moved by the nodes between.** The
+  footprint is made at the place within half a step of the origin (rounded to 1e-9 um), so its numbers do not
+  depend on which place asked first. **A place elsewhere on the step** evaluates the plane only where it reached
+  before, plus 3 nodes (`FootprintExtentMemo`); a box that comes out at that edge is made over the whole window.
+- **A closed chapter folds into an earlier one of the same light** when every chapter between has the same kinetic
+  env (`FoldEqualChapters`), and **a map's DOSE and bleach fields take one term per footprint** for every chapter
+  that shares it: sum_c w_c F_k(x, y) d_ck(z) = F_k(x, y) x sum_c w_c d_ck(z), the depth tables being samples on one
+  grid (`kLightDepthStepUm` from 0) read linearly -- so a map does not grow with the foci visited.
+- **A term's depth factor is read first** (`ClockMapView::Term`, `SliceAt`, `EvalRow`): a term that is 0 at a height
+  adds nothing, and a row of map entries reads a term's depth factor and grid rows once.
+
+**Considered and left out (the user's decision, 2026-11-29): the pose of a maps' record snapped to the lattice.**
+A record's pose is kept to 25 nm, so a stage place is one of 100 offsets within the 0.25 um lattice step; each new
+offset makes the 25 planes once (~0.9 s on one thread at 256 px with a 25 um scan), a repeated one nothing. Kept to
+the lattice (0.25 um) instead, every place would take the footprints it has. It would not bring back steps in the
+dose -- the footprint stays the same smooth shape, read bilinearly; it would lie up to 125 nm from where the beam
+was, which shows only at a scan field's bleached edge -- but it gives up the exact place for good where the cost is
+paid a bounded number of times. Do not add it without asking.

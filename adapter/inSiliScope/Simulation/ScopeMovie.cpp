@@ -3246,12 +3246,84 @@ struct MovieCache
    // sites query per column rect and dyeVersion): z in [zLo, zHi) and the rect as the core's ForEachDye filters, so a
    // count = Density3d's with one bin. The boxes' heights follow the focus, so a count per box (as until 2026-10-14)
    // missed at every focus step: 37-65 ms of each z step of a live WideField scrub. -1 on a core failure.
+   // (2026-11-29: a moved column is its kept one's heights plus the strips entered less the strips left, each a
+   // sorted piece shared with the columns it came from -- the heights are z + add - rem as a multiset --, not a new
+   // list merged from the whole old one: that merge, of ~3 M heights per structure, was most of the dye count of a
+   // stage move in the viewer. Past kColumnPieces pieces they are merged in, once.)
+   using Heights = std::shared_ptr<const std::vector<double>>;
    struct SlabColumn
    {
       double rect[4];
       uint64_t version = 0;
-      std::vector<std::vector<double>> z;   // per structure, sorted
+      std::vector<Heights> z;                       // per structure, sorted (null: none)
+      std::vector<std::vector<Heights>> add, rem;   // per structure: sorted pieces
+      // The heights of structure s below t / at or below t.
+      template <class Bound>
+      size_t Count(size_t s, double t, Bound bound) const
+      {
+         size_t n = 0;
+         if (s < z.size() && z[s])
+            n += static_cast<size_t>(bound(z[s]->begin(), z[s]->end(), t) - z[s]->begin());
+         if (s < add.size())
+            for (const Heights& v : add[s])
+               n += static_cast<size_t>(bound(v->begin(), v->end(), t) - v->begin());
+         if (s < rem.size())
+            for (const Heights& v : rem[s])
+               n -= static_cast<size_t>(bound(v->begin(), v->end(), t) - v->begin());
+         return n;
+      }
+      size_t Below(size_t s, double t) const
+      {
+         return Count(s, t, [](std::vector<double>::const_iterator a, std::vector<double>::const_iterator b, double v) {
+            return std::lower_bound(a, b, v);
+         });
+      }
+      size_t AtOrBelow(size_t s, double t) const
+      {
+         return Count(s, t, [](std::vector<double>::const_iterator a, std::vector<double>::const_iterator b, double v) {
+            return std::upper_bound(a, b, v);
+         });
+      }
+      bool Plain(size_t s) const { return (s >= add.size() || add[s].empty()) && (s >= rem.size() || rem[s].empty()); }
    };
+   static constexpr size_t kColumnPieces = 24;
+   // Structure s's pieces merged into its heights: the old list less each height left (once), merged with those
+   // entered. False when a height left is not in the list (the column is then made anew).
+   static bool CompactColumn(SlabColumn& c, size_t s)
+   {
+      static const std::vector<double> none;
+      const std::vector<double>& old = s < c.z.size() && c.z[s] ? *c.z[s] : none;
+      std::vector<double> a, r;
+      for (const Heights& v : c.add[s])
+         a.insert(a.end(), v->begin(), v->end());
+      for (const Heights& v : c.rem[s])
+         r.insert(r.end(), v->begin(), v->end());
+      std::sort(a.begin(), a.end());
+      std::sort(r.begin(), r.end());
+      // old and the entered merged, less each height left once (one that entered since the old list was made too).
+      std::vector<double> all(old.size() + a.size());
+      std::merge(old.begin(), old.end(), a.begin(), a.end(), all.begin());
+      std::vector<double> kept;
+      kept.reserve(all.size());
+      size_t j = 0;
+      for (double v : all)
+      {
+         if (j < r.size() && r[j] == v)
+         {
+            ++j;
+            continue;
+         }
+         if (j < r.size() && r[j] < v)
+            return false;
+         kept.push_back(v);
+      }
+      if (j != r.size())
+         return false;
+      c.z[s] = std::make_shared<const std::vector<double>>(std::move(kept));
+      c.add[s].clear();
+      c.rem[s].clear();
+      return true;
+   }
    std::vector<SlabColumn> slabColumns;
    static constexpr size_t kSlabColumns = 4;
    static constexpr double kSlabStripUm = 4;
@@ -3278,6 +3350,7 @@ struct MovieCache
       const int strips = std::max(1, static_cast<int>(std::ceil((x1 - x0) / kSlabStripUm)));
       auto edge = [&](int k) { return k == 0 ? x0 : k == strips ? x1 : x0 + (x1 - x0) * k / strips; };
       std::vector<double> rows;
+      std::vector<std::vector<double>> zs;
       for (int k = 0; k < strips; ++k)
       {
          if (!source.Sites(edge(k), y0, edge(k + 1), y1, -inf, inf, rows))
@@ -3285,13 +3358,19 @@ struct MovieCache
          for (size_t i = 0; i + ISC_SITE_STRIDE <= rows.size(); i += ISC_SITE_STRIDE)
          {
             const size_t s = static_cast<size_t>(rows[i + 4]);
-            if (s >= c.z.size())
-               c.z.resize(s + 1);
-            c.z[s].push_back(rows[i + 2]);
+            if (s >= zs.size())
+               zs.resize(s + 1);
+            zs[s].push_back(rows[i + 2]);
          }
       }
-      for (std::vector<double>& v : c.z)
+      c.z.clear();
+      for (std::vector<double>& v : zs)
+      {
          SortHeights(v);
+         c.z.push_back(std::make_shared<const std::vector<double>>(std::move(v)));
+      }
+      c.add.assign(c.z.size(), {});
+      c.rem.assign(c.z.size(), {});
       if (slabColumns.size() >= kSlabColumns)
          slabColumns.erase(slabColumns.begin());
       slabColumns.push_back(std::move(c));
@@ -3370,44 +3449,32 @@ struct MovieCache
            take(x0, y1, x1, cy1, rem);
       if (!ok)
          return false;
+      // The kept column's heights and pieces (shared), plus this move's strips as pieces.
       const size_t ns = std::max({ best->z.size(), add.size(), rem.size() });
-      c.z.assign(ns, {});
+      c.z = best->z;
+      c.add = best->add;
+      c.rem = best->rem;
+      c.z.resize(ns);
+      c.add.resize(ns);
+      c.rem.resize(ns);
       for (size_t st = 0; st < ns; ++st)
       {
-         static const std::vector<double> none;
-         const std::vector<double>& old = st < best->z.size() ? best->z[st] : none;
-         std::vector<double> a = st < add.size() ? std::move(add[st]) : std::vector<double>();
-         std::vector<double> r = st < rem.size() ? std::move(rem[st]) : std::vector<double>();
-         std::sort(a.begin(), a.end());
-         std::sort(r.begin(), r.end());
-         // old less r (each removed height once), merged with a
-         std::vector<double> kept;
-         kept.reserve(old.size() + a.size());
-         size_t j = 0;
-         for (double v : old)
+         if (st < add.size() && !add[st].empty())
          {
-            if (j < r.size() && r[j] == v)
-            {
-               ++j;
-               continue;
-            }
-            if (j < r.size() && r[j] < v)
-            {
-               TimingLog("fl.column-anew.lacks", 0.0);
-               return false;   // (a height left that the column lacks: make the column anew)
-            }
-            kept.push_back(v);
+            std::sort(add[st].begin(), add[st].end());
+            c.add[st].push_back(std::make_shared<const std::vector<double>>(std::move(add[st])));
          }
-         if (j != r.size())
+         if (st < rem.size() && !rem[st].empty())
          {
-            TimingLog("fl.column-anew.tail", 0.0);
-            return false;
+            std::sort(rem[st].begin(), rem[st].end());
+            c.rem[st].push_back(std::make_shared<const std::vector<double>>(std::move(rem[st])));
          }
-         c.z[st].resize(kept.size() + a.size());
-         std::merge(kept.begin(), kept.end(), a.begin(), a.end(), c.z[st].begin());
+         if (c.add[st].size() + c.rem[st].size() > kColumnPieces && !CompactColumn(c, st))
+         {
+            TimingLog("fl.column-anew.lacks", 0.0);
+            return false;   // (a height left that the column lacks: make the column anew)
+         }
       }
-      while (!c.z.empty() && c.z.back().empty() && c.z.size() > best->z.size())
-         c.z.pop_back();
       return true;
    }
    // A rect without a column is counted by the core (Density3d, one bin: the same count), the box's count kept; asked
@@ -3464,10 +3531,7 @@ struct MovieCache
       long n = 0;
       for (size_t s = 0; s < col->z.size(); ++s)
          if ((mask >> s) & 1)
-         {
-            const std::vector<double>& v = col->z[s];
-            n += static_cast<long>(std::lower_bound(v.begin(), v.end(), zHi) - std::lower_bound(v.begin(), v.end(), zLo));
-         }
+            n += static_cast<long>(col->Below(s, zHi)) - static_cast<long>(col->Below(s, zLo));
       return n;
    }
    // The heights of structure s's dyes in [zLo, zHi) of the column at K quantiles ((k + 1/2) / K; none without dyes).
@@ -3480,11 +3544,38 @@ struct MovieCache
          return false;
       if (s < 0 || static_cast<size_t>(s) >= col->z.size())
          return true;
-      const std::vector<double>& v = col->z[static_cast<size_t>(s)];
-      const size_t lo = static_cast<size_t>(std::lower_bound(v.begin(), v.end(), zLo) - v.begin());
-      const size_t hi = static_cast<size_t>(std::lower_bound(v.begin(), v.end(), zHi) - v.begin());
+      const size_t ss = static_cast<size_t>(s);
+      const size_t lo = col->Below(ss, zLo), hi = col->Below(ss, zHi);
+      if (col->Plain(ss))
+      {
+         for (int k = 0; hi > lo && k < K; ++k)
+            out.push_back((*col->z[ss])[lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo))]);
+         return true;
+      }
+      // With pieces: the height of rank m among all (0-based) = the smallest height with more than m at or below it,
+      // by bisection over the doubles in order (their bits, sign folded), as the dye index's quantiles.
+      auto key = [](double v) {
+         uint64_t b;
+         std::memcpy(&b, &v, sizeof b);
+         return (b >> 63) ? ~b : b | (uint64_t(1) << 63);
+      };
+      auto value = [](uint64_t q) {
+         const uint64_t b = (q >> 63) ? q & ~(uint64_t(1) << 63) : ~q;
+         double v;
+         std::memcpy(&v, &b, sizeof v);
+         return v;
+      };
       for (int k = 0; hi > lo && k < K; ++k)
-         out.push_back(v[lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo))]);
+      {
+         const size_t m = lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo));
+         uint64_t a = key(zLo) - 1, b = key(zHi);
+         while (b - a > 1)
+         {
+            const uint64_t mid = a + (b - a) / 2;
+            (col->AtOrBelow(ss, value(mid)) > m ? b : a) = mid;
+         }
+         out.push_back(value(b));
+      }
       return true;
    }
 #endif
