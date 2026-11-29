@@ -208,6 +208,48 @@ class Served:
             self.p.kill()
 
 
+def timing_lines(lines):
+    """-> [[phase, seconds, extra]] of the engine's ISC_TIMING lines"""
+    out = []
+    for l in lines:
+        m = re.match(r"ISC_TIMING (\S.*?)\s+(-?[\d.]+) s(?:\s+(.*))?$", l.strip())
+        if m:
+            out.append([m.group(1), float(m.group(2)), m.group(3) or ""])
+    return out
+
+
+def profile(cases, bins, path):
+    """Where the time goes: every case alone on all cores with ISC_TIMING=1, the camera's frames only (no photon
+    pass). A movie twice in one served cli: cold (the world, the PSF kernel, every cache made) and warm (the same
+    movie again). A live case once, with its ms per frame. Not a test: writes the phases as JSON."""
+    env = dict(os.environ, ISC_TIMING="1")
+    env.pop("ISC_THREADS", None)
+    tmp = tempfile.mkdtemp(prefix="isc_prof_")
+    res = {}
+    for c in cases:
+        t0 = time.perf_counter()
+        if c["kind"] == "live":
+            spec = c["spec"]
+            args = [str(bins["live"]), "--frames", str(spec["frames"])] + c.get("live", []) +                    [f"{k}={v}" for k, v in spec.items() if k != "frames"]
+            r = subprocess.run(args, capture_output=True, text=True, env=env)
+            ms = [float(m.group(1)) for m in re.finditer(r"frame +\d+ +([\d.]+) ms", r.stdout)]
+            res[c["name"]] = {"kind": "live", "wall": time.perf_counter() - t0, "frame_ms": ms,
+                              "phases": timing_lines(r.stderr.splitlines())}
+        else:
+            sv = Served(str(bins["cli"]), env)
+            runs = []
+            for k in range(2):
+                t1 = time.perf_counter()
+                code, lines = sv.run(["--out", str(Path(tmp) / "m.tif")] + spec_args(c["spec"]))
+                runs.append({"wall": time.perf_counter() - t1, "phases": timing_lines(lines), "code": code})
+            sv.close()
+            res[c["name"]] = {"kind": "movie", "cold": runs[0], "warm": runs[1]}
+        print(f"  {c['name']:<34} {time.perf_counter() - t0:6.2f} s", flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    Path(path).write_text(json.dumps(res), encoding="utf-8")
+    print(f"{path}: {len(res)} cases")
+
+
 def read_drift(path):
     if not path.exists():
         return None
@@ -315,6 +357,7 @@ def main():
     ap.add_argument("--cold", action="store_true")
     ap.add_argument("--jobs", type=int, default=4, help="served cli processes side by side (default 4)")
     ap.add_argument("--tol", type=float, default=1e-3)
+    ap.add_argument("--profile", metavar="FILE", help="time every case's phases (ISC_TIMING) into FILE; no compare")
     ap.add_argument("--bin", default=str(ROOT / "build/msvc/cli/Release"))
     a = ap.parse_args()
     if a.make_cases:
@@ -325,6 +368,9 @@ def main():
     if a.only:
         keys = a.only.split(",")
         cases = [c for c in cases if any(k in c["name"] for k in keys)]
+    if a.profile:
+        profile(cases, bins, a.profile)
+        return 0
     REF.mkdir(exist_ok=True)
     env = dict(os.environ)
     env.setdefault("ISC_THREADS", str(max(1, (os.cpu_count() or 4) // a.jobs)))
