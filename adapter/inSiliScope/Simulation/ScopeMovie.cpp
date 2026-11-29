@@ -8314,8 +8314,12 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    const bool shaped = opt.illumField && opt.illumField->size() == n;
    if (shaped)
       blinkInto.illumField = opt.illumField;
-#if defined(__EMSCRIPTEN__)
+#if !ISC_PARALLEL_THREADS
    const long cores = 1;
+#elif defined(__EMSCRIPTEN__)
+   // (the viewer's threaded module, 2026-11-29: a live frame's blinks in bands of rows on its threads, as natively;
+   // the same pixels -- it splatted them on one)
+   const long cores = std::max(1L, static_cast<long>(HardwareThreads()));
 #else
    const long cores = std::max(1L, static_cast<long>(std::thread::hardware_concurrency()));
 #endif
