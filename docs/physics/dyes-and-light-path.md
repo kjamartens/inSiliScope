@@ -372,8 +372,24 @@ unswept rows are therefore dark, without the out-of-focus glow the open camera s
 scan's long-run mean.
 
 **Limits:** the pinhole should be small next to the scan field (the model takes the scan's coverage over a
-pinhole-sized disk); beads draw no far halo under a pinhole; a re-scan factor other than 1, a point detector (PMT)
-and the GPU are not modelled yet.
+pinhole-sized disk); beads draw no far halo under a pinhole; a point detector (PMT) and the GPU are not modelled yet.
+
+### Re-scan magnification
+
+`cslm-rescan` M (MM `EmissionPath.RescanMagnification`; the viewer's Re-scan magnification; Advanced, 0.25–5,
+default 1) re-scans the light that passes the pinhole onto the camera at M times the spot's travel: the sweep factor
+of re-scan confocal microscopy [[deluca2013](../references.md#deluca2013)]. Light that passes the pinhole at p from
+the spot's centre lands at M × (the spot's place) + p, so the camera sees the sample M times larger and a dye at x
+gives, in the sample's units,
+
+\[ K(\mathbf u) = \int_{|\mathbf p| < a} h_{ex}(\mathbf u - \mathbf p / M)\; h_{em}\big(\mathbf u + (1 - 1/M)\,\mathbf p\big)\,d^2p , \]
+
+De Luca et al.'s re-scan PSF. At M = 1 it is the plain pinhole above. At M = 2 the image is about √2 sharper than at
+M = 1 for a pinhole of an Airy unit or more (they measured 245 → 170 nm at 2 AU); for a pinhole near zero M changes
+nothing. The light that passes is the same at any M, only placed differently. The pixel size in the sample (`pixel-nm`)
+is the optics' divided by M: Micro-Manager's `Camera.PixelSizeNm` and the viewer's pixel size follow it, and the camera's
+field in the sample shrinks by M. The engine builds K by a quadrature over the pinhole's disk, each kernel plane scaled
+to the M = 1 light (exact), in one to a few seconds per movie.
 
 <!-- fig:cslm-pinhole -->
 

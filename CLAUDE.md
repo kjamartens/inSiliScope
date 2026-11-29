@@ -975,7 +975,14 @@ the pinhole is small next to the field (a 30 AU one wider than the field is not)
 ms. Setup JSON `excitation.pinhole_au`, `labels[].pinhole_um` (the cli's too, + `detected_nm`). The Channel preset
 **CSLM** (`gen_mm_configs.py` `CSLM_*`: WideField labels, 127.5 ms = one whole scan of the defaults' raster over 25 um;
 Advanced+ `ScanFieldUm` 25, `PinholeAU` 1) = the viewer's Mode CSLM. Checks: ctest `cslm` `Pinhole` / `Movies` (~5 s);
-figure `cslm-pinhole`; gallery `cslm-pinhole` (the `cslm` / `cslm-band` entries pin 0).
+figure `cslm-pinhole`; gallery `cslm-pinhole` (the `cslm` / `cslm-band` entries pin 0). **Re-scan magnification** (2026-11-29,
+the user's idea; 0.25..5, default 1): `cslm-rescan` / MM `EmissionPath.RescanMagnification` / viewer `mv_cslm-rescan`
+(Advanced): the light through the pinhole lands at M x the spot's travel, K(u) = int_disk h_ex(u - p/M) h_em(u + (1 -
+1/M) p) dp (M 2: ~sqrt 2 sharper, the same light); `pixel-nm` stays the sample's pixel, so MM (`SceneState::PixelSizeNm`)
+and the viewer (`rescanMag()`, mm_config_ui.js) divide the optics' pixel by M under CSLM with a pinhole; the sweep map's
+disk a / M; `PinholeKernel`'s M != 1 ring quadrature near focus (planes whose spot is under 8 a wide, a box of 3 w + a; the M = 1
+formula elsewhere), scaled per plane to the M = 1 sum (exact); one thread 10 s for the default 7 um kernel at 48.7 nm.
+ctest `cslm` `Rescan`.
 
 **Exact light history (2026-10-15/16, core ABI 14, spec/ALGORITHM.md "Exact light history", spec/PORT.md 23; branch
 `claude/exact-dose`):** every dye of every consumer reads its kinetics at the dose at its own (x, y, z), smooth in all

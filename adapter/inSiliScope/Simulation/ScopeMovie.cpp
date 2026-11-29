@@ -319,6 +319,7 @@ const OptionTable& Options()
          { "cslm-flyback-us", 10, "Lasers.ScanFlybackUs: the CSLM type's line flyback, us, the spot dark (estimate)" },
          { "cslm-fill", 1, "Lasers.ScanFill: the CSLM type's pupil fill: the excitation NA is this x the objective's NA (angles past the critical angle of the medium dropped)" },
          { "cslm-pinhole-au", 1, "EmissionPath.PinholeAU: the CSLM type's confocal pinhole, Airy units (1 AU = 1.22 lambda_em / NA across, in the sample) in front of the camera, descanned and re-scanned at the same place (spec/ALGORITHM.md \"CSLM pinhole\"): the out-of-focus fluorescence is rejected; 0 = no pinhole (the camera takes all the light the scan excites). Only under CSLM" },
+         { "cslm-rescan", 1, "EmissionPath.RescanMagnification: the CSLM pinhole's re-scan magnification M (0.25..5; spec/ALGORITHM.md \"CSLM pinhole\"): the light through the pinhole is re-scanned onto the camera M times as far as the spot moves, so a dye's image is sharper (M 2: ~sqrt 2, re-scan confocal) and M times larger; 1 = the image where it came from. The pixel size (pixel-nm) is the sample's: Micro-Manager and the viewer divide the optics' by M. Only under CSLM with a pinhole" },
          { "frame0", 0, "the movie's first frame's index in the sample's frame sequence (the frame program: a live producer passes its running counter here; a stack starts at 0). Not a user setting" },
          { "chamber-height-um", 100, "Lasers.ChamberHeightUm: depth of the imager solution over the coverslip (estimate: a tape/flow chamber), um; the DNA-PAINT free-imager background is its column integral of the excitation (epi: all of it; HILO: the sheet; TIRF: ~ the penetration depth)" },
          { "ex-filter", idx(ExcitationFilterIds(), DefaultExcitationFilter()), "ExcitationFilter: laser clean-up filter in front of the dichroic; each laser line is scaled by its transmission there (names accepted)" },
@@ -2164,12 +2165,23 @@ double ScopePinholeRadiusUm(const ScopeSpec& spec, double lambdaNm)
    return 0.5 * au * 1.22 * lambdaNm / 1000.0 / std::max(1e-6, ScopeSpecGet(spec, "na"));
 }
 
+double ScopeRescan(const ScopeSpec& spec)
+{
+   if (!(ScopePinholeRadiusUm(spec, 600) > 0))
+      return 1.0;
+   return std::min(5.0, std::max(0.25, ScopeSpecGet(spec, "cslm-rescan")));
+}
+
 // A kernel stack seen through the pinhole: each plane (defocus dz) x sum over the scan's lines of the line's share x
 // the pass P_l(r, |dz|) (FocusedSpot::PinholePassProfile), r the sample's distance from the emitter; a plane's sum is
 // then the light the pinhole passes from a dye that far from the focus (< 1). Memoised (the base's serial, the radius,
-// the weights, the scan light).
+// the weights, the scan light, the re-scan).
+// With a re-scan magnification M != 1 (cslm-rescan, 2026-11-29; spec/ALGORITHM.md "CSLM pinhole", re-scan): the light
+// passing the pinhole at p (sample units, from the spot) reaches the camera at M s + p, s the spot's place; in the
+// sample's units on the camera (the pixel size / M) a dye's image is K(u) = int_{|p| < a} h_ex(u - p / M) h_em(u +
+// (1 - 1/M) p) dp (M = 1: h_em(u) P(u), the plain pinhole), made by a quadrature over the disk (rings).
 PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light, double aUm,
-                             const ExcitationShares& shares, double pixelNm)
+                             const ExcitationShares& shares, double pixelNm, double rescan = 1.0)
 {
    const ScanLight* sc = light ? light->Scan() : nullptr;
    if (!base.valid || !sc || !(aUm > 0) || base.Planes().empty())
@@ -2192,13 +2204,15 @@ PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<c
       std::vector<double> w;
       std::shared_ptr<const BfpLight> light;
       PsfKernelCache kernel;
+      double rescan = 1.0;
    };
    static std::mutex mu;
    static std::list<Entry> memo;
    {
       std::lock_guard<std::mutex> lk(mu);
       for (auto it = memo.begin(); it != memo.end(); ++it)
-         if (it->serial == base.Serial() && it->a == aUm && it->pixelNm == pixelNm && it->w == w && it->light == light)
+         if (it->serial == base.Serial() && it->a == aUm && it->pixelNm == pixelNm && it->w == w && it->light == light &&
+             it->rescan == rescan)
          {
             memo.splice(memo.begin(), memo, it);
             return it->kernel;
@@ -2212,9 +2226,12 @@ PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<c
    PsfKernelPlanes d;
    d.planes = base.Planes();
    const int nz = static_cast<int>(d.planes.size());
-   ParallelFor(static_cast<unsigned>(nz), [&](unsigned iz) {
-      const double dz = std::fabs((static_cast<int>(iz) - nz / 2) * base.zStepNm / 1000.0);
-      std::vector<double> P(static_cast<size_t>(nr), 0.0), one;
+   const double M = rescan;
+   // The M = 1 pass of plane iz: P(r) on steps dr (the lines' shares).
+   auto passOf = [&](int iz, std::vector<double>& P) {
+      const double dz = std::fabs((iz - nz / 2) * base.zStepNm / 1000.0);
+      std::vector<double> one;
+      P.assign(static_cast<size_t>(nr), 0.0);
       for (int l = 0; l < sc->LineCount(); ++l)
       {
          if (!(w[static_cast<size_t>(l)] > 0))
@@ -2223,16 +2240,137 @@ PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<c
          for (int i = 0; i < nr; ++i)
             P[static_cast<size_t>(i)] += w[static_cast<size_t>(l)] * one[static_cast<size_t>(i)];
       }
+   };
+   auto passAt = [&](const std::vector<double>& P, int x, int y) {
+      const double r = std::hypot(x - hw, y - hw) * pitch / dr;
+      const int i = std::min(nr - 2, static_cast<int>(r));
+      const double t = std::min(1.0, r - i);
+      return (1 - t) * P[static_cast<size_t>(i)] + t * P[static_cast<size_t>(i) + 1];
+   };
+   if (M != 1.0)
+   {
+      // Per plane (dz): the excitation spot's FWHM there, w (from its radial profile).
+      // - w > 8 a: the M = 1 formula h_em P (the shifts p / M and (1 - 1/M) p are under a / w of the widths: the shape
+      //   within ~2 %; the sum is the M = 1 one anyway).
+      // - else the disk's quadrature, rings of points about s apart, s an eighth of the narrower of the two factors'
+      //   widths in p (h_ex over p / M: M w; h_em over (1 - 1/M) p: ~1.2 w / |1 - 1/M|), between 0.1 a and a / 2, over
+      //   the box of half side 3 w + a about the centre; the M = 1 formula outside it (both factors' tails far apart).
+      // Each plane's sum is then set to the M = 1 one, which is exact for every M: int K du = int_{|p| < a} (h_ex *
+      // h_em)(p) dp, the correlation at p / M + (1 - 1/M) p = p (the quadrature alone was 1-4 % high at this spacing).
+      // Each point is two shifted copies with fixed sub-sample fractions: h_ex laid out on the box's grid (with a
+      // margin of the largest shift) and the emission plane, each read bilinearly, then multiplied and added.
+      constexpr double kPi = 3.14159265358979323846;
+      const double c = 1.0 - 1.0 / M;
+      const double drx = pitch / 2;
+      const int mg = static_cast<int>(std::ceil(aUm / M / pitch)) + 2;
+      const int nx = static_cast<int>(std::ceil((hw + mg) * std::sqrt(2.0) * pitch / drx)) + 3;
+      struct Pt { double ex, ey, gx, gy, w; };   // h_ex's offset p / M (um), h_em's c p (grid samples), area (um^2)
+      ParallelFor(static_cast<unsigned>(nz), [&](unsigned iz) {
+         const double dz = std::fabs((static_cast<int>(iz) - nz / 2) * base.zStepNm / 1000.0);
+         const std::vector<float>& src = base.Planes()[iz];
+         std::vector<float>& out = d.planes[iz];
+         std::vector<double> P;
+         passOf(static_cast<int>(iz), P);
+         std::vector<double> hx(static_cast<size_t>(nx), 0.0), one;
+         for (int l = 0; l < sc->LineCount(); ++l)
+         {
+            if (!(w[static_cast<size_t>(l)] > 0))
+               continue;
+            sc->Spot(l).RadialProfile(dz, drx, nx, one);
+            for (int i = 0; i < nx; ++i)
+               hx[static_cast<size_t>(i)] += w[static_cast<size_t>(l)] * one[static_cast<size_t>(i)];
+         }
+         int ih = 1;
+         while (ih < nx && hx[static_cast<size_t>(ih)] > 0.5 * hx[0])
+            ++ih;
+         const double wEx = 2.0 * ih * drx;
+         // the M = 1 formula, the whole plane (the box overwrites its part)
+         std::vector<double> acc(static_cast<size_t>(S) * S);
+         for (int y = 0; y < S; ++y)
+            for (int x = 0; x < S; ++x)
+               acc[static_cast<size_t>(y) * S + x] = src[static_cast<size_t>(y) * S + x] * passAt(P, x, y);
+         if (wEx <= 8.0 * aUm)
+         {
+            const double wEm = std::fabs(c) > 1e-9 ? 1.2 * wEx / std::fabs(c) : 1e9;
+            const double sp = std::min(aUm / 2, std::max(0.1 * aUm, std::min(M * wEx, wEm) / 8));
+            std::vector<Pt> pts;
+            const int nRing = std::max(1, static_cast<int>(std::ceil(aUm / sp)));
+            for (int i = 0; i < nRing; ++i)
+            {
+               const double r0 = aUm * i / nRing, r1 = aUm * (i + 1) / nRing, r = 0.5 * (r0 + r1);
+               const int nPhi = std::max(3, static_cast<int>(std::ceil(2 * kPi * r / sp)));
+               const double area = kPi * (r1 * r1 - r0 * r0) / nPhi;
+               for (int k = 0; k < nPhi; ++k)
+               {
+                  const double ph = 2 * kPi * (k + 0.5 * (i % 2)) / nPhi, px = r * std::cos(ph), py = r * std::sin(ph);
+                  pts.push_back({ px / M, py / M, c * px / pitch, c * py / pitch, area });
+               }
+            }
+            // the box: samples b0 .. b1 - 1 on both axes; HX on the box + mg on each side
+            const int B = std::min(hw, static_cast<int>(std::ceil((3.0 * wEx + aUm) / pitch)));
+            const int b0 = hw - B, b1 = hw + B + 1, nb = b1 - b0, G = nb + 2 * mg;
+            std::vector<double> HX(static_cast<size_t>(G) * G);
+            for (int y = 0; y < G; ++y)
+               for (int x = 0; x < G; ++x)
+               {
+                  const double rr = std::hypot(x - B - mg, y - B - mg) * pitch / drx;
+                  const int i = std::min(nx - 2, static_cast<int>(rr));
+                  const double t = std::min(1.0, rr - i);
+                  HX[static_cast<size_t>(y) * G + x] = hx[static_cast<size_t>(i)] + t * (hx[static_cast<size_t>(i) + 1] - hx[static_cast<size_t>(i)]);
+               }
+            for (int y = b0; y < b1; ++y)
+               std::fill(acc.begin() + static_cast<size_t>(y) * S + b0, acc.begin() + static_cast<size_t>(y) * S + b1, 0.0);
+            for (const Pt& q : pts)
+            {
+               // h_ex at u - p / M: HX at (x - b0 + mg - ex / pitch); the emission at (x + gx).
+               const double hxs = mg - q.ex / pitch, hys = mg - q.ey / pitch;
+               const int hx0 = static_cast<int>(std::floor(hxs)), hy0 = static_cast<int>(std::floor(hys));
+               const double hfx = hxs - hx0, hfy = hys - hy0;
+               const int ex0 = static_cast<int>(std::floor(q.gx)), ey0 = static_cast<int>(std::floor(q.gy));
+               const double efx = q.gx - ex0, efy = q.gy - ey0;
+               // the emission's samples in range: 0 <= x + ex0 and x + ex0 + 1 < S
+               const int xlo = std::max(b0, -ex0), xhi = std::min(b1, S - 1 - ex0);
+               const int ylo = std::max(b0, -ey0), yhi = std::min(b1, S - 1 - ey0);
+               for (int y = ylo; y < yhi; ++y)
+               {
+                  const double* h0 = &HX[static_cast<size_t>(y - b0 + hy0) * G + hx0];   // (column x - b0)
+                  const double* h1 = h0 + G;
+                  const float* e0 = &src[static_cast<size_t>(y + ey0) * S + ex0];
+                  const float* e1 = e0 + S;
+                  double* o = &acc[static_cast<size_t>(y) * S];
+                  for (int x = xlo; x < xhi; ++x)
+                  {
+                     const int xb = x - b0;
+                     const double hex = (1 - hfy) * ((1 - hfx) * h0[xb] + hfx * h0[xb + 1]) + hfy * ((1 - hfx) * h1[xb] + hfx * h1[xb + 1]);
+                     const double em = (1 - efy) * ((1 - efx) * e0[x] + efx * e0[x + 1]) + efy * ((1 - efx) * e1[x] + efx * e1[x + 1]);
+                     o[x] += q.w * hex * em;
+                  }
+               }
+            }
+         }
+         // the plane's sum = the M = 1 pass's
+         double want = 0.0, have = 0.0;
+         for (int y = 0; y < S; ++y)
+            for (int x = 0; x < S; ++x)
+            {
+               want += src[static_cast<size_t>(y) * S + x] * passAt(P, x, y);
+               have += acc[static_cast<size_t>(y) * S + x];
+            }
+         const double k = have > 0 ? want / have : 0.0;
+         for (size_t j2 = 0; j2 < acc.size(); ++j2)
+            out[j2] = static_cast<float>(acc[j2] * k);
+      });
+   }
+   else
+   ParallelFor(static_cast<unsigned>(nz), [&](unsigned iz) {
+      std::vector<double> P;
+      passOf(static_cast<int>(iz), P);
       std::vector<float>& pl = d.planes[iz];
       for (int y = 0; y < S; ++y)
          for (int x = 0; x < S; ++x)
          {
-            const double r = std::hypot(x - hw, y - hw) * pitch / dr;
-            const int i = std::min(nr - 2, static_cast<int>(r));
-            const double t = std::min(1.0, r - i);
-            const double p = (1 - t) * P[static_cast<size_t>(i)] + t * P[static_cast<size_t>(i) + 1];
             float& v = pl[static_cast<size_t>(y) * S + x];
-            v = static_cast<float>(v * p);
+            v = static_cast<float>(v * passAt(P, x, y));
          }
    });
    PsfKernelCache K = base;
@@ -2240,7 +2378,7 @@ PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<c
    K.SetData(std::move(d));
    TimingLog("fl.pinhole-kernel", TimingSince(tk));
    std::lock_guard<std::mutex> lk(mu);
-   memo.push_front({ base.Serial(), aUm, pixelNm, w, light, K });
+   memo.push_front({ base.Serial(), aUm, pixelNm, w, light, K, rescan });
    while (memo.size() > 6)
       memo.pop_back();
    return K;
@@ -6015,7 +6153,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          lam += g.detectedPerSec * g.lambdaNm;
          wsum += g.detectedPerSec;
       }
-      m.pinSweepUm = ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640);
+      // (re-scanned M times: the camera's sweep of the pinhole's disk is a / M in the sample's units)
+      m.pinSweepUm = ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640) / ScopeRescan(spec);
    }
    m.shaped = !S.excite.Uniform();
    const bool hostMap = history != nullptr && light != nullptr;
@@ -6192,7 +6331,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             psfOk = false;
          // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
          if (psfOk && m.pinhole)
-            g.kernel = PinholeKernel(g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm);
+            g.kernel = PinholeKernel(g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
+                                     ScopeRescan(spec));
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
          const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
@@ -6428,7 +6568,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             // (the pinhole's, as the groups': a borrowed kernel is one already)
             if (m.pinhole)
                F.kernel = PinholeKernel(F.kernel, m.pinLight, ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
-                                        pixelNm);
+                                        pixelNm, ScopeRescan(spec));
          }
          F.sigmaPx = GaussianSigmaPx(F.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
          if (F.kernel.valid)
@@ -6973,7 +7113,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                std::string kErr;
                PinholePass pp;
                if (ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid)
-                  pp.Of(PinholeKernel(K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm));
+                  pp.Of(PinholeKernel(K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
+                                      ScopeRescan(spec)));
                const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage;
                map.assign(n, pp.Integral(-zf, Hl - zf));
             }

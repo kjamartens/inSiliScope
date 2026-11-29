@@ -147,6 +147,10 @@ public:
    // the disk: 1 for a wide pinhole). Its radial profile at zRel on r = i dr (i < n), planes interpolated in |z|;
    // beyond the last plane the geometric limit's self-similarity (P(r, z) = (z1 / z)^2 P(r z1 / z, z1)).
    void PinholePassProfile(double aUm, double zRel, double dr, int n, std::vector<double>& out) const;
+   // The spot's radial profile at |zRel| (unit power: 1/um^2) on r = i dr (i < n), planes interpolated in |z|; beyond
+   // the last plane the geometric limit's self-similarity (I(r, z) = (z1 / z)^2 I(r z1 / z, z1)). 0 past a plane's
+   // table. (The re-scan kernel, ScopeMovie.cpp RescanKernel.)
+   void RadialProfile(double zRel, double dr, int n, std::vector<double>& out) const;
    // In-focus readouts: the peak (1/um^2, unit power), the lateral and axial FWHM (um).
    double PeakPerUm2() const { return peak_; }
    double FwhmLateralUm() const { return fwhmLat_; }

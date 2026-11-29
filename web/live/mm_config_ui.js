@@ -107,14 +107,22 @@ function apply(preset) {
 }
 // The pixel size as Micro-Manager works it out: the sensor pixel / (objective x emission magnification).
 let settingPx = false;   // (the pixel size set from the optics, not typed)
+// CSLM with a pinhole: the re-scan magnification M (0.25..5; the engine's ScopeRescan, MM SceneState): the camera sees
+// the sample M x larger, so the pixel size in the sample is the optics' / M.
+function rescanMag() {
+  const t = $('mv_sim-type'), au = $('mv_cslm-pinhole-au'), m = $('mv_cslm-rescan');
+  if (!t || +t.value !== 9 || !au || !(+au.value > 0) || !m) return 1;
+  return Math.min(5, Math.max(0.25, +m.value || 1));
+}
 function setPixelSize(o) {
-  const px = o.sensorUm * 1000 / (o.objectiveMag * o.emissionMag), el = $('mv_pixel-nm'), rd = $('magReadout');
+  const M = rescanMag();
+  const px = o.sensorUm * 1000 / (o.objectiveMag * o.emissionMag * M), el = $('mv_pixel-nm'), rd = $('magReadout');
   if (el && Number.isFinite(px) && px > 0 && Math.abs(+el.value - px) > 1e-9) {
     el.value = px; settingPx = true;
     try { fire(el); } finally { settingPx = false; }
   }
   if (rd && Number.isFinite(px) && px > 0)
-    rd.textContent = `total ${+(o.objectiveMag * o.emissionMag).toFixed(1)}× (objective ${o.objectiveMag}×), sensor pixel ${o.sensorUm} µm`;
+    rd.textContent = `total ${+(o.objectiveMag * o.emissionMag * M).toFixed(1)}× (objective ${o.objectiveMag}×${M !== 1 ? `, re-scan ${+M.toFixed(2)}×` : ''}), sensor pixel ${o.sensorUm} µm`;
 }
 function pruneExtra() { if (engine) for (const k in extra) if (!engine.has(k) && !/^light-(epi|trans)$/.test(k)) delete extra[k]; }
 
@@ -245,12 +253,15 @@ if ($('mv_camera-preset')) $('mv_camera-preset').addEventListener('change', () =
   if (optics) { takeCameraMag(cameraOptics(+$('mv_camera-preset').value)); setPixelSize(opticsNow()); }
 });
 if ($('emissionMag')) $('emissionMag').addEventListener('input', () => { if (optics && +$('emissionMag').value > 0) setPixelSize(opticsNow()); });
+// The CSLM re-scan magnification divides it (only under CSLM with a pinhole).
+for (const id of ['mv_cslm-rescan', 'mv_cslm-pinhole-au', 'mv_sim-type'])
+  if ($(id)) $(id).addEventListener('input', () => { if (optics) setPixelSize(opticsNow()); });
 // A pixel size typed in: as in Micro-Manager it follows from the optics, so the Magnification moves to give it
 // (sensor pixel / (objective x pixel size)); the camera and objective stay.
 if ($('mv_pixel-nm')) $('mv_pixel-nm').addEventListener('input', () => {   // (a typed value arrives settled, settle.js)
   const px = +$('mv_pixel-nm').value, em = $('emissionMag');
   if (settingPx || !optics || !em || !(px > 0)) return;
-  const o = opticsNow(), mag = o.sensorUm * 1000 / (o.objectiveMag * px);
+  const o = opticsNow(), mag = o.sensorUm * 1000 / (o.objectiveMag * px * rescanMag());
   if (Number.isFinite(mag) && mag > 0 && Math.abs(+em.value - mag) > 1e-9) { em.value = mag; fire(em); }
 });
 // The objective's magnification (web/live/settings_file.js: an instrument saved and loaded with it).

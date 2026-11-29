@@ -572,7 +572,7 @@ const FocusedSpot::Pass& FocusedSpot::PassOf(int j, double aUm) const
    p.j = j;
    p.a = aUm;
    const double reach = (nI - 1) * hr + aUm;
-   p.dr = std::max(reach / 4096.0, std::min(hr, aUm / 4.0));
+   p.dr = std::max(reach / 4096.0, std::min(hr, aUm / 16.0));
    const int n = static_cast<int>(std::ceil(reach / p.dr)) + 2;
    p.P.assign(static_cast<size_t>(n), 0.0);
    constexpr int kArc = 48;
@@ -612,6 +612,39 @@ void FocusedSpot::PinholePassProfile(double aUm, double zRel, double dr, int n, 
             break;
          const double t = f - k;
          out[static_cast<size_t>(i)] += w * vScale * ((1.0 - t) * p.P[static_cast<size_t>(k)] + t * p.P[static_cast<size_t>(k + 1)]);
+      }
+   };
+   const double az = std::fabs(zRel), zLast = planes_.back().z;
+   if (az > zLast && planes_.size() > 1)
+   {
+      const double s = zLast / az;
+      add(PlaneCount() - 1, 1.0, s, s * s);
+      return;
+   }
+   int j0, j1;
+   double t;
+   Bracket(zRel, j0, j1, t);
+   add(j0, j1 == j0 ? 1.0 : 1.0 - t, 1.0, 1.0);
+   if (j1 != j0 && t > 0.0)
+      add(j1, t, 1.0, 1.0);
+}
+
+void FocusedSpot::RadialProfile(double zRel, double dr, int n, std::vector<double>& out) const
+{
+   out.assign(static_cast<size_t>(std::max(0, n)), 0.0);
+   if (planes_.empty())
+      return;
+   auto add = [&](int j, double w, double rScale, double vScale) {
+      const Plane& q = planes_[static_cast<size_t>(j)];
+      const int m = static_cast<int>(q.I.size());
+      for (int i = 0; i < n; ++i)
+      {
+         const double f = i * dr * rScale / q.hr;
+         const int k = static_cast<int>(f);
+         if (k + 1 >= m)
+            break;
+         const double t = f - k;
+         out[static_cast<size_t>(i)] += w * vScale * ((1.0 - t) * q.I[static_cast<size_t>(k)] + t * q.I[static_cast<size_t>(k + 1)]);
       }
    };
    const double az = std::fabs(zRel), zLast = planes_.back().z;

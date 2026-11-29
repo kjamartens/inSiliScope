@@ -337,7 +337,18 @@ def main():
     ratio = pb[lit] / wb[lit]
     assert lit.sum() >= 4, f"too few lit row blocks in the whole scan: {wb}"
     assert ratio.min() < 0.3 and ratio.max() > 0.7, f"two thirds of a scan should leave dark rows: {np.round(ratio, 2)}"
+    # The re-scan magnification: the camera sees the sample 2 x larger, the pixel size halves (only with a pinhole).
+    assert abs(float(core.getProperty("EmissionPath", "RescanMagnification")) - 1) < 1e-9, "RescanMagnification's default"
+    px1 = float(core.getProperty("Camera", "PixelSizeNm"))
+    core.setProperty("EmissionPath", "RescanMagnification", "2")
+    px2 = float(core.getProperty("Camera", "PixelSizeNm"))
+    assert abs(px2 - px1 / 2) < 1e-3, f"re-scan 2: the pixel {px2} nm, not {px1} / 2"
+    core.setProperty("EmissionPath", "PinholeAU", "0")
+    assert abs(float(core.getProperty("Camera", "PixelSizeNm")) - px1) < 1e-6, "no pinhole: no re-scan"
+    core.setProperty("EmissionPath", "PinholeAU", "1")
     core.setProperty("Lasers", "Pattern", "Off")
+    assert abs(float(core.getProperty("Camera", "PixelSizeNm")) - px1) < 1e-6, "Pattern Off: no re-scan"
+    core.setProperty("EmissionPath", "RescanMagnification", "1")
     print(f"CSLM OK: scan 20 ms, a part scan's row blocks at {np.round(ratio, 2)} of the whole scan's, "
           f"open / 1 AU {opened.mean() / whole.mean():.2f}")
     print(f"test_sim OK in {time.time() - t_start:.1f} s")

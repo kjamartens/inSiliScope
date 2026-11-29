@@ -287,6 +287,7 @@ bool ViewerSetupJson(const sim::ScopeSpec& spec, std::string& out, std::string& 
       ExcitationBeamsJson(j, ex, static_cast<int>(sim::ScopeSpecGet(spec, "sim-type")));
       // CSLM: the confocal pinhole, Airy units (0: none; its size per label: labels[].pinhole_um)
       j.KNum("pinhole_au", sim::ScopePinholeRadiusUm(spec, 600) > 0 ? sim::ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
+      j.KNum("rescan", sim::ScopeRescan(spec));
       j.Close('}');
    }
 

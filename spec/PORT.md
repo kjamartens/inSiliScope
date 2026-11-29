@@ -1632,4 +1632,8 @@ none, part instrument with the `cslm-*` rows), `ScopePinholeRadiusUm`, `PinholeK
 `EmissionPath.PinholeAU` (Advanced); a Channel preset `CSLM` (WideField labels, Pattern CSLM, 127.5 ms = one whole scan
 of the defaults' raster over 25 um; Advanced and Expert also `ScanFieldUm` 25 and `PinholeAU` 1). Viewer
 `mv_cslm-pinhole-au` (Advanced), the pattern readout and the Info box's Light. No ABI or golden change; the default
-CSLM frames change (1 AU), `cslm-pinhole-au 0` = the previous frames byte for byte.
+CSLM frames change (1 AU), `cslm-pinhole-au 0` = the previous frames byte for byte. The re-scan magnification
+(2026-11-29): option `cslm-rescan` (default 1, 0.25..5, part instrument), `ScopeRescan`, `PinholeKernel`'s M != 1
+quadrature (each plane's sum = the M = 1 one), `FocusedSpot::RadialProfile`; MM `EmissionPath.RescanMagnification`
+(Advanced) and `SceneState::RescanMagnification` (the pixel size / M); viewer `mv_cslm-rescan` (Advanced),
+`rescanMag()` in mm_config_ui.js; setup JSON `excitation.rescan`.

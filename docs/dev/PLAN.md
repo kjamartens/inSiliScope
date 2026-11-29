@@ -303,6 +303,8 @@ Upcoming ideas:
   [x] the excitation (a scalar Debye spot scanned over a field, camera detection; `sim-type` CSLM, MM `Lasers.Scan*`,
   the viewer rows and readout, figure `cslm-spot`, gallery `cslm` / `cslm-band`), [x] the pinhole (2026-11-29, spec/PORT.md 36: confocal
   detection re-scanned onto the camera, `cslm-pinhole-au` / `EmissionPath.PinholeAU`, the Channel preset CSLM, figure
-  `cslm-pinhole`, gallery `cslm-pinhole`),
+  `cslm-pinhole`, gallery `cslm-pinhole`), [x] the re-scan magnification (2026-11-29: `cslm-rescan` /
+  `EmissionPath.RescanMagnification` 0.25..5, the pixel size / M, gallery `cslm-rescan`), [ ] the GPU splat under a
+  pinhole (a per-pixel sweep map in the WGSL / HLSL splat; blink Records), [ ] a point detector (PMT),
   [ ] the fluorescent slide per frame under a scan, [ ] faster mean-field planes per frame (live WideField 1.7 s a frame
   on one thread).

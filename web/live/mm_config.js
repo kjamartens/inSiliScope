@@ -2277,6 +2277,10 @@ self.ISC_MM_TIERS = {
 "tier": "Advanced",
 "prop": "Lasers.ScanPixelNm"
 },
+"cslm-rescan": {
+"tier": "Advanced",
+"prop": "EmissionPath.RescanMagnification"
+},
 "dark-per-sec": {
 "tier": "Advanced",
 "prop": "Camera.DarkCurrentElectronsPerSec"
@@ -3382,6 +3386,7 @@ self.ISC_MM_TIERS = {
 "EmissionFilter.CustomLoNm": "Expert",
 "EmissionPath.EmissionMagnification": "Basic",
 "EmissionPath.PinholeAU": "Advanced",
+"EmissionPath.RescanMagnification": "Advanced",
 "ExcitationFilter.CustomHiNm": "Expert",
 "ExcitationFilter.CustomLoNm": "Expert",
 "Fiducials.AggregationPct": "Basic",
@@ -4791,6 +4796,15 @@ self.ISC_MM_CFG = {
 "kind": "num",
 "opts": {
 "cslm-pinhole-au": null
+}
+},
+{
+"dev": "EmissionPath",
+"prop": "RescanMagnification",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"cslm-rescan": null
 }
 },
 {

@@ -246,6 +246,19 @@ await runViewer('viewer sim', { watchdogSec: 180 }, async ({ page, check }) => {
   const pinSpec = await page.evaluate(() => movieSpec());
   check(pin1 && pin0 && / cslm-pinhole-au=0( |$)/.test(pinSpec), `CSLM pinhole: 1 AU in the readout, 0 = none and in the spec: "${await ro9()}"`);
   await set('mv_cslm-pinhole-au', '1');
+  // The re-scan magnification: the pixel size in the sample / M (only with a pinhole), the readout says it.
+  const px1 = await page.evaluate(() => +document.getElementById('mv_pixel-nm').value);
+  await set('mv_cslm-rescan', '2');
+  const re2 = await page.waitForFunction(() => /re-scanned at 2×/.test(document.getElementById('patternReadout').textContent),
+    null, { timeout: 90000 }).then(() => true, () => false);
+  const rs = await page.evaluate(() => ({ px: +document.getElementById('mv_pixel-nm').value, spec: movieSpec() }));
+  await set('mv_cslm-pinhole-au', '0');
+  const pxOpen = await page.evaluate(() => +document.getElementById('mv_pixel-nm').value);
+  await set('mv_cslm-pinhole-au', '1');
+  await set('mv_cslm-rescan', '1');
+  const pxBack = await page.evaluate(() => +document.getElementById('mv_pixel-nm').value);
+  check(re2 && Math.abs(rs.px - px1 / 2) < 1e-6 && / cslm-rescan=2( |$)/.test(rs.spec) && Math.abs(pxOpen - px1) < 1e-6 && Math.abs(pxBack - px1) < 1e-6,
+    `CSLM re-scan 2: the pixel ${px1} -> ${rs.px} nm (no pinhole ${pxOpen}, back ${pxBack}), "${await ro9()}"`);
   await set('mv_sim-type', '0');
 
   // The beams at the BFP's centre (below 0.05) with a pattern on: the pattern Off (epi); back above, the pattern again,

@@ -449,6 +449,60 @@ void Movies()
    Check(darkOpen > 0 && dark1 < 1e-3 * lit1, "1 AU: the unswept rows dark");
 }
 
+// A frame's photons (0 sums: the movie failed).
+std::vector<float> Frame(const std::string& text)
+{
+   ScopeSpec spec;
+   std::string err;
+   std::vector<float> out;
+   bool ok = ParseScopeSpec(text, spec, err);
+   FluorescenceMovie fm;
+   FluorescenceFrameOptions opt;
+   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+      if (out.empty())
+         out = ph;
+      return true;
+   };
+   ScopeMovieInfo info;
+   ok = ok && fm.Begin(spec, false, err, nullptr) &&
+        fm.Render([](long, const std::vector<uint16_t>&) { return true; }, info, err, nullptr, &opt);
+   if (!ok || out.empty())
+   {
+      std::printf("  %s: %s\n", text.c_str(), err.c_str());
+      Check(false, "movie");
+   }
+   return out;
+}
+
+void Rescan()
+{
+   // Beads on the coverslip in focus, a whole scan per frame, the same 50 nm pixel in the sample: re-scanned at M = 2
+   // (the camera's pixel 100 nm / 2) a bead's image is the product of the excitation and emission PSFs, ~sqrt 2
+   // narrower, with its light kept. Sharpness sum I^2 / (sum I)^2 ~ 1 / width^2: ~2 x.
+   const std::string base = "specimen=2 fid-type=1 fid-density=1 fid-diameter-nm=20 fid-diameter-cv-pct=0 fid-height=0 "
+                            "fid-aggregation-pct=0 z=0 light-preset=Beads-561 sim-type=CSLM cslm-flyback-us=0 "
+                            "cslm-fov-um=6.4 size=128 pixel-nm=50 frames=1 cslm-dwell-us=12.20703125 ";
+   const std::vector<float> a = Frame(base + "cslm-rescan=1"), b = Frame(base + "cslm-rescan=2");
+   if (a.empty() || b.empty())
+      return;
+   auto stats = [](const std::vector<float>& v, double& sum, double& sharp) {
+      double s2 = 0;
+      sum = 0;
+      for (float x : v)
+      {
+         sum += x;
+         s2 += static_cast<double>(x) * x;
+      }
+      sharp = sum > 0 ? s2 / (sum * sum) : 0;
+   };
+   double sa, ha, sb, hb;
+   stats(a, sa, ha);
+   stats(b, sb, hb);
+   std::printf("  re-scan: M 1 sum %.1f sharpness %.4g; M 2 sum %.1f sharpness %.4g (x %.3f)\n", sa, ha, sb, hb, hb / ha);
+   Check(std::fabs(sb / sa - 1) < 0.03, F("M 2 keeps the light (%.4f of M 1)", sb / sa));
+   Check(hb / ha > 1.5 && hb / ha < 2.6, F("M 2 sharper: sum I^2 / (sum I)^2 x %.3f (~2: sqrt 2 narrower)", hb / ha));
+}
+
 } // namespace
 
 int main()
@@ -461,6 +515,7 @@ int main()
    Pinhole();
    InExcitation();
    Movies();
+   Rescan();
    const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
    std::printf("cslm: %s (%d failure%s), %.2f s\n", g_fail ? "FAILED" : "ok", g_fail, g_fail == 1 ? "" : "s", sec);
    return g_fail ? 1 : 0;

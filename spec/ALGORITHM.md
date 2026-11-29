@@ -1678,11 +1678,49 @@ inside a whole scan: P -> 1, C_f -> 1, today's camera.
 - Ground truth: a blink's `on_camera` and `core_photons` x C_f at it.
 - The GPU splat (the adapter's and the viewer's) is off under a pinhole.
 
-`cslm-pinhole-au 0` = the open CSLM byte for byte. **Not yet:** a re-scan factor other than 1, a point detector, the
+`cslm-pinhole-au 0` = the open CSLM byte for byte. **Not yet:** a point detector, the
 GPU, aberrations of the excitation spot. **Checks:** ctest `cslm` `Pinhole` (P against the Airy encircled energy at low
 NA, z^2 P -> constant, C_f's interior / band / outside, the factoring against a brute-force sweep) and `Movies` (a
 slide: a thin layer passes ~0.53 at 1 AU, a thick one is sectioned, 5 AU ~ open, a band's unswept rows dark).
 **Cost:** live band frames, 256 px, two WideField labels, 12 threads: ~365 ms open -> ~90 ms at 1 AU.
+
+### Re-scan magnification (2026-11-29)
+
+`cslm-rescan` M (MM `EmissionPath.RescanMagnification`, Advanced, 0.25..5; default 1 = the above; only with a pinhole;
+the user's choice: a range of 0.25..5, M = 0 would be a point detector) is the ratio of the re-scan's travel to the
+scan's, as in re-scan confocal microscopy. The light that passes the pinhole at p (sample units, from the spot's centre
+s) lands on the camera at M s + p. In the camera's own units over M (the sample units of its image, which is M times
+larger) a dye at x is seen at u = s + p / M - x:
+
+    K(u) = int_{|p| < a} h_ex(u - p / M) h_em(u + (1 - 1/M) p) dp
+
+This is De Luca et al. 2013's re-scan PSF (Eq. 7, written in the scan position; M their sweep factor)
+[deluca2013]. M = 1 is h_em(u) P(u), the plain pinhole. M = 2 is about sqrt 2 sharper than M = 1 for a pinhole of an
+Airy unit and more (their Eqs. 1-3, Fig. 1: W = W_em / sqrt 2 at M = 1 + W_em^2 / W_ex^2 ~ 2; measured 245 -> 170 nm
+at 2 AU); for a pinhole near zero K = h_ex h_em whatever M (Eq. 11). Whatever M, int K du = int_{|p| < a} (h_ex *
+h_em)(p) dp: the light that passes is the same, only placed differently.
+- **pixel-nm is the sample's pixel.** The engine draws in it; the hosts that work the pixel out from the optics divide
+  by M under CSLM with a pinhole: MM `SceneState::PixelSizeNm` (sensor / (objective x emission x M), `PixelSizeNm` and
+  the core's pixel size config follow), the viewer's `setPixelSize` (and a typed pixel size sets the relay over M).
+  The camera's field in the sample is the sensor's / M.
+- **The kernel** (`PinholeKernel`, M != 1), per plane, with w the excitation spot's FWHM at that defocus:
+  - w > 8 a: the M = 1 formula h_em P. The shifts p / M and (1 - 1/M) p are under a / w of the widths, so the shape
+    is within ~2 %.
+  - Otherwise a ring quadrature over the disk, points spaced an eighth of the narrower of the two factors' widths in
+    p (h_ex: M w; h_em: ~1.2 w / |1 - 1/M|), at least 0.1 a, over the box of half side 3 w + a about the centre, and
+    the M = 1 formula outside it. Each point is two shifted copies with fixed sub-sample fractions: h_ex laid out on
+    the box's grid (from `FocusedSpot::RadialProfile`, the lines' shares) and the emission plane, read bilinearly,
+    multiplied and added.
+  - Each plane's sum is then set to the M = 1 pass's (exact, from `PinholePassProfile`). The quadrature alone was
+    1-4 % high at this spacing, and a spacing that converged cost 17-66 s.
+  - Cost, the default 7 um kernel at a 48.7 nm pixel, one thread: 10 s at M 2 (3.7 s at M 1). It was 88 s with the
+    quadrature over every plane's whole window. Made once per movie.
+- **The sweep map C_f** sweeps a disk of radius a / M: the pinhole's image on the camera, in the image's units.
+- The pass's radial table (`FocusedSpot::PassOf`) is on steps of at most a / 16 (a / 4 before: a linear interpolation
+  of P's peak read ~1 % low at its centre; the M = 1 frames moved by ~0.1 %).
+- **Checks:** ctest `cslm` `Rescan` (beads in focus at a 50 nm pixel: M = 2 keeps the light within 3 % and sum I^2 /
+  (sum I)^2 x ~1.9, ~sqrt 2 narrower); `tools/test_sim.py` (the pixel halves at M 2, not without a pinhole or CSLM).
+  Measured: 20 nm beads, M 1 FWHM 226 nm, M 2 149 nm, photons per bead within 2 %.
 
 ## The live events query: a window's block walk remembered (2026-11-27)
 

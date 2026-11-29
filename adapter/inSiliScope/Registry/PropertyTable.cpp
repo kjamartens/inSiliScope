@@ -790,10 +790,21 @@ std::vector<PropDef> BuildTable()
       add(d);
    }
    // The confocal pinhole (Lasers.Pattern CSLM only; spec/ALGORITHM.md "CSLM pinhole").
-   add(Opt("EmissionPath", "PinholeAU", Tier::Advanced, "cslm-pinhole-au", 0, 100,
-           "Pattern CSLM: the confocal pinhole in front of the camera, descanned and re-scanned at the same place (Airy "
-           "units: 1 AU = 1.22 lambda_em / NA across, in the sample; 0 = none: the camera takes all the light the scan "
-           "excites). It rejects the out-of-focus fluorescence."));
+   {
+      PropDef d = Opt("EmissionPath", "PinholeAU", Tier::Advanced, "cslm-pinhole-au", 0, 100,
+                      "Pattern CSLM: the confocal pinhole in front of the camera, descanned and re-scanned onto it "
+                      "(Airy units: 1 AU = 1.22 lambda_em / NA across, in the sample; 0 = none: the camera takes all "
+                      "the light the scan excites). It rejects the out-of-focus fluorescence.");
+      ThenNumber(d, NotifyPixel);   // the re-scan acts only with a pinhole
+      add(d);
+      d = Opt("EmissionPath", "RescanMagnification", Tier::Advanced, "cslm-rescan", 0.25, 5,
+              "Pattern CSLM with a pinhole: the re-scan's magnification M (re-scan confocal microscopy): the light "
+              "through the pinhole lands on the camera at M x the spot's travel. 1 = the place it came from; 2 = "
+              "the image sharper by ~sqrt 2 (the excitation and emission PSFs' product). The camera sees the sample "
+              "magnified M x: the pixel size is the optics' / M (PixelSizeNm), the field the sensor's / M.");
+      ThenNumber(d, NotifyPixel);
+      add(d);
+   }
 
    // =========================== ExcitationFilter, Dichroic, EmissionFilter (custom edges) ===========================
    add(Opt("ExcitationFilter", "CustomLoNm", Tier::Expert, "ex-lo-nm", 300, 900,
@@ -913,8 +924,8 @@ std::vector<PropDef> BuildTable()
                               "SheetWidthUm; a pick sets BfpPosition 0.9), RingTIRF (a spot at BfpPosition turned "
                               "once round per exposure, unpolarized; a pick sets 1.03), Maps (BfpMaps alone). CSLM: a "
                               "focused spot (the pupil filled to ScanFill x NA) scanned over ScanFieldUm, the camera "
-                              "taking what it swept in each exposure (no pinhole; ScanPixelNm, ScanDwellUs, "
-                              "ScanFlybackUs; the kinetics on the scan's mean).");
+                              "taking what it swept in each exposure through the pinhole EmissionPath.PinholeAU "
+                              "(ScanPixelNm, ScanDwellUs, ScanFlybackUs; the kinetics on the scan's mean).");
          ThenText(d, [](H& h) {
             const int t = static_cast<int>(h.State().Option("sim-type"));
             const double r = sim::SimTypeDefaultRadius(t);
@@ -935,6 +946,7 @@ std::vector<PropDef> BuildTable()
                h.Notify("bfp-maps");
             }
             h.Notify("beams");
+            NotifyPixel(h);   // CSLM's re-scan magnification
             // The phase matrix goes back to the new type's (its even steps), as Micro-Manager's viewer does.
             ClearPhaseMatrix(h);
             h.Notify("sim-phase-matrix");

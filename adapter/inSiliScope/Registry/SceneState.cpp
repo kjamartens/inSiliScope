@@ -12,8 +12,10 @@
 
 #include "../Simulation/DyeLibrary.h"
 #include "../Simulation/ScopeMovie.h"
+#include "../Simulation/SimPattern.h"
 #include "SceneSettings.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace isc {
@@ -244,6 +246,13 @@ double SceneState::Option(const std::string& option) const
    std::lock_guard<std::mutex> g(optionMutex_);
    auto it = options_.find(option);
    return it != options_.end() ? it->second : sim::ScopeSpecGet(sim::ScopeSpec(), option.c_str());
+}
+
+double SceneState::RescanMagnification() const
+{
+   if (static_cast<int>(Option("sim-type")) != sim::SIM_CSLM || !(Option("cslm-pinhole-au") > 0))
+      return 1.0;
+   return std::min(5.0, std::max(0.25, Option("cslm-rescan")));
 }
 
 void SceneState::SetOption(const std::string& option, double v)
