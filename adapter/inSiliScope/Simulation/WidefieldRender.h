@@ -156,6 +156,12 @@ public:
    // ISC_STRUCT_s). False (with err) on a failure.
    bool Planes(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask, int persistentMask,
                WidefieldDyePlanes& out, std::string& err);
+   // A live view's spare time (2026-11-29): the tiles of rect grown by marginUm that are not held yet, the nearest
+   // first, while the budget lasts (a tile is started only when the time left is most of the last one's) and the
+   // cache has room -- so a stage move into them finds its dyes counted (a new row of tiles was the 0.5-1.5 s frame of
+   // a move in the viewer). Nothing when the cache is another grid's or world's. True when none is missing.
+   bool Prefetch(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask, int persistentMask,
+                 double marginUm, double budgetMs);
    size_t Bytes() const;
    void Clear();
 
@@ -175,6 +181,7 @@ private:
    long world_ = -1;
    int bleachingMask_ = -1, persistentMask_ = -1;
    size_t bytes_ = 0, budget_ = 0;
+   double lastFillMs_ = 0;   // (Prefetch: what a tile took)
    unsigned long long clock_ = 0;
 };
 
@@ -497,8 +504,20 @@ public:
    // map for the current focus). single: one map, wb itself (it holds that
    // frame only).
    void SetBleachWeights(const std::vector<float>& wb, bool single = false);
+   // The dye tiles around the scene's rect made ahead (WidefieldDyeTiles::Prefetch). True when none is missing.
+   bool PrefetchTiles(SampleSource& src, double marginUm, double budgetMs);
+   // The basis as the SetBleachWeights that left BasisSerial() == serial made it, its images at the scene's focus now
+   // (after an Update that moved the focus alone): no channel is built again, so their plane spectra are the cache's
+   // (2026-11-29: a drifting movie anchored the same weights again at every 10 nm of focus). False when that basis
+   // no longer stands: SetBleachWeights then.
+   bool RefocusBleachImages(unsigned long long serial);
+   unsigned long long BasisSerial() const { return basisSerial_; }
    // True (and a) if wb is in the anchored basis: wb = sum_j a_j phi_j.
    bool BleachCoefficients(const std::vector<float>& wb, std::vector<double>& a) const;
+   // ... with a Chebyshev basis' first coefTerms_ terms alone (the rest 0), held to the same tolerance: a basis still
+   // being made.
+   mutable size_t coefTerms_ = ~size_t(0);
+   bool stepBasis_ = true;
    // The weight entries (SetWeightMap's, per band) some dye cell of the slab reads: its tile and, interpolated, the four
    // nodes around it, in its plane's band (a population whose weights cost per entry computes these alone; the others
    // stay 0). Empty without a weight map.
@@ -539,6 +558,14 @@ public:
    // longer holds: a new one at once) and only makes the successor ahead, kPendingPlanesPerFrame planes a frame while
    // the basis holds (past kPrebuildAt of its span), its spectra kept: no ~100-170 ms frame where a basis ends.
    void SetSuccessorOnly(bool on) { successorOnly_ = on; }
+   // (the basis after a step over several frames, kStepPlanesPerFrame below; false: whole in the next frame)
+   void SetStepBasis(bool on) { stepBasis_ = on; }
+   // How closely a Chebyshev bleach basis holds its frames, as a fraction of the weights (the terms dropped sum to
+   // at most this; a frame is taken from the basis when every weight is within twice it): kBasisTolerance 1e-6 by
+   // default (then the check is the 1e-5 of before, bit for bit). A live stepping pattern's states take 1e-4
+   // (2026-11-29, the user's choice: 5 images per state and window instead of 7).
+   static constexpr double kBasisTolerance = 1e-6;
+   void SetBasisTolerance(double rel) { basisTol_ = rel > kBasisTolerance ? rel : kBasisTolerance; }
    void SetWindowed(bool on) { windowed_ = on; }
    // windowSec: the window's start (the host's time): a basis is taken only when its window has begun (2026-11-11:
    // the next window's entries can equal the current ones; taken at once, unmade, LatticeSIM3D stalled 3 s a state).
@@ -698,6 +725,11 @@ private:
    void ChannelImageFinish(ChannelJob& job, std::vector<float>& img, std::vector<cfloat>* keep) const;
    // A live basis' planes made per frame while it is held (MakePendingImage's budget, not under a windowed state).
    static constexpr size_t kPendingPlanesPerFrame = 8;
+   // A plain live scene's basis after a step (another pose, focus or weights), made over several frames (2026-11-30,
+   // the user's choice): kStepPlanesPerFrame planes a frame, the frames meanwhile from the images made so far
+   // (RenderFrameProgressive). SetStepBasis(false): the whole basis in the frame after the step, as before (a host
+   // whose frames must not depend on the frames rendered before them: `fresh-basis`, a replay check).
+   static constexpr size_t kStepPlanesPerFrame = 24;
    // The next maxPlanes planes ChannelImageStep would add for c into the spectrum cache (FillSpectra), so a step of a
    // scene that keeps its spectra (not Streaming) finds them all.
    void FillStepSpectra(const Channel& c, const FocusPlan& plan, const ChannelJob& job, size_t maxPlanes);
@@ -866,6 +898,7 @@ private:
    void StartPending(const std::vector<float>& wb);
    void MakePendingImage(size_t maxPlanes = std::numeric_limits<size_t>::max());   // (whole: the image done now)
    bool successorOnly_ = false;
+   double basisTol_ = kBasisTolerance;
    void AdoptPending();
    // The frame of wb from a basis of wb alone (RenderExact's), the scene's basis untouched; or from the pending
    // basis' first image (fromPending).

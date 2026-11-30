@@ -8,6 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "LiveScope.h"
+#include "Timing.h"
 
 #include "GroundTruth.h"
 
@@ -78,15 +79,22 @@ int LiveScope::Begin(const ScopeSpec& specIn, long n, bool countLight, Step& st,
    st.posY = y - st.d.y / 1000.0;
    spec["x"] = st.posX;
    spec["y"] = st.posY;
-   spec["z"] = z - st.d.z / 1000.0;
+   // The drift's focus part on a 10 nm grid, as the adapter's live mode (fixed there on purpose: a focus that moves
+   // every frame refocuses every mean-field scene and its bleach basis every frame; 10 nm is far below the PSF's
+   // 100 nm planes). The stage's own z stays exact. (2026-11-29: the viewer's live frames under drift took the exact
+   // z and, without AnchorMeanField below, a new pose every frame: ~115 ms a frame against ~21 without drift.)
+   spec["z"] = z - (p.drift.On() ? std::floor(st.d.z / 10.0 + 0.5) * 0.01 : st.d.z / 1000.0);
    for (const char* k : { "drift-xy-nm-per-sqrt-sec", "drift-z-nm-per-sqrt-sec", "drift-xy-speed-nm-per-sec",
                           "drift-z-speed-nm-per-sec" })
       spec[k] = 0;
    // The frames' light (the adapter's MakeLightState at the drifted pose: the beam's place, the HILO pivot at the
    // focus); they start at the sample's time now.
    st.lit = countLight && lightsSample;
-   if (!MakeLightState(spec, st.lit, st.light, err))
-      return -1;
+   {
+      TimingScope tLight("live.light-state");
+      if (!MakeLightState(spec, st.lit, st.light, err))
+         return -1;
+   }
    spec["start-sec"] = history_.T();
    spec["frame0"] = static_cast<double>(frameCounter_);   // the frame program: where in its cycle these frames are
    return 1;
@@ -103,6 +111,17 @@ bool LiveScope::Prefetch(const ScopeSpec& spec, double marginUm, double budgetMs
    return PrefetchScope(st.spec, marginUm, budgetMs, &history_, &st.light);
 }
 
+bool LiveScope::PrefetchTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
+{
+   if (!haveWorld_ || !(budgetMs > 0))
+      return true;
+   Step st;
+   std::string err;
+   if (Begin(spec, 1, true, st, err) != 1)
+      return true;
+   return PrefetchScopeTiles(st.spec, marginUm, budgetMs);
+}
+
 void LiveScope::Finish(const Step& st, long n)
 {
    noiseCounter_ += static_cast<uint32_t>(n);
@@ -110,6 +129,7 @@ void LiveScope::Finish(const Step& st, long n)
    // The frames' light goes into the history (the next frame sees it), one frame at a time as live mode adds it; the
    // sample's time runs from its first light on (the adapter's rule: before it every dye is fresh and DNA-PAINT's
    // binding stationary), and the drift moves on.
+   TimingScope tAdvance("live.history-advance");
    for (long f = 0; f < n; ++f)
    {
       if (st.lit || history_.Lit())
@@ -209,6 +229,17 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const GroundTruth* const gt = ActiveGroundTruth();
    const bool noPixels = gt && gt->framesUnused;
+   // The frames whose blinks the viewer's WebGPU splats come back as ADU, this noise applied there (2026-11-29).
+   FluorescenceFrameOptions::HostNoise hostNoise;
+   hostNoise.seed = liveNoiseSeed;
+   hostNoise.frame0 = noiseCounter_;
+   hostNoise.onAdu = [&](long f, const std::vector<uint16_t>& a) {
+      if (f < 0 || f >= n || a.size() != px)
+         return false;
+      std::copy(a.begin(), a.end(), adu.begin() + static_cast<std::ptrdiff_t>(px * static_cast<size_t>(f)));
+      ++done;
+      return true;
+   };
    const bool ok = RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons) {
       if (f < 0 || f >= n || photons.size() != px)
          return false;
@@ -220,7 +251,7 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
       }
       ++done;
       return true;
-   }, mi, err, nullptr, true, &paths, &history_, &st.light);
+   }, mi, err, nullptr, true, &paths, &history_, &st.light, p.drift.On(), noPixels ? nullptr : &hostNoise);
    if (!ok)
       return false;
    if (done != n)

@@ -43,6 +43,7 @@
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -1005,6 +1006,37 @@ struct NoiseSetup
       pixelBase = rowY0 * W;
    }
 };
+
+// A movie's camera maps: a function of the seed, the size and the camera's six numbers, so the last ones made are
+// kept (2026-11-29: three maps of normals from one serial generator at every movie's start -- every live frame's).
+// A window's (a strip's rows) are made each time.
+std::shared_ptr<const NoiseSetup> SharedNoise(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0,
+                                              bool window, const SimulationParams& p)
+{
+   if (window)
+      return std::make_shared<const NoiseSetup>(seed, W, H, sensorH, rowY0, p);
+   struct Kept
+   {
+      std::array<double, 9> key{};
+      std::shared_ptr<const NoiseSetup> maps;
+   };
+   static std::mutex mutex;
+   static Kept kept[2];   // most recent first
+   const std::array<double, 9> key = { static_cast<double>(seed), static_cast<double>(W), static_cast<double>(H),
+                                       p.offsetAdu, p.offsetStdAdu, p.gainPhotonsPerAdu, p.pixelGainStdFraction,
+                                       p.readNoiseElectrons, p.pixelReadNoiseStdFraction };
+   {
+      std::lock_guard<std::mutex> g(mutex);
+      for (Kept& k : kept)
+         if (k.maps && k.key == key)
+            return k.maps;
+   }
+   auto made = std::make_shared<const NoiseSetup>(seed, W, H, p);
+   std::lock_guard<std::mutex> g(mutex);
+   kept[1] = std::move(kept[0]);
+   kept[0] = { key, made };
+   return made;
+}
 
 // The dye slots and per-structure overrides of a spec (JS dyeOverrides).
 void SpecOverrides(const ScopeSpec& spec, std::vector<DyeSlot>& slots, std::vector<DyeOverrides>& byStructure)
@@ -2607,7 +2639,7 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
    ix.rect[2] = static_cast<double>(bx0 + nbx);
    ix.rect[3] = static_cast<double>(by0 + nby);
    std::vector<double> rows;
-   std::vector<uint32_t> key, at, pos;
+   std::vector<uint32_t> key, at, runHist;
    std::vector<size_t> base;   // per structure: its first slot in this strip, less at[] of its first bin
    size_t dyes = 0;
    double sitesSec = 0;
@@ -2631,20 +2663,52 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
          ix.s.emplace_back();
          ix.s.back().start.assign(static_cast<size_t>(c0 * nby) + 1, 0);
       }
-      // By (structure, bin) (counting sort), then each bin by height.
+      // By (structure, bin) (counting sort), then each bin by height. In runs of rows (2026-11-29, on all cores when
+      // parallel): each run counts its keys, a run's rows go after the earlier runs' of the same key -- the slots
+      // the one loop over the rows gave.
       key.resize(n);
       at.assign(nst * nb + 1, 0);
-      for (size_t i = 0; i < n; ++i)
+      constexpr size_t kRun = 1 << 16;
+      const size_t nRuns = (n + kRun - 1) / kRun, nk = nst * nb;
+      runHist.assign(nRuns * nk, 0);
+      std::atomic<bool> bad{ false };
+      auto countRun = [&](size_t c) {
+         uint32_t* h = runHist.data() + c * nk;
+         const size_t e = std::min(n, (c + 1) * kRun);
+         for (size_t i = c * kRun; i < e; ++i)
+         {
+            const double* r = &rows[i * ISC_SITE_STRIDE];
+            const long bx = static_cast<long>(std::floor(r[0])) - bx0 - c0;
+            const long by = static_cast<long>(std::floor(r[1])) - by0;
+            if (bx < 0 || bx >= c1 - c0 || by < 0 || by >= nby)
+            {
+               bad.store(true);   // (the core's filter says it cannot be)
+               return;
+            }
+            key[i] = static_cast<uint32_t>(static_cast<size_t>(r[4]) * nb + static_cast<size_t>(bx * nby + by));
+            h[key[i]]++;
+         }
+      };
+      if (parallel)
+         ParallelFor(static_cast<unsigned>(nRuns), [&](unsigned c) { countRun(c); });
+      else
+         for (size_t c = 0; c < nRuns; ++c)
+            countRun(c);
+      if (bad.load())
+         return false;
+      // (a run's histogram becomes its keys' first slots, relative to the key's first)
+      for (size_t k = 0; k < nk; ++k)
       {
-         const double* r = &rows[i * ISC_SITE_STRIDE];
-         const long bx = static_cast<long>(std::floor(r[0])) - bx0 - c0;
-         const long by = static_cast<long>(std::floor(r[1])) - by0;
-         if (bx < 0 || bx >= c1 - c0 || by < 0 || by >= nby)
-            return false;   // (the core's filter says it cannot be)
-         key[i] = static_cast<uint32_t>(static_cast<size_t>(r[4]) * nb + static_cast<size_t>(bx * nby + by));
-         at[key[i] + 1]++;
+         uint32_t sum = 0;
+         for (size_t c = 0; c < nRuns; ++c)
+         {
+            const uint32_t v = runHist[c * nk + k];
+            runHist[c * nk + k] = sum;
+            sum += v;
+         }
+         at[k + 1] = sum;
       }
-      for (size_t k = 0; k < nst * nb; ++k)
+      for (size_t k = 0; k < nk; ++k)
          at[k + 1] += at[k];
       base.resize(nst);
       for (size_t st = 0; st < nst; ++st)
@@ -2653,13 +2717,21 @@ bool BuildDyeIndex(SampleSource& source, long bx0, long by0, long nbx, long nby,
          base[st] = d.v.size();   // + at[k] - at[st nb] = bin k's first slot
          d.v.resize(d.v.size() + (at[(st + 1) * nb] - at[st * nb]));
       }
-      pos.assign(at.begin(), at.end() - 1);
-      for (size_t i = 0; i < n; ++i)
-      {
-         const double* r = &rows[i * ISC_SITE_STRIDE];
-         const size_t st = key[i] / nb;
-         ix.s[st].v[base[st] + pos[key[i]]++ - at[st * nb]] = { r[2], r[0], r[1] };
-      }
+      auto placeRun = [&](size_t c) {
+         uint32_t* h = runHist.data() + c * nk;
+         const size_t e = std::min(n, (c + 1) * kRun);
+         for (size_t i = c * kRun; i < e; ++i)
+         {
+            const double* r = &rows[i * ISC_SITE_STRIDE];
+            const size_t st = key[i] / nb;
+            ix.s[st].v[base[st] + at[key[i]] + h[key[i]]++ - at[st * nb]] = { r[2], r[0], r[1] };
+         }
+      };
+      if (parallel)
+         ParallelFor(static_cast<unsigned>(nRuns), [&](unsigned c) { placeRun(c); });
+      else
+         for (size_t c = 0; c < nRuns; ++c)
+            placeRun(c);
       auto sortBins = [&](size_t k0, size_t k1) {
          for (size_t k = k0; k < k1; ++k)
          {
@@ -2856,6 +2928,9 @@ private:
    SampleSettings doneCf_;
 };
 #endif
+
+// Two rects of one size, a rounding apart (CountRect, MovedColumn): um.
+constexpr double kSameSizeUm = 1e-9;
 
 struct MovieCache
 {
@@ -3065,6 +3140,51 @@ struct MovieCache
             n += ix->Count(static_cast<int>(s), x0, y0, x1, y1, zLo, zHi);
       return n;
    }
+   // The heights, sorted, of structure s's dyes in the index bins the rect's edge cuts (those inside the rect), at
+   // every height: per index, rect and structure.
+   struct CutMemo
+   {
+      const DyeIndex* ix = nullptr;
+      uint64_t version = 0;
+      double rect[4] = { 0, 0, 0, 0 };
+      int s = 0;
+      std::shared_ptr<const std::vector<double>> z;        // the bins' runs, one after another
+      std::shared_ptr<const std::vector<size_t>> ends;     // run k = z[ends[k] .. ends[k + 1])
+   };
+   std::vector<CutMemo> cutMemos;   // the most recently made last
+   CutMemo CutHeights(const DyeIndex& ix, int s, double x0, double y0, double x1, double y1)
+   {
+      const double rect[4] = { x0, y0, x1, y1 };
+      for (const CutMemo& c : cutMemos)
+         if (c.ix == &ix && c.version == ix.version && c.s == s && std::equal(rect, rect + 4, c.rect))
+            return c;
+      const double inf = std::numeric_limits<double>::infinity();
+      auto z = std::make_shared<std::vector<double>>();
+      // (Each bin's dyes are sorted by height already, so those of a bin that are in the rect are too: a run per
+      // bin, z[ends[k] .. ends[k + 1]), none sorted again -- a rect that creeps under drift asks every frame, and
+      // sorting the ~400 k heights of a 256 px field's edge bins was most of its survey.)
+      auto ends = std::make_shared<std::vector<size_t>>(1, 0);
+      ix.Bins(s, x0, y0, x1, y1, -inf, inf, [&](const DyeIndex::Dye* b, const DyeIndex::Dye* e, bool full) {
+         if (full)
+            return;
+         for (const DyeIndex::Dye* p = b; p < e; ++p)
+            if (DyeIndex::In(*p, x0, y0, x1, y1))
+               z->push_back(p->z);
+         if (z->size() > ends->back())
+            ends->push_back(z->size());
+      });
+      CutMemo c;
+      c.ix = &ix;
+      c.version = ix.version;
+      std::copy(rect, rect + 4, c.rect);
+      c.s = s;
+      c.z = z;
+      c.ends = ends;
+      if (cutMemos.size() >= 8)
+         cutMemos.erase(cutMemos.begin());
+      cutMemos.push_back(c);
+      return c;
+   }
    // The heights of structure s's dyes in the rect and [zLo, zHi) at K quantiles ((k + 1/2) / K: the m-th smallest,
    // m = floor((k + 1/2) / K n); none without dyes): the smallest height h with more than m of them at or below it, by
    // bisection over the doubles in order (their bits, sign folded), counting the bins' sorted heights.
@@ -3075,23 +3195,32 @@ struct MovieCache
       const DyeIndex* ix = IndexOver(x0, y0, x1, y1, true);
       if (!ix)
          return false;
-      // The rect's heights in [zLo, zHi): whole bins as runs, the cut bins' dyes in the rect sorted in one.
+      // The rect's heights in [zLo, zHi): whole bins as runs, the cut bins' dyes in the rect sorted in one -- that
+      // one kept per rect at every height (CutHeights; 2026-11-29: the rect's edge bins hold ~400 k dyes at 128 px,
+      // filtered and sorted again at every focus step, most of the survey's ~10 ms), its part in [zLo, zHi) here.
       std::vector<std::pair<const DyeIndex::Dye*, const DyeIndex::Dye*>> runs;
-      std::vector<double> cut;
       size_t n = 0;
       ix->Bins(s, x0, y0, x1, y1, zLo, zHi, [&](const DyeIndex::Dye* b, const DyeIndex::Dye* e, bool full) {
          if (full)
          {
             runs.push_back({ b, e });
             n += static_cast<size_t>(e - b);
-            return;
          }
-         for (const DyeIndex::Dye* p = b; p < e; ++p)
-            if (DyeIndex::In(*p, x0, y0, x1, y1))
-               cut.push_back(p->z);
       });
-      std::sort(cut.begin(), cut.end());
-      n += cut.size();
+      const CutMemo cutAll = CutHeights(*ix, s, x0, y0, x1, y1);
+      std::vector<std::pair<const double*, const double*>> cutRuns;
+      for (size_t k = 0; k + 1 < cutAll.ends->size(); ++k)
+      {
+         const double* const b0 = cutAll.z->data() + (*cutAll.ends)[k];
+         const double* const e0 = cutAll.z->data() + (*cutAll.ends)[k + 1];
+         const double* const b = std::lower_bound(b0, e0, zLo);
+         const double* const e = std::lower_bound(b, e0, zHi);
+         if (e > b)
+         {
+            cutRuns.push_back({ b, e });
+            n += static_cast<size_t>(e - b);
+         }
+      }
       auto key = [](double v) {
          uint64_t b;
          std::memcpy(&b, &v, sizeof b);
@@ -3104,22 +3233,65 @@ struct MovieCache
          return v;
       };
       auto atOrBelow = [&](double t) {
-         size_t c = static_cast<size_t>(std::upper_bound(cut.begin(), cut.end(), t) - cut.begin());
+         size_t c = 0;
+         for (const auto& r : cutRuns)
+            c += static_cast<size_t>(std::upper_bound(r.first, r.second, t) - r.first);
          for (const auto& r : runs)
             c += static_cast<size_t>(std::upper_bound(r.first, r.second, t, DyeIndex::Above) - r.first);
          return c;
       };
-      for (int k = 0; n > 0 && k < K; ++k)
+      // (Each quantile its own bisection: side by side, 2026-11-29 -- ~60 steps over every bin's heights each, most
+      // of a live focus step's survey.)
+      if (n > 0)
       {
-         const size_t m = static_cast<size_t>((k + 0.5) / K * static_cast<double>(n));
-         // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)).
-         uint64_t lo = key(zLo) - 1, hi = key(zHi);
-         while (hi - lo > 1)
-         {
-            const uint64_t mid = lo + (hi - lo) / 2;
-            (atOrBelow(value(mid)) > m ? hi : lo) = mid;
-         }
-         out.push_back(value(hi));
+         out.assign(static_cast<size_t>(K), 0.0);
+         ParallelFor(static_cast<unsigned>(K), [&](unsigned k) {
+            const size_t m = static_cast<size_t>((k + 0.5) / K * static_cast<double>(n));
+            // atOrBelow(value(lo)) <= m < atOrBelow(value(hi)). Each run keeps the part the answer can still be in
+            // (2026-11-29): the heights at or below the lower bound are counted for good (below), those above the
+            // upper bound never count again, so a step searches what is left of each run, not the run -- the same
+            // counts; ~60 steps over ~1700 runs' whole lengths were most of a survey on one thread.
+            std::vector<std::pair<const DyeIndex::Dye*, const DyeIndex::Dye*>> rw = runs;
+            std::vector<std::pair<const double*, const double*>> cw = cutRuns;
+            std::vector<const DyeIndex::Dye*> ru(rw.size());
+            std::vector<const double*> cu(cw.size());
+            size_t below = 0;   // heights at or below the lower bound
+            uint64_t lo = key(zLo) - 1, hi = key(zHi);
+            while (hi - lo > 1)
+            {
+               const uint64_t mid = lo + (hi - lo) / 2;
+               const double t = value(mid);
+               size_t c = below;
+               for (size_t i = 0; i < cw.size(); ++i)
+               {
+                  cu[i] = std::upper_bound(cw[i].first, cw[i].second, t);
+                  c += static_cast<size_t>(cu[i] - cw[i].first);
+               }
+               for (size_t i = 0; i < rw.size(); ++i)
+               {
+                  ru[i] = std::upper_bound(rw[i].first, rw[i].second, t, DyeIndex::Above);
+                  c += static_cast<size_t>(ru[i] - rw[i].first);
+               }
+               if (c > m)
+               {
+                  hi = mid;
+                  for (size_t i = 0; i < cw.size(); ++i)
+                     cw[i].second = cu[i];
+                  for (size_t i = 0; i < rw.size(); ++i)
+                     rw[i].second = ru[i];
+               }
+               else
+               {
+                  lo = mid;
+                  below = c;
+                  for (size_t i = 0; i < cw.size(); ++i)
+                     cw[i].first = cu[i];
+                  for (size_t i = 0; i < rw.size(); ++i)
+                     rw[i].first = ru[i];
+               }
+            }
+            out[k] = value(hi);
+         });
       }
       return true;
    }
@@ -3128,12 +3300,84 @@ struct MovieCache
    // sites query per column rect and dyeVersion): z in [zLo, zHi) and the rect as the core's ForEachDye filters, so a
    // count = Density3d's with one bin. The boxes' heights follow the focus, so a count per box (as until 2026-10-14)
    // missed at every focus step: 37-65 ms of each z step of a live WideField scrub. -1 on a core failure.
+   // (2026-11-29: a moved column is its kept one's heights plus the strips entered less the strips left, each a
+   // sorted piece shared with the columns it came from -- the heights are z + add - rem as a multiset --, not a new
+   // list merged from the whole old one: that merge, of ~3 M heights per structure, was most of the dye count of a
+   // stage move in the viewer. Past kColumnPieces pieces they are merged in, once.)
+   using Heights = std::shared_ptr<const std::vector<double>>;
    struct SlabColumn
    {
       double rect[4];
       uint64_t version = 0;
-      std::vector<std::vector<double>> z;   // per structure, sorted
+      std::vector<Heights> z;                       // per structure, sorted (null: none)
+      std::vector<std::vector<Heights>> add, rem;   // per structure: sorted pieces
+      // The heights of structure s below t / at or below t.
+      template <class Bound>
+      size_t Count(size_t s, double t, Bound bound) const
+      {
+         size_t n = 0;
+         if (s < z.size() && z[s])
+            n += static_cast<size_t>(bound(z[s]->begin(), z[s]->end(), t) - z[s]->begin());
+         if (s < add.size())
+            for (const Heights& v : add[s])
+               n += static_cast<size_t>(bound(v->begin(), v->end(), t) - v->begin());
+         if (s < rem.size())
+            for (const Heights& v : rem[s])
+               n -= static_cast<size_t>(bound(v->begin(), v->end(), t) - v->begin());
+         return n;
+      }
+      size_t Below(size_t s, double t) const
+      {
+         return Count(s, t, [](std::vector<double>::const_iterator a, std::vector<double>::const_iterator b, double v) {
+            return std::lower_bound(a, b, v);
+         });
+      }
+      size_t AtOrBelow(size_t s, double t) const
+      {
+         return Count(s, t, [](std::vector<double>::const_iterator a, std::vector<double>::const_iterator b, double v) {
+            return std::upper_bound(a, b, v);
+         });
+      }
+      bool Plain(size_t s) const { return (s >= add.size() || add[s].empty()) && (s >= rem.size() || rem[s].empty()); }
    };
+   static constexpr size_t kColumnPieces = 24;
+   // Structure s's pieces merged into its heights: the old list less each height left (once), merged with those
+   // entered. False when a height left is not in the list (the column is then made anew).
+   static bool CompactColumn(SlabColumn& c, size_t s)
+   {
+      static const std::vector<double> none;
+      const std::vector<double>& old = s < c.z.size() && c.z[s] ? *c.z[s] : none;
+      std::vector<double> a, r;
+      for (const Heights& v : c.add[s])
+         a.insert(a.end(), v->begin(), v->end());
+      for (const Heights& v : c.rem[s])
+         r.insert(r.end(), v->begin(), v->end());
+      std::sort(a.begin(), a.end());
+      std::sort(r.begin(), r.end());
+      // old and the entered merged, less each height left once (one that entered since the old list was made too).
+      std::vector<double> all(old.size() + a.size());
+      std::merge(old.begin(), old.end(), a.begin(), a.end(), all.begin());
+      std::vector<double> kept;
+      kept.reserve(all.size());
+      size_t j = 0;
+      for (double v : all)
+      {
+         if (j < r.size() && r[j] == v)
+         {
+            ++j;
+            continue;
+         }
+         if (j < r.size() && r[j] < v)
+            return false;
+         kept.push_back(v);
+      }
+      if (j != r.size())
+         return false;
+      c.z[s] = std::make_shared<const std::vector<double>>(std::move(kept));
+      c.add[s].clear();
+      c.rem[s].clear();
+      return true;
+   }
    std::vector<SlabColumn> slabColumns;
    static constexpr size_t kSlabColumns = 4;
    static constexpr double kSlabStripUm = 4;
@@ -3160,6 +3404,7 @@ struct MovieCache
       const int strips = std::max(1, static_cast<int>(std::ceil((x1 - x0) / kSlabStripUm)));
       auto edge = [&](int k) { return k == 0 ? x0 : k == strips ? x1 : x0 + (x1 - x0) * k / strips; };
       std::vector<double> rows;
+      std::vector<std::vector<double>> zs;
       for (int k = 0; k < strips; ++k)
       {
          if (!source.Sites(edge(k), y0, edge(k + 1), y1, -inf, inf, rows))
@@ -3167,13 +3412,19 @@ struct MovieCache
          for (size_t i = 0; i + ISC_SITE_STRIDE <= rows.size(); i += ISC_SITE_STRIDE)
          {
             const size_t s = static_cast<size_t>(rows[i + 4]);
-            if (s >= c.z.size())
-               c.z.resize(s + 1);
-            c.z[s].push_back(rows[i + 2]);
+            if (s >= zs.size())
+               zs.resize(s + 1);
+            zs[s].push_back(rows[i + 2]);
          }
       }
-      for (std::vector<double>& v : c.z)
+      c.z.clear();
+      for (std::vector<double>& v : zs)
+      {
          SortHeights(v);
+         c.z.push_back(std::make_shared<const std::vector<double>>(std::move(v)));
+      }
+      c.add.assign(c.z.size(), {});
+      c.rem.assign(c.z.size(), {});
       if (slabColumns.size() >= kSlabColumns)
          slabColumns.erase(slabColumns.begin());
       slabColumns.push_back(std::move(c));
@@ -3191,23 +3442,51 @@ struct MovieCache
       const SlabColumn* best = nullptr;
       double bestMove = 1.0;
       for (const SlabColumn& o : slabColumns)
-         if (o.version == dyeVersion && o.rect[2] - o.rect[0] == w && o.rect[3] - o.rect[1] == h)
+         if (o.version == dyeVersion && std::fabs((o.rect[2] - o.rect[0]) - w) <= kSameSizeUm &&
+             std::fabs((o.rect[3] - o.rect[1]) - h) <= kSameSizeUm)   // (within a rounding: CountRect)
          {
             const double mv = (std::fabs(o.rect[0] - x0) + std::fabs(o.rect[1] - y0)) / (0.5 * std::min(w, h));
             if (mv < bestMove)
                best = &o, bestMove = mv;
          }
       if (!best)
+      {
+         TimingLog("fl.column-anew.none", 0.0);
          return false;
+      }
       const double inf = std::numeric_limits<double>::infinity();
       const double cx0 = best->rect[0], cy0 = best->rect[1], cx1 = best->rect[2], cy1 = best->rect[3];
       std::vector<std::vector<double>> add, rem;
       std::vector<double> rows;
+      double colSites = 0, colCells = 0, colGenerate = 0, colBuilt = 0, colBlocks = 0, colDyes = 0;
+      struct ColLog
+      {
+         double &s, &c, &g, &b, &k, &d;
+         ~ColLog()
+         {
+            if (s > 0.02)
+            {
+               TimingLog("fl.column.sites", s);
+               TimingLog("fl.column.cells", c);
+               TimingLog("fl.column.generate", g);
+            }
+         }
+      } colLog{ colSites, colCells, colGenerate, colBuilt, colBlocks, colDyes };
       auto take = [&](double a0, double b0, double a1, double b1, std::vector<std::vector<double>>& to) {
          if (!(a1 > a0) || !(b1 > b0))
             return true;
+         const auto tS = TimingClock::now();
          if (!source.Sites(a0, b0, a1, b1, -inf, inf, rows))
             return false;
+         // (what the strip's walk took in the core: the cells' assets, the dye blocks made; phases fl.column.*)
+         double q[11] = { 0 };
+         isc::QueryTimesOut(q, 11);
+         colSites += TimingSince(tS);
+         colCells += q[1];
+         colGenerate += q[2];
+         colBuilt += q[10];
+         colBlocks += q[6];
+         colDyes += static_cast<double>(rows.size() / ISC_SITE_STRIDE);
          for (size_t i = 0; i + ISC_SITE_STRIDE <= rows.size(); i += ISC_SITE_STRIDE)
          {
             const size_t st = static_cast<size_t>(rows[i + 4]);
@@ -3217,45 +3496,39 @@ struct MovieCache
          }
          return true;
       };
-      // x first ([x0, x1) x [cy0, cy1)), then y.
-      bool ok = x0 >= cx0 ? take(cx0, cy0, x0, cy1, rem) && take(cx1, cy0, x1, cy1, add)
-                          : take(x0, cy0, cx0, cy1, add) && take(x1, cy0, cx1, cy1, rem);
-      ok = ok && (y0 >= cy0 ? take(x0, cy0, x1, y0, rem) && take(x0, cy1, x1, y1, add)
-                            : take(x0, y0, x1, cy0, add) && take(x0, y1, x1, cy1, rem));
+      // x first ([x0, x1) x [cy0, cy1)), then y; each edge by itself (take(a, b) with a >= b is empty).
+      bool ok = take(x0, cy0, cx0, cy1, add) && take(cx0, cy0, x0, cy1, rem) && take(cx1, cy0, x1, cy1, add) &&
+                take(x1, cy0, cx1, cy1, rem);
+      ok = ok && take(x0, y0, x1, cy0, add) && take(x0, cy0, x1, y0, rem) && take(x0, cy1, x1, y1, add) &&
+           take(x0, y1, x1, cy1, rem);
       if (!ok)
          return false;
+      // The kept column's heights and pieces (shared), plus this move's strips as pieces.
       const size_t ns = std::max({ best->z.size(), add.size(), rem.size() });
-      c.z.assign(ns, {});
+      c.z = best->z;
+      c.add = best->add;
+      c.rem = best->rem;
+      c.z.resize(ns);
+      c.add.resize(ns);
+      c.rem.resize(ns);
       for (size_t st = 0; st < ns; ++st)
       {
-         static const std::vector<double> none;
-         const std::vector<double>& old = st < best->z.size() ? best->z[st] : none;
-         std::vector<double> a = st < add.size() ? std::move(add[st]) : std::vector<double>();
-         std::vector<double> r = st < rem.size() ? std::move(rem[st]) : std::vector<double>();
-         std::sort(a.begin(), a.end());
-         std::sort(r.begin(), r.end());
-         // old less r (each removed height once), merged with a
-         std::vector<double> kept;
-         kept.reserve(old.size() + a.size());
-         size_t j = 0;
-         for (double v : old)
+         if (st < add.size() && !add[st].empty())
          {
-            if (j < r.size() && r[j] == v)
-            {
-               ++j;
-               continue;
-            }
-            if (j < r.size() && r[j] < v)
-               return false;   // (a height left that the column lacks: make the column anew)
-            kept.push_back(v);
+            std::sort(add[st].begin(), add[st].end());
+            c.add[st].push_back(std::make_shared<const std::vector<double>>(std::move(add[st])));
          }
-         if (j != r.size())
-            return false;
-         c.z[st].resize(kept.size() + a.size());
-         std::merge(kept.begin(), kept.end(), a.begin(), a.end(), c.z[st].begin());
+         if (st < rem.size() && !rem[st].empty())
+         {
+            std::sort(rem[st].begin(), rem[st].end());
+            c.rem[st].push_back(std::make_shared<const std::vector<double>>(std::move(rem[st])));
+         }
+         if (c.add[st].size() + c.rem[st].size() > kColumnPieces && !CompactColumn(c, st))
+         {
+            TimingLog("fl.column-anew.lacks", 0.0);
+            return false;   // (a height left that the column lacks: make the column anew)
+         }
       }
-      while (!c.z.empty() && c.z.back().empty() && c.z.size() > best->z.size())
-         c.z.pop_back();
       return true;
    }
    // A rect without a column is counted by the core (Density3d, one bin: the same count), the box's count kept; asked
@@ -3312,10 +3585,7 @@ struct MovieCache
       long n = 0;
       for (size_t s = 0; s < col->z.size(); ++s)
          if ((mask >> s) & 1)
-         {
-            const std::vector<double>& v = col->z[s];
-            n += static_cast<long>(std::lower_bound(v.begin(), v.end(), zHi) - std::lower_bound(v.begin(), v.end(), zLo));
-         }
+            n += static_cast<long>(col->Below(s, zHi)) - static_cast<long>(col->Below(s, zLo));
       return n;
    }
    // The heights of structure s's dyes in [zLo, zHi) of the column at K quantiles ((k + 1/2) / K; none without dyes).
@@ -3328,11 +3598,38 @@ struct MovieCache
          return false;
       if (s < 0 || static_cast<size_t>(s) >= col->z.size())
          return true;
-      const std::vector<double>& v = col->z[static_cast<size_t>(s)];
-      const size_t lo = static_cast<size_t>(std::lower_bound(v.begin(), v.end(), zLo) - v.begin());
-      const size_t hi = static_cast<size_t>(std::lower_bound(v.begin(), v.end(), zHi) - v.begin());
+      const size_t ss = static_cast<size_t>(s);
+      const size_t lo = col->Below(ss, zLo), hi = col->Below(ss, zHi);
+      if (col->Plain(ss))
+      {
+         for (int k = 0; hi > lo && k < K; ++k)
+            out.push_back((*col->z[ss])[lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo))]);
+         return true;
+      }
+      // With pieces: the height of rank m among all (0-based) = the smallest height with more than m at or below it,
+      // by bisection over the doubles in order (their bits, sign folded), as the dye index's quantiles.
+      auto key = [](double v) {
+         uint64_t b;
+         std::memcpy(&b, &v, sizeof b);
+         return (b >> 63) ? ~b : b | (uint64_t(1) << 63);
+      };
+      auto value = [](uint64_t q) {
+         const uint64_t b = (q >> 63) ? q & ~(uint64_t(1) << 63) : ~q;
+         double v;
+         std::memcpy(&v, &b, sizeof v);
+         return v;
+      };
       for (int k = 0; hi > lo && k < K; ++k)
-         out.push_back(v[lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo))]);
+      {
+         const size_t m = lo + static_cast<size_t>((k + 0.5) / K * static_cast<double>(hi - lo));
+         uint64_t a = key(zLo) - 1, b = key(zHi);
+         while (b - a > 1)
+         {
+            const uint64_t mid = a + (b - a) / 2;
+            (col->AtOrBelow(ss, value(mid)) > m ? b : a) = mid;
+         }
+         out.push_back(value(b));
+      }
       return true;
    }
 #endif
@@ -3345,10 +3642,23 @@ struct MovieCache
    long CountRect(double x0, double y0, double x1, double y1, double zLo, double zHi, int mask, bool whole = true)
    {
       float one = 0;
+      bool coreFailed = false;
       auto core = [&](double a0, double b0, double a1, double b1, double zl, double zh) -> long {
          if (!(a1 > a0) || !(b1 > b0) || !(zh > zl))
             return 0;
-         return source.Density3d(a0, b0, a1, b1, zl, zh, 1, 1, 1, mask, &one);
+         // (what a piece's walk took in the core: phases fl.count.*)
+         const auto tC = TimingClock::now();
+         const long got = source.Density3d(a0, b0, a1, b1, zl, zh, 1, 1, 1, mask, &one);
+         double q[11] = { 0 };
+         isc::QueryTimesOut(q, 11);
+         TimingLog("fl.count.core", TimingSince(tC));
+         TimingLog("fl.count.generate", q[2]);
+         if (got < 0)
+         {
+            coreFailed = true;
+            return 0;
+         }
+         return got;
       };
       const double w = x1 - x0, h = y1 - y0;
       const bool zFinite = std::isfinite(zLo) && std::isfinite(zHi);
@@ -3357,7 +3667,12 @@ struct MovieCache
       if (ScopeShortcuts())
          for (const SlabCount& c : slabCounts)
          {
-            if (c.version != dyeVersion || c.mask != mask || c.box[2] - c.box[0] != w || c.box[3] - c.box[1] != h)
+            // (The same size within a rounding, kSameSizeUm: x1 - x0 of a rect moved by the stage differs in its last
+            // bit where an edge crosses a power of two -- 2, 4, 8, 16, 32 um --, and an exact test then counted the
+            // whole field again, 0.5-2 s of a stage move in the viewer, 2026-11-29. The pieces below take each edge
+            // by itself, so the sizes need not be equal.)
+            if (c.version != dyeVersion || c.mask != mask || std::fabs((c.box[2] - c.box[0]) - w) > kSameSizeUm ||
+                std::fabs((c.box[3] - c.box[1]) - h) > kSameSizeUm)
                continue;
             const double mv = (std::fabs(c.box[0] - x0) + std::fabs(c.box[1] - y0)) / (0.5 * std::min(w, h));
             double mz = 0.0;
@@ -3374,32 +3689,32 @@ struct MovieCache
                best = &c, bestCost = mv + mz;
          }
       if (!best)
-         return whole ? core(x0, y0, x1, y1, zLo, zHi) : -2;
+      {
+         if (!whole)
+            return -2;
+         TimingLog("fl.count.whole", 0.0);   // (no kept count nearby: the whole box)
+         const long all = core(x0, y0, x1, y1, zLo, zHi);
+         return coreFailed ? -1 : all;
+      }
       const double cx0 = best->box[0], cy0 = best->box[1], cx1 = best->box[2], cy1 = best->box[3];
       const double cLo = best->box[4], cHi = best->box[5];
       long n = best->n;
-      // x first ([x0, x1) x [cy0, cy1) at the kept z bounds), then y, then the z bounds over the new rect.
-      long a, r;
-      if (x0 >= cx0)
-         r = core(cx0, cy0, x0, cy1, cLo, cHi), a = core(cx1, cy0, x1, cy1, cLo, cHi);
-      else
-         a = core(x0, cy0, cx0, cy1, cLo, cHi), r = core(x1, cy0, cx1, cy1, cLo, cHi);
-      if (a < 0 || r < 0)
+      // x first ([x0, x1) x [cy0, cy1) at the kept z bounds), then y, then the z bounds over the new rect. Each edge
+      // by itself: what the rect left there (core(a, b) with a < b counts, the other order is empty) and what it
+      // entered.
+      const long xl = core(x0, cy0, cx0, cy1, cLo, cHi) - core(cx0, cy0, x0, cy1, cLo, cHi);
+      const long xr = core(cx1, cy0, x1, cy1, cLo, cHi) - core(x1, cy0, cx1, cy1, cLo, cHi);
+      const long yl = core(x0, y0, x1, cy0, cLo, cHi) - core(x0, cy0, x1, y0, cLo, cHi);
+      const long yr = core(x0, cy1, x1, y1, cLo, cHi) - core(x0, y1, x1, cy1, cLo, cHi);
+      if (coreFailed)
          return -1;
-      n += a - r;
-      if (y0 >= cy0)
-         r = core(x0, cy0, x1, y0, cLo, cHi), a = core(x0, cy1, x1, y1, cLo, cHi);
-      else
-         a = core(x0, y0, x1, cy0, cLo, cHi), r = core(x0, y1, x1, cy1, cLo, cHi);
-      if (a < 0 || r < 0)
-         return -1;
-      n += a - r;
+      n += xl + xr + yl + yr;
       if (zLo != cLo || zHi != cHi)
       {
          // [zLo, zHi) = [cLo, cHi) + [zLo, cLo) - [cLo, zLo) + [cHi, zHi) - [zHi, cHi) (one of each pair empty)
          const long a0 = core(x0, y0, x1, y1, zLo, cLo), r0 = core(x0, y0, x1, y1, cLo, zLo);
          const long a1 = core(x0, y0, x1, y1, cHi, zHi), r1 = core(x0, y0, x1, y1, zHi, cHi);
-         if (a0 < 0 || r0 < 0 || a1 < 0 || r1 < 0)
+         if (coreFailed)
             return -1;
          n += a0 - r0 + a1 - r1;
       }
@@ -3672,6 +3987,8 @@ struct MeanFieldNode
    std::map<double, WidefieldImages> driftImages;
    std::vector<float> driftAnchor;
    bool driftAnchored = false;
+   // The scene's basis serial after it was anchored at driftAnchor (0: not yet): a new focus takes that basis' images.
+   unsigned long long driftBasisSerial = 0;
    bool deferred = false;   // a weighted scene's images left to the GPU host (BuildMeanField)
    // A stepping pattern's state drawn in fewer of the movie's frames than a bleach basis has images: each of its frames
    // made alone at its own weights (WidefieldScene::RenderExact; BuildMeanFieldNode).
@@ -3795,10 +4112,10 @@ bool MapZDependent(const ClockMapView& m, int st)
 
 // A place's clock pair (world um) and, DOSE, its epochs' bounds (mc.bound.size() of them). blink: the blinks' (PALM:
 // the activation alone), else a continuous population's (PALM's pre state: with its bleaching).
-void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, double z, double& a, double& b,
-                 double* bounds)
+// (mc: the structure's clock, m.s[st], or its slice at z, ClockMapView::SliceAt: many places at one height.)
+void ClockPairAt(const ClockMapView& m, const MapClock& mc, bool blink, double x, double y, double z, double& a,
+                 double& b, double* bounds)
 {
-   const MapClock& mc = m.s[static_cast<size_t>(st)];
    if (mc.mode == ISC_CLOCK_GLOBAL)
    {
       a = mc.tOpen;
@@ -3807,19 +4124,25 @@ void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, 
    }
    if (mc.mode == ISC_CLOCK_DOSE)
    {
-      a = m.Clock(st, x, y, z);
-      b = m.Rate(st, x, y, z);
+      a = m.Eval(mc.total, x, y, z, mc.totalC);
+      b = m.Eval(mc.rate, x, y, z, mc.rateC);
       for (size_t e = 0; e < mc.bound.size(); ++e)
          bounds[e] = m.Eval(mc.bound[e], x, y, z);
       return;
    }
-   a = m.Hazard(st, x, y, z, mc.tOpen);
-   b = m.Rate(st, x, y, z);
+   a = m.HazardOf(mc, x, y, z, mc.tOpen);
+   b = m.Eval(mc.rate, x, y, z, mc.rateC);
    if (!blink)
    {
       a += m.Eval(mc.bleachTotal, x, y, z);
       b += m.Eval(mc.bleachRate, x, y, z);
    }
+}
+
+void ClockPairAt(const ClockMapView& m, int st, bool blink, double x, double y, double z, double& a, double& b,
+                 double* bounds)
+{
+   ClockPairAt(m, m.s[static_cast<size_t>(st)], blink, x, y, z, a, b, bounds);
 }
 
 // Each epoch's decay rate per clock second of a continuous population (PopulationLambda under the epoch's labels;
@@ -4572,6 +4895,8 @@ struct FluorescenceMovie::Impl
    // weighted population: frame 0's photons, with rates each entry decayed to
    // frame f on the bleach basis -- every focus's images anchored alike).
    void DriftMeanField(Population& p, size_t j, long f, double z, const DriftNm& d, std::vector<float>& img);
+   // Its parts' seconds over a movie (phases fl.drift.weights / .images / .coefficients / .shift).
+   double driftSecWeights = 0, driftSecImages = 0, driftSecCoef = 0, driftSecShift = 0;
    DriftFocusGrid driftGrid;
 };
 
@@ -4602,6 +4927,10 @@ constexpr double kBasisSpanSec = 4.0;
 // before), at 20 s 112 ms (steady 40 ms), at 40 s fewer still but its bands, judged over 80 s, moved the frames by
 // 0.3 % rms from the 4 s ones (20 s: within the bands' 1 %).
 constexpr double kLiveStateSpanSec = 20.0;
+// ... and holds its frames to this fraction of the weights (WidefieldScene::SetBasisTolerance; 2026-11-29, the user's
+// choice: 0.01 % instead of 0.0001 %, 5 Chebyshev images per state and window instead of 7 at tau ~1.4 -- the images
+// a live SIM view keeps making, ~60 of every 100 frames).
+constexpr double kLiveStateBasisTol = 1e-4;
 // Under TIRF a mean-field dye plane is at most the light's decay depth / this thick (BuildMeanFieldNode).
 constexpr double kTirfPlanesPerDecay = 6.0;
 // A stepping pattern's state scene makes no bleach basis for a movie that draws it in fewer frames than this (each such
@@ -4772,10 +5101,11 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
          std::vector<double> bd(mc.bound.size());
          std::vector<BlinkKineticsSegment> segs;
          const double z = (static_cast<double>(k0 + static_cast<long>(kk)) + 0.5) * dz;
+         const MapClock atZ = m.SliceAt(st, z);   // (the terms that count at this height)
          for (size_t i = 0; i < np; ++i)
          {
             double A = 0, B = 0;
-            ClockPairAt(m, st, blink, pts[i].first, pts[i].second, z, A, B, bd.data());
+            ClockPairAt(m, atZ, blink, pts[i].first, pts[i].second, z, A, B, bd.data());
             for (size_t t = 0; t < kTimes; ++t)
             {
                double v = 0;
@@ -4831,10 +5161,32 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
    ParallelFor(static_cast<unsigned>(E->nb * nty), [&](unsigned row) {
       const size_t band = row / nty, ty = row % nty;
       std::vector<double> bd(mc.bound.size());
+      const MapClock atZ = m.SliceAt(st, bandZ[band]);
+      if (atZ.mode == ISC_CLOCK_DOSE)
+      {
+         // A DOSE clock's pair and bounds are fields read at the row's places: a row at a time (EvalRow: ClockPairAt's
+         // numbers).
+         thread_local std::vector<double> xs, row;
+         xs.resize(ntx);
+         row.resize(ntx);
+         for (size_t tx = 0; tx < ntx; ++tx)
+            xs[tx] = tileX(tx);
+         const size_t i0 = band * nt + ty * ntx;
+         const double y = tileY(ty), z = bandZ[band];
+         m.EvalRow(atZ.total, xs.data(), ntx, y, z, atZ.totalC, E->a.data() + i0);
+         m.EvalRow(atZ.rate, xs.data(), ntx, y, z, atZ.rateC, E->b.data() + i0);
+         for (size_t e = 0; e < E->nBounds; ++e)
+         {
+            m.EvalRow(atZ.bound[e], xs.data(), ntx, y, z, 0.0, row.data());
+            for (size_t tx = 0; tx < ntx; ++tx)
+               E->bounds[(i0 + tx) * E->nBounds + e] = row[tx];
+         }
+         return;
+      }
       for (size_t tx = 0; tx < ntx; ++tx)
       {
          const size_t i = band * nt + ty * ntx + tx;
-         ClockPairAt(m, st, blink, tileX(tx), tileY(ty), bandZ[band], E->a[i], E->b[i], bd.data());
+         ClockPairAt(m, atZ, blink, tileX(tx), tileY(ty), bandZ[band], E->a[i], E->b[i], bd.data());
          std::copy(bd.begin(), bd.begin() + static_cast<long>(E->nBounds), E->bounds.begin() + static_cast<long>(i * E->nBounds));
       }
    });
@@ -4842,14 +5194,22 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
    if (!blink && n)
    {
       auto r = std::make_shared<std::vector<float>>(n);
-      bool equal = true;
       const double h0 = PopulationDecay(mc, p.lam, E->b[0]);
-      for (size_t i = 0; i < n; ++i)
-      {
-         const double h = PopulationDecay(mc, p.lam, E->b[i]);
-         (*r)[i] = static_cast<float>(h);
-         equal = equal && h == h0;
-      }
+      std::atomic<bool> differs{ false };
+      constexpr size_t kRun = 1 << 14;
+      ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+         bool d = false;
+         const size_t i1 = std::min(n, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            const double h = PopulationDecay(mc, p.lam, E->b[i]);
+            (*r)[i] = static_cast<float>(h);
+            d = d || h != h0;
+         }
+         if (d)
+            differs.store(true, std::memory_order_relaxed);
+      });
+      const bool equal = !differs.load();
       E->decay0 = h0;
       if (!equal)
          E->rates = r;
@@ -4889,6 +5249,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    const SampleQuery& Q = S.qWhole;
    if (MapZDependent(mp, st))
       cache.SlabQuantilesKept(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, st, kSurveyHeights, zs);
+   TimingLog("fl.survey.heights", TimingSince(tSurvey));
    if (zs.empty())
       zs.push_back(S.q.zCullCentreUm);
    std::vector<double> key = { static_cast<double>(mp.serial), Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, S.q.originXUm,
@@ -4914,32 +5275,68 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    if (sp.key != key)
    {
       sp = MovieCache::SurveyPoints();
-      std::vector<double> bd(mc.bound.size());
+      // The places in raster order, each one's light and clock pair on all cores (2026-11-29: ~10 ms of a live
+      // focus step at 128 px, one by one), then kept in that order: the same points and sums.
+      std::vector<double> xs, ys;
       for (double y = Q.y0Um + kSurveyStepUm / 2; y < Q.y1Um; y += kSurveyStepUm)
          for (double x = Q.x0Um + kSurveyStepUm / 2; x < Q.x1Um; x += kSurveyStepUm)
-            for (double z : zs)
-            {
-               ++sp.n;
-               if (shaped && !(ExciteAt(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
-                  continue;
-               double a = 0, b = 0;
-               ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
-               if (mc.mode == ISC_CLOCK_DOSE && !(b > 0))
-                  continue;
-               sp.a.push_back(a);
-               sp.b.push_back(b);
-               sp.bounds.insert(sp.bounds.end(), bd.begin(), bd.begin() + static_cast<long>(nb));
-            }
+         {
+            xs.push_back(x);
+            ys.push_back(y);
+         }
+      const size_t nz = zs.size(), np = xs.size() * nz, nbAll = mc.bound.size();
+      std::vector<char> keep(np, 0);
+      std::vector<double> pa(np), pb(np), pbd(np * nb);
+      constexpr size_t kRun = 256;
+      ParallelFor(static_cast<unsigned>((np + kRun - 1) / kRun), [&](unsigned c) {
+         std::vector<double> bd(nbAll);
+         const size_t i1 = std::min(np, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            const double x = xs[i / nz], y = ys[i / nz], z = zs[i % nz];
+            if (shaped && !(ExciteAt(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
+               continue;
+            double a = 0, b = 0;
+            ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
+            if (mc.mode == ISC_CLOCK_DOSE && !(b > 0))
+               continue;
+            keep[i] = 1;
+            pa[i] = a;
+            pb[i] = b;
+            std::copy(bd.begin(), bd.begin() + static_cast<long>(nb), pbd.begin() + static_cast<long>(i * nb));
+         }
+      });
+      sp.n = static_cast<long>(np);
+      for (size_t i = 0; i < np; ++i)
+         if (keep[i])
+         {
+            sp.a.push_back(pa[i]);
+            sp.b.push_back(pb[i]);
+            sp.bounds.insert(sp.bounds.end(), pbd.begin() + static_cast<long>(i * nb), pbd.begin() + static_cast<long>((i + 1) * nb));
+         }
       sp.key.swap(key);
    }
    double sumS = 0, sumSH = 0;
    const size_t lit = sp.a.size();
-   for (size_t i = 0; i < lit; ++i)
    {
-      double Sv = 0, h = 0;
-      PopulationAt(mc, p.lam, sp.a[i], sp.b[i], nb ? &sp.bounds[i * nb] : nullptr, S.t0Sec, Sv, h);
-      sumS += Sv;
-      sumSH += Sv * h;
+      // (Each place's survival on all cores, summed in order.)
+      std::vector<double> sv(lit), sh(lit);
+      constexpr size_t kRun = 1024;
+      ParallelFor(static_cast<unsigned>((lit + kRun - 1) / kRun), [&](unsigned c) {
+         const size_t i1 = std::min(lit, (static_cast<size_t>(c) + 1) * kRun);
+         for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
+         {
+            double Sv = 0, h = 0;
+            PopulationAt(mc, p.lam, sp.a[i], sp.b[i], nb ? &sp.bounds[i * nb] : nullptr, S.t0Sec, Sv, h);
+            sv[i] = Sv;
+            sh[i] = Sv * h;
+         }
+      });
+      for (size_t i = 0; i < lit; ++i)
+      {
+         sumS += sv[i];
+         sumSH += sh[i];
+      }
    }
    p.surveyed = true;
    p.nZLit = sp.n ? static_cast<long>(std::llround(static_cast<double>(p.nZ) * static_cast<double>(lit) /
@@ -5220,23 +5617,32 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       auto weightsAt = [&](const MapEntries& En, double tSec, std::vector<float>& wb) {
          const size_t n = En.Count();
          wb.assign(n, 0.0f);
-         double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
-         float lv = 0.0f;
-         for (size_t i = 0; i < n; ++i)
-         {
-            const double* bd = En.Bounds(i);
-            if (!(En.a[i] == la && En.b[i] == lb && (!bd || std::equal(bd, bd + En.nBounds, En.Bounds(i - 1)))))
+         // (In runs on all cores, 2026-11-29: an entry's value is its clock pair's alone, so a run's first entry is
+         // made afresh and the values are the serial loop's.)
+         constexpr size_t kRun = 1 << 13;
+         ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+            double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
+            float lv = 0.0f;
+            const size_t i0 = static_cast<size_t>(c) * kRun, i1 = std::min(n, i0 + kRun);
+            for (size_t i = i0; i < i1; ++i)
             {
-               lv = static_cast<float>(PopulationPhotons(mc, p.lam, p.rate, En.a[i], En.b[i], bd, tSec, S.expSec));
-               la = En.a[i];
-               lb = En.b[i];
+               const double* bd = En.Bounds(i);
+               if (!(i > i0 && En.a[i] == la && En.b[i] == lb && (!bd || std::equal(bd, bd + En.nBounds, En.Bounds(i - 1)))))
+               {
+                  lv = static_cast<float>(PopulationPhotons(mc, p.lam, p.rate, En.a[i], En.b[i], bd, tSec, S.expSec));
+                  la = En.a[i];
+                  lb = En.b[i];
+               }
+               wb[i] = lv;
             }
-            wb[i] = lv;
-         }
+         });
       };
       // A live state's window changed to the one its next basis was made for: that basis (no pause).
       if (nd.progressive && varies && p.state != ISC_STATE_BLINK)
          slot.scene.AdoptPrepared(E.edges, slot.cellMap, E.rates, spanSec, E.tqSec);
+      // A live stepping pattern's state holds its basis to kLiveStateBasisTol (fewer images per window); any other
+      // scene to the default.
+      slot.scene.SetBasisTolerance(nd.progressive && varies ? kLiveStateBasisTol : WidefieldScene::kBasisTolerance);
       slot.scene.SetWeightBands(E.edges);
       slot.scene.SetWeightMap(slot.cellMap);
       nd.sceneZ = zStage;
@@ -5385,6 +5791,8 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    // not hold anchors a new one (and new images).
    std::vector<float> wb;
    std::vector<double> coef;
+   bool haveCoef = false;   // coef is wb's on the scene's basis as it stands (no image made since)
+   auto tD = TimingClock::now();
    if (p.weighted)
    {
       wb = p.wb0;
@@ -5392,17 +5800,26 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
       {
          const std::vector<float>& rate = *p.rates;
          const double k = f * S.expSec;
-         for (size_t i = 0; i < wb.size(); ++i)
-            if (wb[i] != 0.0f)
-               wb[i] = static_cast<float>(p.wb0[i] * std::exp(-k * rate[i]));
+         // (each entry its own: on all cores, ~1 M entries per population and frame)
+         constexpr size_t kRun = 1 << 14;
+         ParallelFor(static_cast<unsigned>((wb.size() + kRun - 1) / kRun), [&](unsigned c) {
+            const size_t e = std::min(wb.size(), (static_cast<size_t>(c) + 1) * kRun);
+            for (size_t i = static_cast<size_t>(c) * kRun; i < e; ++i)
+               if (wb[i] != 0.0f)
+                  wb[i] = static_cast<float>(p.wb0[i] * std::exp(-k * rate[i]));
+         });
       }
-      if (!nd.driftAnchored || !scene.BleachCoefficients(wb, coef))
+      haveCoef = nd.driftAnchored && scene.BleachCoefficients(wb, coef);
+      if (!haveCoef)
       {
          nd.driftAnchor = wb;
          nd.driftAnchored = true;
          nd.driftImages.clear();
+         nd.driftBasisSerial = 0;
       }
    }
+   driftSecWeights += TimingSince(tD);
+   tD = TimingClock::now();
    int k = 0;
    double w = 0.0;
    driftGrid.Weights(d.z, k, w);
@@ -5420,8 +5837,16 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
       scene.SetDeferImages(false);
       if (!scene.Update(cache.source, ill, ws, *nd.slot->psf, err))
          return nullptr;
+      haveCoef = false;
       if (p.weighted)
-         scene.SetBleachWeights(nd.driftAnchor, !p.rates);   // (every focus's basis alike: the anchor's)
+      {
+         // Every focus's basis alike, the anchor's: made once, its images taken again at each new focus.
+         if (!(nd.driftBasisSerial && scene.RefocusBleachImages(nd.driftBasisSerial)))
+         {
+            scene.SetBleachWeights(nd.driftAnchor, !p.rates);
+            nd.driftBasisSerial = scene.BasisSerial();
+         }
+      }
       else if (!scene.Images().HasSpectra())
          scene.ComputeCpuImages();
       return &(nd.driftImages[focus] = scene.Images());
@@ -5430,10 +5855,15 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    const WidefieldImages* i1 = (w != 0.0 && k + 1 < driftGrid.n) ? imagesAt(k + 1) : nullptr;
    if (!i0)
       return;
-   if (p.weighted && !scene.BleachCoefficients(wb, coef))
+   driftSecImages += TimingSince(tD);
+   tD = TimingClock::now();
+   if (p.weighted && !haveCoef && !scene.BleachCoefficients(wb, coef))
       coef = scene.AnchorCoefficients();
+   driftSecCoef += TimingSince(tD);
+   tD = TimingClock::now();
    const double pitchNm = scene.Grid().pitchUm * 1000.0;
    RenderShiftedImages(*i0, i1, i1 ? w : 0.0, coef, d.x / pitchNm, d.y / pitchNm, img);
+   driftSecShift += TimingSince(tD);
 }
 
 void FluorescenceMovie::Impl::TakeImage(Population& p, size_t j)
@@ -5720,6 +6150,10 @@ public:
    // Queue slices for the worker (the ones not made, queued or in the making); the queue keeps the latest few.
    void Prefetch(std::vector<BgJob> jobs)
    {
+      {
+         std::lock_guard<std::mutex> lk(m_);
+         wanted_ = jobs;   // (MakeWanted: a host without the worker makes them in its spare time)
+      }
 #ifndef __EMSCRIPTEN__
       std::lock_guard<std::mutex> lk(m_);
       if (!prefetch_ || stop_)
@@ -5742,6 +6176,47 @@ public:
 #else
       (void)jobs;
 #endif
+   }
+
+   // The slices asked for last (the focus grid's neighbours of the last frame's) that are not made yet, made here
+   // while budgetMs lasts (one is started when most of the last one's time is left): the viewer's spare time between
+   // frames, where no worker thread makes them (2026-11-29: a DNA-PAINT focus scrub made a map at every 0.25 um
+   // crossing, in the frame). True when none is missing.
+   bool MakeWanted(double budgetMs)
+   {
+      const auto t0 = TimingClock::now();
+      for (;;)
+      {
+         BgJob j;
+         bool found = false;
+         {
+            std::lock_guard<std::mutex> lk(m_);
+            for (const BgJob& w : wanted_)
+            {
+               bool have = InFlight(w.key);
+               for (const auto& e : slices_)
+                  have = have || e.first == w.key;
+               if (!have)
+               {
+                  j = w;
+                  found = true;
+                  break;
+               }
+            }
+         }
+         if (!found)
+            return true;
+         const double left = budgetMs - 1000.0 * TimingSince(t0);
+         if (!(left > 0) || left < 0.6 * lastMakeMs_)
+         {
+            lastMakeMs_ *= 0.7;
+            return false;
+         }
+         const auto t = TimingClock::now();
+         Slice(j);
+         lastMakeMs_ = 1000.0 * TimingSince(t);
+         TimingLog("fl.bg-map-ahead", TimingSince(t));
+      }
    }
 
    void SetPrefetch(bool on)
@@ -5830,6 +6305,8 @@ private:
    std::list<std::pair<std::vector<double>, std::shared_ptr<const BgSlice>>> slices_;
    std::vector<std::vector<double>> making_;
    std::deque<BgJob> queue_;
+   std::vector<BgJob> wanted_;
+   double lastMakeMs_ = 0;
 #ifndef __EMSCRIPTEN__
    std::thread worker_;   // the prefetch (the WASM viewer has no threads)
 #endif
@@ -5964,6 +6441,52 @@ SplatGpuHost* DefaultBlinkSplatGpu()
       const auto t = TimingClock::now();
       d.host = d.make(d.info);
       TimingLog("gpu.create-splat", TimingSince(t), d.info.c_str());
+   }
+   return d.host.get();
+}
+
+namespace {
+struct DefaultLiveAccel
+{
+   std::mutex mu;
+   std::function<std::unique_ptr<WidefieldAccelerator>(std::string&)> make;
+   std::unique_ptr<WidefieldAccelerator> host;
+   std::string info;
+   bool tried = false;
+   static DefaultLiveAccel& Get()
+   {
+      static DefaultLiveAccel* d = new DefaultLiveAccel;   // (never destroyed, as the splat's)
+      return *d;
+   }
+};
+} // namespace
+
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make)
+{
+   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   std::lock_guard<std::mutex> lock(d.mu);
+   // (the scenes that hold the old host: forgotten with it)
+   {
+      MovieCache& cache = SharedMovieCache();
+      std::lock_guard<std::mutex> cl(cache.mutex);
+      cache.meanField.clear();
+   }
+   d.make = std::move(make);
+   d.host.reset();
+   d.info.clear();
+   d.tried = false;
+}
+
+WidefieldAccelerator* DefaultLiveWidefieldAccel()
+{
+   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   std::lock_guard<std::mutex> lock(d.mu);
+   if (!d.tried && d.make)
+   {
+      d.tried = true;
+      const auto t = TimingClock::now();
+      d.host = d.make(d.info);
+      TimingLog("gpu.create-wf-live", TimingSince(t), d.info.c_str());
    }
    return d.host.get();
 }
@@ -6243,9 +6766,20 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       tPhase = TimingClock::now();
       const double zLo = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : -1e3;
       const double zHi = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : 1e3;
-      const double g = kMapMarginUm, x0 = S.q.x0Um - g, y0 = S.q.y0Um - g, x1 = S.q.x1Um + g, y1 = S.q.y1Um + g;
+      const double g = kMapMarginUm;
+      double x0 = S.q.x0Um - g, y0 = S.q.y0Um - g, x1 = S.q.x1Um + g, y1 = S.q.y1Um + g;
       if (hostMap)
+      {
+         // A host's map over the box grown to whole um (2026-11-29): the same values wherever it is read (the box only
+         // says which nodes are copied), and a field that creeps -- drift, a few nm a frame -- asks for the same map
+         // frame after frame, so the history's memo answers and the mean field's entries on it stand. Every frame
+         // under drift made the map, its entries and their weights again.
+         x0 = std::floor(x0);
+         y0 = std::floor(y0);
+         x1 = std::ceil(x1);
+         y1 = std::ceil(y1);
          m.map = history->BuildMap(spec, *light, x0, y0, x1, y1, zLo, zHi, err);
+      }
       else
       {
          LightState own;
@@ -7611,9 +8145,13 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // onPhotons adds its own: a live frame skips building three maps).
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const bool noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
-   std::unique_ptr<NoiseSetup> noisePtr;
-   if (!opt.onPhotons && !noPixels)
-      noisePtr.reset(S.window ? new NoiseSetup(S.seed, W, H, S.sensorH, S.rowY0, S.p) : new NoiseSetup(S.seed, W, H, S.p));
+   std::shared_ptr<const NoiseSetup> noisePtr;
+   // (hostAdu: a host with its own noise whose GPU-splatted frames take it on the GPU, FluorescenceFrameOptions::
+   // HostNoise: the maps are needed there)
+   const bool hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
+                        DefaultBlinkSplatGpu();
+   if ((!opt.onPhotons || hostAdu) && !noPixels)
+      noisePtr = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
    const CameraNoiseParams cam = S.p.Camera();
    TimingSum tBlinks, tPops, tNoise, tWrite;
    double tFid = 0;   // the beads' part of tPops
@@ -7776,8 +8314,12 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    const bool shaped = opt.illumField && opt.illumField->size() == n;
    if (shaped)
       blinkInto.illumField = opt.illumField;
-#if defined(__EMSCRIPTEN__)
+#if !ISC_PARALLEL_THREADS
    const long cores = 1;
+#elif defined(__EMSCRIPTEN__)
+   // (the viewer's threaded module, 2026-11-29: a live frame's blinks in bands of rows on its threads, as natively;
+   // the same pixels -- it splatted them on one)
+   const long cores = std::max(1L, static_cast<long>(HardwareThreads()));
 #else
    const long cores = std::max(1L, static_cast<long>(std::thread::hardware_concurrency()));
 #endif
@@ -8471,13 +9013,14 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       }
       tPops.Stop();
       tNoise.Start();
+      bool batchAdu = false;   // (hostAdu: this batch's frames are ADU, made on the GPU)
       if (noPixels)
          for (long k = 0; k < nb; ++k)
          {
             if (adu[static_cast<size_t>(k)].size() != n)
                adu[static_cast<size_t>(k)].assign(n, 0);
          }
-      else if (gpuSplat && !opt.onPhotons &&
+      else if (gpuSplat && (!opt.onPhotons || hostAdu) &&
                std::any_of(gpuEms.begin(), gpuEms.begin() + std::min<long>(nb, static_cast<long>(gpuEms.size())),
                            [](const std::vector<GpuSplatEmitter>& e) { return !e.empty(); }))
       {
@@ -8492,20 +9035,24 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          std::vector<std::vector<uint16_t>*> os(static_cast<size_t>(nb));
          for (long k = 0; k < nb; ++k)
          {
-            ids[static_cast<size_t>(k)] = static_cast<uint32_t>(f0 + k);
+            ids[static_cast<size_t>(k)] = (hostAdu ? opt.hostNoise.frame0 : 0u) + static_cast<uint32_t>(f0 + k);
             xs[static_cast<size_t>(k)] = &photons[static_cast<size_t>(k)];
             os[static_cast<size_t>(k)] = &adu[static_cast<size_t>(k)];
          }
          std::string e;
          const auto tg = TimingClock::now();
-         const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam, noisePtr->noiseSeed, os, e);
+         const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam,
+                                                hostAdu ? opt.hostNoise.seed : noisePtr->noiseSeed, os, e);
          TimingLog("gpu.splat-frames", TimingSince(tg), ok ? nullptr : e.c_str());
+         batchAdu = ok && hostAdu;
          if (!ok)
          {
             for (long k = 0; k < nb; ++k)
                cpuSplatGpuGroups(f0, k);
             gpuSplat = nullptr;
             std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
+            // (a host with its own noise: the photons go to it, below)
+            if (!opt.onPhotons)
             ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
                ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
                                noisePtr->noiseSeed, static_cast<uint32_t>(f0 + static_cast<long>(k)), false,
@@ -8513,6 +9060,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             });
          }
       }
+      else if (!opt.onPhotons && nb == 1)
+         // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
+         ApplyNoiseChain(photons[0], adu[0], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
+                         noisePtr->noiseSeed, static_cast<uint32_t>(f0), true, noisePtr->pixelBase);
       else if (!opt.onPhotons)
          ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
             ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
@@ -8525,8 +9076,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       {
          blinks += frameBlinks[static_cast<size_t>(k)];
          binnedFrames += frameBinned[static_cast<size_t>(k)];
-         more = opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
-                              : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
+         more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
+                : opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
+                                : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
          if (progress && *progress)
          {
             // Which backend drew this frame: the SMLM splat for blinks, mean-field or per dye per population.
@@ -8568,6 +9120,14 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    tPops.Log("fl.frame.continuous");
    tNoise.Log("fl.frame.noise (batches)");
    tWrite.Log("fl.frame.onFrame");
+   if (m.driftSecWeights + m.driftSecImages + m.driftSecCoef + m.driftSecShift > 0)
+   {
+      TimingLog("fl.drift.weights", m.driftSecWeights);
+      TimingLog("fl.drift.images", m.driftSecImages);
+      TimingLog("fl.drift.coefficients", m.driftSecCoef);
+      TimingLog("fl.drift.shift", m.driftSecShift);
+      m.driftSecWeights = m.driftSecImages = m.driftSecCoef = m.driftSecShift = 0;
+   }
    if (m.fid)
       TimingLog("fl.fiducials", tFid, (std::to_string(m.fid->sites) + " beads").c_str());
    if (m.slide)
@@ -8677,12 +9237,181 @@ static bool GroundTruthNoPixels()
 // times bf-photons-per-px-per-sec x exposure; a drifting sample: the
 // fine-grid spectra on the drift's focus grid, a shifted, interpolated image
 // per frame (JS brightfieldPhotons).
+// A live host's lamp (2026-11-29; the adapter's live producer has done both since 2026-10-07, the viewer's LiveScope
+// rendered the scene at every frame's own pose and focus):
+// - under drift the BrightField scene stays at an anchor pose (a new one when the field is 1 um from it) and a frame
+//   is its fine-grid image shifted by the rest (BrightfieldDriftFrames; the focus on its 10 nm grid, interpolated) --
+//   a field that creeps made the whole scene again every frame, ~3 s at 256 px in the viewer against ~20 ms still;
+// - without drift the scene's images at the foci shown last are kept (kImages), and those a focus step is likely to
+//   go to next can be made in the host's spare time (Ahead).
+struct LiveLamp
+{
+   static constexpr size_t kImages = 8;
+   // drift
+   bool anchored = false;
+   double ax = 0, ay = 0, baseFocus = 0;
+   bool based = false;
+   BrightfieldDriftFrames frames;
+   // still
+   uint64_t version = 0;
+   std::deque<std::pair<double, std::vector<float>>> images;   // (focus, transmitted), the newest first
+   double lastFocus = std::numeric_limits<double>::quiet_NaN(), step = 0;
+   bool still = false;
+   double lastImageMs = 0;
+   static LiveLamp& Get()
+   {
+      static LiveLamp l;
+      return l;
+   }
+   const std::vector<float>* Find(double focus)
+   {
+      for (auto it = images.begin(); it != images.end(); ++it)
+         if (std::fabs(it->first - focus) <= 1e-6)
+         {
+            std::rotate(images.begin(), it, it + 1);
+            return &images.front().second;
+         }
+      return nullptr;
+   }
+   void Store(double focus, std::vector<float>&& img)
+   {
+      images.emplace_front(focus, std::move(img));
+      while (images.size() > kImages)
+         images.pop_back();
+   }
+   // The transmitted intensity (1 = the empty field) of the spec's frame. cache.mutex held.
+   bool Trans(MovieCache& cache, const ScopeSpec& spec, const ScopeSetup& S, bool drifting, std::vector<float>& trans,
+              std::string& err)
+   {
+      const double focus = S.q.zCullCentreUm;
+      if (drifting)
+      {
+         still = false;
+         const double px = ScopeSpecGet(spec, "x"), py = ScopeSpecGet(spec, "y");
+         if (!anchored || std::fabs(px - ax) > 1.0 || std::fabs(py - ay) > 1.0)
+         {
+            anchored = true;
+            ax = px;
+            ay = py;
+         }
+         ScopeSpec at = spec;
+         at["x"] = ax;
+         at["y"] = ay;
+         BrightfieldSpec bs;
+         if (!ScopeBrightfieldSpec(at, bs, err))
+            return false;
+         // (room for the shift: the anchor's 1 um and a pixel)
+         bs.marginUm = bs.Resolved().marginUm + 1.0 + ScopeSpecGet(spec, "pixel-nm") / 1000.0;
+         if (!cache.brightfield.Update(cache.source, bs, cache.version, err))
+            return false;
+         if (!based || std::fabs(baseFocus - focus) > 19.0)
+         {
+            DriftBounds zb;
+            zb.zLo = -20000.0;
+            zb.zHi = 20000.0;
+            frames.Begin(zb, std::vector<double>(1, focus));
+            baseFocus = focus;
+            based = true;
+         }
+         // The frame's focus is the base's less dz: the sample dz higher.
+         DriftNm rest;
+         rest.x = (ax - px) * 1000.0;
+         rest.y = (ay - py) * 1000.0;
+         rest.z = (baseFocus - focus) * 1000.0;
+         if (!frames.Ensure(cache.brightfield, 0, rest.z, err))
+            return false;
+         frames.Image(cache.brightfield, 0, rest, trans);
+         return true;
+      }
+      anchored = false;
+      based = false;
+      BrightfieldSpec bs;
+      if (!ScopeBrightfieldSpec(spec, bs, err) || !cache.brightfield.Update(cache.source, bs, cache.version, err))
+         return false;
+      if (version != cache.brightfield.Version())
+      {
+         images.clear();
+         version = cache.brightfield.Version();
+      }
+      still = true;
+      if (!(std::fabs(focus - lastFocus) <= 1e-6))
+      {
+         if (lastFocus == lastFocus)
+            step = focus - lastFocus;
+         lastFocus = focus;
+      }
+      if (const std::vector<float>* have = Find(focus))
+      {
+         trans = *have;
+         TimingLog("bf.focus-cached", 0.0);
+         return true;
+      }
+      const auto t = TimingClock::now();
+      if (!cache.brightfield.Image(focus, trans, err))
+         return false;
+      lastImageMs = 1000.0 * TimingSince(t);
+      Store(focus, std::vector<float>(trans));
+      return true;
+   }
+   // The foci a step is likely to go to next (on along the last step, back, two on), made while budgetMs lasts.
+   // True when none is missing. cache.mutex held.
+   bool Ahead(MovieCache& cache, double budgetMs)
+   {
+      if (!still || images.empty() || version != cache.brightfield.Version() || !(lastFocus == lastFocus))
+         return true;
+      const auto t0 = TimingClock::now();
+      const double s = step != 0.0 ? step : 0.5;
+      for (double k : { 1.0, -1.0, 2.0, -2.0, 3.0 })
+      {
+         const double f = lastFocus + k * s;
+         bool have = false;
+         for (const auto& e : images)
+            have = have || std::fabs(e.first - f) <= 1e-6;
+         if (have)
+            continue;
+         const double left = budgetMs - 1000.0 * TimingSince(t0);
+         if (!(left > 0) || left < 0.6 * lastImageMs)
+         {
+            lastImageMs *= 0.7;
+            return false;
+         }
+         const auto t = TimingClock::now();
+         std::vector<float> img;
+         std::string err;
+         if (!cache.brightfield.Image(f, img, err))
+            return true;
+         lastImageMs = 1000.0 * TimingSince(t);
+         TimingLog("bf.prefetch-image", TimingSince(t));
+         // (behind the image shown: the newest stays the frame's)
+         images.insert(images.begin() + 1, std::make_pair(f, std::move(img)));
+         while (images.size() > kImages)
+            images.pop_back();
+      }
+      return true;
+   }
+};
+
 struct BrightfieldPhotons
 {
    BrightfieldDriftFrames driftFrames;
    std::vector<float> trans, photons;
    double flux = 0.0;
    bool drift = false;
+
+   // A live host's frame (LiveLamp): the scene updated there, one frame.
+   bool BeginLive(const ScopeSpec& spec, const ScopeSetup& S, MovieCache& cache, bool drifting, std::string& err)
+   {
+      auto tPhase = TimingClock::now();
+      drift = false;
+      if (!LiveLamp::Get().Trans(cache, spec, S, drifting, trans, err))
+         return false;
+      TimingLog("bf.image", TimingSince(tPhase));
+      flux = std::max(0.0, ScopeSpecGet(spec, "bf-photons-per-px-per-sec")) * S.expSec;
+      photons.resize(trans.size());
+      for (size_t i = 0; i < trans.size(); ++i)
+         photons[i] = static_cast<float>(trans[i] * flux);
+      return true;
+   }
 
    bool Begin(const ScopeSpec& spec, const ScopeSetup& S, BrightfieldScene& scene, std::string& err)
    {
@@ -8752,15 +9481,17 @@ static bool BrightfieldFrames(const ScopeSpec& spec, const ScopeSetup& S, const 
                  bs.absorptionPerUm, flux, p.drift.xyNmPerSqrtSec, p.drift.zNmPerSqrtSec);
    info.description = desc;
    DriftInfo(S, info);
-   const NoiseSetup noise = S.window ? NoiseSetup(S.seed, W, H, S.sensorH, S.rowY0, p) : NoiseSetup(S.seed, W, H, p);
+   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, p);
+   const NoiseSetup& noise = *noiseKept;
    std::vector<uint16_t> adu;
    TimingSum tNoise, tWrite;
    for (long f = 0; f < N; f++)
    {
       const std::vector<float>& photons = lamp.At(scene, S, f);
       tNoise.Start();
+      // (The frames go one by one: each one's noise in row bands on all cores; the draws are per pixel, the same.)
       ApplyNoiseChain(photons, adu, W, H, p.Camera(), noise.offsetMap, noise.gainMap, noise.rnMap, noise.noiseSeed,
-                      static_cast<uint32_t>(f), false, noise.pixelBase);
+                      static_cast<uint32_t>(f), true, noise.pixelBase);
       tNoise.Stop();
       tWrite.Start();
       GroundTruthPlainFrame(S, spec, f);
@@ -9341,6 +10072,19 @@ std::string ScopeMemoryRefusal(const ScopeSpec& spec, int framesInFlight)
    const double budget = MemoryBudgetBytes();
    if (!(budget > 0))
       return std::string();
+   // A small field is not estimated (2026-11-29, the user's choice: 512 px a side and below; here also at most
+   // kNoEstimateUm across, so a coarse pixel's wide field is still checked): the estimate counts the dyes in sample
+   // windows of a world of its own, 0.12-0.7 s before every cold movie, and such a field's few GB at most are not
+   // what the check is for.
+   {
+      constexpr unsigned kNoEstimatePx = 512;
+      constexpr double kNoEstimateUm = 64.0;
+      unsigned W = 0, H = 0;
+      ScopeSensorDims(spec, W, H);
+      const double um = ScopeSpecGet(spec, "pixel-nm") / 1000.0;
+      if (W <= kNoEstimatePx && H <= kNoEstimatePx && std::max(W, H) * um <= kNoEstimateUm)
+         return std::string();
+   }
    ScopeMemoryEstimate e;
    std::string err;
    if (!EstimateScopeMemory(spec, framesInFlight, e, err) || e.Total() <= budget)
@@ -9443,6 +10187,41 @@ bool PrefetchScope(const ScopeSpec& spec, double marginUm, double budgetMs, Ligh
    return ok;
 }
 
+// The mean-field scenes' dye tiles around the FOV made ahead (WidefieldScene::PrefetchTiles), in a live view's spare
+// time. True when none is missing (or there is no scene of this world).
+bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
+{
+   const auto t0 = TimingClock::now();
+   ScopeSetup S;
+   std::string err;
+   if (!MakeScopeSetup(spec, S, err))
+      return true;
+   MovieCache& cache = SharedMovieCache();
+   std::unique_lock<std::mutex> lock(cache.mutex, std::try_to_lock);
+   if (!lock.owns_lock() || !cache.haveWorld || !cache.world.SameWorld(S.cf))
+      return true;
+   bool all = true;
+   for (auto& kv : cache.meanField)
+   {
+      if (!kv.second || !kv.second->has)
+         continue;
+      const double left = budgetMs - 1000.0 * TimingSince(t0);
+      if (!(left > 0))
+         return false;
+      all = kv.second->scene.PrefetchTiles(cache.source, marginUm, left) && all;
+   }
+   // The free imager's background maps of the neighbouring foci, and the lamp's images at the foci a step goes to.
+   double left = budgetMs - 1000.0 * TimingSince(t0);
+   if (!(left > 0))
+      return false;
+   all = BgMapCache::Get().MakeWanted(left) && all;
+   left = budgetMs - 1000.0 * TimingSince(t0);
+   if (!(left > 0))
+      return false;
+   all = LiveLamp::Get().Ahead(cache, left) && all;
+   return all;
+}
+
 // No light: the camera's noise on zero photons (dark current, read noise,
 // offset; JS renderDarkMovie).
 static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
@@ -9461,9 +10240,9 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
                  S.seed, S.W, S.p.pixelSizeNm, S.expSec * 1000, S.N);
    info.description = desc;
    const bool noPixels = GroundTruthNoPixels();
-   std::unique_ptr<NoiseSetup> noise;
+   std::shared_ptr<const NoiseSetup> noise;
    if (!noPixels)
-      noise.reset(S.window ? new NoiseSetup(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.p) : new NoiseSetup(S.seed, S.W, S.H, S.p));
+      noise = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
    const std::vector<float> photons(static_cast<size_t>(S.W) * S.H, 0.0f);
    std::vector<uint16_t> adu;
    if (noPixels)
@@ -9505,7 +10284,8 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
    if (!lamp.Begin(spec, S, cache.brightfield, err))
       return false;
    const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
-   const NoiseSetup noise = S.window ? NoiseSetup(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.p) : NoiseSetup(S.seed, S.W, S.H, S.p);
+   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
+   const NoiseSetup& noise = *noiseKept;
    const CameraNoiseParams cam = S.p.Camera();
    std::vector<float> sum;
    std::vector<uint16_t> adu;
@@ -9605,7 +10385,8 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
 
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past, bool carryRunningImages,
-                        const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight)
+                        const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight,
+                        bool anchorMeanField, const FluorescenceFrameOptions::HostNoise* hostNoise)
 {
    // A past: the sample lit by its light from 0 to start-sec, then by the movie's (a light history of two records
    // over the query; the field stops grown to it), as the adapter's movies read theirs. A host's history instead:
@@ -9656,16 +10437,19 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       // RenderCombinedMovie up to its noise chain.
       FluorescenceMovie fm;
       fm.CarryRunningImages(carryRunningImages);
+      fm.AnchorMeanField(anchorMeanField);
       ScopeSetup S;
       BrightfieldSpec bs;
-      if (!fm.Begin(spec, false, err, nullptr, hist, light) || !MakeScopeSetup(spec, S, err) ||
+      if (!fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) ||
+          !MakeScopeSetup(spec, S, err) ||
           !ScopeBrightfieldSpec(spec, bs, err))
          return false;
       MovieCache& cache = SharedMovieCache();
-      if (!cache.brightfield.Update(cache.source, bs, cache.version, err))
-         return false;
       BrightfieldPhotons lamp;
-      if (!lamp.Begin(spec, S, cache.brightfield, err))
+      // (a live host: the lamp's scene anchored under drift, its focus images kept -- LiveLamp)
+      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, anchorMeanField, err)
+                             : !(cache.brightfield.Update(cache.source, bs, cache.version, err) &&
+                                 lamp.Begin(spec, S, cache.brightfield, err)))
          return false;
       const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
       std::vector<float> sum;
@@ -9709,10 +10493,11 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       if (!ConfigureShared(cache, S.cf, err))
          return false;
       BrightfieldSpec bs;
-      if (!ScopeBrightfieldSpec(spec, bs, err) || !cache.brightfield.Update(cache.source, bs, cache.version, err))
-         return false;
       BrightfieldPhotons lamp;
-      if (!lamp.Begin(spec, S, cache.brightfield, err))
+      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, anchorMeanField, err)
+                             : !(ScopeBrightfieldSpec(spec, bs, err) &&
+                                 cache.brightfield.Update(cache.source, bs, cache.version, err) &&
+                                 lamp.Begin(spec, S, cache.brightfield, err)))
          return false;
       info = ScopeMovieInfo();
       info.width = S.W;
@@ -9731,9 +10516,14 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    }
    FluorescenceMovie fm;
    fm.CarryRunningImages(carryRunningImages);
+   fm.AnchorMeanField(anchorMeanField);   // (a live host under drift: a pose that moves every frame)
    FluorescenceFrameOptions opt;
    opt.onPhotons = onPhotons;
-   return fm.Begin(spec, false, err, nullptr, hist, light) && fm.Render(noFrames, info, err, progress, &opt);
+   if (hostNoise)
+      opt.hostNoise = *hostNoise;   // (the lasers alone: the GPU may splat the blinks and add the host's noise)
+   // (a live host: the mean-field scenes' convolutions on the GPU where one is installed)
+   return fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) &&
+          fm.Render(noFrames, info, err, progress, &opt);
 }
 
 // ---- a movie in strips (ScopeMovie.h) ----

@@ -80,6 +80,8 @@ public:
    // the whole z column first; at most about budgetMs), as the adapter's PrefetchScope: a later stage move there finds
    // its dyes and schedules made. Changes no frame.
    bool Prefetch(const ScopeSpec& spec, double marginUm, double budgetMs);
+   // The mean-field scenes' dye tiles around the pose made ahead (PrefetchScopeTiles). True when none is missing.
+   bool PrefetchTiles(const ScopeSpec& spec, double marginUm, double budgetMs);
    double TimeSec() const { return tSec_; }
    const LightHistory& History() const { return history_; }
    // The sample's frame counter: the index the next frame takes in the frame program (every frame rendered or

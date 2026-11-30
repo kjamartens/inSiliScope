@@ -33,6 +33,7 @@ int main(int argc, char** argv)
    bool hash = false;
    double zstep = 0.0, z0 = 0.5, xstep = 0.0, x0 = 0.0;
    long zevery = 1, xevery = 1, xfrom = 0, chunk = 1;
+   bool prefetchTiles = false;
    double paceMs = 0, prefetchUm = 0;   // --pace ms: a frame period; --prefetch um: its idle time spent warming
    for (int i = 1; i < argc; ++i)
    {
@@ -53,6 +54,11 @@ int main(int argc, char** argv)
          paceMs = std::atof(argv[++i]);
       else if (a == "--prefetch" && i + 1 < argc)
          prefetchUm = std::atof(argv[++i]);
+      else if (a == "--prefetch-tiles" && i + 1 < argc)   // the dye tiles ahead (LiveScope::PrefetchTiles)
+      {
+         prefetchUm = std::atof(argv[++i]);
+         prefetchTiles = true;
+      }
       else if (a == "--x0" && i + 1 < argc)
          x0 = std::atof(argv[++i]);
       else if (a == "--xfrom" && i + 1 < argc)
@@ -110,7 +116,10 @@ int main(int argc, char** argv)
       {
          // the spare time of a paced live loop (the next frame's pose is this one's: the stage moves later)
          const auto tp = std::chrono::steady_clock::now();
-         live.Prefetch(spec, prefetchUm, paceMs - ms.back() - 2);
+         if (prefetchTiles)
+            live.PrefetchTiles(spec, prefetchUm, paceMs - ms.back() - 2);
+         else
+            live.Prefetch(spec, prefetchUm, paceMs - ms.back() - 2);
          pfMs = 1000.0 * std::chrono::duration<double>(std::chrono::steady_clock::now() - tp).count();
       }
       std::printf(chunk > 1 ? "call  %3ld  %8.1f ms/frame (prefetch %5.1f ms)" : "frame %3ld  %8.1f ms  (prefetch %5.1f ms)", f,

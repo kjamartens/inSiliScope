@@ -91,6 +91,50 @@ that finishes them.
 d / 6): 0.25-0.9 % rms from 25 nm's, live SIM2D 2.3-2.6x faster; ctest live_scope pins 25 nm (the light map's bands
 on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases `wf.cell-values`, `wf.plane-ffts`, `wf.basis-progressive*`, `wf.basis-prepare`,
   `wf.basis-prepared-taken`, `fl.mean-field-entries-shared`.
+- **Speed pass and the golden scenes (2026-11-29/30, branch `speed-goldens`, `claude_notes/2026-11-29_speed-goldens-and-profile.md`
+  and `claude_notes/2026-11-29_viewer-speed-change-list.md`: every change with its gain, commit and off switch):**
+  - **Golden scenes:** `python tests/golden_scenes/run.py` (99 cases: every mode x specimen at 0 s and after 10 s of
+    light, drift seeds; 32 x 32 px x 20 frames, noise-free photons and camera frames against `tests/golden_scenes/ref/`;
+    ~2-3 min; `--freeze`, `--only`, `--profile FILE`, `--bench FILE`). Run it after any engine change; a speed-up
+    keeps all 99 bit for bit.
+  - **Engine:** the light history under BFP maps / CSLM keeps footprints (spec/ALGORITHM.md "The light history under
+    BFP maps: footprints kept"; a lattice snap of the pose was considered and left out: do not add it without asking);
+    live WideField under drift anchors its scene in the viewer too (`LiveScope` passes `anchorMeanField`, drift z on the
+    10 nm grid); `LiveLamp` (ScopeMovie.cpp): a live host's BrightField scene anchored under drift, its last 8 focus
+    images kept, the neighbours made in spare time; `BgMapCache::MakeWanted`: the free imager's maps of the
+    neighbouring foci made in spare time where there is no worker thread; `PrefetchScopeTiles` (the viewer's
+    `live-prefetch` job, `isc_live_prefetch_tiles`): dye tiles, those maps, the lamp's images. Core:
+    `World::PersistentCover` ends a block's builds on its own bin modulo L (blocks extend in different seconds).
+    `Excitation::At` / `AtBall` / `DcAtBall` keep their envelope vector per thread: **no vector made per call inside a
+    ParallelFor body** -- the threaded WASM module has one allocator lock (a SIM frame took 88-108 ms for 18-25).
+  - **The bleach basis after a step, over several frames (the user's choice, 2026-11-30):** a plain live WideField scene
+    after another pose / focus / weights anchors a basis there (its first image the frame's), renders the next frames
+    from the images made so far while those hold the weights to the basis' tolerance (`coefTerms_`), and makes
+    `kStepPlanesPerFrame` planes of the rest per frame (`WidefieldScene::RenderFrameProgressive`, `SetStepBasis`): the
+    viewer's worst frame after a focus step 781-865 -> 133-180 ms. Live frames then depend on the frames drawn since
+    the step (within 1e-5 of the weights); `fresh-basis` movies, Records and the goldens do not. `ChannelImageStep`'s
+    budget sum is guarded: never pass "all" to finish an image begun in parts without it.
+  - **Threaded viewer module:** a frame's blinks splat in row bands on its threads (`cores` in
+    `FluorescenceMovie::Render`); live's default threads = all but four logical cores, at least half less one, at most
+    8 (`iscCoi.nThreads`, `?threads=N`). To see where a threaded frame's time goes: a one-off build of
+    `insiliscope_scope_mt` with `--profiling-funcs` in its link options, then `node --cpu-prof tests/web/live_speed.mjs
+    --mt <build js> ...` (the phases do not show waits on locks).
+  - **Live frames on WebGPU where it speeds them up (the user's choice, 2026-11-30: the 0.2 % of pixels a count off
+    is acceptable):** by default on a single-thread page (3x at 256 px), with `?gpu=live` on a threaded one (a tie or
+    slower there on an integrated GPU; `gpuFlags().liveGpu`), the blink splat + noise (`FluorescenceFrameOptions::HostNoise`, LiveScope's `onAdu`; frames within
+    float rounding of the CPU's, ~2x at 256 px DNA-PAINT; live starts on the CPU and moves over when the pipelines
+    are compiled); with `?gpu=live&wfgpu=live` also the mean-field scenes (`isc_gpu_wf_live`, the module's
+    `WidefieldGpuHost` on the JS backend, `read32`; slower than the threaded CPU on an integrated GPU).
+  - **The world view's side (x-z) view** (`drawXZWith`, web/index.html): a bitmap per cell (`xzBitmaps`; a window of a
+    cell wider than two views), a dash per pore under `XZ_NPC_DASH_PX`, depth slices at least `XZ_SLAB_PX` thick,
+    scaled bitmaps while a zoom moves, the refit `XZ_REFIT_MS` after the gesture; each constant set to 0 turns its part
+    off. A canvas 2D's strokes are rasterized after the script returns: measure drawing with
+    `node tests/web/viewer_draw_bench.mjs` (ms per frame, forced through), not with a script profile.
+  - **Open:** the viewer's `mv_wf-plane-nm` default is still 25 (the engine's and MM's 100 since 2026-11-11): ~3x on
+    WideField focus / stage steps, 1.5x on live SIM, half the heap; it moves WideField frames 0.25-0.9 % rms: the
+    user's decision. `tests/web/viewer_splitter.mjs` fails "open drag" on main too.
+  - Checks: `tests/web/viewer_gpu_live.mjs` (~35 s; exit 77 without a hardware adapter), `viewer_draw_bench.mjs`
+    (~90 s, numbers only), `tests/web/viewer_profile.mjs` (Chromium + Firefox live profile).
 - **Live stage moves (2026-11-13, branch `live-move-speed`, spec/PORT.md 30):** every frame bit for bit; core ABI 20
   `isc_continuous_in_map_masked` (the per-dye windows of the structures that need them; the ground truth's dye list
   all), `Density3dInWindow` skips blocks outside its mask; a moved box's dye counts from the last count of its size

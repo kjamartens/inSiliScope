@@ -1037,6 +1037,12 @@ bool World::PersistentCover(DyeBlock& b, long b0, long b1, double t1, bool short
    // Bins per build: up to 16 or ~2048 expected blinks.
    const double perBin = (double)b.dyes.size() * rate * PERSIST_BIN_SEC;
    const long L = (long)std::min(16.0, std::max(1.0, std::floor(2048.0 / std::max(perBin, 1e-9))));
+   // A build ends on the block's own bin modulo L (aligned(base): the first such bin after base, at most L on), so
+   // the blocks of a window extend in different bins, each every L bins (2026-11-29: they all ended on the same
+   // bin, and a live DNA-PAINT view made L bins of blinks for every block within one bin's frames -- a second at
+   // twice the frame time or more, every L seconds). What a block holds is only how far ahead it is made.
+   const long resid = (long)(((uint64_t)(b.phase * 0x9E3779B1u) >> 8) % (uint64_t)L);
+   auto aligned = [&](long base) { return base + 1 + (((resid - (base + 1)) % L) + L) % L; };
    long lo, hi;
    if (b0 < b.pBin0 || b0 >= b.pBin1) {
       // First use, a jump in time or a new label: build from scratch -- for a
@@ -1045,7 +1051,7 @@ bool World::PersistentCover(DyeBlock& b, long b0, long b1, double t1, bool short
       // in the staggered extensions below.
       b.pEvents.clear();
       b.pBin0 = lo = b0;
-      hi = b1 + 1 + (shortFirst ? 1 : L);
+      hi = shortFirst ? b1 + 2 : aligned(b1 + 1);
    } else {
       // Extend ahead of time, once t1 passes a per-block point in the last
       // bin covered: the blocks of a window then spread their builds over
@@ -1059,7 +1065,7 @@ bool World::PersistentCover(DyeBlock& b, long b0, long b1, double t1, bool short
                                            [&](const PersistentEvent& e) { return (long)e.bin < b0; }));
       b.pBin0 = b0;
       lo = b.pBin1;
-      hi = std::max(b1 + 1, b.pBin1) + L;
+      hi = aligned(std::max(b1 + 1, b.pBin1));
    }
    const size_t start = b.pEvents.size();
    std::vector<BinBlink> bl;

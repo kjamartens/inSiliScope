@@ -79,8 +79,9 @@ through it step by step.
   swipe goes further) or press − / + (held, they repeat). On the world view one finger pans; two fingers pinch to zoom,
   twist to turn the view, and moved up or down together they tilt it. A long press on a setting's name shows its help.
   The page starts at most two cell workers on a touch screen, to stay within a phone's memory.
-- **Threads.** Live renders on several of your processor's cores: half its logical cores less one (5 on a 12-thread
-  processor, at most 8), so one core stays free for the computer and one for the page; `?threads=N` sets the number. For that the page must be "cross-origin isolated":
+- **Threads.** Live renders on several of your processor's cores: all but four of its logical cores, and at least
+  half of them less one (8 on a 12-thread processor, 4 on an 8-thread one, at most 8), so cores stay free for the
+  computer and the page; `?threads=N` sets the number. For that the page must be "cross-origin isolated":
   on your first visit it installs a small service worker (`coi_sw.js`, which adds two headers to the viewer page and
   touches nothing else) and reloads once. Where that is not possible (a private window in some browsers, or a browser
   without service workers) the viewer runs on one core and says so in a box at the bottom of the window ("Running on
@@ -167,9 +168,13 @@ through it step by step.
   planes' images were on it already). The frames
   differ from the CPU's by float rounding (about 3 samples in 10000 a count apart); at 256 × 256 px a DNA-PAINT Record
   is about 4x faster (measured in a 40-frame movie; the first one in a tab also compiles the shader, ~2.5 s, which
-  the page starts doing as it opens). Live frames, ground truth, BrightField and a
+  the page starts doing as it opens). Live frames' blinks and camera noise run on the GPU where that is faster: by default when the page
+  runs on one core (no threads: about 3x faster at 256 × 256 px), and with `?gpu=live` in the page's address when it
+  runs threaded (there the processor is as fast or faster on an integrated GPU). Live starts on the CPU and moves
+  over once the shader is compiled; its GPU frames have the same rounding differences from the CPU's. Ground truth, BrightField and a
   drifting sample's WideField images stay on the CPU. Add `?gpu=0` to the page's address to keep everything on the CPU
-  (the frames then equal `insiliscope_cli`'s byte for byte).
+  (the frames then equal `insiliscope_cli`'s byte for byte). `?gpu=live&wfgpu=live` also puts the live WideField (mean-field)
+  images on the GPU; it is off by default because on an integrated GPU it was slower than the processor.
   **Multi-D plan** (in the box, Advanced and Expert): Start then runs a plan instead of N frames, like Micro-Manager's
   multi-dimensional acquisition. **Edit…** opens it: a list of **positions** (name, x, y, z; **+ current stage** adds
   where the stage and focus are, **go to** moves there) and nested **for blocks**, run top to bottom: a for block runs
@@ -431,4 +436,5 @@ through it step by step.
   one entry per seed and cell settings), so a reload shows the same field without packing it again.
 - URL flags for testing: `?nw` (core on the main thread), `?2d` (force Canvas 2D), `?gpu=0` (movies and Records on the
   CPU), `?wfgpu=0` (the WideField images on the CPU, the blink splat and noise still on the GPU), `?wfgpu=any` (allow
-  software WebGPU).
+  software WebGPU), `?gpu=live` (live frames' blinks and noise on the GPU), `?wfgpu=live` (with it: the live WideField images as well), `?threads=N` (live's threads; 0:
+  one core).

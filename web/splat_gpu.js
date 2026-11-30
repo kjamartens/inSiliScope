@@ -31,9 +31,25 @@ function iscSplatGpuDefine() {
   // movie otherwise), then the backend.
   async function create(device, wgsl, name) {
     if (!device || !wgsl || typeof OffscreenCanvas === 'undefined') return null;
-    const pipes = {};
-    for (const [k, code] of Object.entries(kernelSources(wgsl)))
-      pipes[k] = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: k } });
+    // wgsl: one text or several (2026-11-29: the WideField kernels too, WidefieldGpu.wgsl, for the module's
+    // WidefieldGpuHost on live frames; each text's kernels with its own common section), compiled side by side.
+    const pipes = {}, making = [];
+    for (const text of [].concat(wgsl))
+      for (const [k, code] of Object.entries(kernelSources(text || '')))
+        making.push(device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: k } })
+          .then(p => { pipes[k] = p; }));
+    // (read32's kernel: the high halves of a buffer's words into another)
+    const HI_ROW = 65535 * 256;
+    let hiPipe = null;
+    making.push(device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: `
+      @group(0) @binding(0) var<storage, read> a: array<u32>;
+      @group(0) @binding(1) var<storage, read_write> b: array<u32>;
+      @compute @workgroup_size(256)
+      fn hi(@builtin(global_invocation_id) g: vec3<u32>) {
+        let i = g.x + g.y * ${HI_ROW}u;
+        if (i < arrayLength(&a) && i < arrayLength(&b)) { b[i] = a[i] >> 16u; }
+      }` }), entryPoint: 'hi' } }).then(p => { hiPipe = p; }));
+    await Promise.all(making);
     const bufs = new Map();
     let next = 1;
     const B = {
@@ -120,6 +136,36 @@ function iscSplatGpuDefine() {
           }
           return 1;
         } catch (e) { return B.fail(e); }
+      },
+      // All 32 bits of the buffer's first `words` words into dst (a Uint32Array view of the heap), synchronously: the
+      // low halves as read16, then the high halves from a scratch buffer the `hi` kernel fills (a canvas texel
+      // carries the red and green bytes exactly: 16 bits a pass).
+      read32(id, words, dst) {
+        try {
+          if (B.lost) return B.fail(B.lost);
+          const lo = new Uint16Array(words), hi = new Uint16Array(words);
+          if (!B.read16(id, words, lo)) return 0;
+          const size = Math.max(16, words * 4);
+          if (!B.hiBuf || B.hiBuf.size < size) {
+            if (B.hiBuf) B.hiBuf.destroy();
+            B.hiBuf = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+          }
+          const groups = Math.ceil(words / 256);
+          const group = device.createBindGroup({ layout: hiPipe.getBindGroupLayout(0),
+            entries: [{ binding: 0, resource: { buffer: bufs.get(id) } }, { binding: 1, resource: { buffer: B.hiBuf } }] });
+          const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+          pass.setPipeline(hiPipe);
+          pass.setBindGroup(0, group);
+          pass.dispatchWorkgroups(Math.min(65535, groups), Math.ceil(groups / 65535));
+          pass.end();
+          device.queue.submit([enc.finish()]);
+          bufs.set(0, B.hiBuf);
+          const ok = B.read16(0, words, hi);
+          bufs.delete(0);
+          if (!ok) return 0;
+          for (let i = 0; i < words; i++) dst[i] = (lo[i] | (hi[i] << 16)) >>> 0;
+          return 1;
+        } catch (e) { bufs.delete(0); return B.fail(e); }
       },
       free(id) { const b = bufs.get(id); if (b) { b.destroy(); bufs.delete(id); } },
     };

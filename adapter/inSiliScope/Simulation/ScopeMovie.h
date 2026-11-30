@@ -254,6 +254,9 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
 // the user: the estimate and its largest parts, the RAM, the largest square FOV that would fit. A spec the estimate
 // cannot read gives "" (the render reports its own error).
 std::string ScopeMemoryRefusal(const ScopeSpec& spec, int framesInFlight);
+// A live view's spare time: the mean-field scenes' dye tiles within marginUm of the spec's FOV made ahead, while
+// budgetMs lasts. True when none is missing.
+bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs);
 
 // Progress of a movie, per frame: ("frames", fraction done, a JSON object
 // {"frame","frames","blinks","backends":[...]} naming which backend drew each
@@ -294,6 +297,17 @@ struct FluorescenceFrameOptions
    // are in) -- a host that splats the blinks itself (the adapter's GPU,
    // FluorescenceSimplePlan, FluorescenceSimpleGroup::splatFrame) adds the rest.
    bool populationsOnly = false;
+   // With onPhotons: the host's own camera noise, for the frames whose blinks the GPU splats (the viewer's WebGPU,
+   // SetDefaultBlinkSplatGpu; 2026-11-29, live frames): the GPU's noise stream is keyed (seed, frame0 + f), on the
+   // movie's camera maps (NoiseSetup: the maps a live host makes from the same seed), and such a frame goes to onAdu
+   // as ADU instead of onPhotons. A frame without GPU blinks, and every frame without a GPU host, goes to onPhotons
+   // as before. Unset onAdu: off.
+   struct HostNoise
+   {
+      uint32_t seed = 0, frame0 = 0;
+      std::function<bool(long f, const std::vector<uint16_t>& adu)> onAdu;
+   };
+   HostNoise hostNoise;
 };
 
 // The inputs a dye's rates depend on (ScopeKineticEnv): the options of the
@@ -384,6 +398,12 @@ class SplatGpuHost;
 void SetDefaultBlinkSplatGpu(std::function<std::unique_ptr<SplatGpuHost>(std::string& info)> make);
 SplatGpuHost* DefaultBlinkSplatGpu();
 std::string DefaultBlinkSplatGpuInfo();
+// A synchronous GPU host for the mean-field scenes of live frames (RenderScopePhotons with carryRunningImages:
+// LiveScope; 2026-11-29, the viewer's WebGPU through cli/gpu_js_backend.cpp): made by `make` on the first such frame
+// (nullptr, info = why: the CPU), used as FluorescenceMovie::Begin's accel. Scenes that shift (drift), a stepping
+// pattern's states and scenes too large for it stay on the CPU, as with the adapter's Direct3D 11 host.
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make);
+WidefieldAccelerator* DefaultLiveWidefieldAccel();
 // Live dye counts: the dye index made ahead on a thread of its own (native builds); hosts that unload join it here.
 void DyeIndexPrefetchShutdown();
 class MemoryReport;

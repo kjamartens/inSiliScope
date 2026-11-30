@@ -9,6 +9,8 @@
 
 #include "SampleSource.h"
 
+#include <atomic>
+
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
@@ -25,11 +27,30 @@ namespace {
 // in xy come back from the cache, not regenerated. In the browser (where the movie world lives across movies) a 4M
 // soft cap: a 256 px WideField movie uses ~4M dyes, which the cap never evicts while they are in use.
 #if defined(__EMSCRIPTEN__)
-constexpr double kDyeCacheDyes = 4e6;
+// (12 M since 2026-11-29, the user's choice; 4 M before, from when the heap's cap was 2 GB and a dye record 32 bytes:
+// less than one 256 px WideField field with its margin, ~6 M. 192 MB of records; the viewer's page sets its own by
+// the device, SetDyeCacheDyes: 24 M on a desktop, 4 M on a phone.)
+constexpr double kDyeCacheDyes = 12e6;
 #else
 constexpr double kDyeCacheDyes = 16e6;
 #endif
+// The cap in use: the platform's unless a host set its own (SetDyeCacheDyes).
+std::atomic<double>& DyeCacheCap()
+{
+   static std::atomic<double> cap{ kDyeCacheDyes };
+   return cap;
+}
 } // namespace
+
+void SetDyeCacheDyes(double dyes)
+{
+   DyeCacheCap().store(std::min(64e6, std::max(1e6, dyes)));
+}
+
+double DyeCacheDyes()
+{
+   return DyeCacheCap().load();
+}
 
 int SampleSettings::LabelMode(int s) const
 {
@@ -114,7 +135,7 @@ bool SampleSource::Configure(const SampleSettings& s, std::string& err)
          err = "could not create the cell-field world";
          return false;
       }
-      isc_world_set_dye_cache(w, kDyeCacheDyes);
+      isc_world_set_dye_cache(w, DyeCacheDyes());
       isc_world_set_dye_cache_hard(w, dyeHardCap_);
       isc_world_free(world_);
       world_ = w;
@@ -252,7 +273,7 @@ void SampleSource::TrimDyeCache(double xUm, double yUm)
    float one = 0;
    isc_world_set_dye_cache(world_, 0);
    Density3d(xUm, yUm, xUm + 1e-3, yUm + 1e-3, -1e9, 1e9, 1, 1, 1, AllStructures(), &one);
-   isc_world_set_dye_cache(world_, kDyeCacheDyes);
+   isc_world_set_dye_cache(world_, DyeCacheDyes());
 }
 
 bool SampleSource::Events(const SampleQuery& q, std::vector<BlinkEvent>& out)
@@ -307,6 +328,9 @@ bool SampleSource::Sites(double x0, double y0, double x1, double y1, double zMin
 {
    if (!world_)
       return false;
+   // (The room the vector has, not what the last call left in it: a caller that asks strip after strip into one
+   // vector had every strip larger than the one before queried twice, once to learn its size.)
+   out.resize(out.capacity() - out.capacity() % ISC_SITE_STRIDE);
    int32_t cap = static_cast<int32_t>(out.size() / ISC_SITE_STRIDE);
    for (;;)
    {

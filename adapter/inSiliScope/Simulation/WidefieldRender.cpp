@@ -55,6 +55,9 @@ constexpr double kAvogadro = 6.02214076e23;
 constexpr double kMaxGridFloats = 400e6;
 // The z column dye tiles cover (world um): every cell of the model sits in it.
 constexpr double kColumnMinUm = -5.0, kColumnMaxUm = 50.0;
+// A tile's counts over its whole column in one pass while that grid is at most this many cells (9 MB of floats: the
+// default 100 nm planes; finer planes take the histogram first, as before).
+constexpr size_t kOnePassCells = 2400000;
 const double kPi = 3.14159265358979323846;
 
 size_t DefaultTileBudget()
@@ -384,6 +387,50 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
       err = "WideField: too many z planes (raise the plane thickness)";
       return false;
    }
+   const size_t n2All = static_cast<size_t>(kTile) * kTile;
+   t.bytes = sizeof(Tile);
+   if (static_cast<size_t>(nH) * n2All <= kOnePassCells)
+   {
+      // One pass per population over the column's whole height (2026-11-29; the second one's walk is the core's
+      // memo of the first, the window being the same): the height histogram first and then each population over
+      // the planes it found were three walks of the tile's dye blocks -- most of a large field's cold start. The
+      // planes are the same: plane k is [k dz, (k + 1) dz) either way, and no dye lies on a plane's edge (the dye
+      // lattice's phase, core dyes at (g + kPhase) / 1e4 um).
+      thread_local std::vector<float> all;
+      all.resize(n2All * static_cast<size_t>(nH));
+      for (int pop = 0; pop < 2; ++pop)
+      {
+         const int mask = pop == 0 ? bleachingMask : persistentMask;
+         long c = 0;
+         if (mask)
+            c = src.Density3d(x0, y0, x1, y1, kLo * dz, kHi * dz, kTile, kTile, static_cast<int>(nH), mask, all.data());
+         if (c < 0)
+         {
+            err = "WideField: dye density query failed";
+            return false;
+         }
+         (pop == 0 ? t.nBleaching : t.nPersistent) = c;
+         if (c == 0)
+            continue;
+         for (long i = 0; i < nH; ++i)
+         {
+            const float* row = all.data() + static_cast<size_t>(i) * n2All;
+            for (size_t cell = 0; cell < n2All; ++cell)
+            {
+               const float v = row[cell];
+               if (v == 0.0f)
+                  continue;
+               WidefieldSparsePlane& pl = t.planes[kLo + i];
+               pl.cell[pop].push_back(static_cast<uint32_t>(cell));
+               pl.count[pop].push_back(v);
+            }
+         }
+      }
+      for (const auto& kv : t.planes)
+         for (int pop = 0; pop < 2; ++pop)
+            t.bytes += kv.second.cell[pop].size() * (sizeof(uint32_t) + sizeof(float)) + 64;
+      return true;
+   }
    std::vector<float> hist(static_cast<size_t>(nH));
    const long n = src.Density3d(x0, y0, x1, y1, kLo * dz, kHi * dz, 1, 1, static_cast<int>(nH),
                                 bleachingMask | persistentMask, hist.data());
@@ -392,7 +439,6 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
       err = "WideField: dye density query failed";
       return false;
    }
-   t.bytes = sizeof(Tile);
    if (n == 0)
       return true;
    long first = 0, last = nH - 1;
@@ -434,6 +480,62 @@ bool WidefieldDyeTiles::Fill(SampleSource& src, long tx, long ty, int bleachingM
    for (const auto& kv : t.planes)
       for (int pop = 0; pop < 2; ++pop)
          t.bytes += kv.second.cell[pop].size() * (sizeof(uint32_t) + sizeof(float)) + 64;
+   return true;
+}
+
+bool WidefieldDyeTiles::Prefetch(SampleSource& src, const WidefieldGridSpec& rect, long world, int bleachingMask,
+                                 int persistentMask, double marginUm, double budgetMs)
+{
+   const auto t0 = TimingClock::now();
+   const long m = static_cast<long>(std::ceil(std::max(0.0, marginUm) / rect.pitchUm));
+   const long tx0 = FloorDiv(rect.ix0 - m, kTile), tx1 = FloorDiv(rect.ix0 + static_cast<long>(rect.nx) - 1 + m, kTile);
+   const long ty0 = FloorDiv(rect.iy0 - m, kTile), ty1 = FloorDiv(rect.iy0 + static_cast<long>(rect.ny) - 1 + m, kTile);
+   const double cx = (rect.ix0 + 0.5 * rect.nx) / kTile - 0.5, cy = (rect.iy0 + 0.5 * rect.ny) / kTile - 0.5;
+   std::vector<std::pair<double, std::pair<long, long>>> missing;
+   {
+      std::lock_guard<std::mutex> g(mutex_);
+      if (pitch_ != rect.pitchUm || zPlane_ != rect.zPlaneUm || zMin_ != rect.zMinUm || zMax_ != rect.zMaxUm ||
+          world_ != world || bleachingMask_ != bleachingMask || persistentMask_ != persistentMask)
+         return true;
+      for (long ty = ty0; ty <= ty1; ++ty)
+         for (long tx = tx0; tx <= tx1; ++tx)
+            if (!tiles_.count({ tx, ty }))
+               missing.push_back({ std::hypot(tx - cx, ty - cy), { tx, ty } });
+   }
+   std::sort(missing.begin(), missing.end());
+   size_t made = 0;
+   for (const auto& mt : missing)
+   {
+      const double left = budgetMs - 1000.0 * TimingSince(t0);
+      {
+         std::lock_guard<std::mutex> g(mutex_);
+         if (bytes_ > budget_)
+            break;   // (no room: nothing is let go for a tile that may never be looked at)
+      }
+      // (At least most of what the last tile took; a refusal lowers the bar, so a slow tile -- new cells -- does not
+      // keep every later one out: a tile now and then runs over the spare time rather than land in a frame.)
+      if (!(left > 0) || left < 0.6 * lastFillMs_)
+      {
+         lastFillMs_ *= 0.7;
+         TimingLog("wf.tiles-ahead", TimingSince(t0), (std::to_string(made) + " made, " + std::to_string(missing.size() - made) + " left").c_str());
+         return false;
+      }
+      const auto tf = TimingClock::now();
+      auto fresh = std::make_shared<Tile>();
+      std::string err;
+      if (!Fill(src, mt.second.first, mt.second.second, bleachingMask, persistentMask, *fresh, err))
+         return true;
+      lastFillMs_ = 1000.0 * TimingSince(tf);
+      std::lock_guard<std::mutex> g(mutex_);
+      if (pitch_ != rect.pitchUm || world_ != world || bleachingMask_ != bleachingMask || persistentMask_ != persistentMask)
+         return true;
+      fresh->used = clock_;
+      if (tiles_.insert({ mt.second, fresh }).second)
+         bytes_ += fresh->bytes;
+      ++made;
+   }
+   if (made)
+      TimingLog("wf.tiles-ahead", TimingSince(t0), (std::to_string(made) + " made, 0 left").c_str());
    return true;
 }
 
@@ -1742,7 +1844,9 @@ bool WidefieldScene::ChannelImageStep(const Channel& c, const FocusPlan& plan, C
          if (budget == 0)
             break;
          const size_t q0 = job.q;
-         const size_t q1 = std::min({ all.size(), q0 + (stream ? kStreamBatch : all.size()), q0 + budget });
+         // (budget >= what is left: no q0 + budget, which wraps for "all" once planes are done)
+         const size_t q1 = std::min({ all.size(), q0 + (stream ? kStreamBatch : all.size()),
+                                      budget >= all.size() - q0 ? all.size() : q0 + budget });
          budget -= q1 - q0;
          job.q = q1;
          std::vector<const FocusPlan::Dep*> deps;
@@ -2160,12 +2264,12 @@ std::vector<double> ChebExp(double tau, unsigned n)
 // The terms of a Chebyshev basis that holds exp(-tau (y + 1) / 2) to 1e-6 (the dropped coefficients' sum bounds the
 // error; BleachCoefficients checks to 1e-5 of the largest weight): 3 .. kChebTerms. 5 terms hold to tau ~ 0.5, 6 to 1,
 // 8 to 2, 12 to ~9.
-unsigned ChebTermsFor(double tau)
+unsigned ChebTermsFor(double tau, double tol = WidefieldScene::kBasisTolerance)
 {
    const std::vector<double> c = ChebExp(std::max(0.0, tau), 2 * WidefieldScene::kChebTerms);
    double tail = 0.0;   // sum of |c_j|, j >= m
    unsigned m = static_cast<unsigned>(c.size());
-   while (m > 3 && tail + std::fabs(c[m - 1]) <= 1e-6)
+   while (m > 3 && tail + std::fabs(c[m - 1]) <= tol)
       tail += std::fabs(c[--m]);
    return std::min(m, WidefieldScene::kChebTerms);
 }
@@ -2255,7 +2359,7 @@ void WidefieldScene::BuildBleachChannels(const std::vector<float>& wb, bool sing
    cheb_ = true;
    // (Rates: the terms the host's decay span needs at the largest rate; few for a slow bleach, and every term is an
    // image to make at each refocus.)
-   const unsigned terms = hostRates ? ChebTermsFor(rateTau_ * doseMax_) : kChebTerms;
+   const unsigned terms = hostRates ? ChebTermsFor(rateTau_ * doseMax_, basisTol_) : kChebTerms;
    spanTau_ = hostRates ? rateTau_ * doseMax_ : 0.0;
    for (unsigned j = 0; j < terms; ++j)
    {
@@ -2347,6 +2451,27 @@ void WidefieldScene::MakeBleachImages()
       ChannelImage(bleach_[j], plan_, images_.bleach[j], keepSpectra_ ? &images_.specBleach[j] : nullptr);
 }
 
+bool WidefieldScene::PrefetchTiles(SampleSource& src, double marginUm, double budgetMs)
+{
+   if (!haveSpec_ || !tiles_)
+      return true;
+   WidefieldGridSpec column = rect_;
+   column.zMinUm = kColumnMinUm;
+   column.zMaxUm = kColumnMaxUm;
+   const int bMask = spec_.bleachingMask >= 0 ? spec_.bleachingMask : src.BleachingMask();
+   const int pMask = spec_.persistentMask >= 0 ? spec_.persistentMask : src.PersistentMask();
+   return tiles_->Prefetch(src, column, spec_.worldVersion, bMask, pMask, marginUm, budgetMs);
+}
+
+bool WidefieldScene::RefocusBleachImages(unsigned long long serial)
+{
+   if (!bleachValid_ || serial != basisSerial_ || !haveSpec_ || !psf_ || defer_)
+      return false;
+   ++imagesVersion_;
+   MakeBleachImages();
+   return true;
+}
+
 bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vector<double>& a) const
 {
    a.clear();
@@ -2389,11 +2514,14 @@ bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vecto
       if (!(r > 0.0))
          return false;
       a = ChebExp(-std::log(r) * doseMax_ / RateOf(iRef), static_cast<unsigned>(bleach_.size()));
+      for (size_t j = coefTerms_; j < a.size(); ++j)
+         a[j] = 0.0;   // (a basis still being made: its first terms, checked below like the whole one)
    }
    float wMax = 0.0f;
    for (float v : wb)
       wMax = std::max(wMax, std::fabs(v));
-   const double tol = 1e-5 * std::max(static_cast<double>(wMax), 1e-30);
+   // (the default tolerance: 1e-5, as before it was a setting; a looser one: twice it)
+   const double tol = (basisTol_ > kBasisTolerance ? 2.0 * basisTol_ : 1e-5) * std::max(static_cast<double>(wMax), 1e-30);
    if (indexed)
    {
       // Disjoint supports: the sum has one term (the others add 0).
@@ -2406,15 +2534,26 @@ bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vecto
       }
       return true;
    }
-   for (size_t i = 0; i < n; ++i)
-   {
-      double v = 0.0;
-      for (size_t j = 0; j < bleach_.size(); ++j)
-         v += a[j] * bleach_[j].weight[i];
-      if (std::fabs(wb[i] - v) > tol)
-         return false;
-   }
-   return true;
+   // (Each entry its own; a drifting movie asks per population and frame: on all cores. A nested call runs serially.)
+   constexpr size_t kRun = 1 << 14;
+   std::atomic<bool> off{ false };
+   ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
+      if (off.load(std::memory_order_relaxed))
+         return;
+      const size_t e = std::min(n, (static_cast<size_t>(c) + 1) * kRun);
+      for (size_t i = static_cast<size_t>(c) * kRun; i < e; ++i)
+      {
+         double v = 0.0;
+         for (size_t j = 0; j < bleach_.size(); ++j)
+            v += a[j] * bleach_[j].weight[i];
+         if (std::fabs(wb[i] - v) > tol)
+         {
+            off.store(true, std::memory_order_relaxed);
+            return;
+         }
+      }
+   });
+   return !off.load();
 }
 
 bool WidefieldScene::ScalarOfBleaching(const std::vector<float>& wb, double& c) const
@@ -2697,10 +2836,79 @@ void WidefieldScene::RenderFrameProgressive(const std::vector<float>& wb, std::v
    }
    std::vector<double> a;
    bool held = BleachCoefficients(wb, a);
-   if (successorOnly_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
+   if (successorOnly_ && stepBasis_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
+   {
+      // A plain scene after a step (2026-11-30, the user's choice: the whole basis in the frame after a step was
+      // ~0.6-0.9 s in the viewer): a basis anchored here, its first image this frame's; the frames after it from the
+      // images made so far while those hold the weights to the basis' tolerance (the first terms of the same
+      // expansion: right after the anchor two do), another whole image where they do not, and
+      // kStepPlanesPerFrame planes of the rest per frame. The frames are within that tolerance of the whole basis',
+      // not bit for bit, and depend on how many frames were drawn since the step.
+      lastFast_ = false;
+      auto partial = [&]() {
+         if (!pending_.active || !pending_.b.cheb || pending_.prepared || pending_.made == 0)
+            return false;
+         SwapBasis(pending_.b);
+         coefTerms_ = pending_.made;
+         const bool ok = BleachCoefficients(wb, a);
+         coefTerms_ = ~size_t(0);
+         SwapBasis(pending_.b);
+         return ok;
+      };
+      // (whether the pending basis, were it whole, holds these weights: its weights say, the images are not read)
+      auto whole = [&]() {
+         if (!pending_.active || !pending_.b.cheb || pending_.prepared)
+            return false;
+         std::vector<double> all;
+         SwapBasis(pending_.b);
+         const bool ok = BleachCoefficients(wb, all);
+         SwapBasis(pending_.b);
+         return ok;
+      };
+      if (!whole())
+      {
+         // (none, or one anchored elsewhere or under other weights: a new one here)
+         StartPending(wb);
+         if (!pending_.b.cheb)
+         {
+            pending_ = Pending();
+            RenderFrame(wb, cam);   // (dose groups need all their images)
+            return;
+         }
+      }
+      // (kRest: the rest of an image begun a few planes at a time; not the default "all", whose sum with the planes
+      // done overflows in ChannelImageStep)
+      constexpr size_t kRest = size_t(1) << 30;
+      if (pending_.made == 0)
+         MakePendingImage(kRest);
+      bool ok = partial();
+      while (!ok && pending_.made < pending_.b.bleach.size())
+      {
+         MakePendingImage(kRest);
+         ok = partial();
+      }
+      if (ok && pending_.made < pending_.b.bleach.size())
+      {
+         std::swap(images_.bleach, pending_.b.images);
+         images_.Render(a, cam);
+         std::swap(images_.bleach, pending_.b.images);
+         MakePendingImage(kStepPlanesPerFrame);
+         return;
+      }
+      if (!ok)
+      {
+         pending_ = Pending();
+         RenderFrame(wb, cam);
+         return;
+      }
+      // (all made: adopted below)
+   }
+   else if (successorOnly_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
    {
       // (A plain scene: the basis ended before its successor was made, or another pose or weights: RenderFrame's new
-      // basis at once, the partial successor dropped.)
+      // basis at once, the partial successor dropped. Made an image per frame instead, as a stepping pattern's state
+      // below, a frame would depend on the frames rendered before it: ctest live_scope's replay and recording checks,
+      // tried 2026-11-29.)
       pending_ = Pending();
       lastFast_ = false;
       RenderFrame(wb, cam);
