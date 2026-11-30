@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: BSD-3-Clause
 // The viewer's live frames on WebGPU (2026-11-29), each case on a fresh page with the GPU and with ?gpu=0:
-// - the blink splat + camera noise (LiveScope's HostNoise on the Records' SplatGpuHost; on by default): the default
+// - the blink splat + camera noise (LiveScope's HostNoise on the Records' SplatGpuHost; with ?gpu=live -- by default
+//   live frames are the CPU's, bit for bit): the default
 //   scene (DNA-PAINT) live; with the GPU the frame's render path names it ("splat, GPU"), without it not; the mean
 //   frame levels agree within 2 %;
 // - the mean-field scenes' convolutions (the module's WidefieldGpuHost, isc_gpu_wf_live; opt-in with ?wfgpu=live:
@@ -42,7 +43,7 @@ await runViewer('viewer live GPU', {
     await page.evaluate(() => document.getElementById('lv_live').click());
     await page.waitForFunction(n => liveState.frames >= n, FRAMES, { timeout: 150000 });
     // (live starts on the CPU and moves to the GPU once its pipelines are compiled: wait for it)
-    if (!/gpu=0/.test(query)) await page.waitForFunction(() => /GPU/.test(JSON.stringify(liveState.paths || '')), null, { timeout: 60000 }).catch(() => {});
+    if (/gpu=live/.test(query)) await page.waitForFunction(() => /GPU/.test(JSON.stringify(liveState.paths || '')), null, { timeout: 60000 }).catch(() => {});
     const r = await page.evaluate(async () => {
       const L = liveState, ms = [], f0 = L.frames;
       while (L.frames < f0 + 10) { const f = L.frames; await new Promise(r => setTimeout(r, 5)); if (L.frames !== f) ms.push(L.ms); }
@@ -86,7 +87,8 @@ await runViewer('viewer live GPU', {
     return r;
   };
 
-  const g = await live(''), c = await live('&gpu=0');
+  const g = await live('&gpu=live'), c = await live('&gpu=0'), d = await live('');
+  check(!d.err && /\(splat\)/.test(d.paths) && !/GPU/.test(d.paths), `by default live is on the CPU (${d.paths})`);
   check(!g.err && !c.err && g.ms.length >= 5 && c.ms.length >= 5, `DNA-PAINT live runs with and without the GPU${g.err || c.err ? ': ' + g.err + ' ' + c.err : ''}`);
   check(/splat, GPU/.test(g.paths), `with the GPU the blinks are splatted there (${g.paths})`);
   check(/\(splat\)/.test(c.paths) && !/GPU/.test(c.paths), `with ?gpu=0 on the CPU (${c.paths})`);
@@ -94,7 +96,7 @@ await runViewer('viewer live GPU', {
   console.log(`info  DNA-PAINT, ms per live frame (median of ${g.ms.length} / ${c.ms.length}): GPU ${med(g.ms).toFixed(1)}, CPU ${med(c.ms).toFixed(1)}`);
 
   logs.length = 0;
-  const gw = await wide('&wfgpu=live'), failed = logs.filter(t => /live mean-field scenes on the CPU/.test(t));
+  const gw = await wide('&gpu=live&wfgpu=live'), failed = logs.filter(t => /live mean-field scenes on the CPU/.test(t));
   const cw = await wide('&gpu=0');
   check(!gw.err && !cw.err && /mean-field/.test(gw.paths) && /mean-field/.test(cw.paths) && cw.mean < 60000,
     `WideField live runs with ?wfgpu=live and with ?gpu=0, the dyes mean-field (${gw.paths})`);

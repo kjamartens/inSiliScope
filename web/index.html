@@ -5112,7 +5112,9 @@ function iscEngine(M) {
       // the worker's first live frame, by the flags its GPU was made ready with (none with ?gpu=0: the CPU).
       // The live frames do not wait for it (2026-11-29: the pipelines' compile held the second live frame of a
       // page back ~3 s; the first frame is under way before the GPU is asked for): they are the CPU's until it is in.
-      if (d.type === 'live' && !liveSplat && warmFlags) {
+      // Only when asked for with ?gpu=live (gpuFlags' liveGpu; 2026-11-30, the user's rule: live frames bit for bit
+      // by default -- the GPU's differ from the CPU's by float rounding, a count in ~3 of 10000 samples).
+      if (d.type === 'live' && !liveSplat && warmFlags && warmFlags.liveGpu) {
         liveSplat = true;
         // With ?wfgpu=live (gpuFlags' wfGpuLive) the mean-field scenes' convolutions too (isc_gpu_wf_live: the
         // module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
@@ -7089,7 +7091,8 @@ function finishBfSplit() {
 // GPU); ?wfgpu=any lets them run on a software WebGPU adapter too (tests).
 function gpuFlags() {
   return { gpuAnyAdapter: /[?&]wfgpu=any/.test(location.search), noGpu: /[?&]gpu=0(&|$)/.test(location.search),
-    noWfGpu: /[?&]wfgpu=0(&|$)/.test(location.search), wfGpuLive: /[?&]wfgpu=live(&|$)/.test(location.search) };
+    noWfGpu: /[?&]wfgpu=0(&|$)/.test(location.search), wfGpuLive: /[?&]wfgpu=live(&|$)/.test(location.search),
+    liveGpu: /[?&]gpu=live(&|$)/.test(location.search) };
 }
 function makeMovie() {
   cancelBfSplit();
