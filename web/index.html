@@ -5112,8 +5112,7 @@ function iscEngine(M) {
       // the worker's first live frame, by the flags its GPU was made ready with (none with ?gpu=0: the CPU).
       // The live frames do not wait for it (2026-11-29: the pipelines' compile held the second live frame of a
       // page back ~3 s; the first frame is under way before the GPU is asked for): they are the CPU's until it is in.
-      // Only when asked for with ?gpu=live (gpuFlags' liveGpu; 2026-11-30, the user's rule: live frames bit for bit
-      // by default -- the GPU's differ from the CPU's by float rounding, a count in ~3 of 10000 samples).
+      // Only where it speeds live up (gpuFlags' liveGpu: a single-thread page, or ?gpu=live).
       if (d.type === 'live' && !liveSplat && warmFlags && warmFlags.liveGpu) {
         liveSplat = true;
         // With ?wfgpu=live (gpuFlags' wfGpuLive) the mean-field scenes' convolutions too (isc_gpu_wf_live: the
@@ -7092,7 +7091,12 @@ function finishBfSplit() {
 function gpuFlags() {
   return { gpuAnyAdapter: /[?&]wfgpu=any/.test(location.search), noGpu: /[?&]gpu=0(&|$)/.test(location.search),
     noWfGpu: /[?&]wfgpu=0(&|$)/.test(location.search), wfGpuLive: /[?&]wfgpu=live(&|$)/.test(location.search),
-    liveGpu: /[?&]gpu=live(&|$)/.test(location.search) };
+    // Live frames' blinks and noise on the GPU where it speeds them up (the user's choice, 2026-11-30: its frames
+    // differ from the CPU's by float rounding, a count in ~3 of 10000 samples): by default on a single-thread page
+    // (256 px DNA-PAINT 58 -> 19-23 ms a frame, dense dSTORM ~500 -> ~195); with live's threads (8 of 12 cores) it
+    // was a tie for DNA-PAINT and half again slower for dense dSTORM on an integrated GPU, so there only with
+    // ?gpu=live. ?gpu=0: never.
+    liveGpu: /[?&]gpu=live(&|$)/.test(location.search) || !(self.iscCoi && self.iscCoi.threads) };
 }
 function makeMovie() {
   cancelBfSplit();

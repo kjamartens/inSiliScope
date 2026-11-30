@@ -168,10 +168,10 @@ through it step by step.
   planes' images were on it already). The frames
   differ from the CPU's by float rounding (about 3 samples in 10000 a count apart); at 256 × 256 px a DNA-PAINT Record
   is about 4x faster (measured in a 40-frame movie; the first one in a tab also compiles the shader, ~2.5 s, which
-  the page starts doing as it opens). Live frames stay on the CPU by default, so they are the same bit for bit everywhere; `?gpu=live` in the
-  page's address puts their blinks and camera noise on the GPU too (about twice as fast at 256 × 256 px for
-  DNA-PAINT; live starts on the CPU and moves over once the shader is compiled), with the same rounding differences
-  from the CPU's frames. Ground truth, BrightField and a
+  the page starts doing as it opens). Live frames' blinks and camera noise run on the GPU where that is faster: by default when the page
+  runs on one core (no threads: about 3x faster at 256 × 256 px), and with `?gpu=live` in the page's address when it
+  runs threaded (there the processor is as fast or faster on an integrated GPU). Live starts on the CPU and moves
+  over once the shader is compiled; its GPU frames have the same rounding differences from the CPU's. Ground truth, BrightField and a
   drifting sample's WideField images stay on the CPU. Add `?gpu=0` to the page's address to keep everything on the CPU
   (the frames then equal `insiliscope_cli`'s byte for byte). `?gpu=live&wfgpu=live` also puts the live WideField (mean-field)
   images on the GPU; it is off by default because on an integrated GPU it was slower than the processor.

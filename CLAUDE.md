@@ -112,8 +112,9 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
     8 (`iscCoi.nThreads`, `?threads=N`). To see where a threaded frame's time goes: a one-off build of
     `insiliscope_scope_mt` with `--profiling-funcs` in its link options, then `node --cpu-prof tests/web/live_speed.mjs
     --mt <build js> ...` (the phases do not show waits on locks).
-  - **Live frames on WebGPU, opt-in (the user's rule, 2026-11-30: live frames bit for bit by default):** with
-    `?gpu=live` the blink splat + noise (`FluorescenceFrameOptions::HostNoise`, LiveScope's `onAdu`; frames within
+  - **Live frames on WebGPU where it speeds them up (the user's choice, 2026-11-30: the 0.2 % of pixels a count off
+    is acceptable):** by default on a single-thread page (3x at 256 px), with `?gpu=live` on a threaded one (a tie or
+    slower there on an integrated GPU; `gpuFlags().liveGpu`), the blink splat + noise (`FluorescenceFrameOptions::HostNoise`, LiveScope's `onAdu`; frames within
     float rounding of the CPU's, ~2x at 256 px DNA-PAINT; live starts on the CPU and moves over when the pipelines
     are compiled); with `?gpu=live&wfgpu=live` also the mean-field scenes (`isc_gpu_wf_live`, the module's
     `WidefieldGpuHost` on the JS backend, `read32`; slower than the threaded CPU on an integrated GPU).

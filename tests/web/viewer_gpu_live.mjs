@@ -88,7 +88,9 @@ await runViewer('viewer live GPU', {
   };
 
   const g = await live('&gpu=live'), c = await live('&gpu=0'), d = await live('');
-  check(!d.err && /\(splat\)/.test(d.paths) && !/GPU/.test(d.paths), `by default live is on the CPU (${d.paths})`);
+  check(!d.err && /\(splat\)/.test(d.paths) && !/GPU/.test(d.paths), `by default a threaded page's live is on the CPU (${d.paths})`);
+  const st = await live('&threads=0&gpu=live'), sd = await page.evaluate(() => gpuFlags().liveGpu);
+  check(!st.err && sd === true && /splat, GPU/.test(st.paths), `a single-thread page asks for the GPU by default (gpuFlags().liveGpu ${sd}) and splats there (${st.paths})`);
   check(!g.err && !c.err && g.ms.length >= 5 && c.ms.length >= 5, `DNA-PAINT live runs with and without the GPU${g.err || c.err ? ': ' + g.err + ' ' + c.err : ''}`);
   check(/splat, GPU/.test(g.paths), `with the GPU the blinks are splatted there (${g.paths})`);
   check(/\(splat\)/.test(c.paths) && !/GPU/.test(c.paths), `with ?gpu=0 on the CPU (${c.paths})`);
