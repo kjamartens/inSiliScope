@@ -129,6 +129,9 @@ bool SampleSource::Configure(const SampleSettings& s, std::string& err)
       if (origami)
          isc_origami_heights(p, heights);
       origamiTopUm_ = origami ? heights[1] : -1;
+      testTarget_ = false;
+      for (const auto& kv : s.params)
+         testTarget_ = testTarget_ || (kv.first == "specimen" && static_cast<int>(kv.second) == ISC_SPECIMEN_TESTTARGET);
       isc_params_free(p);
       if (!w)
       {
@@ -473,6 +476,30 @@ long SampleSource::OpticalVolume(double x0, double y0, double x1, double y1, dou
    if (!world_)
       return -1;
    return isc_optical_volume_in_window(world_, x0, y0, x1, y1, zMin, zMax, nx, ny, nz, sub, out);
+}
+
+double SampleSource::TestTargetCover(double x0, double y0, double x1, double y1, double zMin, double zMax, int nx,
+                                     int ny, int nz, int mode, float* out)
+{
+   if (!world_ || !testTarget_)
+      return 0.0;
+   return isc_testtarget_coverage(world_, x0, y0, x1, y1, zMin, zMax, nx, ny, nz, mode, out);
+}
+
+double SampleSource::TestTargetTopUm(double x0, double y0, double x1, double y1)
+{
+   if (!world_ || !testTarget_)
+      return 0.0;
+   // The highest chrome over the rect, on 0.25 um planes up to 48 um (the ring matrix reaches 41 um).
+   constexpr int kNz = 192;
+   constexpr double kTop = 48.0;
+   std::vector<float> v(static_cast<size_t>(kNz), 0.0f);
+   if (isc_testtarget_coverage(world_, x0, y0, x1, y1, 0.0, kTop, 1, 1, kNz, ISC_TT_COVER_BF, v.data()) < 0)
+      return 0.0;
+   for (int k = kNz - 1; k >= 0; --k)
+      if (v[static_cast<size_t>(k)] > 0.0f)
+         return (k + 1) * kTop / kNz;
+   return 0.0;
 }
 
 double SampleSource::MaxCellHeight(double x0, double y0, double x1, double y1)

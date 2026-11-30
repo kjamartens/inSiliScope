@@ -55,7 +55,9 @@
 #include <condition_variable>
 #include <list>
 #include <memory>
+#include <map>
 #include <mutex>
+#include <set>
 #include <tuple>
 #include <complex>
 #include <random>
@@ -102,6 +104,8 @@ const TargetText kTargetText[] = {
    { "docking", "Nanorulers", "Docking", "the docking strands'",
      "% of the designed docking strands incorporated (each strand on its own: the incorporation efficiency)",
      "the rod axis" },
+   { "chrome", "TestTarget", "Chrome", "the chrome's",
+     "% of the chrome's single-molecule sites (tt-site-spacing-nm apart) that carry a label", "the chrome's surface" },
 };
 const TargetText& TextOf(const TargetData& t)
 {
@@ -216,7 +220,7 @@ const OptionTable& Options()
          { "na", 1.4, "Objective.NA: numerical aperture" },
          { "focus-um", 0, "CellField.FocusHeightUm (focus offset added to z)" },
          { "z-range-um", 7.0, "CellField.ZRangeUm: dyes within +/- z-range/2 of the focal plane are rendered (0 = all)" },
-         { "specimen", 0, "SampleHolder: the mounted specimen (0 = CellField, 1 = Nanorulers, 2 = Beads: only the fiducial beads, 3 = Slide: a fluorescent slide, the slide-* options; data/specimens.json; names accepted)" },
+         { "specimen", 0, "SampleHolder: the mounted specimen (0 = CellField, 1 = Nanorulers, 2 = Beads: only the fiducial beads, 3 = Slide: a fluorescent slide, the slide-* options, 4 = TestTarget: the test specimen, the tt-* options; data/specimens.json; names accepted)" },
          { "mode", -1, "fallback label mode for every target whose <prefix>-mode is -2 (Global): 0 dSTORM, 1 PALM, 2 DNA-PAINT, 3 WideField; -1 None (each target's own; names accepted). Each target has its own mode (<prefix>-mode); Micro-Manager has no experiment-wide mode since issue 15" },
       };
       // Each target's label (data/specimens.json; Micro-Manager: the specimen device's <Row>_* rows, Fluorophores):
@@ -382,6 +386,9 @@ const OptionTable& Options()
               return h;
            }()) },
          { "slide-conc-micromolar", 10, "FluorescentSlide.ConcentrationMicroMolar: each dye's concentration in the layer, uM (estimate)" },
+         // ---- the test specimen (specimen 4; Micro-Manager: TestTarget; core/src/testtarget.h) ----
+         { "tt-polarity", 0, "TestTarget.Polarity: 0 Positive (chrome patterns on clear glass, Thorlabs R1L1S1P), 1 Negative (the chrome layer inverted, R1L1S1N; the test zone's 3D items stay chrome; names accepted)" },
+         { "tt-site-spacing-nm", 20, "TestTarget.SiteSpacingNm: the chrome's single-molecule sites (its target labelled), nm apart on the chrome (a jittered lattice; along lines thinner than it; on the 3D items' surfaces)" },
          { "slide-bleach-half-sec", 900, "FluorescentSlide.BleachHalfTimeSec: the layer's fluorescence half-time at 1 kW/cm^2 at its dye's excitation peak, s (~ 1 / the excitation; 0 = no bleaching; estimate)" },
          { "camera-preset", idx(CameraIds(), DefaultCamera()), "Camera.CameraPreset: Kinetix22, iXonUltra897, Custom (names accepted; data/dyes/cameras.json)" },
          { "qe-curve", -1, "Camera.QeCurve: QE(lambda) of a camera (index/name), -1 = the preset's, Custom = flat at qe" },
@@ -485,6 +492,7 @@ const std::vector<std::string>* OptionNames(const std::string& name)
       m["fid-type"] = FiducialTypeIds();
       m["fid-height"] = ScopeFiducialHeightNames();
       m["slide-dye"] = SlideDyeNames();
+      m["tt-polarity"] = { "Positive", "Negative" };
       for (const char* k : { "dye1.source", "dye2.source", "dye3.source" })
          m[k] = DyeIds();
       m["ex-filter"] = ExcitationFilterIds();
@@ -766,6 +774,7 @@ std::vector<std::pair<std::string, double>> ScopeSpecimenParams(const ScopeSpec&
       { "origamiAttachNm", O("origami-attach-nm") }, { "origamiLinkerNm", O("origami-linker-nm") },
       { "origamiRoll", O("origami-roll") }, { "origamiRollDeg", O("origami-roll-deg") },
       { "origamiHeights", O("origami-heights") },
+      { "ttPolarity", O("tt-polarity") }, { "ttSiteSpacingNm", O("tt-site-spacing-nm") },
    };
    for (auto& kv : v)
    {
@@ -1382,6 +1391,186 @@ static bool MakeScopeLightPath(const ScopeSpec& specIn, const ScopeCamera& camer
    return MakeLightPath(s, lp, err);
 }
 
+// The test specimen's chrome (spec/ALGORITHM.md "Test specimen"): the TetraSpeck components of the slide's Mix as
+// equivalent dyes on its surface, sigma_c per um^2 each, chosen so that a large in-focus chrome area reaches the
+// camera's full scale at kTtSaturationKWcm2 under each of the Slide-405/488/561/640 presets (their filters, that
+// line alone) with the default camera, exposure and pixel: four presets, four components, least squares with no
+// negative density (the user's choice, 2026-11-30: saturate at about 1.1 kW/cm^2). Solved once.
+constexpr double kTtSaturationKWcm2 = 1.1;
+constexpr double kTtEquivalentDyesPerUm2 = 1e4;   // core testtarget.h TT_DYES_PER_UM2
+constexpr double kTtOneDyePerUm3MicroM = 1.0 / (6.02214076e23 * 1e-6 * 1e-15);
+
+static bool TtMixRates(const LightPath& lp, std::vector<SlideComponent>& comps, std::string& err)
+{
+   SlideOptions so;   // Mix at one molecule per um^3, 1 um pixels: perPxUmSec = detected photons per dye per second
+   so.dye = 0;
+   so.thicknessUm = 1;
+   so.concMicroM = kTtOneDyePerUm3MicroM;
+   so.halfSec = 0;
+   return SlidePhotophysics(so, lp, 1.0, comps, err);
+}
+
+static bool TestTargetDensities(std::map<std::string, double>& sigma, std::string& err)
+{
+   static std::once_flag once;
+   static std::map<std::string, double> s_sigma;
+   static std::string s_err;
+   std::call_once(once, [] {
+      const ScopeSpec base;
+      auto O = [&](const char* n) { return ScopeSpecGet(base, n); };
+      ScopeCamera cam;
+      if (!MakeScopeCamera(base, cam, s_err))
+         return;
+      const double expSec = O("exposure-ms") / 1000.0, pxUm = O("pixel-nm") / 1000.0;
+      const double fullAdu = std::pow(2.0, cam.bitDepth > 0 ? cam.bitDepth : 16.0) - 1.0;
+      const double satPhotons = std::max(1.0, fullAdu - cam.offsetAdu) * cam.gainPhotonsPerAdu;
+      const char* presets[4] = { "Slide-405", "Slide-488", "Slide-561", "Slide-640" };
+      std::vector<std::string> ids;
+      std::vector<std::map<std::string, double>> det(4);
+      for (int pi = 0; pi < 4; ++pi)
+      {
+         const LightPresetData* q = FindLightPreset(presets[pi]);
+         if (!q)
+         {
+            s_err = std::string("test specimen: no light preset ") + presets[pi];
+            return;
+         }
+         ScopeSpec r = base;
+         const std::vector<int>& lines = LaserLines();
+         for (size_t l = 0; l < lines.size(); ++l)
+            r["laser-" + std::to_string(lines[l])] = q->lasers[l] > 0 ? kTtSaturationKWcm2 : 0.0;
+         r["ex-filter"] = IndexOf(ExcitationFilterIds(), q->excitationFilter ? q->excitationFilter : "None");
+         r["dichroic"] = IndexOf(DichroicIds(), q->dichroic);
+         r["em-filter"] = IndexOf(EmissionFilterIds(), q->emissionFilter);
+         LightPath lp;
+         if (!MakeScopeLightPath(r, cam, lp, s_err))
+            return;
+         std::vector<SlideComponent> comps;
+         if (!TtMixRates(lp, comps, s_err))
+            return;
+         for (const SlideComponent& c : comps)
+         {
+            det[static_cast<size_t>(pi)][c.id] = c.perPxUmSec;
+            if (std::find(ids.begin(), ids.end(), c.id) == ids.end())
+               ids.push_back(c.id);
+         }
+      }
+      // Least squares over the presets ((A^T A) y = A^T b, A[p][c] = pixel area x exposure x the detected rate), a
+      // component that comes out negative set to 0 and the rest solved again.
+      const size_t nc = ids.size();
+      std::vector<bool> on(nc, true);
+      std::vector<double> x(nc, 0.0);
+      for (size_t round = 0; round <= nc; ++round)
+      {
+         std::vector<size_t> col;
+         for (size_t c = 0; c < nc; ++c)
+            if (on[c])
+               col.push_back(c);
+         const size_t m = col.size();
+         std::vector<double> A(m * m, 0.0), b(m, 0.0);
+         for (int pi = 0; pi < 4; ++pi)
+         {
+            std::vector<double> row(m);
+            for (size_t j = 0; j < m; ++j)
+            {
+               auto it = det[static_cast<size_t>(pi)].find(ids[col[j]]);
+               row[j] = it == det[static_cast<size_t>(pi)].end() ? 0.0 : it->second * pxUm * pxUm * expSec;
+            }
+            for (size_t i = 0; i < m; ++i)
+            {
+               b[i] += row[i] * satPhotons;
+               for (size_t j = 0; j < m; ++j)
+                  A[i * m + j] += row[i] * row[j];
+            }
+         }
+         for (size_t k = 0; k < m; ++k)
+         {
+            size_t piv = k;
+            for (size_t i = k + 1; i < m; ++i)
+               if (std::fabs(A[i * m + k]) > std::fabs(A[piv * m + k]))
+                  piv = i;
+            for (size_t j = 0; j < m; ++j)
+               std::swap(A[k * m + j], A[piv * m + j]);
+            std::swap(b[k], b[piv]);
+            if (!(std::fabs(A[k * m + k]) > 0))
+               continue;
+            for (size_t i = k + 1; i < m; ++i)
+            {
+               const double f = A[i * m + k] / A[k * m + k];
+               for (size_t j = k; j < m; ++j)
+                  A[i * m + j] -= f * A[k * m + j];
+               b[i] -= f * b[k];
+            }
+         }
+         std::vector<double> y(m, 0.0);
+         for (size_t k = m; k-- > 0;)
+         {
+            double v = b[k];
+            for (size_t j = k + 1; j < m; ++j)
+               v -= A[k * m + j] * y[j];
+            y[k] = std::fabs(A[k * m + k]) > 0 ? v / A[k * m + k] : 0.0;
+         }
+         bool neg = false;
+         std::fill(x.begin(), x.end(), 0.0);
+         for (size_t j = 0; j < m; ++j)
+         {
+            x[col[j]] = y[j];
+            if (y[j] < 0)
+            {
+               on[col[j]] = false;
+               neg = true;
+            }
+         }
+         if (!neg)
+            break;
+      }
+      for (size_t c = 0; c < nc; ++c)
+         s_sigma[ids[c]] = std::max(0.0, x[c]);
+   });
+   if (!s_err.empty())
+   {
+      err = s_err;
+      return false;
+   }
+   sigma = s_sigma;
+   return true;
+}
+
+// The chrome's components under lp: perPxUmSec = detected photons per equivalent dye (the core's
+// ISC_DENSITY_TT_CHROME unit, kTtEquivalentDyesPerUm2 per um^2) per second. The chrome does not bleach.
+static bool TestTargetPhotophysics(const LightPath& lp, std::vector<SlideComponent>& out, std::string& err)
+{
+   out.clear();
+   std::map<std::string, double> sigma;
+   if (!TestTargetDensities(sigma, err))
+      return false;
+   std::vector<SlideComponent> comps;
+   if (!TtMixRates(lp, comps, err))
+      return false;
+   for (SlideComponent& c : comps)
+   {
+      auto it = sigma.find(c.id);
+      const double sg = it == sigma.end() ? 0.0 : it->second;
+      if (!(sg > 0))
+         continue;
+      c.perPxUmSec *= sg / kTtEquivalentDyesPerUm2;
+      c.bleachPerSec = 0;
+      out.push_back(c);
+   }
+   return true;
+}
+
+std::vector<std::pair<std::string, double>> ScopeTestTargetDensities()
+{
+   std::map<std::string, double> sigma;
+   std::string err;
+   std::vector<std::pair<std::string, double>> out;
+   if (TestTargetDensities(sigma, err))
+      for (const auto& kv : sigma)
+         out.push_back(kv);
+   return out;
+}
+
 double ScopeBfpPosition(const ScopeSpec& spec)
 {
    auto it = spec.find("illum-bfp");
@@ -1664,6 +1853,7 @@ static bool MakeScopeLabels(const ScopeSpec& spec, const LightPath& lp, std::vec
       o.imagerNm = O(Opt(P, "imager-nm"));
       o.paintKonPerMPerSec = O(Opt(P, "paint-kon"));
       o.paintOnSec = O(Opt(P, "paint-on-sec"));
+      o.darkImager = s == ISC_STRUCT_TT_SITES;   // the test specimen: no imager background (the user's choice)
       o.orientationMode = static_cast<int>(O(Opt(P, "orient")));
       o.polarDeg = O(Opt(P, "orient-polar-deg"));
       o.azimuthDeg = O(Opt(P, "orient-azimuth-deg"));
@@ -1814,6 +2004,9 @@ struct ScopeSetup
    // The fluorescent slide (specimen 3): its thickness and dyes through the light path (none: off).
    double slideThicknessUm = 0;
    std::vector<SlideComponent> slideComps;
+   // The test specimen (specimen 4) with its target unlabelled: its chrome's TetraSpeck components (perPxUmSec: detected
+   // photons per equivalent dye per second; TestTargetPhotophysics), none otherwise.
+   std::vector<SlideComponent> ttComps;
 };
 
 // JS scopeSetup: frame-equivalent parameters, world settings, the FOV query,
@@ -1874,6 +2067,9 @@ static bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& er
       if (!(so.thicknessUm > 0) || !(so.concMicroM > 0))
          S.slideComps.clear();
    }
+   if (specimen == ISC_SPECIMEN_TESTTARGET && !ScopeTargetOn(spec, ISC_STRUCT_TT_SITES) &&
+       !TestTargetPhotophysics(S.lp, S.ttComps, err))
+      return false;
    bool epi = false, trans = false;
    ScopeLights(spec, epi, trans);
    const bool brightField = trans && !epi;   // both: the fluorescence chain at QE 1, the lamp's photons x its QE
@@ -4441,6 +4637,25 @@ struct ExcitePlaneFactor : WidefieldPlaneFactor
    }
 };
 
+// The test specimen's chrome (specimen 4, its target unlabelled): per TetraSpeck component one mean-field image of the
+// chrome's equivalent dyes (the core's ISC_DENSITY_TT_CHROME), the same every frame: the chrome neither blinks nor
+// bleaches. Under a pattern that steps (SIM) one image per pattern state the movie's frames take, under the state's
+// light (2026-11-30; it was the cycle mean, every frame alike). Its scenes are the movie cache's mean-field slots
+// kTtSlot0 - (c x kPatternSlots + the state's slot).
+struct TtMovie
+{
+   struct Comp
+   {
+      SlideComponent c;
+      std::vector<std::vector<float>> imgs;   // per state (states[j]): detected photons per pixel per frame
+   };
+   std::vector<Comp> comps;
+   std::vector<long> states;                  // -1: one image under the cycle mean (no stepping pattern)
+   double sec = 0;
+   long dyes = 0;
+};
+constexpr int kTtSlot0 = -1000;
+
 // The pattern states' mean-field slots per population (MovieCache::meanField): a frame's slot by its pattern state,
 // states beyond this many sharing (a phase drift: every frame its own state; a slot a state takes over rebuilds).
 constexpr int kPatternSlots = 64;
@@ -4465,6 +4680,7 @@ struct FluorescenceMovie::Impl
    double windowArea = 0;   // the rows rendered (a window's; = fovArea without one)
    std::unique_ptr<FiducialMovie> fid;   // the beads (none: nullptr)
    std::unique_ptr<SlideMovie> slide;    // the fluorescent slide (none: nullptr)
+   std::unique_ptr<TtMovie> tt;          // the test specimen's chrome (none: nullptr)
    // A shaped excitation (not Uniform): the factor of a dye state at (xUm,
    // yUm, zNm) in the FOV frame, the per-pixel background (empty: m.bg) and
    // its imager part's mean.
@@ -4611,12 +4827,12 @@ struct FluorescenceMovie::Impl
             const int pz = K ? K->NearestZIndex(z - S.q.zRefUm) : 0;
             for (size_t t = 0; t < terms.size(); ++t)
             {
-               const Term& tt = terms[t];
+               const Term& term = terms[t];
                const std::complex<double> otf =
                   K ? (*otfs[t])[static_cast<size_t>(pz)]
-                    : std::complex<double>(std::exp(-0.5 * (tt.qx * tt.qx + tt.qy * tt.qy) * sigmaUm * sigmaUm), 0.0);
-               const double amp = tt.amp * (tt.decay > 0 ? std::exp(-z / tt.decay) : 1.0) / dc[static_cast<size_t>(k)];
-               const std::complex<double> h = amp * otf * std::polar(1.0, tt.kz * z + tt.phase);
+                    : std::complex<double>(std::exp(-0.5 * (term.qx * term.qx + term.qy * term.qy) * sigmaUm * sigmaUm), 0.0);
+               const double amp = term.amp * (term.decay > 0 ? std::exp(-z / term.decay) : 1.0) / dc[static_cast<size_t>(k)];
+               const std::complex<double> h = amp * otf * std::polar(1.0, term.kz * z + term.phase);
                H[t][static_cast<size_t>(i0)] += (1.0 - f1) * h;
                H[t][static_cast<size_t>(i1)] += f1 * h;
             }
@@ -4729,6 +4945,7 @@ struct FluorescenceMovie::Impl
    }
    bool BuildMeanField(Population& p, std::string& err);
    bool BuildMeanFieldNode(Population& p, size_t ni, std::string& err);
+   bool BuildTestTarget(std::string& err);
    // The binned blink regime (spec/ALGORITHM.md "Blink render regimes"): main
    // group gi's frame f renders binned when its ON emitters (overlap-weighted:
    // what the splat would draw) per um^2 of the FOV, or in all, pass the
@@ -5380,6 +5597,131 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
             cache.meanField.erase(it);
       }
    }
+   return true;
+}
+
+// The test specimen's chrome: per component a scene of the equivalent dyes (persistent, unit dose and collection: camera
+// photons per photon per dye) through the PSF at the component's wavelength, under the excitation's shape (a stepping
+// pattern: each state's light, one scene per state; else the cycle mean), times the component's photons per equivalent
+// dye per frame.
+bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
+   const double um = S.p.pixelSizeNm / 1000.0;
+   const auto t0 = TimingClock::now();
+   std::unique_ptr<TtMovie> T(new TtMovie());
+   T->states = varies ? PatternStates() : std::vector<long>{ -1 };
+   std::set<int> used;
+   for (size_t ci = 0; ci < S.ttComps.size(); ++ci)
+   {
+   const SlideComponent& c = S.ttComps[ci];
+   TtMovie::Comp C;
+   C.c = c;
+   for (const long stateIdx : T->states)
+   {
+      const int slotKey = kTtSlot0 - (static_cast<int>(ci) * kPatternSlots + (stateIdx < 0 ? 0 : static_cast<int>(stateIdx % kPatternSlots)));
+      used.insert(slotKey);
+      std::unique_ptr<MeanFieldSlot>& slotPtr = cache.meanField[slotKey];
+      if (!slotPtr)
+         slotPtr.reset(new MeanFieldSlot());
+      MeanFieldSlot& slot = *slotPtr;
+      WidefieldSceneSpec ws;
+      ws.originXUm = S.q.originXUm;
+      ws.originYUm = S.q.originYUm;
+      ws.width = S.W;
+      ws.height = S.H;
+      ws.pixelUm = um;
+      ws.focusWorldUm = S.q.zCullCentreUm;
+      ws.slabCentreUm = S.q.zCullCentreUm;
+      ws.slabHalfUm = S.q.zHalfRangeUm;
+      ws.grid.upscale = static_cast<int>(std::min(4.0, std::max(1.0, O("wf-upscale"))));
+      ws.grid.zPlaneNm = std::min(500.0, std::max(5.0, O("wf-plane-nm")));
+      ws.marginUm = 2.0;
+      ws.kernelCapUm = std::max(0.1, O("wf-kernel-um"));
+      ws.eta = 1.0;
+      ws.exposureSec = S.expSec;
+      ws.unitDose = 1.0;
+      ws.bleachingMask = 0;
+      ws.persistentMask = ISC_DENSITY_TT_CHROME;
+      ws.worldVersion = static_cast<long>(cache.dyeVersion);
+      PsfKernelCache K;
+      std::string kErr;
+      const bool haveK = ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid;
+      if (haveK)
+         ws.grid.upscale = KernelWidefieldPsf::ValidUpscale(K.oversampling, ws.grid.upscale);
+      const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, O("na"), O("immersion-index") };
+      const bool samePsf = slot.psf && slot.psfCache.valid == haveK &&
+                           (haveK ? (slot.psfCache.Serial() == K.Serial() && slot.upscale == ws.grid.upscale)
+                                  : std::equal(gauss, gauss + 4, slot.gauss));
+      if (!samePsf)
+      {
+         slot.psfCache = haveK ? K : PsfKernelCache();
+         slot.upscale = ws.grid.upscale;
+         std::copy(gauss, gauss + 4, slot.gauss);
+         if (haveK)
+            slot.psf.reset(new KernelWidefieldPsf(slot.psfCache, ws.grid.upscale));
+         else
+            slot.psf.reset(new GaussianWidefieldPsf(gauss[0], gauss[1], gauss[2], gauss[3]));
+         ++slot.psfVersion;
+      }
+      ws.psfVersion = slot.psfVersion;
+      if (!slot.has)
+      {
+         slot.scene = WidefieldScene();
+         slot.scene.SetGpuMode(false);
+         slot.has = true;
+      }
+      slot.scene.SetAccelerator(nullptr);
+      slot.scene.SetDeferImages(false);
+      slot.scene.SetStreamSpectra(stateIdx >= 0);   // (a state's spectra let go after the build, as the labels' states)
+      if (shaped)
+      {
+         auto pf = std::make_shared<ExcitePlaneFactor>();
+         pf->ex = stateIdx < 0 ? S.excite : ExciteFor(stateIdx);
+         pf->cycleMean = stateIdx < 0;
+         pf->shares = c.lineShares;
+         pf->pitchUm = um / ws.grid.upscale;
+         if (S.window)
+            pf->offY += ((S.H - 1) / 2.0 - (S.sensorH - 1) / 2.0 + S.rowY0) * um;
+         pf->key.assign(exciteKey.begin(), exciteKey.end() - 1);
+         if (!S.excite.Tilted())
+            pf->key[kExciteKeyPivot] = 0.0;
+         pf->key.push_back(pf->offX);
+         pf->key.push_back(pf->offY);
+         pf->key.push_back(static_cast<double>(stateIdx));
+         pf->key.push_back(pf->pitchUm);
+         for (const ExcitationLine& l : c.lineShares)
+         {
+            pf->key.push_back(l.nm);
+            pf->key.push_back(l.share);
+         }
+         slot.scene.SetPlaneFactor(pf);
+      }
+      else
+         slot.scene.SetPlaneFactor(nullptr);
+      const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
+      if (!slot.scene.Update(cache.source, ill, ws, *slot.psf, err))
+         return false;
+      std::vector<float> img(static_cast<size_t>(S.W) * S.H, 0.0f);
+      slot.scene.Images().Render({}, img);
+      const float k = static_cast<float>(c.perPxUmSec * S.expSec);
+      for (float& v : img)
+         v *= k;
+      T->dyes = std::max(T->dyes, slot.scene.Dyes());
+      C.imgs.push_back(std::move(img));
+   }
+   T->comps.push_back(std::move(C));
+   }
+   // The slots no component or state of this movie takes (another light path's, a pattern since switched).
+   for (auto it = cache.meanField.begin(); it != cache.meanField.end();)
+   {
+      if (it->first <= kTtSlot0 && it->first > kTtSlot0 - 8 * kPatternSlots && !used.count(it->first))
+         it = cache.meanField.erase(it);
+      else
+         ++it;
+   }
+   tt = std::move(T);
+   TimingLog("fl.tt-setup", TimingSince(t0));
    return true;
 }
 
@@ -7917,6 +8259,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       m.slide = std::move(SM);
       TimingLog("fl.slide-setup", TimingSince(tSlide));
    }
+   m.tt.reset();
+   if (!S.ttComps.empty() && !m.BuildTestTarget(err))
+      return false;
    TimingLog("fl.setup.after-windows", TimingSince(tGap));
    m.setupSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - m.t0).count();
    TimingLog("fl.setup", m.setupSec);
@@ -7972,7 +8317,7 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
    // The blink groups: the main groups of the blinking labels (a WideField
    // label's main group only lights its population), in Render's order.
    size_t blinks = 0;
-   sp.populations = !m.pops.empty() || (m.fid && !m.fid->comps.empty()) || m.slide;   // the beads, the slide too
+   sp.populations = !m.pops.empty() || (m.fid && !m.fid->comps.empty()) || m.slide || m.tt;   // the beads, slide, chrome
    for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {
       const Group& g = m.groups[gi];
@@ -8731,6 +9076,39 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                                                     std::to_string(m.slide->geos.empty() ? 0 : m.slide->geos[0].nodes) +
                                                     " heights");
          }
+         // The test specimen's chrome (the same every frame; no drift: a limit).
+         if (m.tt)
+         {
+            const auto ts = TimingClock::now();
+            size_t sj = 0;   // the frame's pattern state's image
+            if (m.tt->states.size() > 1)
+            {
+               const long st = m.StateOf(f);
+               for (size_t j = 0; j < m.tt->states.size(); ++j)
+                  if (m.tt->states[j] == st)
+                     sj = j;
+            }
+            auto add = [&](std::vector<float>& to) {
+               for (const TtMovie::Comp& C : m.tt->comps)
+               {
+                  const std::vector<float>& im = C.imgs[std::min(sj, C.imgs.size() - 1)];
+                  for (size_t i = 0; i < n && i < im.size(); ++i)
+                     to[i] += im[i];
+               }
+            };
+            add(img);
+            if (img2)
+               add(*img2);
+            if (ps && ps->Wants(PhotonBackground))
+            {
+               phTerm.assign(n, 0.0f);
+               add(phTerm);
+               phPixels(f, phTerm.data(), 0, 5, PhotonBackground, nullptr);
+            }
+            m.tt->sec += TimingSince(ts);
+            paths[static_cast<size_t>(k)].push_back("test specimen: " + std::to_string(m.tt->comps.size()) +
+                                                    " components, " + std::to_string(m.tt->dyes) + " equivalent dyes");
+         }
          // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
          // each pixel's pinhole image this frame), before the lamp and the noise.
          if (m.pinhole && !(m.gtNoImages && noPixels))
@@ -9132,6 +9510,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       TimingLog("fl.fiducials", tFid, (std::to_string(m.fid->sites) + " beads").c_str());
    if (m.slide)
       TimingLog("fl.slide", m.slide->sec);
+   if (m.tt)
+      TimingLog("fl.tt", m.tt->sec);
    if (TimingEnabled())
    {
       char b[160];

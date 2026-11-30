@@ -69,7 +69,7 @@
 extern "C" {
 #endif
 
-#define ISC_ABI_VERSION 21
+#define ISC_ABI_VERSION 22
 
 ISC_API int32_t isc_abi_version(void);
 
@@ -121,6 +121,11 @@ ISC_API int32_t isc_pack_window(uint32_t seed, int32_t cx0, int32_t cy0, int32_t
 #define ISC_SPECIMEN_NANORULERS 1
 #define ISC_SPECIMEN_BEADS 2
 #define ISC_SPECIMEN_SLIDE 3
+/* ABI 22: the test specimen (core/src/testtarget.h): an 18 x 18 mm chrome-on-glass target (params ttPolarity,
+ * ttSiteSpacingNm), no cells. Its chrome: as equivalent dyes through isc_density3d_in_window's bit
+ * ISC_DENSITY_TT_CHROME, as projected cover through isc_testtarget_coverage; its single-molecule sites are the
+ * dyes of ISC_STRUCT_TT_SITES. */
+#define ISC_SPECIMEN_TESTTARGET 4
 typedef struct IscWorld IscWorld;
 ISC_API IscWorld* isc_world_new(uint32_t seed, const IscParams* p);
 ISC_API void isc_world_free(IscWorld* w);
@@ -205,7 +210,8 @@ ISC_API int32_t isc_dye_details_in_window(IscWorld* w, double x0, double y0, dou
 #define ISC_STRUCT_NPC 1             /* ABI 13: the nuclear pores of a cell field (64 Nup96 sites each) */
 #define ISC_STRUCT_LAMIN 2           /* ABI 16: the nuclear lamina of a cell field (points on the envelope, none at a pore) */
 #define ISC_STRUCT_ORIGAMI_SITES 3   /* ABI 12 (2 since ABI 13, 3 since ABI 16): the docking strands of a nanoruler world */
-#define ISC_STRUCT_COUNT 4
+#define ISC_STRUCT_TT_SITES 4        /* ABI 22: the test specimen's single-molecule (docking) sites on its chrome */
+#define ISC_STRUCT_COUNT 5
 /* A label is ISC_LABEL_COUNT doubles at these indices:
  *   DENSITY              fraction of the structure's binding sites labelled (0..1)
  *   FLUORESCENT_FRACTION fraction of those whose dye is fluorescent (0..1; 1 = all)
@@ -472,6 +478,23 @@ ISC_API int32_t isc_density_in_window(IscWorld* w, double x0, double y0, double 
 ISC_API int32_t isc_density3d_in_window(IscWorld* w, double x0, double y0, double x1, double y1,
                                         double zMin, double zMax, int32_t nx, int32_t ny, int32_t nz,
                                         int32_t structureMask, float* out);
+/* ABI 22: in structureMask, the test specimen's chrome as equivalent dyes (10^4 per um^2 of chrome surface, x a
+ * gradation's level), analytic (no dye records; 0 on another specimen). */
+#define ISC_DENSITY_TT_CHROME (1 << 30)
+
+/* The test specimen's chrome on an nx x ny x nz grid (ABI 22), ADDED to out[(k*ny + iy)*nx + ix] (as
+ * isc_density3d_in_window's planes). mode ISC_TT_COVER_FLUOR: equivalent dyes (as ISC_DENSITY_TT_CHROME);
+ * ISC_TT_COVER_BF: the chrome's projected area per voxel as a fraction of the pixel (x a gradation's level; a 3D
+ * item at the heights it covers). zMin/zMax may be infinite only with nz = 1. Returns the sum added (0 on a world
+ * of another specimen), or -1 on bad arguments. */
+/* A named place of the test specimen (ABI 22; world um, the world origin = the centre of USAF group 7): "usaf7",
+ * "testzone", "spheres", "gratings", "stairs", "gradation", "rings", "flat", "points", "wedge", "nanostar", "grid100",
+ * "grid50", "grid10", "star", "circles", "ronchi", "slide" (the slide's centre). Writes xy[2]; 0, or -1 if unknown. */
+ISC_API int32_t isc_testtarget_place(const char* name, double* xy);
+#define ISC_TT_COVER_FLUOR 0
+#define ISC_TT_COVER_BF 1
+ISC_API double isc_testtarget_coverage(IscWorld* w, double x0, double y0, double x1, double y1, double zMin,
+                                       double zMax, int32_t nx, int32_t ny, int32_t nz, int32_t mode, float* out);
 
 /* Optical volume (ABI 6, BrightField): the volume fractions of cytoplasm
  * (cell body minus nucleus), nucleus and microtubules (12.5 nm tubes) in

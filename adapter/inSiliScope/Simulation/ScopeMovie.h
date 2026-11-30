@@ -80,6 +80,10 @@ std::string ScopeQuoteText(const std::string& v);
 // (core params specimen + origami*: the origami-* options, p.<name> on top; JS scopeSpecimenParams).
 int ScopeSpecimen(const ScopeSpec& spec);
 std::vector<int> ScopeMountedStructures(const ScopeSpec& spec);
+// The test specimen's chrome: each TetraSpeck component's equivalent dyes per um^2 of chrome surface (solved once so a
+// large in-focus chrome area reaches full scale at 1.1 kW/cm^2 under each Slide-* preset; spec/ALGORITHM.md "Test
+// specimen"). Empty on a failure.
+std::vector<std::pair<std::string, double>> ScopeTestTargetDensities();
 std::vector<std::pair<std::string, double>> ScopeSpecimenParams(const ScopeSpec& spec);
 // The world's fiducial params (core params fid*): the fid-* options (fid-diameter-nm -1 = the type's size), then
 // p.<name> on top (JS scopeFiducialParams; the core clamps them).

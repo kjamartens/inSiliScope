@@ -5,6 +5,19 @@ Versions follow semver; while 0.x, any release may change the output for a given
 
 ## Unreleased (changes since v0.1.0-rc23)
 
+- **A test specimen** ([docs/samples/test-target.md](docs/samples/test-target.md)): an 18 x 18 mm chrome-on-glass
+  target after the Thorlabs R1L1S1P (grids, USAF 1951 groups 2-9, sector star, circles, Ronchi rulings; Negative = the
+  R1L1S1N) with a test zone of sub-micron targets (hollow spheres, line gratings, the Argo-SIM's crossing stairs,
+  intensity steps and ring matrix, flat field, point grid, wedge, nano sector star), each block five copies of a grid
+  of them. Dark in BrightField, fluorescent in every channel (saturating at ~1.1 kW/cm^2), SIM patterns frame by frame;
+  label its Chrome target (Basic) for single-molecule DNA-PAINT with no imager background. Viewer, Micro-Manager
+  (`SampleHolder` TestTarget, device `TestTarget`), cli `--specimen TestTarget`; core ABI 22.
+- The `Objective` turret offers `20x/0.75 Air` again (hidden since 2026-10-08 for the renderer's cost; the cell field
+  is still slow at its 83 um field).
+- **Viewer: panning zoomed far out is fast again.** The cell-asset queue walked every chunk position of a far view
+  (millions at the samples without cells, which zoom out to the whole 18 mm slide: ~0.5 s a frame, now ~4 ms), and
+  the side (x-z) view draws each cell as a bar once the cells are under 4 px tall there (the cell field at 0.3 px/um:
+  ~150 -> 2 ms).
 - **Viewer Record: room for long recordings in Firefox.** The disk storage a browser gives a site is its limit for
   that site, not the free disk (Firefox: 10 GiB), and the Record box now says so. A Record that does not fit asks the
   browser at Start to let the site store data persistently: Firefox asks you, and once allowed a site may use up to

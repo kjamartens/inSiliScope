@@ -21,6 +21,7 @@
 #include "microtubules.h"
 #include "npcs.h"
 #include "origami.h"
+#include "testtarget.h"
 #include "fiducials.h"
 #include "parallel.h"
 #include "params.h"
@@ -57,7 +58,11 @@ constexpr int STRUCTURE_MT = 0;
 constexpr int STRUCTURE_NPC = 1;
 constexpr int STRUCTURE_LAMIN = 2;     // ABI 16
 constexpr int STRUCTURE_ORIGAMI = 3;   // 3 since ABI 16 (2 before)
-constexpr int STRUCTURE_COUNT = 4;
+constexpr int STRUCTURE_TT = 4;        // ABI 22: the test specimen's single-molecule sites (testtarget.h)
+constexpr int STRUCTURE_COUNT = 5;
+// Density3dInWindow's mask bit for the test specimen's chrome as equivalent dyes (testtarget.h TT_COVER_FLUOR; ABI 22
+// ISC_DENSITY_TT_CHROME): analytic coverage, no dye records.
+constexpr unsigned DENSITY_TT_CHROME = 1u << 30;
 
 struct CellAssets {
    Cell cell;                                // shape + packed pose
@@ -178,6 +183,8 @@ public:
    int Specimen() const { return (int)p_.specimen; }
    // A world without cells: the nanorulers, the bead sample (only the fiducial beads; ABI 17) and the slide (ABI 18).
    bool NoCells() const { return (int)p_.specimen != SPECIMEN_CELLFIELD; }
+   // The test specimen's target (specimen 4), else null.
+   const TestTarget* Tt() const { return tt_; }
    // The origami field of a Nanorulers world (nullptr in a cell field).
    OrigamiField* Origami() { return origami_.get(); }
    // The fiducial beads whose centre lies in [x0,x1) x [y0,y1) (fiducials.h; every specimen; none at fidDensity 0).
@@ -562,6 +569,10 @@ private:
    // The fluorescent docking strands of one origami molecule (cx, cy, mtIndex
    // = tile x, tile y, molecule index; k = spot, n = ring position).
    void GenerateOrigamiDyes(DyeBlock& blk, const OrigamiMolecule& m) const;
+   template <class Fn>
+   void ForEachTtBlock(double x0, double y0, double x1, double y1, const BlockPrep& prep, const BlockNeeds& needs,
+                       Fn fn);
+   void GenerateTtDyes(DyeBlock& blk, int32_t tx, int32_t ty) const;
    // ForEachDyeBlock of an origami world: one block per molecule in reach.
    template <class Fn>
    void ForEachOrigamiBlock(double x0, double y0, double x1, double y1, const BlockPrep& prep, const BlockNeeds& needs,
@@ -603,6 +614,7 @@ private:
    uint32_t seed_;
    Params p_;
    std::unique_ptr<OrigamiField> origami_;   // specimen 1
+   const TestTarget* tt_ = nullptr;           // specimen 4 (shared, built once per polarity)
    std::unique_ptr<FiducialField> fiducials_;   // every specimen
    size_t assetCap_;
    // The cells of the last dye-block walk's window: the asset cache holds at least these (2026-11-27). A window of

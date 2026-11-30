@@ -35,8 +35,9 @@ A first tour, about five minutes:
 5. **Change the sample.** The Settings column at the right edge (folded to a tab at the start: click it) holds the sample and its labels: the microtubules and the
    nuclear pores each have a mode and a dye (**None** switches a target off). **Specimen** mounts DNA-origami
    **Nanorulers** instead of cells (set the focus to about 0.02 µm, their dyes lie on the glass), a **Bead sample**:
-   fiducial beads alone on the glass (focus about 0.05 µm), or a **Fluorescent Slide**: a uniform dye layer that shows
-   the beam's profile and bleaches where it is brightest. **Basic / Advanced /
+   fiducial beads alone on the glass (focus about 0.05 µm), a **Fluorescent Slide**: a uniform dye layer that shows
+   the beam's profile and bleaches where it is brightest, or the **Test specimen**: a chrome-on-glass resolution and
+   distortion target (focus about 0.05 µm; the stage at 0, 0 is USAF group 7). **Basic / Advanced /
    Expert** (top right) shows more settings; the search box finds any of them, and every name has a help text on hover (a long press on a phone).
 6. **Record a movie.** **● Record** asks for a number of frames, renders them and plays them back. **Save**
    writes a 16-bit TIFF stack that opens in ImageJ/Fiji with its pixel size and frame interval, ready for your SMLM

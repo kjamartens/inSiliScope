@@ -7,7 +7,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const KEY = 'isc.remote', REPO = 'https://raw.githubusercontent.com/kjamartens/inSiliScope';
-  const PROTOCOL = 1, ABI = 21;
+  const PROTOCOL = 1, ABI = 22;
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* private window */ } };
   const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');

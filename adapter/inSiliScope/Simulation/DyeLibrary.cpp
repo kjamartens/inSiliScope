@@ -425,14 +425,14 @@ bool StatePhotophysics(const StateData& st, const LightPath& lp, StatePhysics& o
 
 double LabelPhysics::ImagerPerPxPerUmPerSec(double pixelUm) const
 {
-   if (mode != MODE_DNA_PAINT || !main.emits)
+   if (mode != MODE_DNA_PAINT || !main.emits || darkImager)
       return 0;
    return std::max(0.0, imagerNm) * kAvogadroPerNmUm3 * pixelUm * pixelUm * main.detectedPerSec;
 }
 
 double LabelPhysics::ImagerBackgroundPerPxPerSec(double pixelUm) const
 {
-   if (mode != MODE_DNA_PAINT || !main.emits)
+   if (mode != MODE_DNA_PAINT || !main.emits || darkImager)
       return 0;
    return std::max(0.0, imagerNm) * kAvogadroPerNmUm3 * chamberHeightUm * pixelUm * pixelUm * main.detectedPerSec;
 }
@@ -441,6 +441,7 @@ bool MakeLabelPhysics(const EffectiveDye& eff, const LightPath& lp, const LabelP
                       std::string& err)
 {
    out = LabelPhysics();
+   out.darkImager = o.darkImager;
    out.eff = eff;
    const DyeData& dye = out.eff.dye;
    const int mode = eff.mode;

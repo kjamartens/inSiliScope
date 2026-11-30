@@ -14,6 +14,8 @@
 #include "Timing.h"
 #include "ZernikePsf.h"
 
+#include "insiliscope/insiliscope.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -175,6 +177,11 @@ void BrightfieldScene::FftCols(cfloat* a, std::vector<cfloat>& work, const std::
    }
 }
 
+// The test specimen's chrome: its amplitude transmission (OD 3 in intensity, 1e-3: a typical chrome layer of a
+// resolution target; *estimate*, thorlabsR1L1S1P). Its phase is left out.
+constexpr double kChromeAmplitude = 0.031622776601683794;
+constexpr int kTtMaxSlices = 24;
+
 void BrightfieldScene::FftForward(cfloat* a, std::vector<cfloat>& work, bool band) const
 {
    FftRows(a, work, 0, ny_, false, 1.0f, false);
@@ -240,14 +247,18 @@ bool BrightfieldScene::Update(SampleSource& src, const BrightfieldSpec& spec, ui
    const double gx0 = spec.originXUm - margin_ * pitch_, gy0 = spec.originYUm - margin_ * pitch_;
    const double gx1 = gx0 + nx_ * pitch_, gy1 = gy0 + ny_ * pitch_;
 
-   // Slices over [0, tallest cell].
-   const double zTop = src.MaxCellHeight(gx0, gy0, gx1, gy1);
+   // Slices over [0, tallest cell] (the test specimen: its highest chrome).
+   const bool tt = src.TestTarget();
+   const double zTop = tt ? src.TestTargetTopUm(gx0, gy0, gx1, gy1) : src.MaxCellHeight(gx0, gy0, gx1, gy1);
    if (zTop < 0)
    {
       err = "BrightField: the cell query failed.";
       return false;
    }
    slices_ = (q.sliceUm > 0.0 && zTop > 0.0) ? std::max(1, static_cast<int>(std::ceil(zTop / q.sliceUm))) : 1;
+   // (the test specimen's ring matrix reaches 41 um: its slices at most kTtMaxSlices, so the screens stay in memory)
+   if (tt)
+      slices_ = std::min(slices_, kTtMaxSlices);
    dz_ = zTop > 0.0 ? zTop / slices_ : 1.0;
    objectZ_ = 0.5 * dz_;
    // One thin screen: queried as kThinSub sub-slices, summed, and placed at
@@ -259,9 +270,38 @@ bool BrightfieldScene::Update(SampleSource& src, const BrightfieldSpec& spec, ui
    double phaseSum = 0.0, phaseZ = 0.0;
    phase_.assign(N * slices_, 0.0f);
    atten_.clear();
-   if (spec.absorptionPerUm > 0.0)
+   if (spec.absorptionPerUm > 0.0 || tt)
       atten_.assign(N * slices_, 1.0f);
-   if (zTop > 0.0)
+   if (tt && zTop > 0.0)
+   {
+      // The test specimen's chrome (core/src/testtarget.h): an opaque layer, amplitude kChromeAmplitude where it
+      // covers a cell (x its gradation level), per slice; one screen at the cover-weighted height when thin.
+      std::vector<float> cov(N, 0.0f);
+      for (int k = 0; k < qSlices; ++k)
+      {
+         std::fill(cov.begin(), cov.end(), 0.0f);
+         if (src.TestTargetCover(gx0, gy0, gx1, gy1, k * qDz, k + 1 == qSlices ? zTop : (k + 1) * qDz,
+                                 static_cast<int>(nx_), static_cast<int>(ny_), 1, ISC_TT_COVER_BF, cov.data()) < 0)
+         {
+            err = "BrightField: the test specimen query failed.";
+            return false;
+         }
+         for (size_t i = 0; i < N; ++i)
+         {
+            const double c = std::min(1.0, static_cast<double>(cov[i]));
+            if (!(c > 0.0))
+               continue;
+            const size_t o = (slices_ == 1 ? 0 : static_cast<size_t>(k) * N) + i;
+            atten_[o] = static_cast<float>(atten_[o] * (1.0 - c * (1.0 - kChromeAmplitude)));
+            if (slices_ == 1)
+            {
+               phaseSum += c;
+               phaseZ += c * (k + 0.5) * qDz;
+            }
+         }
+      }
+   }
+   else if (zTop > 0.0)
    {
       const int group = std::max(1, std::min(qSlices, static_cast<int>(kVolumeQueryFloats / (3.0 * N))));
       std::vector<float> vol;
