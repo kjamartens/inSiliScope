@@ -178,6 +178,9 @@
     <ClCompile Include="..\..\core\src\origami.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\core\src\testtarget.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\core\src\fiducials.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -364,6 +367,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\core\src\origami.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\core\src\testtarget.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\core\src\packing.h">

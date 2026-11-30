@@ -260,6 +260,8 @@ struct LabelPhysicsOptions
    double density = 0.7;     // site fraction
    double imagerNm = 0;      // DNA-PAINT imager concentration
    double paintKonPerMPerSec = 1e6, paintOnSec = 0.05;   // DNA-PAINT binding kinetics (the target's)
+   // DNA-PAINT: the free imager emits nothing (the test specimen's perfect conditions): no imager background.
+   bool darkImager = false;
    int orientationMode = 0;  // ISC_ORIENT_*
    double polarDeg = 90, azimuthDeg = 0, wobbleDeg = 0;
    int motion = 0;           // 0 = Static
@@ -289,6 +291,7 @@ struct LabelPhysics
    // The free imager's detected photons per pixel per second (DNA-PAINT):
    // c x N_A x chamber height x pixel area x its detected rate (no
    // depletion, no exclusion from cells; schnitzbauer2017).
+   bool darkImager = false;   // LabelPhysicsOptions::darkImager: the two below are 0
    double ImagerBackgroundPerPxPerSec(double pixelUm) const;
    // ... per um of lit column (x the chamber height for epi; x the excitation's column integral otherwise).
    double ImagerPerPxPerUmPerSec(double pixelUm) const;

@@ -82,6 +82,7 @@ Micro-Manager's own properties (`Exposure`, `Binning`, `State`, `Label`, `Positi
 | `Nanorulers` | Generic | Basic | Specimen: DNA-origami nanorulers on the coverslip (mount them with SampleHolder) |
 | `Fiducials` | Generic | Basic | Fiducial beads on the sample (any specimen): type, density, size, height |
 | `FluorescentSlide` | Generic | Basic | Specimen: a fluorescent slide, a uniform dye layer (mount it with SampleHolder) |
+| `TestTarget` | Generic | Basic | Specimen: a chrome-on-glass test target with a test zone (mount it with SampleHolder) |
 | `Fluorophores` | Generic | Basic | The dyes: label mode, photophysics readouts, custom dyes |
 | `Renderer` | Generic | Basic | How the images are computed: quality, GPU, caches, numerics |
 
@@ -511,6 +512,40 @@ Specimen: a fluorescent slide, a uniform dye layer (mount it with SampleHolder).
 | `ConcentrationMicroMolar` | Basic | 10 | 0 .. 10000 | Each dye's concentration in the layer, uM (an estimate: 10 uM, ~8800 photons per pixel per 50 ms frame at the centre of the default 561 nm beam, 0.02 kW/cm^2, 5 um). |
 | `BleachHalfTimeSec` | Basic | 900 | 0 .. 1000000000 | The layer's fluorescence half-time at 1 kW/cm^2 at its dye's excitation peak, s (an estimate: 900 s; ~ 1 / the excitation, so 12.5 h at 0.02 kW/cm^2; 0 = no bleaching). The bleaching follows the sample's light history pixel by pixel. |
 
+### TestTarget
+
+Specimen: a chrome-on-glass test target with a test zone (mount it with SampleHolder).
+
+| Property | Tier | Default | Values | Description |
+|---|---|---|---|---|
+| `Polarity` | Basic | Positive | `Positive`, `Negative` | Positive: chrome patterns on clear glass (Thorlabs R1L1S1P); Negative: the chrome layer inverted, clear patterns in a chrome field (R1L1S1N). The test zone's 3D items stay chrome. |
+| `Chrome_Mode` | Advanced | DNA-PAINT | `dSTORM`, `PALM`, `DNA-PAINT`, `WideField` | How the chrome' dye emits (each target has its own): dSTORM, PALM, DNA-PAINT or WideField. A change sets the labelled % to the mode's suggestion and the label to Typical where the dye has no data for it. |
+| `Chrome_Label` | Advanced | None | `Typical`, `ATTO655`, `ATTO542`, `Cy3B`, `Custom`, `Dye1`, `Dye2`, `Dye3`, `None` | The label: Typical (the usual dye for this target's Mode), any dye with data in that mode (Dye1-3: the custom dyes of Fluorophores, Expert), or None (no label: the target is off). A pick applies the Lasers Auto preset. |
+| `Chrome_LabelingPct` | Advanced | 100 | 0 .. 100 | Labelled fraction of the chrome' sites, % (a mode change sets its suggestion). |
+| `Chrome_ImagerNanoMol` | Advanced | 0.1 | 0 .. 10000 | DNA-PAINT imager concentration in the buffer, nanomolar: binding events per site per second = k_on x c, so it sets how many sites blink per frame (a change acts at once); the free imager adds a uniform background. |
+| `Chrome_BoundTimeSec` | Advanced | 0.2885390082 | 0.001 .. 100 | DNA-PAINT: mean time an imager stays bound to a docking site, s (exponential; half-time = 0.693 x this). A property of the docking/imager sequence, so of the target, not of the dye. |
+| `Chrome_KonPerMolarPerSec` | Advanced | 1000000 | 0 .. 1000000000 | DNA-PAINT: imager association rate k_on, per molar per second; binding events per site per second = k_on x the imager concentration. |
+| `SiteSpacingNm` | Advanced | 20 | 1 .. 1000 | Distance between the single-molecule sites on the chrome, nm (Chrome_Label not None: the chrome's fluorescence is these sites instead). |
+| `Chrome_DyeFluorescentPct` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeQy` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeExtCoeff` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeOnSec` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeOffSec` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeBleachProb` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeInitialOnSec` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeActivation405` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeSpontActivation` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyePrimed` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyePrePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyePhotonCv` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyePhotonBudget` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_DyeLifetimeNs` | Expert | 0 |  | A field of this target's dye, over the library's value (0 where it does not apply to the mode; a label or mode change resets it). For a custom dye's label edit Fluorophores Dye1-3 instead. |
+| `Chrome_Orientation` | Expert | Free | `Free`, `Fixed`, `Random` | Dipole orientation of the chrome' dyes. |
+| `Chrome_OrientPolarDeg` | Expert | 90 | 0 .. 180 | Fixed dipole: polar angle. |
+| `Chrome_OrientAzimuthDeg` | Expert | 0 | -360 .. 360 | Fixed dipole: azimuth. |
+| `Chrome_WobbleConeDeg` | Expert | 0 | 0 .. 90 | Dipole wobble cone half-angle. |
+| `Chrome_Motion` | Expert | Static | `Static` | The dyes' motion. |
+
 ### Fluorophores
 
 The dyes: label mode, photophysics readouts, custom dyes.
@@ -533,6 +568,10 @@ The dyes: label mode, photophysics readouts, custom dyes.
 | `Docking_DetectedPct` | Advanced (read-only) | 0 |  | The docking strands' dye: % of its emission the light path detects (read-only). |
 | `Docking_EmissionNm` | Advanced (read-only) | 0 |  | The docking strands' dye: effective detected wavelength, nm (the PSF's; read-only). |
 | `Docking_PhotonsPerSecOn` | Advanced (read-only) | 0 |  | The docking strands' dye: detected photons per second while ON (read-only). |
+| `Chrome_EffectiveDye` | Advanced (read-only) | ATTO655 (DNA-PAINT) |  | The dye and mode the chrome' label resolves to (Typical: the usual dye for the mode; read-only). |
+| `Chrome_DetectedPct` | Advanced (read-only) | 0 |  | The chrome' dye: % of its emission the light path detects (read-only). |
+| `Chrome_EmissionNm` | Advanced (read-only) | 0 |  | The chrome' dye: effective detected wavelength, nm (the PSF's; read-only). |
+| `Chrome_PhotonsPerSecOn` | Advanced (read-only) | 0 |  | The chrome' dye: detected photons per second while ON (read-only). |
 | `Dye1_Source` | Expert | AF647 | `AF647`, `AF532`, `Cy5`, `ATTO655`, `ATTO542`, `Cy3B`, `mEos3.2`, `Dendra2`, `PAmCherry2`, `mEGFP`, `mScarlet`, `DAPI`, `Hoechst33342`, `Custom` | The library dye this custom dye starts from. |
 | `Dye1_FluorescentPct` | Expert | 100 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |
 | `Dye1_Qy` | Expert | 0.33 |  | A field of this custom dye (a library value until edited; 0 where it does not apply). |

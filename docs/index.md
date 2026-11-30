@@ -70,7 +70,8 @@ bleaching persists, focus matters. inSiliScope provides both from one source of 
   field and the [nanorulers](samples/nanorulers/index.md) share the dyes, the light path, the PSF and the camera.
   Switch in the viewer's Sample select, Micro-Manager's `SampleHolder` or the cli's `--specimen`; see
   [Samples](samples/index.md). [Fiducial beads](samples/fiducials.md) can be added to either, for drift correction;
-  they can be imaged alone too (the bead sample), and so can a [fluorescent slide](samples/slide.md), a uniform dye layer.
+  they can be imaged alone too (the bead sample), and so can a [fluorescent slide](samples/slide.md), a uniform dye layer,
+  and a [test specimen](samples/test-target.md), a chrome-on-glass resolution target.
 - **Built to extend.** Samples, targets, photophysics and modalities are separate layers; see
   [Extending](extending.md).
 

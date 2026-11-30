@@ -1663,6 +1663,28 @@ std::vector<PropDef> BuildTable()
               "light history pixel by pixel."));
    }
 
+   // =========================== TestTarget ===========================
+   // The test specimen (specimen 4, data/specimens.json TestTarget; core/src/testtarget.*, the engine's tt-* options):
+   // chrome patterns on glass, fluorescent in every channel; its one target, Chrome, carries single-molecule sites.
+   {
+      const char* D = "TestTarget";
+      add(OptNames(D, "Polarity", Tier::Basic, "tt-polarity", { "Positive", "Negative" }, 0,
+                   "Positive: chrome patterns on clear glass (Thorlabs R1L1S1P); Negative: the chrome layer inverted, "
+                   "clear patterns in a chrome field (R1L1S1N). The test zone's 3D items stay chrome."));
+      for (int s = 0; s < TargetCount(); ++s)
+         if (!std::strcmp(TargetAt(s).specimen, D))
+            AddTargetLabelRows(t, D, s);
+      add(Opt(D, "SiteSpacingNm", Tier::Advanced, "tt-site-spacing-nm", 1, 1000,
+              "Distance between the single-molecule sites on the chrome, nm (Chrome_Label not None: the chrome's "
+              "fluorescence is these sites instead)."));
+      for (int s = 0; s < TargetCount(); ++s)
+         if (!std::strcmp(TargetAt(s).specimen, D))
+         {
+            AddTargetDyeFieldRows(t, D, s);
+            AddTargetOrientRows(t, D, s);
+         }
+   }
+
    // =========================== Fluorophores ===========================
    {
       // The targets' readouts (each target's mode is its specimen device's <Row>_Mode since issue 15: no experiment-wide

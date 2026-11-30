@@ -348,6 +348,7 @@ static const TargetData kTargets[] = {
    { "npcs", "Nuclear pores", "npc", "CellField", 1, { 0, 6, 5, 9 }, { 58.0, 58.0, 60.0, 100.0 }, 1000000.0, 0.05, 2.5, 7, false },
    { "lamin", "Nuclear lamina", "lamin", "CellField", 2, { 0, 6, 5, 9 }, { 70.0, 58.0, 70.0, 100.0 }, 1000000.0, 0.05, 2.5, 3, true },
    { "docking", "Docking strands", "ruler", "Nanorulers", 3, { 0, 6, 3, 3 }, { 80.0, 80.0, 80.0, 80.0 }, 1000000.0, 0.28853900817779266, 20.0, -1, false },
+   { "chrome", "Chrome", "tt", "TestTarget", 4, { 0, 6, 3, 3 }, { 100.0, 100.0, 100.0, 100.0 }, 1000000.0, 0.28853900817779266, 0.1, -1, true },
 };
 // The label linkage presets (library.json linkagePresets): binder, flexibility, linker min, max (nm); the first is
 // each structure's built-in numbers (structureDefault).
@@ -372,6 +373,7 @@ static const SpecimenData kSpecimens[] = {
    { "Nanorulers", "DNA-origami nanorulers", 3, 1, 1.03, kNaN, kNaN, nullptr },
    { "Beads", "Bead sample", -1, 0, kNaN, 0.3, 40.0, "Beads-561" },
    { "Slide", "Fluorescent Slide", -1, 0, kNaN, kNaN, kNaN, "Slide-561" },
+   { "TestTarget", "Test specimen", 4, 1, kNaN, kNaN, kNaN, "Slide-561" },
 };
 // Fiducial beads (data/fiducials/types.json): per component id, name, excitation and emission spectra, the excitation
 // peak (nm), the equivalent dyes at the type's reference diameter, whether it bleaches; per type id, name, reference

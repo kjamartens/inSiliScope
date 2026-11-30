@@ -40,6 +40,11 @@ FluorescentSlideDevice::FluorescentSlideDevice()
 {
 }
 
+TestTargetDevice::TestTargetDevice()
+   : GenericPeripheral("TestTarget", "Specimen: a chrome-on-glass test target with a test zone (mount it with SampleHolder)")
+{
+}
+
 FluorophoresDevice::FluorophoresDevice()
    : GenericPeripheral("Fluorophores", "The dyes: label mode, photophysics readouts, custom dyes")
 {

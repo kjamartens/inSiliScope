@@ -43,7 +43,9 @@ The viewer (live in your browser): **https://kjamartens.github.io/inSiliScope/**
   coverslip, on the sample or in a gel; slow bleaching), for drift correction
   ([Fiducial beads](https://kjamartens.github.io/inSiliScope/docs/samples/fiducials/)), or alone (the bead sample); a
   fluorescent slide, a uniform dye layer that bleaches where the beam is brightest
-  ([Fluorescent slide](https://kjamartens.github.io/inSiliScope/docs/samples/slide/)).
+  ([Fluorescent slide](https://kjamartens.github.io/inSiliScope/docs/samples/slide/)); a test specimen, a
+  chrome-on-glass target after the Thorlabs R1L1S1P with a test zone of sub-micron targets, dark in BrightField and
+  fluorescent in every channel ([Test specimen](https://kjamartens.github.io/inSiliScope/docs/samples/test-target/)).
 - **Cell field**: jittered-grid cell placement with relaxation packing, wobbly cell outlines, a shaped 3D nucleus, a cytoplasm height
   field, 3D microtubules from the nucleus to the cell edge, a 13_3 protofilament dye lattice, nuclear pore complexes
   (Nup96, 64 sites) over the whole nuclear envelope; each target labelled on its own (two colours at once by default)

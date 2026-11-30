@@ -925,9 +925,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=cba21342806f"></script>
+<script src="insiliscope_module.js?v=7446a1848d28"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=177273bcc672"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=4641e9793ac5"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -976,6 +976,7 @@ const curTarget = () => mounted().targets[0] || DD.specimens[SPECIMEN_DEFAULT].t
 const curPrefix = () => curTarget().prefix;
 const BEADS = () => mounted().id === 'Beads';   // the bead sample: only the fiducial beads
 const SLIDE = () => mounted().id === 'Slide';   // the fluorescent slide: a uniform dye layer (engine options slide-*)
+const TT = () => mounted().id === 'TestTarget';   // the test specimen: chrome on glass (engine options tt-*)
 const ND = DD.dyes.length, MODE_NAMES = ['dSTORM', 'PALM', 'DNA-PAINT', 'WideField'];
 const dyeIndex = id => DD.dyes.findIndex(d => d.id === id);
 const sourceOf = n => DD.dyes[+($('mv_dye' + n + '.source') ? $('mv_dye' + n + '.source').value : 0)];
@@ -1118,7 +1119,8 @@ const autoLightPreset = (vals = {}) => {
   };
   const ts = mounted().targets, ids = ts.filter(on).map(presetOf);
   if (!ts.length) return combineLightPresets([mounted().lightPreset]);   // the bead sample's own (specimens.json)
-  return combineLightPresets(ids.length ? ids : [presetOf(ts[0])]);
+  // none labelled: the specimen's own (the test specimen's), else its first target's
+  return combineLightPresets(ids.length ? ids : [mounted().lightPreset || presetOf(ts[0])]);
 };
 // The slide's light preset (the engine's SlideLightPresetId): Mix (0) the specimen's (Slide-561); a library dye the
 // Slide-* preset with the filters of its WideField preset (its default mode's without one), else the specimen's.
@@ -1168,6 +1170,9 @@ const LABEL_TEXT = {
   docking: { dev: 'Nanorulers', row: 'Docking', what: 'the docking strands\' label', axis: 'the rod axis', pct: 'Labelled strands',
     sites: 'Share of the designed docking strands (Strands per spot, Nanorulers) that are incorporated and labelled: each strand independently (80 % in every mode; estimate).',
     cells: 'the imager reaches every strand' },
+  chrome: { dev: 'TestTarget', row: 'Chrome', what: 'the chrome\'s label', axis: 'the surface normal', pct: 'Labelled sites',
+    sites: 'Share of the single-molecule sites on the chrome (one every Site spacing, Test specimen) that carry a label (100 % in every mode). Labelled (Dye not None), the chrome blinks with these sites instead of its own light; in DNA-PAINT with no imager background.',
+    cells: 'the imager reaches every site' },
 };
 // A target's label linkage (data/dyes/library.json linkagePresets; engine <prefix>-binder*): only the targets with a
 // linkage model (linkagePresets.defaults: microtubules, nuclear pores).
@@ -1346,7 +1351,7 @@ const UI_GROUPS = [
   ] },
 
   { sect: 'Sample', id: 'field', title: 'Specimen', open: true, items: [
-    select('mv_specimen', 'Specimen', 'The mounted specimen (data/specimens.json; the Samples pages of the docs): the cell field (adherent cells with microtubules), DNA-origami nanorulers on the coverslip, a bead sample (a bare coverslip with only the fiducial beads: Fiducial beads below; mounting it with no beads set puts 0.3 /µm² down) or a fluorescent slide (a uniform dye layer: Fluorescent slide below; mounting it sets its dye\'s channel at 0.02 kW/cm²). Switching zooms to a scale that suits it. <code>SampleHolder</code>',
+    select('mv_specimen', 'Specimen', 'The mounted specimen (data/specimens.json; the Samples pages of the docs): the cell field (adherent cells with microtubules), DNA-origami nanorulers on the coverslip, a bead sample (a bare coverslip with only the fiducial beads: Fiducial beads below; mounting it with no beads set puts 0.3 /µm² down) a fluorescent slide (a uniform dye layer: Fluorescent slide below; mounting it sets its dye\'s channel at 0.02 kW/cm²) or the test specimen (an 18 × 18 mm chrome-on-glass target after the Thorlabs R1L1S1P with a test zone of sub-micron targets: Test specimen below). Switching zooms to a scale that suits it. <code>SampleHolder</code>',
       DD.specimens.map((sp, i) => [String(i), sp.name]), String(SPECIMEN_DEFAULT)),
     num('seed', 'Seed', 'integer', 'One seed for the whole simulation, as Micro-Manager\'s <code>inSiliScope.RandomSeed</code> and the cli\'s <code>seed</code>: the world (every cell, microtubule, ruler and dye, a pure function of (seed, position)) is drawn from seed ^ 0x43454C4C, the blinking, drift and camera noise from the seed itself. 42 is the default of Micro-Manager, the cli and the gallery.', null, null, 1, 42),
     button('reseed', 'Randomize seed', 'Draw a new random seed.'),
@@ -1469,6 +1474,13 @@ const UI_GROUPS = [
       [['0', 'Mix (TetraSpeck colours)'], ...DD.dyes.map((d, i) => [String(i + 1), d.name])], '0'),
     num('mv_slide-conc-micromolar', 'Concentration', 'µM', 'Each dye\'s concentration in the layer (10 µM; an estimate). The brightness scales with it and with the thickness: at the defaults ~8800 photons per pixel per 50 ms frame at the centre of the 561 nm beam at 0.02 kW/cm². <code>FluorescentSlide.ConcentrationMicroMolar</code>', 0, 1e4, 1, 10),
     num('mv_slide-bleach-half-sec', 'Bleach half-time', 's', 'The layer\'s fluorescence half-time at 1 kW/cm² at its dye\'s excitation peak (900 s; an estimate); slower off the peak and at less light (~ 1 / the excitation: 12.5 h at 0.02 kW/cm²). Each pixel bleaches with the light its column has had (the sample\'s light history: a bright beam centre fades first); 0 = no bleaching. <code>FluorescentSlide.BleachHalfTimeSec</code>', 0, 1e9, 60, 900),
+  ] },
+  // The test specimen (Sample: Test specimen; engine options tt-*, core/src/testtarget.*; Micro-Manager: TestTarget):
+  // chrome patterns on glass, fluorescent in every channel; its Chrome target's label is the group above.
+  { id: 'testTarget', title: 'Test specimen', show: TT, items: [
+    select('mv_tt-polarity', 'Polarity', 'Positive: chrome patterns on clear glass (as the Thorlabs R1L1S1P). Negative: the chrome layer inverted, clear patterns in a chrome field (R1L1S1N); the test zone\'s 3D items (spheres, stairs, rings, wedge) stay chrome. The chrome is dark in BrightField and fluoresces in every channel (TetraSpeck\'s four colours), saturating the camera at about 1.1 kW/cm² under the Slide light presets. <code>TestTarget.Polarity</code>',
+      [['0', 'Positive (chrome patterns)'], ['1', 'Negative (clear patterns)']], '0'),
+    num('mv_tt-site-spacing-nm', 'Site spacing', 'nm', 'Distance between the single-molecule sites on the chrome (20 nm). Labelled (Chrome\'s Dye not None), the chrome carries these sites instead of its own fluorescence; they blink in the label\'s mode, in DNA-PAINT with no imager background. <code>TestTarget.SiteSpacingNm</code>', 1, 1000, 1, 20, { adv }),
   ] },
   // Fiducial beads on any specimen (engine options fid-*: the core params fid* and the beads' light; spec/ALGORITHM.md
   // "Fiducial beads"; Micro-Manager: Fiducials). Off at density 0; opened by mounting the bead sample (its only settings).
@@ -1719,7 +1731,7 @@ const UI_GROUPS = [
 // The structure's dye and mode as the panel has them, for the data layers (dataModeOv in the main script).
 const dyeNameOf = P => isNone(choiceOf(P)) ? 'None' : USER_DYES.isUser(choiceOf(P)) ? USER_DYES.name(USER_DYES.slot(choiceOf(P))) : choiceDye(choiceOf(P)).name;
 const DYE_UI = { mtMode, dye: () => choiceDye(mtChoice()), lightPresetValues, lightNoBfp, autoLightPreset, brightField: BF, prefix: curPrefix, nanorulers: NR, targets: TARGETS,
-  structure: () => curTarget().structure, specimen: () => mounted().id, beads: BEADS, slide: SLIDE, isNone, noneValue: DYE_NONE_V, dyeNameOf,
+  structure: () => curTarget().structure, specimen: () => mounted().id, beads: BEADS, slide: SLIDE, testTarget: TT, isNone, noneValue: DYE_NONE_V, dyeNameOf,
   dyeName: () => dyeNameOf(curPrefix()), refreshUserDyes };
 return { UI_GROUPS, USER_DYES, cameraModeGain, DYE_UI };
 })();
@@ -2451,7 +2463,8 @@ const worldSeed = () => (noiseSeed() ^ 0x43454C4C) | 0;
  'dataSlice', 'sliceZ', 'sliceZVal', 'opaqueSlices', 'cropData', 'stackStepUm', 'srStepUm', 'srFramesShown', 'wfAverage', 'planeTimes', 'dataStatus',
  'showWfIso', 'isoLevel', 'isoLevelVal', 'showLocs', 'locSpread', 'locFrames', 'locPrecXyNm', 'locPrecZNm', 'captureNm',
  'mv_specimen', 'showRulers', 'origamiDesign', 'origamiSpacingNm', 'origamiDensity', 'origamiMinSpacingNm', 'origamiStrandsPerSpot', 'origamiStrandsPerSpotVal',
- 'origamiBend', 'origamiLpNm', 'origamiAttachNm', 'origamiLinkerNm', 'origamiRoll', 'origamiRollDeg', 'origamiHeights', 'showFids']
+ 'origamiBend', 'origamiLpNm', 'origamiAttachNm', 'origamiLinkerNm', 'origamiRoll', 'origamiRollDeg', 'origamiHeights', 'showFids',
+ 'mv_tt-polarity', 'mv_tt-site-spacing-nm']
   .forEach(id => { els[id] = document.getElementById(id); });
 
 function params() {
@@ -2530,6 +2543,8 @@ function params() {
     // their core params, only then, so a cell field's params (and every cache keyed on them) stay as they were.
     // The bead sample (2) and the fluorescent slide (3): no cells, no origami; only the specimen param.
     ...(+els.mv_specimen.value >= 2 ? { specimen: +els.mv_specimen.value } : {}),
+    // The test specimen (4): its polarity and site spacing (the chrome the world view draws, the sites).
+    ...(DYE_UI.testTarget() ? { ttPolarity: +els['mv_tt-polarity'].value, ttSiteSpacingNm: +els['mv_tt-site-spacing-nm'].value } : {}),
     ...(+els.mv_specimen.value === 1 ? {
       specimen: 1,
       origamiDesign: +els.origamiDesign.value,
@@ -2697,6 +2712,11 @@ function stateFromUI() {
   if (els.showFids.checked && +document.getElementById('mv_fid-density').value > 0) layers['fid.beads'] = {};   // on every specimen
   // The slide: its dye layer, a translucent slab from the coverslip up to its thickness (and the beads).
   if (DYE_UI.slide()) layers['slide.layer'] = { h: Math.max(0, +document.getElementById('mv_slide-thickness-um').value || 0) };
+  if (DYE_UI.testTarget()) {   // the test specimen: its chrome (and the beads)
+    delete layers['mt.dyes'];
+    layers['tt.layer'] = {};
+    return sceneState(v, layers);
+  }
   if (DYE_UI.beads() || DYE_UI.slide()) return sceneState(v, layers);   // the bead sample, the slide: the beads only
   if (DYE_UI.nanorulers()) {   // a nanoruler world: the rods (the cell layers and the data layers need cells)
     if (els.showDyes.checked) layers['mt.dyes'] = { style: { size: 3 } };   // a few dozen dyes per µm²: bigger dots
@@ -4104,6 +4124,10 @@ function updateLegend(Z, st, nr) {
     const c = IscScene.resolveStyle(st.theme, 'slide.layer', st.layers['slide.layer'].style).color || [255, 255, 255];
     items.push([`rgb(${c[0]},${c[1]},${c[2]})`, 'fluorescent slide']);
   }
+  if (st.layers['tt.layer']) {
+    const c = IscScene.resolveStyle(st.theme, 'tt.layer', st.layers['tt.layer'].style).color || [255, 255, 255];
+    items.push([`rgb(${c[0]},${c[1]},${c[2]})`, 'chrome']);
+  }
   if (st.grid && !nr) items.push(['#4a5668', 'chunk grid']);
     const html = items.map(([c, t], i) => `<span style="white-space:nowrap${i ? ';margin-left:10px' : ''}"><span class="sw" style="background:${c}${c === depth || c === poreDepth || c === mtDepth || c === laminDepth ? ';width:18px' : ''}"></span>${t}</span>`).join(' ');
   if (html === legendKey) return;
@@ -4439,7 +4463,7 @@ const ISC_ABI = 2, ISC_CELL_STRIDE = 14, ISC_SITE_STRIDE = 5;
 // Self-contained (it is stringified into the workers): one IscWorld per (seed,
 // core params); every answer is a pure function of those, the labels and the request.
 function iscEngine(M) {
-  if (M._isc_abi_version() !== 21) throw new Error('insiliscope core ABI ' + M._isc_abi_version() + ', viewer expects 21');
+  if (M._isc_abi_version() !== 22) throw new Error('insiliscope core ABI ' + M._isc_abi_version() + ', viewer expects 22');
   // The dyes the engine keeps (isc_dye_cache_dyes; its own default in the browser is 12 M, 4 M until 2026-11-29 --
   // less than one 256 px WideField field with its margin, ~6 M, so a stage move made the dyes of the strip it left
   // again): by the device. 24 M records are 384 MB of this worker's heap (cap 4 GB);
@@ -4900,7 +4924,18 @@ function iscEngine(M) {
       if (d.disk && !d.diskOpen && !d.diskError)
         return diskOpen(d.disk.path).then(h => { d.diskOpen = h; return handle(d, post); },
           e => { d.diskError = String(e && e.message || e || 'no disk storage'); return handle(d, post); });
-      const w = d.type === 'movie' || d.type === 'live' || d.type === 'live-prefetch' || d.type === 'live-replay' || d.type === 'gt' || d.type === 'gt-run' || d.type === 'gt-files' || d.type === 'options' || d.type === 'setup' || d.type === 'panel' || d.type === 'fiducials' || d.type.startsWith('bf-') ? 0 : useWorld(d.seed, d.p);
+      const w = d.type === 'movie' || d.type === 'live' || d.type === 'live-prefetch' || d.type === 'live-replay' || d.type === 'gt' || d.type === 'gt-run' || d.type === 'gt-files' || d.type === 'options' || d.type === 'setup' || d.type === 'panel' || d.type === 'fiducials' || d.type === 'testtarget' || d.type.startsWith('bf-') ? 0 : useWorld(d.seed, d.p);
+      if (d.type === 'testtarget') {
+        // The test specimen's chrome: its projected cover per sample over a rect (isc_testtarget_coverage, ABI 22, BF
+        // mode, every height), on a world of its own (the beads').
+        const fw = useFidWorld(d.seed, d.p), n = d.nx * d.ny;
+        const ptr = scratch(n * 4);
+        M.HEAPF32.fill(0, ptr / 4, ptr / 4 + n);
+        const [x0, y0, x1, y1] = d.rect;
+        M._isc_testtarget_coverage(fw, x0, y0, x1, y1, -Infinity, Infinity, d.nx, d.ny, 1, 1, ptr);
+        const cover = M.HEAPF32.slice(ptr / 4, ptr / 4 + n);
+        return [{ type: 'testtarget', id: d.id, key: d.key, rect: d.rect, nx: d.nx, ny: d.ny, umPerSample: d.umPerSample, cover }, [cover.buffer]];
+      }
       if (d.type === 'fiducials') {
         // The fiducial beads whose centre lies in a rect (isc_fiducials_in_window, ABI 15: tx, ty, i, x, y, z (um),
         // d (nm) each), on the beads' own world.
@@ -5487,7 +5522,8 @@ function initGenWorkers() {
     for (let i = 0; i < K; i++) {
       const w = spawnGenWorker();
       w.onmessage = e => (e.data.type === 'bf-sources' ? onBfSources(e.data) : e.data.type === 'block' ? onBlockResult(e.data)
-        : e.data.type === 'fiducials' ? onFiducialsResult(e.data) : onCellResult(i, e.data));
+        : e.data.type === 'fiducials' ? onFiducialsResult(e.data) : e.data.type === 'testtarget' ? onTestTargetResult(e.data)
+        : onCellResult(i, e.data));
       genWorkers.cells.push(w); genWorkers.busy.push(null);
     }
     genWorkers.dyes = spawnDyesWorker();
@@ -6102,7 +6138,7 @@ function renderFrame(st, target) {
   }
 
   ctx = ctxTop;
-  if (coreCount > RENDER_CAP) {
+  if (coreCount > RENDER_CAP && !(p.specimen >= 2)) {   // (the samples without cells or molecules draw at any zoom)
     if (useGl) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     if (st.xz) drawXZ([], p, F);
     if (st.ui) {
@@ -6180,6 +6216,12 @@ function renderFrame(st, target) {
   }
   ctx = ctxTop;
   if (!off) drawSlideLayer(F, ctxTop);   // the slide's layer under its beads
+  hud.dataset.tt = '';
+  if (st.layers['tt.layer']) {   // the test specimen's chrome, under its beads
+    const o = updateTestTarget(seed, p, F);
+    if (o) labelNote = labelNote ? labelNote + ', ' + o : o;
+    if (!off) drawTestTarget(F, ctxTop, seed, p);
+  }
   let nBeads = 0;
   if (st.layers['fid.beads']) {   // over the scene (the top canvas)
     const o = updateFiducials(seed, p, F, noCells);
@@ -6430,7 +6472,7 @@ for (const c of [cv, cvXZ]) {
       }
       if (!cameraLocked && two.lock === 'tilt') setOrbit(orbitAz, orbitTilt - (g.my - two.my) * ORBIT_DEG_PER_PX);   // (up = more tilt, as in maps)
       else if (!cameraLocked && two.lock === 'pinch') {
-        view.scale = Math.max(0.3, view.scale * g.d / two.d);
+        view.scale = Math.max(minViewScale(), view.scale * g.d / two.d);
         let da = g.ang - two.ang;
         if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
         setOrbit(orbitAz - da * 180 / Math.PI, orbitTilt);
@@ -6453,7 +6495,7 @@ for (const c of [cv, cvXZ]) {
     e.preventDefault();
     if (cameraLocked) return;
     const factor = Math.exp(-e.deltaY * 0.0015);
-    view.scale = Math.max(0.3, view.scale * factor);
+    view.scale = Math.max(minViewScale(), view.scale * factor);
     noteInteraction(); requestDraw();
   }, { passive: false });
 }
@@ -6848,6 +6890,67 @@ function updateFiducials(seed, p, F, nr) {
     else if (mainEngine) fidCache = mainEngine.handle(job)[0];
   }
   return fidPending ? 'loading fiducial beads…' : '';
+}
+// The world view's farthest zoom (px per um): a sample without cells (the test specimen, the slide, the bead sample)
+// out to 0.02 (the whole 18 mm test specimen in ~360 px); the cell field and the nanorulers 0.3 (~2.7 mm across 800 px:
+// further out the cells are too many to draw).
+const minViewScale = () => DYE_UI.testTarget() || DYE_UI.slide() || DYE_UI.beads() ? 0.02 : 0.3;
+// ---- the test specimen's chrome (layer 'tt.layer') ----
+// The chrome's projected cover over the view padded by TT_PAD views each side (isc_testtarget_coverage, BF mode: the
+// fraction of each sample the chrome covers, 3D items at every height), a 'testtarget' job on the last cell worker on
+// a world of its own, sampled at TT_OVERSAMPLE x the view's device pixels; asked again when the view leaves the window
+// or the zoom moves past TT_RESAMPLE. Drawn as an image in the theme's tt.layer colour (alpha = cover x opacity) mapped
+// onto the coverslip plane. #hud data-tt = the share of the drawn window that is chrome (a test reads it).
+const TT_PAD = 0.5, TT_OVERSAMPLE = 1, TT_MAX_SAMPLES = 1536, TT_RESAMPLE = 1.5;
+let ttCache = null, ttPending = null, ttId = 0;   // {key, rect, nx, ny, cover (Float32Array), img (canvas), share}
+function onTestTargetResult(d) {
+  if (!ttPending || d.id !== ttPending.id) return;
+  ttPending = null;
+  ttCache = d;
+  requestDraw();
+}
+function updateTestTarget(seed, p, F) {
+  const r = F.cam.visibleRect(), key = assetSig(seed, p) + '|' + p.ttPolarity;
+  const has = c => c && c.key === key && r[0] >= c.rect[0] && r[1] >= c.rect[1] && r[2] <= c.rect[2] && r[3] <= c.rect[3] &&
+    Math.abs(Math.log(c.umPerSample * F.cam.S * TT_OVERSAMPLE)) < Math.log(TT_RESAMPLE);
+  if (!has(ttCache) && !has(ttPending)) {
+    const px = (r[2] - r[0]) * TT_PAD, py = (r[3] - r[1]) * TT_PAD, rect = [r[0] - px, r[1] - py, r[2] + px, r[3] + py];
+    let umPerSample = 1 / (F.cam.S * TT_OVERSAMPLE);
+    umPerSample = Math.max(umPerSample, (rect[2] - rect[0]) / TT_MAX_SAMPLES, (rect[3] - rect[1]) / TT_MAX_SAMPLES);
+    const nx = Math.max(1, Math.round((rect[2] - rect[0]) / umPerSample)), ny = Math.max(1, Math.round((rect[3] - rect[1]) / umPerSample));
+    const job = { type: 'testtarget', id: ++ttId, key, rect, nx, ny, umPerSample, seed, p };
+    if (genWorkers.ok) { ttPending = { id: job.id, key, rect, umPerSample }; genWorkers.cells[genWorkers.cells.length - 1].postMessage(job); }
+    else if (mainEngine) ttCache = mainEngine.handle(job)[0];
+  }
+  return ttPending ? 'loading the chrome…' : '';
+}
+function drawTestTarget(F, g, seed, p) {
+  const c = ttCache, st = F.st;
+  if (!c || c.key !== assetSig(seed, p) + '|' + p.ttPolarity) return;
+  const s = IscScene.resolveStyle(st.theme, 'tt.layer', st.layers['tt.layer'].style), col = s.color || [200, 205, 215];
+  const op = s.opacity === undefined ? 0.85 : s.opacity;
+  if (!c.img || c.imgCol !== col.join() + '|' + op) {
+    const cv2 = c.img || document.createElement('canvas');
+    cv2.width = c.nx; cv2.height = c.ny;
+    const g2 = cv2.getContext('2d'), im = g2.createImageData(c.nx, c.ny), d = im.data;
+    let sum = 0;
+    for (let i = 0; i < c.cover.length; i++) {
+      const v = Math.max(0, Math.min(1, c.cover[i]));
+      sum += v;
+      d[4 * i] = col[0]; d[4 * i + 1] = col[1]; d[4 * i + 2] = col[2]; d[4 * i + 3] = Math.round(255 * op * v);
+    }
+    g2.putImageData(im, 0, 0);
+    c.img = cv2; c.imgCol = col.join() + '|' + op; c.share = c.cover.length ? sum / c.cover.length : 0;
+  }
+  // image sample (u, v) = world (x0 + u dx, y0 + v dy) on the coverslip, mapped through the camera (affine from above)
+  const [x0, y0, x1, y1] = c.rect, cam = F.cam;
+  const p00 = cam.project(x0, y0, 0), p10 = cam.project(x1, y0, 0), p01 = cam.project(x0, y1, 0);
+  g.save();
+  g.imageSmoothingEnabled = false;
+  g.setTransform((p10[0] - p00[0]) / c.nx, (p10[1] - p00[1]) / c.nx, (p01[0] - p00[0]) / c.ny, (p01[1] - p00[1]) / c.ny, p00[0], p00[1]);
+  g.drawImage(c.img, 0, 0);
+  g.restore();
+  hud.dataset.tt = String(+c.share.toFixed(4));
 }
 // The fluorescent slide's dye layer (layer 'slide.layer', its thickness h): uniform and unbounded, so from above a
 // translucent tint over the whole view, in the x-z view a band from the coverslip to h; within the Z clip only.
@@ -8580,8 +8683,12 @@ els.mv_specimen.addEventListener('input', () => {
     if (!DYE_UI.brightField()) for (const [k, v] of Object.entries(DYE_UI.lightNoBfp(DYE_UI.autoLightPreset()))) setById(k, v);
   }
   // The fluorescent slide: its light (its dye's channel at 0.02 kW/cm^2), its group open.
-  if (DYE_UI.slide() && !quiet && !DYE_UI.brightField())
+  if ((DYE_UI.slide() || DYE_UI.testTarget()) && !quiet && !DYE_UI.brightField())
     for (const [k, v] of Object.entries(DYE_UI.lightNoBfp(DYE_UI.autoLightPreset()))) setById(k, v);
+  if (DYE_UI.testTarget()) {
+    const g = document.querySelector('details.grp[data-group="testTarget"]');
+    if (g && !g.open) g.open = true;
+  }
   if (DYE_UI.slide()) {
     const g = document.querySelector('details.grp[data-group="slide"]');
     if (g && !g.open) g.open = true;
@@ -8596,7 +8703,7 @@ els.mv_specimen.addEventListener('input', () => {
   // else to see), cells out
   const fieldUm = (+document.getElementById('mv_size').value || 128) * ((+document.getElementById('mv_pixel-nm').value || 100) / 1000);
   const viewPx = Math.min(host.getBoundingClientRect().width, cv.clientHeight || host.getBoundingClientRect().height);
-  view.scale = nr ? Math.max(view.scale, 150) : DYE_UI.slide() ? Math.max(5, 0.6 * viewPx / fieldUm) : Math.min(view.scale, 9);
+  view.scale = nr ? Math.max(view.scale, 150) : DYE_UI.slide() || DYE_UI.testTarget() ? Math.max(5, 0.6 * viewPx / fieldUm) : view.scale < minViewScale() ? 2 : Math.min(view.scale, 9);   // (from a zoom only a sample without cells takes: 2)
   if (nr && !els.showDyes.checked) { els.showDyes.checked = true; els.showDyes.dispatchEvent(new Event('input', { bubbles: true })); }
   syncSpecimen();
   requestDraw();

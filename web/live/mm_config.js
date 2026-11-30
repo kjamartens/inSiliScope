@@ -659,6 +659,16 @@ self.ISC_MM_CONFIG = {
        "sim-frame-pattern-continuous": 0.0,
        "specimen": 3.0
       }
+     },
+     {
+      "name": "TestTarget",
+      "set": {
+       "bfp-samples-per-period": 12.0,
+       "blink-min-photons": 50.0,
+       "fid-clumps-as-one": 1.0,
+       "sim-frame-pattern-continuous": 0.0,
+       "specimen": 4.0
+      }
      }
     ]
    }
@@ -1374,6 +1384,16 @@ self.ISC_MM_CONFIG = {
        "fid-clumps-as-one": 1.0,
        "sim-frame-pattern-continuous": 0.0,
        "specimen": 3.0
+      }
+     },
+     {
+      "name": "TestTarget",
+      "set": {
+       "bfp-samples-per-period": 12.0,
+       "blink-min-photons": 50.0,
+       "fid-clumps-as-one": 1.0,
+       "sim-frame-pattern-continuous": 0.0,
+       "specimen": 4.0
       }
      }
     ]
@@ -2091,6 +2111,16 @@ self.ISC_MM_CONFIG = {
        "fid-clumps-as-one": 1.0,
        "sim-frame-pattern-continuous": 0.0,
        "specimen": 3.0
+      }
+     },
+     {
+      "name": "TestTarget",
+      "set": {
+       "bfp-samples-per-period": 12.0,
+       "blink-min-photons": 50.0,
+       "fid-clumps-as-one": 1.0,
+       "sim-frame-pattern-continuous": 0.0,
+       "specimen": 4.0
       }
      }
     ]
@@ -3169,6 +3199,54 @@ self.ISC_MM_TIERS = {
 "tier": "Basic",
 "prop": "FluorescentSlide.ThicknessUm"
 },
+"tt-dye": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_Label"
+},
+"tt-imager-nm": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_ImagerNanoMol"
+},
+"tt-label-pct": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_LabelingPct"
+},
+"tt-mode": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_Mode"
+},
+"tt-orient": {
+"tier": "Expert",
+"prop": "TestTarget.Chrome_Orientation"
+},
+"tt-orient-azimuth-deg": {
+"tier": "Expert",
+"prop": "TestTarget.Chrome_OrientAzimuthDeg"
+},
+"tt-orient-polar-deg": {
+"tier": "Expert",
+"prop": "TestTarget.Chrome_OrientPolarDeg"
+},
+"tt-paint-kon": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_KonPerMolarPerSec"
+},
+"tt-paint-on-sec": {
+"tier": "Advanced",
+"prop": "TestTarget.Chrome_BoundTimeSec"
+},
+"tt-polarity": {
+"tier": "Basic",
+"prop": "TestTarget.Polarity"
+},
+"tt-site-spacing-nm": {
+"tier": "Advanced",
+"prop": "TestTarget.SiteSpacingNm"
+},
+"tt-wobble-deg": {
+"tier": "Expert",
+"prop": "TestTarget.Chrome_WobbleConeDeg"
+},
 "tube-length-mm": {
 "tier": "Expert",
 "prop": "Objective.TubeLengthMm"
@@ -3409,6 +3487,10 @@ self.ISC_MM_TIERS = {
 "FluorescentSlide.ConcentrationMicroMolar": "Basic",
 "FluorescentSlide.Dye": "Basic",
 "FluorescentSlide.ThicknessUm": "Basic",
+"Fluorophores.Chrome_DetectedPct": "Advanced",
+"Fluorophores.Chrome_EffectiveDye": "Advanced",
+"Fluorophores.Chrome_EmissionNm": "Advanced",
+"Fluorophores.Chrome_PhotonsPerSecOn": "Advanced",
 "Fluorophores.Docking_DetectedPct": "Advanced",
 "Fluorophores.Docking_EffectiveDye": "Advanced",
 "Fluorophores.Docking_EmissionNm": "Advanced",
@@ -3630,6 +3712,33 @@ self.ISC_MM_TIERS = {
 "SampleHolder.PsfSampleDepthNm": "Expert",
 "SampleHolder.PsfSampleIndex": "Expert",
 "SampleHolder.TimeWhileIdle": "Basic",
+"TestTarget.Chrome_BoundTimeSec": "Advanced",
+"TestTarget.Chrome_DyeActivation405": "Expert",
+"TestTarget.Chrome_DyeBleachProb": "Expert",
+"TestTarget.Chrome_DyeExtCoeff": "Expert",
+"TestTarget.Chrome_DyeFluorescentPct": "Expert",
+"TestTarget.Chrome_DyeInitialOnSec": "Expert",
+"TestTarget.Chrome_DyeLifetimeNs": "Expert",
+"TestTarget.Chrome_DyeOffSec": "Expert",
+"TestTarget.Chrome_DyeOnSec": "Expert",
+"TestTarget.Chrome_DyePhotonBudget": "Expert",
+"TestTarget.Chrome_DyePhotonCv": "Expert",
+"TestTarget.Chrome_DyePrePhotonBudget": "Expert",
+"TestTarget.Chrome_DyePrimed": "Expert",
+"TestTarget.Chrome_DyeQy": "Expert",
+"TestTarget.Chrome_DyeSpontActivation": "Expert",
+"TestTarget.Chrome_ImagerNanoMol": "Advanced",
+"TestTarget.Chrome_KonPerMolarPerSec": "Advanced",
+"TestTarget.Chrome_Label": "Advanced",
+"TestTarget.Chrome_LabelingPct": "Advanced",
+"TestTarget.Chrome_Mode": "Advanced",
+"TestTarget.Chrome_Motion": "Expert",
+"TestTarget.Chrome_OrientAzimuthDeg": "Expert",
+"TestTarget.Chrome_OrientPolarDeg": "Expert",
+"TestTarget.Chrome_Orientation": "Expert",
+"TestTarget.Chrome_WobbleConeDeg": "Expert",
+"TestTarget.Polarity": "Basic",
+"TestTarget.SiteSpacingNm": "Advanced",
 "TransmittedLamp.CondenserNA": "Advanced",
 "TransmittedLamp.IntensityPhotonsPerPxPerSec": "Basic",
 "TransmittedLamp.UseObjectiveAberrations": "Expert",
@@ -3776,6 +3885,20 @@ self.ISC_MM_CFG = {
 "kind": "choice",
 "opts": {
 "ruler-mode": {
+"0": "dSTORM",
+"1": "PALM",
+"2": "DNA-PAINT",
+"3": "WideField"
+}
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_Mode",
+"tier": "Advanced",
+"kind": "choice",
+"opts": {
+"tt-mode": {
 "0": "dSTORM",
 "1": "PALM",
 "2": "DNA-PAINT",
@@ -4397,6 +4520,99 @@ self.ISC_MM_CFG = {
 }
 },
 {
+"dev": "TestTarget",
+"prop": "Chrome_Label",
+"tier": "Advanced",
+"kind": "choice",
+"opts": {
+"tt-dye": {
+"-1": "Typical",
+"0": "AF647",
+"1": "AF532",
+"2": "Cy5",
+"3": "ATTO655",
+"4": "ATTO542",
+"5": "Cy3B",
+"6": "mEos3.2",
+"7": "Dendra2",
+"8": "PAmCherry2",
+"9": "mEGFP",
+"10": "mScarlet",
+"11": "DAPI",
+"12": "Hoechst33342",
+"13": "Custom",
+"14": "Dye1",
+"15": "Dye2",
+"16": "Dye3",
+"17": "None"
+}
+},
+"sets": {
+"ATTO542": {
+"tt-dye": "4"
+},
+"ATTO655": {
+"tt-dye": "3"
+},
+"Custom": {
+"tt-dye": "13"
+},
+"Cy3B": {
+"tt-dye": "5"
+},
+"Dye1": {
+"tt-dye": "14"
+},
+"Dye2": {
+"tt-dye": "15"
+},
+"Dye3": {
+"tt-dye": "16"
+},
+"None": {
+"tt-dye": "17"
+},
+"Typical": {
+"tt-dye": "-1"
+},
+"Dendra2": {
+"tt-dye": "7"
+},
+"PAmCherry2": {
+"tt-dye": "8",
+"tt-mode": "1"
+},
+"mEos3.2": {
+"tt-dye": "6"
+},
+"AF532": {
+"tt-dye": "1"
+},
+"AF647": {
+"tt-dye": "0"
+},
+"Cy5": {
+"tt-dye": "2"
+},
+"DAPI": {
+"tt-dye": "11",
+"tt-mode": "3"
+},
+"Hoechst33342": {
+"tt-dye": "12",
+"tt-mode": "3"
+},
+"mEGFP": {
+"tt-dye": "9",
+"tt-mode": "3"
+},
+"mScarlet": {
+"tt-dye": "10",
+"tt-mode": "3"
+}
+}
+},
+{
 "dev": "Camera",
 "prop": "CameraPreset",
 "tier": "Basic",
@@ -4463,7 +4679,8 @@ self.ISC_MM_CFG = {
 "0": "CellField",
 "1": "Nanorulers",
 "2": "Beads",
-"3": "Slide"
+"3": "Slide",
+"4": "TestTarget"
 }
 },
 "sets": {
@@ -4490,6 +4707,12 @@ self.ISC_MM_CFG = {
 "fid-density": "0.3",
 "fid-height": "0",
 "specimen": "3"
+},
+"TestTarget": {
+"fid-aggregation-pct": "40",
+"fid-density": "0.3",
+"fid-height": "0",
+"specimen": "4"
 }
 }
 },
@@ -6725,6 +6948,103 @@ self.ISC_MM_CFG = {
 }
 },
 {
+"dev": "TestTarget",
+"prop": "Polarity",
+"tier": "Basic",
+"kind": "choice",
+"opts": {
+"tt-polarity": {
+"0": "Positive",
+"1": "Negative"
+}
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_LabelingPct",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"tt-label-pct": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_ImagerNanoMol",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"tt-imager-nm": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_BoundTimeSec",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"tt-paint-on-sec": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_KonPerMolarPerSec",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"tt-paint-kon": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "SiteSpacingNm",
+"tier": "Advanced",
+"kind": "num",
+"opts": {
+"tt-site-spacing-nm": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_Orientation",
+"tier": "Expert",
+"kind": "choice",
+"opts": {
+"tt-orient": {
+"0": "Free",
+"1": "Fixed",
+"2": "Random"
+}
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_OrientPolarDeg",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-orient-polar-deg": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_OrientAzimuthDeg",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-orient-azimuth-deg": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_WobbleConeDeg",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-wobble-deg": null
+}
+},
+{
 "dev": "Fluorophores",
 "prop": "Dye1_Source",
 "tier": "Expert",
@@ -7638,6 +7958,132 @@ self.ISC_MM_CFG = {
 }
 },
 {
+"dev": "TestTarget",
+"prop": "Chrome_DyeFluorescentPct",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.fluorescent-pct": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeQy",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.qy": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeExtCoeff",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.ext-coeff": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeOnSec",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.on-sec": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeOffSec",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.off-sec": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeBleachProb",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.bleach-prob": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeInitialOnSec",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.initial-on-sec": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeActivation405",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.activation-405": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeSpontActivation",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.spont-activation": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyePrimed",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.primed": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyePrePhotonBudget",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.pre-photon-budget": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyePhotonCv",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.photon-cv": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyePhotonBudget",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.photon-budget": null
+}
+},
+{
+"dev": "TestTarget",
+"prop": "Chrome_DyeLifetimeNs",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"tt-dye.lifetime-ns": null
+}
+},
+{
 "dev": "Fluorophores",
 "prop": "Dye1_FluorescentPct",
 "tier": "Expert",
@@ -8363,6 +8809,9 @@ self.ISC_MM_CFG = {
 "ruler-mode": "2",
 "sim-frame-pattern-continuous": "0",
 "size": "256",
+"tt-dye": "17",
+"tt-label-pct": "100",
+"tt-mode": "2",
 "wf-kernel-um": "7",
 "wf-plane-nm": "100",
 "wf-upscale": "1",
@@ -8463,5 +8912,5 @@ self.ISC_MM_CFG = {
 "ExtendedRange",
 "ExtendedRangeStrong"
 ],
-"template": "# inSiliScope, Detail = Expert: generated by tools/gen_mm_configs.py from the adapter and data/ -- do not edit.\n# The simulated microscope (spec/MM_DEVICES.md, docs/micro-manager.md). Groups: Channel (the label mode and its\n# typical dye; lasers and filter cube follow), Objective, Aberrations (the objective's Zernike set), Camera\n# (sensor + its relay), Quality, Drift, Specimen, Illumination (epi / HILO / TIRF: the laser spot in the back\n# focal plane), BfpPosition (the same as a field),\n# and the 561 and 640 nm laser powers (one property each: Studio shows an editable field).\n\n# Reset\nProperty,Core,Initialize,0\n\n# Devices\nDevice,Hub,inSiliScope,inSiliScope\nDevice,Camera,inSiliScope,Camera\nDevice,XYStage,inSiliScope,XYStage\nDevice,ZStage,inSiliScope,ZStage\nDevice,Objective,inSiliScope,Objective\nDevice,EmissionPath,inSiliScope,EmissionPath\nDevice,FilterCube,inSiliScope,FilterCube\nDevice,ExcitationFilter,inSiliScope,ExcitationFilter\nDevice,Dichroic,inSiliScope,Dichroic\nDevice,EmissionFilter,inSiliScope,EmissionFilter\nDevice,Lasers,inSiliScope,Lasers\nDevice,TransmittedLamp,inSiliScope,TransmittedLamp\nDevice,SampleHolder,inSiliScope,SampleHolder\nDevice,CellField,inSiliScope,CellField\nDevice,Nanorulers,inSiliScope,Nanorulers\nDevice,Fiducials,inSiliScope,Fiducials\nDevice,FluorescentSlide,inSiliScope,FluorescentSlide\nDevice,Fluorophores,inSiliScope,Fluorophores\nDevice,Renderer,inSiliScope,Renderer\nDevice,Multi Shutter,Utilities,Multi Shutter\n\n# Pre-init settings for devices\nProperty,Hub,Detail,Expert\nProperty,Hub,RandomSeed,42\n\n# Hub (parent) references\nParent,Camera,Hub\nParent,XYStage,Hub\nParent,ZStage,Hub\nParent,Objective,Hub\nParent,EmissionPath,Hub\nParent,FilterCube,Hub\nParent,ExcitationFilter,Hub\nParent,Dichroic,Hub\nParent,EmissionFilter,Hub\nParent,Lasers,Hub\nParent,TransmittedLamp,Hub\nParent,SampleHolder,Hub\nParent,CellField,Hub\nParent,Nanorulers,Hub\nParent,Fiducials,Hub\nParent,FluorescentSlide,Hub\nParent,Fluorophores,Hub\nParent,Renderer,Hub\n\n# Initialize\nProperty,Core,Initialize,1\n\n# Focus directions (+Z moves the focal plane up through the sample)\nFocusDirection,ZStage,1\n\n# Roles\nProperty,Core,Camera,Camera\nProperty,Core,Shutter,Lasers\nProperty,Core,Focus,ZStage\nProperty,Core,XYStage,XYStage\nProperty,Core,AutoShutter,1\n\n# Configuration presets\n# Group: System\n# Preset: Startup\nConfigGroup,System,Startup,Core,ChannelGroup,Channel\nConfigGroup,System,Startup,Multi Shutter,Physical Shutter 1,Lasers\nConfigGroup,System,Startup,Multi Shutter,Physical Shutter 2,TransmittedLamp\nConfigGroup,System,Startup,CellField,Microtubules_Mode,DNA-PAINT\nConfigGroup,System,Startup,CellField,Microtubules_Label,Typical\nConfigGroup,System,Startup,CellField,NuclearPores_Mode,DNA-PAINT\nConfigGroup,System,Startup,CellField,NuclearPores_Label,Typical\nConfigGroup,System,Startup,Nanorulers,Docking_Mode,DNA-PAINT\nConfigGroup,System,Startup,Nanorulers,Docking_Label,Typical\nConfigGroup,System,Startup,Lasers,State,0\nConfigGroup,System,Startup,TransmittedLamp,State,0\nConfigGroup,System,Startup,Core,Shutter,Lasers\nConfigGroup,System,Startup,Objective,Label,100x/1.40 Oil\nConfigGroup,System,Startup,Objective,ZernikePreset,MixedRealisticObjective\nConfigGroup,System,Startup,Camera,CameraPreset,Kinetix22\nConfigGroup,System,Startup,EmissionPath,EmissionMagnification,0.6670\nConfigGroup,System,Startup,Renderer,Quality,Realistic\nConfigGroup,System,Startup,SampleHolder,DriftPreset,Off\nConfigGroup,System,Startup,SampleHolder,Label,CellField\n\n\n# Group: Channel\n# Preset: AF647 dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,Microtubules_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,CellField,NuclearPores_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,Nanorulers,Docking_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,Lasers,Pattern,Off\nConfigGroup,Channel,AF647 dSTORM,Lasers,State,0\nConfigGroup,Channel,AF647 dSTORM,TransmittedLamp,State,0\nConfigGroup,Channel,AF647 dSTORM,Core,Shutter,Lasers\n\n# Preset: mEos3.2 PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,Microtubules_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,CellField,NuclearPores_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,Nanorulers,Docking_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,Lasers,Pattern,Off\nConfigGroup,Channel,mEos3.2 PALM,Lasers,State,0\nConfigGroup,Channel,mEos3.2 PALM,TransmittedLamp,State,0\nConfigGroup,Channel,mEos3.2 PALM,Core,Shutter,Lasers\n\n# Preset: ATTO655 DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,Microtubules_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,NuclearPores_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,Nanorulers,Docking_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,Lasers,Pattern,Off\nConfigGroup,Channel,ATTO655 DNA-PAINT,Lasers,State,0\nConfigGroup,Channel,ATTO655 DNA-PAINT,TransmittedLamp,State,0\nConfigGroup,Channel,ATTO655 DNA-PAINT,Core,Shutter,Lasers\n\n# Preset: mEGFP WideField\nConfigGroup,Channel,mEGFP WideField,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEGFP WideField,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEGFP WideField,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEGFP WideField,Lasers,Pattern,Off\nConfigGroup,Channel,mEGFP WideField,Lasers,State,0\nConfigGroup,Channel,mEGFP WideField,TransmittedLamp,State,0\nConfigGroup,Channel,mEGFP WideField,Core,Shutter,Lasers\n\n# Preset: SIM\nConfigGroup,Channel,SIM,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,SIM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,SIM,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,SIM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,SIM,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,SIM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,SIM,Lasers,Pattern,SIM2D\nConfigGroup,Channel,SIM,Lasers,BfpPosition,0.7500\nConfigGroup,Channel,SIM,EmissionPath,EmissionMagnification,1.3000\nConfigGroup,Channel,SIM,Camera,Exposure,100.0000\nConfigGroup,Channel,SIM,Lasers,State,0\nConfigGroup,Channel,SIM,TransmittedLamp,State,0\nConfigGroup,Channel,SIM,Core,Shutter,Lasers\n\n# Preset: CSLM\nConfigGroup,Channel,CSLM,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,CSLM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,CSLM,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,CSLM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,CSLM,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,CSLM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,CSLM,Lasers,Pattern,CSLM\nConfigGroup,Channel,CSLM,Lasers,ScanFieldUm,25.0000\nConfigGroup,Channel,CSLM,EmissionPath,PinholeAU,1.0000\nConfigGroup,Channel,CSLM,Camera,Exposure,127.5000\nConfigGroup,Channel,CSLM,Lasers,State,0\nConfigGroup,Channel,CSLM,TransmittedLamp,State,0\nConfigGroup,Channel,CSLM,Core,Shutter,Lasers\n\n# Preset: BrightField\nConfigGroup,Channel,BrightField,Lasers,Pattern,Off\nConfigGroup,Channel,BrightField,Lasers,State,0\nConfigGroup,Channel,BrightField,TransmittedLamp,State,0\nConfigGroup,Channel,BrightField,Core,Shutter,TransmittedLamp\n\n# Preset: mEGFP WideField + BrightField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,Lasers,Pattern,Off\nConfigGroup,Channel,mEGFP WideField + BrightField,Lasers,State,0\nConfigGroup,Channel,mEGFP WideField + BrightField,TransmittedLamp,State,0\nConfigGroup,Channel,mEGFP WideField + BrightField,Core,Shutter,Multi Shutter\n\n\n# Group: Objective\n# Preset: 100x NA 1.40 Oil\nConfigGroup,Objective,100x NA 1.40 Oil,Objective,Label,100x/1.40 Oil\n\n# Preset: 100x NA 1.49 Oil TIRF\nConfigGroup,Objective,100x NA 1.49 Oil TIRF,Objective,Label,100x/1.49 Oil TIRF\n\n# Preset: 60x NA 1.42 Oil\nConfigGroup,Objective,60x NA 1.42 Oil,Objective,Label,60x/1.42 Oil\n\n# Preset: 60x NA 1.20 Water\nConfigGroup,Objective,60x NA 1.20 Water,Objective,Label,60x/1.20 Water\n\n\n# Group: Aberrations\n# Preset: AstigmatismModerate\nConfigGroup,Aberrations,AstigmatismModerate,Objective,ZernikePreset,AstigmatismModerate\n\n# Preset: AstigmatismStrong\nConfigGroup,Aberrations,AstigmatismStrong,Objective,ZernikePreset,AstigmatismStrong\n\n# Preset: AstigmatismWeak\nConfigGroup,Aberrations,AstigmatismWeak,Objective,ZernikePreset,AstigmatismWeak\n\n# Preset: ComaStrong\nConfigGroup,Aberrations,ComaStrong,Objective,ZernikePreset,ComaStrong\n\n# Preset: ComaWeak\nConfigGroup,Aberrations,ComaWeak,Objective,ZernikePreset,ComaWeak\n\n# Preset: ExtendedRange\nConfigGroup,Aberrations,ExtendedRange,Objective,ZernikePreset,ExtendedRange\n\n# Preset: ExtendedRangeStrong\nConfigGroup,Aberrations,ExtendedRangeStrong,Objective,ZernikePreset,ExtendedRangeStrong\n\n# Preset: MixedRealisticObjective\nConfigGroup,Aberrations,MixedRealisticObjective,Objective,ZernikePreset,MixedRealisticObjective\n\n# Preset: None\nConfigGroup,Aberrations,None,Objective,ZernikePreset,None\n\n# Preset: SaddlePoint\nConfigGroup,Aberrations,SaddlePoint,Objective,ZernikePreset,SaddlePoint\n\n# Preset: SphericalStrong\nConfigGroup,Aberrations,SphericalStrong,Objective,ZernikePreset,SphericalStrong\n\n# Preset: SphericalWeak\nConfigGroup,Aberrations,SphericalWeak,Objective,ZernikePreset,SphericalWeak\n\n# Preset: TrefoilModerate\nConfigGroup,Aberrations,TrefoilModerate,Objective,ZernikePreset,TrefoilModerate\n\n\n# Group: Camera\n# Preset: Kinetix22\nConfigGroup,Camera,Kinetix22,Camera,CameraPreset,Kinetix22\nConfigGroup,Camera,Kinetix22,EmissionPath,EmissionMagnification,0.6670\n\n# Preset: iXonUltra897\nConfigGroup,Camera,iXonUltra897,Camera,CameraPreset,iXonUltra897\nConfigGroup,Camera,iXonUltra897,EmissionPath,EmissionMagnification,1.6000\n\n\n# Group: Quality\n# Preset: Fast\nConfigGroup,Quality,Fast,Renderer,Quality,Fast\n\n# Preset: Realistic\nConfigGroup,Quality,Realistic,Renderer,Quality,Realistic\n\n# Preset: Exhaustive\nConfigGroup,Quality,Exhaustive,Renderer,Quality,Exhaustive\n\n\n# Group: Drift\n# Preset: Extreme\nConfigGroup,Drift,Extreme,SampleHolder,DriftPreset,Extreme\n\n# Preset: High\nConfigGroup,Drift,High,SampleHolder,DriftPreset,High\n\n# Preset: Low\nConfigGroup,Drift,Low,SampleHolder,DriftPreset,Low\n\n# Preset: Medium\nConfigGroup,Drift,Medium,SampleHolder,DriftPreset,Medium\n\n# Preset: Off\nConfigGroup,Drift,Off,SampleHolder,DriftPreset,Off\n\n\n# Group: Specimen\n# Preset: CellField\nConfigGroup,Specimen,CellField,SampleHolder,Label,CellField\n\n# Preset: Nanorulers\nConfigGroup,Specimen,Nanorulers,SampleHolder,Label,Nanorulers\n\n# Preset: Beads\nConfigGroup,Specimen,Beads,SampleHolder,Label,Beads\n\n# Preset: Slide\nConfigGroup,Specimen,Slide,SampleHolder,Label,Slide\n\n\n# Group: Illumination\n# Preset: Epi\nConfigGroup,Illumination,Epi,Lasers,BfpPosition,0.0000\n\n# Preset: HILO\nConfigGroup,Illumination,HILO,Lasers,BfpPosition,0.9500\n\n# Preset: TIRF\nConfigGroup,Illumination,TIRF,Lasers,BfpPosition,1.0300\n\n\n# Group: BfpPosition\n# Preset: NewPreset\nConfigGroup,BfpPosition,NewPreset,Lasers,BfpPosition,0.9500\n\n\n# Group: Laser 561 nm (kW/cm2)\n# Preset: NewPreset\nConfigGroup,Laser 561 nm (kW/cm2),NewPreset,Lasers,Laser561KWcm2,1.0000\n\n\n# Group: Laser 640 nm (kW/cm2)\n# Preset: NewPreset\nConfigGroup,Laser 640 nm (kW/cm2),NewPreset,Lasers,Laser640KWcm2,1.0000\n\n\n# PixelSize settings: the sensor pixel / the objective (MM divides by the EmissionPath magnifier)\n# Resolution preset: 100x NA 1.40 Oil Kinetix22\nConfigPixelSize,100x NA 1.40 Oil Kinetix22,Objective,Label,100x/1.40 Oil\nConfigPixelSize,100x NA 1.40 Oil Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,100x NA 1.40 Oil Kinetix22,0.065\nPixelSizeAffine,100x NA 1.40 Oil Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.40 Oil iXonUltra897\nConfigPixelSize,100x NA 1.40 Oil iXonUltra897,Objective,Label,100x/1.40 Oil\nConfigPixelSize,100x NA 1.40 Oil iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,100x NA 1.40 Oil iXonUltra897,0.16\nPixelSizeAffine,100x NA 1.40 Oil iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.49 Oil TIRF Kinetix22\nConfigPixelSize,100x NA 1.49 Oil TIRF Kinetix22,Objective,Label,100x/1.49 Oil TIRF\nConfigPixelSize,100x NA 1.49 Oil TIRF Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,100x NA 1.49 Oil TIRF Kinetix22,0.065\nPixelSizeAffine,100x NA 1.49 Oil TIRF Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.49 Oil TIRF iXonUltra897\nConfigPixelSize,100x NA 1.49 Oil TIRF iXonUltra897,Objective,Label,100x/1.49 Oil TIRF\nConfigPixelSize,100x NA 1.49 Oil TIRF iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,100x NA 1.49 Oil TIRF iXonUltra897,0.16\nPixelSizeAffine,100x NA 1.49 Oil TIRF iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.42 Oil Kinetix22\nConfigPixelSize,60x NA 1.42 Oil Kinetix22,Objective,Label,60x/1.42 Oil\nConfigPixelSize,60x NA 1.42 Oil Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,60x NA 1.42 Oil Kinetix22,0.108333333333\nPixelSizeAffine,60x NA 1.42 Oil Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.42 Oil iXonUltra897\nConfigPixelSize,60x NA 1.42 Oil iXonUltra897,Objective,Label,60x/1.42 Oil\nConfigPixelSize,60x NA 1.42 Oil iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,60x NA 1.42 Oil iXonUltra897,0.266666666667\nPixelSizeAffine,60x NA 1.42 Oil iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.20 Water Kinetix22\nConfigPixelSize,60x NA 1.20 Water Kinetix22,Objective,Label,60x/1.20 Water\nConfigPixelSize,60x NA 1.20 Water Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,60x NA 1.20 Water Kinetix22,0.108333333333\nPixelSizeAffine,60x NA 1.20 Water Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.20 Water iXonUltra897\nConfigPixelSize,60x NA 1.20 Water iXonUltra897,Objective,Label,60x/1.20 Water\nConfigPixelSize,60x NA 1.20 Water iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,60x NA 1.20 Water iXonUltra897,0.266666666667\nPixelSizeAffine,60x NA 1.20 Water iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n"
+"template": "# inSiliScope, Detail = Expert: generated by tools/gen_mm_configs.py from the adapter and data/ -- do not edit.\n# The simulated microscope (spec/MM_DEVICES.md, docs/micro-manager.md). Groups: Channel (the label mode and its\n# typical dye; lasers and filter cube follow), Objective, Aberrations (the objective's Zernike set), Camera\n# (sensor + its relay), Quality, Drift, Specimen, Illumination (epi / HILO / TIRF: the laser spot in the back\n# focal plane), BfpPosition (the same as a field),\n# and the 561 and 640 nm laser powers (one property each: Studio shows an editable field).\n\n# Reset\nProperty,Core,Initialize,0\n\n# Devices\nDevice,Hub,inSiliScope,inSiliScope\nDevice,Camera,inSiliScope,Camera\nDevice,XYStage,inSiliScope,XYStage\nDevice,ZStage,inSiliScope,ZStage\nDevice,Objective,inSiliScope,Objective\nDevice,EmissionPath,inSiliScope,EmissionPath\nDevice,FilterCube,inSiliScope,FilterCube\nDevice,ExcitationFilter,inSiliScope,ExcitationFilter\nDevice,Dichroic,inSiliScope,Dichroic\nDevice,EmissionFilter,inSiliScope,EmissionFilter\nDevice,Lasers,inSiliScope,Lasers\nDevice,TransmittedLamp,inSiliScope,TransmittedLamp\nDevice,SampleHolder,inSiliScope,SampleHolder\nDevice,CellField,inSiliScope,CellField\nDevice,Nanorulers,inSiliScope,Nanorulers\nDevice,Fiducials,inSiliScope,Fiducials\nDevice,FluorescentSlide,inSiliScope,FluorescentSlide\nDevice,TestTarget,inSiliScope,TestTarget\nDevice,Fluorophores,inSiliScope,Fluorophores\nDevice,Renderer,inSiliScope,Renderer\nDevice,Multi Shutter,Utilities,Multi Shutter\n\n# Pre-init settings for devices\nProperty,Hub,Detail,Expert\nProperty,Hub,RandomSeed,42\n\n# Hub (parent) references\nParent,Camera,Hub\nParent,XYStage,Hub\nParent,ZStage,Hub\nParent,Objective,Hub\nParent,EmissionPath,Hub\nParent,FilterCube,Hub\nParent,ExcitationFilter,Hub\nParent,Dichroic,Hub\nParent,EmissionFilter,Hub\nParent,Lasers,Hub\nParent,TransmittedLamp,Hub\nParent,SampleHolder,Hub\nParent,CellField,Hub\nParent,Nanorulers,Hub\nParent,Fiducials,Hub\nParent,FluorescentSlide,Hub\nParent,TestTarget,Hub\nParent,Fluorophores,Hub\nParent,Renderer,Hub\n\n# Initialize\nProperty,Core,Initialize,1\n\n# Focus directions (+Z moves the focal plane up through the sample)\nFocusDirection,ZStage,1\n\n# Roles\nProperty,Core,Camera,Camera\nProperty,Core,Shutter,Lasers\nProperty,Core,Focus,ZStage\nProperty,Core,XYStage,XYStage\nProperty,Core,AutoShutter,1\n\n# Configuration presets\n# Group: System\n# Preset: Startup\nConfigGroup,System,Startup,Core,ChannelGroup,Channel\nConfigGroup,System,Startup,Multi Shutter,Physical Shutter 1,Lasers\nConfigGroup,System,Startup,Multi Shutter,Physical Shutter 2,TransmittedLamp\nConfigGroup,System,Startup,CellField,Microtubules_Mode,DNA-PAINT\nConfigGroup,System,Startup,CellField,Microtubules_Label,Typical\nConfigGroup,System,Startup,CellField,NuclearPores_Mode,DNA-PAINT\nConfigGroup,System,Startup,CellField,NuclearPores_Label,Typical\nConfigGroup,System,Startup,Nanorulers,Docking_Mode,DNA-PAINT\nConfigGroup,System,Startup,Nanorulers,Docking_Label,Typical\nConfigGroup,System,Startup,Lasers,State,0\nConfigGroup,System,Startup,TransmittedLamp,State,0\nConfigGroup,System,Startup,Core,Shutter,Lasers\nConfigGroup,System,Startup,Objective,Label,100x/1.40 Oil\nConfigGroup,System,Startup,Objective,ZernikePreset,MixedRealisticObjective\nConfigGroup,System,Startup,Camera,CameraPreset,Kinetix22\nConfigGroup,System,Startup,EmissionPath,EmissionMagnification,0.6670\nConfigGroup,System,Startup,Renderer,Quality,Realistic\nConfigGroup,System,Startup,SampleHolder,DriftPreset,Off\nConfigGroup,System,Startup,SampleHolder,Label,CellField\n\n\n# Group: Channel\n# Preset: AF647 dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,Microtubules_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,CellField,NuclearPores_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,Nanorulers,Docking_Mode,dSTORM\nConfigGroup,Channel,AF647 dSTORM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,AF647 dSTORM,Lasers,Pattern,Off\nConfigGroup,Channel,AF647 dSTORM,Lasers,State,0\nConfigGroup,Channel,AF647 dSTORM,TransmittedLamp,State,0\nConfigGroup,Channel,AF647 dSTORM,Core,Shutter,Lasers\n\n# Preset: mEos3.2 PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,Microtubules_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,CellField,NuclearPores_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,Nanorulers,Docking_Mode,PALM\nConfigGroup,Channel,mEos3.2 PALM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEos3.2 PALM,Lasers,Pattern,Off\nConfigGroup,Channel,mEos3.2 PALM,Lasers,State,0\nConfigGroup,Channel,mEos3.2 PALM,TransmittedLamp,State,0\nConfigGroup,Channel,mEos3.2 PALM,Core,Shutter,Lasers\n\n# Preset: ATTO655 DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,Microtubules_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,NuclearPores_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,Nanorulers,Docking_Mode,DNA-PAINT\nConfigGroup,Channel,ATTO655 DNA-PAINT,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,ATTO655 DNA-PAINT,Lasers,Pattern,Off\nConfigGroup,Channel,ATTO655 DNA-PAINT,Lasers,State,0\nConfigGroup,Channel,ATTO655 DNA-PAINT,TransmittedLamp,State,0\nConfigGroup,Channel,ATTO655 DNA-PAINT,Core,Shutter,Lasers\n\n# Preset: mEGFP WideField\nConfigGroup,Channel,mEGFP WideField,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEGFP WideField,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEGFP WideField,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,mEGFP WideField,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEGFP WideField,Lasers,Pattern,Off\nConfigGroup,Channel,mEGFP WideField,Lasers,State,0\nConfigGroup,Channel,mEGFP WideField,TransmittedLamp,State,0\nConfigGroup,Channel,mEGFP WideField,Core,Shutter,Lasers\n\n# Preset: SIM\nConfigGroup,Channel,SIM,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,SIM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,SIM,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,SIM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,SIM,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,SIM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,SIM,Lasers,Pattern,SIM2D\nConfigGroup,Channel,SIM,Lasers,BfpPosition,0.7500\nConfigGroup,Channel,SIM,EmissionPath,EmissionMagnification,1.3000\nConfigGroup,Channel,SIM,Camera,Exposure,100.0000\nConfigGroup,Channel,SIM,Lasers,State,0\nConfigGroup,Channel,SIM,TransmittedLamp,State,0\nConfigGroup,Channel,SIM,Core,Shutter,Lasers\n\n# Preset: CSLM\nConfigGroup,Channel,CSLM,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,CSLM,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,CSLM,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,CSLM,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,CSLM,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,CSLM,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,CSLM,Lasers,Pattern,CSLM\nConfigGroup,Channel,CSLM,Lasers,ScanFieldUm,25.0000\nConfigGroup,Channel,CSLM,EmissionPath,PinholeAU,1.0000\nConfigGroup,Channel,CSLM,Camera,Exposure,127.5000\nConfigGroup,Channel,CSLM,Lasers,State,0\nConfigGroup,Channel,CSLM,TransmittedLamp,State,0\nConfigGroup,Channel,CSLM,Core,Shutter,Lasers\n\n# Preset: BrightField\nConfigGroup,Channel,BrightField,Lasers,Pattern,Off\nConfigGroup,Channel,BrightField,Lasers,State,0\nConfigGroup,Channel,BrightField,TransmittedLamp,State,0\nConfigGroup,Channel,BrightField,Core,Shutter,TransmittedLamp\n\n# Preset: mEGFP WideField + BrightField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,Microtubules_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,Microtubules_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,NuclearPores_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,CellField,NuclearPores_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,Nanorulers,Docking_Mode,WideField\nConfigGroup,Channel,mEGFP WideField + BrightField,Nanorulers,Docking_Label,Typical\nConfigGroup,Channel,mEGFP WideField + BrightField,Lasers,Pattern,Off\nConfigGroup,Channel,mEGFP WideField + BrightField,Lasers,State,0\nConfigGroup,Channel,mEGFP WideField + BrightField,TransmittedLamp,State,0\nConfigGroup,Channel,mEGFP WideField + BrightField,Core,Shutter,Multi Shutter\n\n\n# Group: Objective\n# Preset: 100x NA 1.40 Oil\nConfigGroup,Objective,100x NA 1.40 Oil,Objective,Label,100x/1.40 Oil\n\n# Preset: 100x NA 1.49 Oil TIRF\nConfigGroup,Objective,100x NA 1.49 Oil TIRF,Objective,Label,100x/1.49 Oil TIRF\n\n# Preset: 60x NA 1.42 Oil\nConfigGroup,Objective,60x NA 1.42 Oil,Objective,Label,60x/1.42 Oil\n\n# Preset: 60x NA 1.20 Water\nConfigGroup,Objective,60x NA 1.20 Water,Objective,Label,60x/1.20 Water\n\n\n# Group: Aberrations\n# Preset: AstigmatismModerate\nConfigGroup,Aberrations,AstigmatismModerate,Objective,ZernikePreset,AstigmatismModerate\n\n# Preset: AstigmatismStrong\nConfigGroup,Aberrations,AstigmatismStrong,Objective,ZernikePreset,AstigmatismStrong\n\n# Preset: AstigmatismWeak\nConfigGroup,Aberrations,AstigmatismWeak,Objective,ZernikePreset,AstigmatismWeak\n\n# Preset: ComaStrong\nConfigGroup,Aberrations,ComaStrong,Objective,ZernikePreset,ComaStrong\n\n# Preset: ComaWeak\nConfigGroup,Aberrations,ComaWeak,Objective,ZernikePreset,ComaWeak\n\n# Preset: ExtendedRange\nConfigGroup,Aberrations,ExtendedRange,Objective,ZernikePreset,ExtendedRange\n\n# Preset: ExtendedRangeStrong\nConfigGroup,Aberrations,ExtendedRangeStrong,Objective,ZernikePreset,ExtendedRangeStrong\n\n# Preset: MixedRealisticObjective\nConfigGroup,Aberrations,MixedRealisticObjective,Objective,ZernikePreset,MixedRealisticObjective\n\n# Preset: None\nConfigGroup,Aberrations,None,Objective,ZernikePreset,None\n\n# Preset: SaddlePoint\nConfigGroup,Aberrations,SaddlePoint,Objective,ZernikePreset,SaddlePoint\n\n# Preset: SphericalStrong\nConfigGroup,Aberrations,SphericalStrong,Objective,ZernikePreset,SphericalStrong\n\n# Preset: SphericalWeak\nConfigGroup,Aberrations,SphericalWeak,Objective,ZernikePreset,SphericalWeak\n\n# Preset: TrefoilModerate\nConfigGroup,Aberrations,TrefoilModerate,Objective,ZernikePreset,TrefoilModerate\n\n\n# Group: Camera\n# Preset: Kinetix22\nConfigGroup,Camera,Kinetix22,Camera,CameraPreset,Kinetix22\nConfigGroup,Camera,Kinetix22,EmissionPath,EmissionMagnification,0.6670\n\n# Preset: iXonUltra897\nConfigGroup,Camera,iXonUltra897,Camera,CameraPreset,iXonUltra897\nConfigGroup,Camera,iXonUltra897,EmissionPath,EmissionMagnification,1.6000\n\n\n# Group: Quality\n# Preset: Fast\nConfigGroup,Quality,Fast,Renderer,Quality,Fast\n\n# Preset: Realistic\nConfigGroup,Quality,Realistic,Renderer,Quality,Realistic\n\n# Preset: Exhaustive\nConfigGroup,Quality,Exhaustive,Renderer,Quality,Exhaustive\n\n\n# Group: Drift\n# Preset: Extreme\nConfigGroup,Drift,Extreme,SampleHolder,DriftPreset,Extreme\n\n# Preset: High\nConfigGroup,Drift,High,SampleHolder,DriftPreset,High\n\n# Preset: Low\nConfigGroup,Drift,Low,SampleHolder,DriftPreset,Low\n\n# Preset: Medium\nConfigGroup,Drift,Medium,SampleHolder,DriftPreset,Medium\n\n# Preset: Off\nConfigGroup,Drift,Off,SampleHolder,DriftPreset,Off\n\n\n# Group: Specimen\n# Preset: CellField\nConfigGroup,Specimen,CellField,SampleHolder,Label,CellField\n\n# Preset: Nanorulers\nConfigGroup,Specimen,Nanorulers,SampleHolder,Label,Nanorulers\n\n# Preset: Beads\nConfigGroup,Specimen,Beads,SampleHolder,Label,Beads\n\n# Preset: Slide\nConfigGroup,Specimen,Slide,SampleHolder,Label,Slide\n\n# Preset: TestTarget\nConfigGroup,Specimen,TestTarget,SampleHolder,Label,TestTarget\n\n\n# Group: Illumination\n# Preset: Epi\nConfigGroup,Illumination,Epi,Lasers,BfpPosition,0.0000\n\n# Preset: HILO\nConfigGroup,Illumination,HILO,Lasers,BfpPosition,0.9500\n\n# Preset: TIRF\nConfigGroup,Illumination,TIRF,Lasers,BfpPosition,1.0300\n\n\n# Group: BfpPosition\n# Preset: NewPreset\nConfigGroup,BfpPosition,NewPreset,Lasers,BfpPosition,0.9500\n\n\n# Group: Laser 561 nm (kW/cm2)\n# Preset: NewPreset\nConfigGroup,Laser 561 nm (kW/cm2),NewPreset,Lasers,Laser561KWcm2,1.0000\n\n\n# Group: Laser 640 nm (kW/cm2)\n# Preset: NewPreset\nConfigGroup,Laser 640 nm (kW/cm2),NewPreset,Lasers,Laser640KWcm2,1.0000\n\n\n# PixelSize settings: the sensor pixel / the objective (MM divides by the EmissionPath magnifier)\n# Resolution preset: 100x NA 1.40 Oil Kinetix22\nConfigPixelSize,100x NA 1.40 Oil Kinetix22,Objective,Label,100x/1.40 Oil\nConfigPixelSize,100x NA 1.40 Oil Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,100x NA 1.40 Oil Kinetix22,0.065\nPixelSizeAffine,100x NA 1.40 Oil Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.40 Oil iXonUltra897\nConfigPixelSize,100x NA 1.40 Oil iXonUltra897,Objective,Label,100x/1.40 Oil\nConfigPixelSize,100x NA 1.40 Oil iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,100x NA 1.40 Oil iXonUltra897,0.16\nPixelSizeAffine,100x NA 1.40 Oil iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.49 Oil TIRF Kinetix22\nConfigPixelSize,100x NA 1.49 Oil TIRF Kinetix22,Objective,Label,100x/1.49 Oil TIRF\nConfigPixelSize,100x NA 1.49 Oil TIRF Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,100x NA 1.49 Oil TIRF Kinetix22,0.065\nPixelSizeAffine,100x NA 1.49 Oil TIRF Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 100x NA 1.49 Oil TIRF iXonUltra897\nConfigPixelSize,100x NA 1.49 Oil TIRF iXonUltra897,Objective,Label,100x/1.49 Oil TIRF\nConfigPixelSize,100x NA 1.49 Oil TIRF iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,100x NA 1.49 Oil TIRF iXonUltra897,0.16\nPixelSizeAffine,100x NA 1.49 Oil TIRF iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.42 Oil Kinetix22\nConfigPixelSize,60x NA 1.42 Oil Kinetix22,Objective,Label,60x/1.42 Oil\nConfigPixelSize,60x NA 1.42 Oil Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,60x NA 1.42 Oil Kinetix22,0.108333333333\nPixelSizeAffine,60x NA 1.42 Oil Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.42 Oil iXonUltra897\nConfigPixelSize,60x NA 1.42 Oil iXonUltra897,Objective,Label,60x/1.42 Oil\nConfigPixelSize,60x NA 1.42 Oil iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,60x NA 1.42 Oil iXonUltra897,0.266666666667\nPixelSizeAffine,60x NA 1.42 Oil iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.20 Water Kinetix22\nConfigPixelSize,60x NA 1.20 Water Kinetix22,Objective,Label,60x/1.20 Water\nConfigPixelSize,60x NA 1.20 Water Kinetix22,Camera,CameraPreset,Kinetix22\nPixelSize_um,60x NA 1.20 Water Kinetix22,0.108333333333\nPixelSizeAffine,60x NA 1.20 Water Kinetix22,1.0,0.0,0.0,0.0,1.0,0.0\n\n# Resolution preset: 60x NA 1.20 Water iXonUltra897\nConfigPixelSize,60x NA 1.20 Water iXonUltra897,Objective,Label,60x/1.20 Water\nConfigPixelSize,60x NA 1.20 Water iXonUltra897,Camera,CameraPreset,iXonUltra897\nPixelSize_um,60x NA 1.20 Water iXonUltra897,0.266666666667\nPixelSizeAffine,60x NA 1.20 Water iXonUltra897,1.0,0.0,0.0,0.0,1.0,0.0\n\n"
 };
