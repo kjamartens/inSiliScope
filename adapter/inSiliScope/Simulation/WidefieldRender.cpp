@@ -1844,7 +1844,9 @@ bool WidefieldScene::ChannelImageStep(const Channel& c, const FocusPlan& plan, C
          if (budget == 0)
             break;
          const size_t q0 = job.q;
-         const size_t q1 = std::min({ all.size(), q0 + (stream ? kStreamBatch : all.size()), q0 + budget });
+         // (budget >= what is left: no q0 + budget, which wraps for "all" once planes are done)
+         const size_t q1 = std::min({ all.size(), q0 + (stream ? kStreamBatch : all.size()),
+                                      budget >= all.size() - q0 ? all.size() : q0 + budget });
          budget -= q1 - q0;
          job.q = q1;
          std::vector<const FocusPlan::Dep*> deps;
@@ -2512,6 +2514,8 @@ bool WidefieldScene::BleachCoefficients(const std::vector<float>& wb, std::vecto
       if (!(r > 0.0))
          return false;
       a = ChebExp(-std::log(r) * doseMax_ / RateOf(iRef), static_cast<unsigned>(bleach_.size()));
+      for (size_t j = coefTerms_; j < a.size(); ++j)
+         a[j] = 0.0;   // (a basis still being made: its first terms, checked below like the whole one)
    }
    float wMax = 0.0f;
    for (float v : wb)
@@ -2832,7 +2836,74 @@ void WidefieldScene::RenderFrameProgressive(const std::vector<float>& wb, std::v
    }
    std::vector<double> a;
    bool held = BleachCoefficients(wb, a);
-   if (successorOnly_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
+   if (successorOnly_ && stepBasis_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
+   {
+      // A plain scene after a step (2026-11-30, the user's choice: the whole basis in the frame after a step was
+      // ~0.6-0.9 s in the viewer): a basis anchored here, its first image this frame's; the frames after it from the
+      // images made so far while those hold the weights to the basis' tolerance (the first terms of the same
+      // expansion: right after the anchor two do), another whole image where they do not, and
+      // kStepPlanesPerFrame planes of the rest per frame. The frames are within that tolerance of the whole basis',
+      // not bit for bit, and depend on how many frames were drawn since the step.
+      lastFast_ = false;
+      auto partial = [&]() {
+         if (!pending_.active || !pending_.b.cheb || pending_.prepared || pending_.made == 0)
+            return false;
+         SwapBasis(pending_.b);
+         coefTerms_ = pending_.made;
+         const bool ok = BleachCoefficients(wb, a);
+         coefTerms_ = ~size_t(0);
+         SwapBasis(pending_.b);
+         return ok;
+      };
+      // (whether the pending basis, were it whole, holds these weights: its weights say, the images are not read)
+      auto whole = [&]() {
+         if (!pending_.active || !pending_.b.cheb || pending_.prepared)
+            return false;
+         std::vector<double> all;
+         SwapBasis(pending_.b);
+         const bool ok = BleachCoefficients(wb, all);
+         SwapBasis(pending_.b);
+         return ok;
+      };
+      if (!whole())
+      {
+         // (none, or one anchored elsewhere or under other weights: a new one here)
+         StartPending(wb);
+         if (!pending_.b.cheb)
+         {
+            pending_ = Pending();
+            RenderFrame(wb, cam);   // (dose groups need all their images)
+            return;
+         }
+      }
+      // (kRest: the rest of an image begun a few planes at a time; not the default "all", whose sum with the planes
+      // done overflows in ChannelImageStep)
+      constexpr size_t kRest = size_t(1) << 30;
+      if (pending_.made == 0)
+         MakePendingImage(kRest);
+      bool ok = partial();
+      while (!ok && pending_.made < pending_.b.bleach.size())
+      {
+         MakePendingImage(kRest);
+         ok = partial();
+      }
+      if (ok && pending_.made < pending_.b.bleach.size())
+      {
+         std::swap(images_.bleach, pending_.b.images);
+         images_.Render(a, cam);
+         std::swap(images_.bleach, pending_.b.images);
+         MakePendingImage(kStepPlanesPerFrame);
+         return;
+      }
+      if (!ok)
+      {
+         pending_ = Pending();
+         RenderFrame(wb, cam);
+         return;
+      }
+      // (all made: adopted below)
+   }
+   else if (successorOnly_ && !held && !(pending_.active && pending_.made == pending_.b.bleach.size()))
    {
       // (A plain scene: the basis ended before its successor was made, or another pose or weights: RenderFrame's new
       // basis at once, the partial successor dropped. Made an image per frame instead, as a stepping pattern's state

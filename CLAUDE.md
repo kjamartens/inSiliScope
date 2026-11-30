@@ -107,6 +107,13 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
     `World::PersistentCover` ends a block's builds on its own bin modulo L (blocks extend in different seconds).
     `Excitation::At` / `AtBall` / `DcAtBall` keep their envelope vector per thread: **no vector made per call inside a
     ParallelFor body** -- the threaded WASM module has one allocator lock (a SIM frame took 88-108 ms for 18-25).
+  - **The bleach basis after a step, over several frames (the user's choice, 2026-11-30):** a plain live WideField scene
+    after another pose / focus / weights anchors a basis there (its first image the frame's), renders the next frames
+    from the images made so far while those hold the weights to the basis' tolerance (`coefTerms_`), and makes
+    `kStepPlanesPerFrame` planes of the rest per frame (`WidefieldScene::RenderFrameProgressive`, `SetStepBasis`): the
+    viewer's worst frame after a focus step 781-865 -> 133-180 ms. Live frames then depend on the frames drawn since
+    the step (within 1e-5 of the weights); `fresh-basis` movies, Records and the goldens do not. `ChannelImageStep`'s
+    budget sum is guarded: never pass "all" to finish an image begun in parts without it.
   - **Threaded viewer module:** a frame's blinks splat in row bands on its threads (`cores` in
     `FluorescenceMovie::Render`); live's default threads = all but four logical cores, at least half less one, at most
     8 (`iscCoi.nThreads`, `?threads=N`). To see where a threaded frame's time goes: a one-off build of

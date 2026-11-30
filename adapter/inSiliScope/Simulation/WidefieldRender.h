@@ -514,6 +514,10 @@ public:
    unsigned long long BasisSerial() const { return basisSerial_; }
    // True (and a) if wb is in the anchored basis: wb = sum_j a_j phi_j.
    bool BleachCoefficients(const std::vector<float>& wb, std::vector<double>& a) const;
+   // ... with a Chebyshev basis' first coefTerms_ terms alone (the rest 0), held to the same tolerance: a basis still
+   // being made.
+   mutable size_t coefTerms_ = ~size_t(0);
+   bool stepBasis_ = true;
    // The weight entries (SetWeightMap's, per band) some dye cell of the slab reads: its tile and, interpolated, the four
    // nodes around it, in its plane's band (a population whose weights cost per entry computes these alone; the others
    // stay 0). Empty without a weight map.
@@ -554,6 +558,8 @@ public:
    // longer holds: a new one at once) and only makes the successor ahead, kPendingPlanesPerFrame planes a frame while
    // the basis holds (past kPrebuildAt of its span), its spectra kept: no ~100-170 ms frame where a basis ends.
    void SetSuccessorOnly(bool on) { successorOnly_ = on; }
+   // (the basis after a step over several frames, kStepPlanesPerFrame below; false: whole in the next frame)
+   void SetStepBasis(bool on) { stepBasis_ = on; }
    // How closely a Chebyshev bleach basis holds its frames, as a fraction of the weights (the terms dropped sum to
    // at most this; a frame is taken from the basis when every weight is within twice it): kBasisTolerance 1e-6 by
    // default (then the check is the 1e-5 of before, bit for bit). A live stepping pattern's states take 1e-4
@@ -719,6 +725,11 @@ private:
    void ChannelImageFinish(ChannelJob& job, std::vector<float>& img, std::vector<cfloat>* keep) const;
    // A live basis' planes made per frame while it is held (MakePendingImage's budget, not under a windowed state).
    static constexpr size_t kPendingPlanesPerFrame = 8;
+   // A plain live scene's basis after a step (another pose, focus or weights), made over several frames (2026-11-30,
+   // the user's choice): kStepPlanesPerFrame planes a frame, the frames meanwhile from the images made so far
+   // (RenderFrameProgressive). SetStepBasis(false): the whole basis in the frame after the step, as before (a host
+   // whose frames must not depend on the frames rendered before them: `fresh-basis`, a replay check).
+   static constexpr size_t kStepPlanesPerFrame = 24;
    // The next maxPlanes planes ChannelImageStep would add for c into the spectrum cache (FillSpectra), so a step of a
    // scene that keeps its spectra (not Streaming) finds them all.
    void FillStepSpectra(const Channel& c, const FocusPlan& plan, const ChannelJob& job, size_t maxPlanes);
