@@ -925,9 +925,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=7446a1848d28"></script>
+<script src="insiliscope_module.js?v=c5d1dc64f815"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=4641e9793ac5"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=cdb08ca99cbc"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -4154,7 +4154,7 @@ function drawXZ(vis, p, F) {
 // where the strokes would land. A cell wider than two views (zoomed in) keeps a window of itself around the view.
 // At most XZ_BM_CELL_PX per bitmap (a larger one is stroked as before) and XZ_BM_ALL_PX in all (the least recently
 // used go).
-const XZ_BM_CELL_PX = 4e6, XZ_BM_ALL_PX = 24e6, XZ_BM_ZOOM = 2.5, XZ_MOVE_Y_UM = 3;
+const XZ_BM_CELL_PX = 4e6, XZ_BM_ALL_PX = 24e6, XZ_BM_ZOOM = 2.5, XZ_MOVE_Y_UM = 3, XZ_FLAT_PX = 4;
 const xzBitmaps = new Map();   // 'x,y|tag' -> { key, cv, used, mts, npcs, nuc }
 let xzBitmapFrame = 0;
 const xzBitmapStats = self.iscXzBitmapStats = { hit: 0, miss: 0, direct: 0, why: '' };   // (for the draw bench)
@@ -4221,6 +4221,25 @@ function drawXZWith(vis, p, F, cam) {
   cellsPass(zc, '', 1);
   xzBitmapTrim();
   function cellsPass(zc, tagp, dim) {
+  // Zoomed far out (the tallest cell under XZ_FLAT_PX on screen) the side views are a few pixels of strokes each: the
+  // cells drawn as bars instead, each its bounding width by its height in the cell body's colour at mid height, one
+  // fill per colour (2026-11-30: ~750 cells' bitmaps took ~150 ms a frame at 0.3 px/um).
+  let hMax = 0;
+  for (const cf of order) hMax = Math.max(hMax, cf.cell.height);
+  if (hMax * S < XZ_FLAT_PX * dpr) {
+    const kCyto = K['cyto.surface'], kOut = K['cyto.outline'], fills = new Map();
+    for (const cf of order) {
+      if (!on(kCyto, cf) && !on(kOut, cf)) continue;
+      const c = cf.cell, a = Math.min(1, cf.alpha * dim * 2.5);
+      const css = slotCss(F, kCyto * IV, a, null) || depthColor(c.height / 2, 0, c.height, Math.min(1, Z.st[4 * kCyto * IV + 3] * 2.5 * cf.alpha * dim));
+      let path = fills.get(css);
+      if (!path) fills.set(css, path = new Path2D());
+      const u = cam.u(c.x, c.y), r = c.rOuter;
+      path.rect(X(u - r), Y(c.height), 2 * r * S, c.height * S);
+    }
+    for (const [css, path] of fills) { g.fillStyle = css; g.fill(path); }
+    return;
+  }
   for (const cf0 of order) {
     const cf = dim === 1 ? cf0 : Object.assign({}, cf0, { alpha: cf0.alpha * dim });
     const { cell: c, asset } = cf, t = cellXform(c);
@@ -5941,7 +5960,13 @@ function pumpAssets() {
     if ((a && a.sig === v.sig && assetHas(a, mt, lamin)) || assetInflight.get(key) === v.sig) return;
     cand.push({ key, cell, mt, lamin, rank: (v.detail.has(key) ? 0 : inView ? 1e6 : 2e6) + Math.hypot(cell.cx - mx, cell.cy - my) });
   };
-  for (let cx = v.cx0 - px; cx <= v.cx1 + px; cx++) for (let cy = v.cy0 - py; cy <= v.cy1 + py; cy++) {
+  // the map's cells in the window (walked as the map when that is shorter than the window: zoomed far out the window
+  // has millions of chunk positions, a sample without cells none -- that walk took ~0.5 s a frame)
+  const inWin = (cx, cy) => cx >= v.cx0 - px && cx <= v.cx1 + px && cy >= v.cy0 - py && cy <= v.cy1 + py;
+  if (v.map.size < (w + 2 * px) * (h + 2 * py)) {
+    for (const [key, cell] of v.map) if (inWin(cell.cx, cell.cy))
+      want(key, cell, cell.cx >= v.cx0 && cell.cx <= v.cx1 && cell.cy >= v.cy0 && cell.cy <= v.cy1);
+  } else for (let cx = v.cx0 - px; cx <= v.cx1 + px; cx++) for (let cy = v.cy0 - py; cy <= v.cy1 + py; cy++) {
     const key = cx + ',' + cy, cell = v.map.get(key);
     if (cell) want(key, cell, cx >= v.cx0 && cx <= v.cx1 && cy >= v.cy0 && cy <= v.cy1);
   }
