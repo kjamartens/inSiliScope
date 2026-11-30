@@ -78,15 +78,15 @@ load_scope(core, detail="Basic", devices=[d for d in ALL_DEVICES if d not in WHE
 basic = own_props([d for d in ALL_DEVICES if d not in WHEELS])
 assert not set(WHEELS) & set(core.getInstalledDevices("Hub")), "Basic: the hub should not offer the Advanced filter wheels"
 assert basic < expert, "Basic should show a subset of Expert"
-assert len(basic) <= 38, f"Basic shows {len(basic)} properties (cap 38): {sorted(basic)}"
+assert len(basic) <= 40, f"Basic shows {len(basic)} properties (cap 40): {sorted(basic)}"
 for must in (("Camera", "CameraPreset"), ("Lasers", "Laser640KWcm2"), ("Lasers", "Preset"), ("Lasers", "BfpPosition"), ("Lasers", "Pattern"),
              ("CellField", "Microtubules_Label"),
              ("CellField", "Microtubules_Mode"), ("CellField", "NuclearPores_Label"), ("CellField", "NuclearPores_Mode"),
              ("EmissionPath", "EmissionMagnification"),
-             ("Renderer", "Quality"), ("TransmittedLamp", "IntensityPhotonsPerPxPerSec"), ("TestTarget", "Polarity")):
+             ("Renderer", "Quality"), ("TransmittedLamp", "IntensityPhotonsPerPxPerSec"), ("TestTarget", "Polarity"), ("TestTarget", "Chrome_Label"), ("TestTarget", "Chrome_Mode")):
     assert must in basic, f"{must} should be Basic"
 for hidden in (("Objective", "NA"), ("Renderer", "PsfOversampling"), ("Camera", "GainElectronsPerADU"),
-               ("CellField", "NuclearLamina_Label"), ("TestTarget", "Chrome_Label")):   # (a target off by default: Advanced)
+               ("CellField", "NuclearLamina_Label")):   # (a target off by default beside one on: Advanced)
     assert hidden not in basic and hidden in expert, f"{hidden} should be above Basic"
 print(f"Tiers OK: Basic shows {len(basic)} properties, Expert {len(expert)}")
 fresh()

@@ -326,6 +326,17 @@ struct Builder {
       s.r = r;
       surfs.push_back(s);
    }
+   void FlatRing(double cx, double cy, double z, double r, double w)
+   {
+      TtSurf s;
+      s.kind = TT_RING;
+      s.cx = cx;
+      s.cy = cy;
+      s.cz = z;
+      s.r = r;
+      s.w = w;
+      surfs.push_back(s);
+   }
    void WedgePlane(double x0, double x1, double y0, double y1, double z0, double z1)
    {
       TtSurf s;
@@ -403,7 +414,10 @@ void Build(Builder& B, bool negative, Places& P, double& ox, double& oy)
    UsafGroup(B, 5, 10.15 * MM, 5.35 * MM);
    UsafGroup(B, 6, 10.15 * MM, 6.05 * MM);
    UsafGroup(B, 7, 10.15 * MM, 6.42 * MM, &c7x, &c7y);
-   B.Text("USAF 1951 GROUPS 2-7", 9.0 * MM, 7.45 * MM, 0.15 * MM);
+   // groups 8 and 9 to the right of group 7, their tops level with its (bars of 1.95 .. 0.28 um)
+   UsafGroup(B, 8, 10.15 * MM + 60, 6.42 * MM);
+   UsafGroup(B, 9, 10.15 * MM + 100, 6.42 * MM);
+   B.Text("USAF 1951 GROUPS 2-9", 9.0 * MM, 7.45 * MM, 0.15 * MM);
    ox = c7x;
    oy = c7y;
    P.Add("usaf7", c7x, c7y);
@@ -454,10 +468,28 @@ void Build(Builder& B, bool negative, Places& P, double& ox, double& oy)
    for (int b = 0; b < 9; b++) {
       const double y0 = (2.6 + 0.995 * b) * MM;
       B.Frame(0.65 * MM, y0, 3.85 * MM, y0 + 0.95 * MM, 10);
-      const double cx = 2.25 * MM, cy = y0 + 0.40 * MM;
-      B.Frame(cx - 300, cy - 220, cx + 300, cy + 220, 4);
-      B.Text(blockNames[b], cx, y0 + 0.80 * MM, 0.09 * MM);
-      P.Add(placeNames[b], cx, cy);
+      const double cy0 = y0 + 0.40 * MM;
+      B.Text(blockNames[b], 2.25 * MM, y0 + 0.80 * MM, 0.09 * MM);
+      P.Add(placeNames[b], 2.25 * MM, cy0);
+      // Five copies of the block's targets across it, 0.62 mm apart, each an inner frame holding a grid of the
+      // targets (2026-11-30: the test zone filled out; the place is the middle copy's middle target). The grids per
+      // block: offsets from the inner frame's centre, um (every grid has its middle at 0).
+      static const std::vector<double> gx[9] = {
+         { 0 }, { 0 }, { 0 }, { -240, -180, -120, -60, 0, 60, 120, 180, 240 }, { -140, 0, 140 }, { -140, 0, 140 },
+         { -140, 0, 140 }, { -140, 0, 140 }, { -240, -180, -120, -60, 0, 60, 120, 180, 240 } };
+      static const std::vector<double> gy[9] = {
+         { -160, -80, 0, 80, 160 }, { -180, -120, -60, 0, 60, 120, 180 }, { -180, -135, -90, -45, 0, 45, 90, 135, 180 },
+         { -180, -135, -90, -45, 0, 45, 90, 135, 180 }, { -140, 0, 140 }, { -140, 0, 140 }, { 0 },
+         { -140, 0, 140 }, { -180, -135, -90, -45, 0, 45, 90, 135, 180 } };
+      for (int copy = -2; copy <= 2; copy++) {
+      const double fx = 2.25 * MM + 620 * copy;
+      B.Frame(fx - 300, cy0 - 220, fx + 300, cy0 + 220, 4);
+      for (const double ox : gx[b])
+      for (const double oy : gy[b]) {
+      const double cx = fx + ox, cy = cy0 + oy;
+      // (the labels only on the grid's middle copy, but the gratings' pitches and the spheres' sizes in every row: a
+      // character is a dozen stroke polygons, and every label repeated took the target to 290 000 polygons)
+      const bool middle = ox == 0 && oy == 0;
       switch (b) {
       case 0: {   // hollow spheres, 5 nm shells (the shell is the TT_COVER units' surface), 3 copies, on the glass
          const double d[10] = { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10 };
@@ -483,7 +515,7 @@ void Build(Builder& B, bool negative, Places& P, double& ox, double& oy)
             }
             B.Text(std::to_string(pitch[i]), x, cy + 20, lh);
          }
-         B.Text("PITCH (nm)", cx, cy - 22, 3);
+         if (middle) B.Text("PITCH (nm)", cx, cy - 22, 3);
          break;
       }
       case 2: {   // Argo-SIM v2 3D crossing stairs (argolight2024; sizes are estimates): 2 x 11 hollow tubes
@@ -508,38 +540,43 @@ void Build(Builder& B, bool negative, Places& P, double& ox, double& oy)
             B.Rect(cx - 16.5, y - 0.35, cx - 1.5, y + 0.35, (k + 1) / 16.0f);
             B.Rect(cx + 1.5, y - 0.35, cx + 16.5, y + 0.35, (16 - k) / 16.0f);
          }
-         B.Text("1", cx - 19, cy - 15, lh, 1);
-         B.Text("16", cx - 19, cy + 15, lh, 1);
-         B.Text("16", cx + 19, cy - 15, lh, -1);
-         B.Text("1", cx + 19, cy + 15, lh, -1);
+         if (middle) {
+            B.Text("1", cx - 19, cy - 15, lh, 1);
+            B.Text("16", cx - 19, cy + 15, lh, 1);
+            B.Text("16", cx + 19, cy - 15, lh, -1);
+            B.Text("1", cx + 19, cy + 15, lh, -1);
+         }
          break;
       }
       case 4: {   // Argo-SIM v2 3D matrix of rings: 9 x 9 x 9, 5 um apart (ring 1 um across, 0.1 um wide: estimates)
          for (int k = 0; k < 9; k++)
             for (int j = 0; j < 9; j++)
-               for (int i = 0; i < 9; i++)
-                  B.Ring(cx - 20 + 5 * i, cy - 20 + 5 * j, 0.5, 0.1, 1.0 + 5 * k, false, 24);
-         B.Text("9 x 9 x 9, 5 um PITCH", cx, cy + 28, lh);
+               for (int i = 0; i < 9; i++) B.FlatRing(cx - 20 + 5 * i, cy - 20 + 5 * j, 1.0 + 5 * k, 0.5, 0.1);
+         if (middle) B.Text("9 x 9 x 9, 5 um PITCH", cx, cy + 28, lh);
          break;
       }
       case 5:   // flat field
          B.Rect(cx - 50, cy - 50, cx + 50, cy + 50);
-         B.Text("100 x 100 um", cx, cy + 58, lh);
+         if (middle) B.Text("100 x 100 um", cx, cy + 58, lh);
          break;
       case 6:   // point grid: 20 nm dots, 2 um apart
          for (int j = 0; j <= 50; j++)
             for (int i = 0; i <= 50; i++) B.Disc(cx - 50 + 2 * i, cy - 50 + 2 * j, 0.01);
-         B.Text("20 nm DOTS, 2 um PITCH", cx, cy + 58, lh);
+         if (middle) B.Text("20 nm DOTS, 2 um PITCH", cx, cy + 58, lh);
          break;
       case 7:   // wedge: a plane rising 10 um over 100 um
          B.WedgePlane(cx - 50, cx + 50, cy - 50, cy + 50, 0.1, 10.1);
-         B.Text("0", cx - 50, cy + 56, lh);
-         B.Text("10 um", cx + 50, cy + 56, lh);
+         if (middle) {
+            B.Text("0", cx - 50, cy + 56, lh);
+            B.Text("10 um", cx + 50, cy + 56, lh);
+         }
          break;
       default:   // nanoscale sector star: 36 bars, r 5 um
          for (int k = 0; k < 36; k++) B.Wedge(cx, cy, 0.05, 5, (10.0 * k) * PI / 180, (10.0 * k + 5) * PI / 180);
-         B.Text("r 5 um, 36 BARS", cx, cy + 10, lh);
+         if (middle) B.Text("r 5 um, 36 BARS", cx, cy + 10, lh);
          break;
+      }
+      }
       }
    }
 }
@@ -604,6 +641,10 @@ TestTarget::TestTarget(bool negative) : negative_(negative)
          break;
       case TT_PILLAR:
          s.bx0 = s.cx - s.r; s.bx1 = s.cx + s.r; s.by0 = s.cy - s.r; s.by1 = s.cy + s.r; s.bz0 = s.z0; s.bz1 = s.z1;
+         break;
+      case TT_RING:
+         s.bx0 = s.cx - s.r - s.w / 2; s.bx1 = s.cx + s.r + s.w / 2; s.by0 = s.cy - s.r - s.w / 2; s.by1 = s.cy + s.r + s.w / 2;
+         s.bz0 = s.bz1 = s.cz;
          break;
       default:
          s.bx0 = s.x0; s.bx1 = s.x1; s.by0 = s.y0; s.by1 = s.y1;
@@ -773,7 +814,7 @@ double TestTarget::Coverage(double x0, double y0, double x1, double y1, double z
    }
 
    // ---- 3D surfaces ----
-   const double h = 0.5 * std::min(dx, dy);
+   const double h = TT_SAMPLE_UM;
    auto cellX = [&](double x) { return (long)std::floor((x - x0) / dx); };
    auto cellY = [&](double y) { return (long)std::floor((y - y0) / dy); };
    for (const TtSurf& s : surfs_) {
@@ -869,6 +910,22 @@ double TestTarget::Coverage(double x0, double y0, double x1, double y1, double z
                addZ(cellX(px), cellY(py), s.z0, s.z1, 2 * PI * s.r / N * (s.z1 - s.z0) * lv * unit);
             else
                add(planeOf(s.z0), cellX(px), cellY(py), 2 * PI * s.r / N * TT_WALL_UM * lv * unit);
+         }
+         break;
+      }
+      case TT_RING: {   // its area along the centre line, at its height (both modes; BF: the covered fraction)
+         const int kk = planeOf(s.cz);
+         if (kk < 0) break;
+         const int N = std::max(12, (int)std::ceil(2 * PI * s.r / h));
+         const double v = 2 * PI * s.r * s.w / N * lv * unit;
+         const double c1 = jsm::cos(2 * PI / N), s1 = jsm::sin(2 * PI / N);
+         double c = 1, sn = 0;
+         for (int n = 0; n < N; n++) {
+            const double px = s.cx + s.r * c, py = s.cy + s.r * sn;
+            const double cn = c * c1 - sn * s1;
+            sn = sn * c1 + c * s1;
+            c = cn;
+            if (px >= x0 && px < x1 && py >= y0 && py < y1) add(kk, cellX(px), cellY(py), v);
          }
          break;
       }
@@ -1005,6 +1062,14 @@ void TestTarget::Sites(double x0, double y0, double x1, double y1, double a, std
                put(s.cx + s.r * jsm::cos(an), s.cy + s.r * jsm::sin(an), s.z0 + (s.z1 - s.z0) * (iz + 0.5) / Nz,
                    (uint32_t)(t * Nz + iz));
             }
+         break;
+      }
+      case TT_RING: {   // along the centre line
+         const int N = std::max(3, (int)std::floor(2 * PI * s.r / a));
+         for (int k = 0; k < N; k++) {
+            const double an = 2 * PI * (k + 0.5) / N;
+            put(s.cx + s.r * jsm::cos(an), s.cy + s.r * jsm::sin(an), s.cz, (uint32_t)k);
+         }
          break;
       }
       default: {

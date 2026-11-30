@@ -21,7 +21,11 @@ CLI's `--specimen TestTarget` (4). It has two settings:
 The slide's world coordinates are in µm, with (0, 0) at the centre of USAF group 7.
 
 - **Test zone**: a framed column on the left, nine framed blocks, each with its name below it. Every item in it is chrome:
-  it is dark in BrightField and it fluoresces.
+  it is dark in BrightField and it fluoresces. Each block holds five copies of its targets side by side, 0.62 mm apart,
+  each in a frame of its own; within a frame the targets repeat in a grid (spheres in 5 rows, gratings in 7, stairs in
+  9, intensity steps and nano stars 9 × 9, ring matrices, flat fields and wedges 3 × 3, point grids 3 in a row). The
+  grid's middle copy carries the labels; the spheres' sizes and the gratings' pitches are written in every row. The
+  block's place (`isc_testtarget_place`) is the middle frame's middle copy.
   1. **Hollow spheres**, 10, 20, 50, 100, 200 and 500 nm, and 1, 2, 5 and 10 µm across. Each is a 5 nm thin shell,
      resting on the glass, three copies of each size, with its size written below.
   2. **Line gratings** with a pitch of 10, 20, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 250, 300, 400, 600 and
@@ -39,7 +43,8 @@ The slide's world coordinates are in µm, with (0, 0) at the centre of USAF grou
   8. **Wedge**, a plane over 100 × 100 µm that rises from the glass to 10 µm.
   9. **Nano sector star**, 36 bars out to a radius of 5 µm.
 - **Grids** of 100, 50 and 10 µm pitch.
-- **USAF 1951** groups 2 to 7, with the group and element numbers.
+- **USAF 1951** groups 2 to 9, with the group and element numbers. Groups 8 and 9 sit to the right of group 7, their
+  tops level with it; group 9 element 6 has bars 0.28 µm wide.
 - **Sector star**: 36 bars, a 10 µm centre circle and circles at radii of 50 to 500 µm.
 - **Concentric circles** at radii of 0.1 to 1 mm, numbered.
 - **Ronchi rulings** of 30 to 150 lp/mm in 13 cells, each 1.2 × 2 mm.
@@ -64,8 +69,8 @@ kW/cm² such an area is at about 91 % of the camera's range. With another exposu
 at another power.
 
 The chrome neither blinks nor bleaches. Its image is computed as a WideField label's is, by the mean-field model:
-every height through the PSF at its own defocus, under the shape of the excitation (the cycle mean of a structured
-pattern).
+every height through the PSF at its own defocus, under the shape of the excitation. Under a structured pattern that
+steps from frame to frame (SIM), each frame takes its pattern state's light: one image per state.
 
 ## Single molecules
 
@@ -79,8 +84,9 @@ concentration is 0.1 nM (*estimate*), which keeps a large chrome area sparse.
 
 ## Limits
 
+- Under the CSLM pinhole the chrome's image is made with the PSF alone, not the pinhole's kernel.
+
 - The chrome ignores sample drift.
-- A structured pattern lights the chrome with its cycle mean, not frame by frame.
 - Positions of the patterns on the real target that are not listed by Thorlabs are taken from the product photo.
 - Lines much thinner than the model's grid (the gratings' 5 nm lines; about 100 nm in BrightField, 50 nm in
   fluorescence) are sampled by their area in each grid cell. A pitch that is not a whole number of cells then shows a

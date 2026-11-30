@@ -57,6 +57,7 @@
 #include <memory>
 #include <map>
 #include <mutex>
+#include <set>
 #include <tuple>
 #include <complex>
 #include <random>
@@ -4638,15 +4639,18 @@ struct ExcitePlaneFactor : WidefieldPlaneFactor
 
 // The test specimen's chrome (specimen 4, its target unlabelled): per TetraSpeck component one mean-field image of the
 // chrome's equivalent dyes (the core's ISC_DENSITY_TT_CHROME), the same every frame: the chrome neither blinks nor
-// bleaches. Its scenes are the movie cache's mean-field slots kTtSlot0 - c.
+// bleaches. Under a pattern that steps (SIM) one image per pattern state the movie's frames take, under the state's
+// light (2026-11-30; it was the cycle mean, every frame alike). Its scenes are the movie cache's mean-field slots
+// kTtSlot0 - (c x kPatternSlots + the state's slot).
 struct TtMovie
 {
    struct Comp
    {
       SlideComponent c;
-      std::vector<float> img;   // detected photons per pixel per frame
+      std::vector<std::vector<float>> imgs;   // per state (states[j]): detected photons per pixel per frame
    };
    std::vector<Comp> comps;
+   std::vector<long> states;                  // -1: one image under the cycle mean (no stepping pattern)
    double sec = 0;
    long dyes = 0;
 };
@@ -5597,18 +5601,27 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
 }
 
 // The test specimen's chrome: per component a scene of the equivalent dyes (persistent, unit dose and collection: camera
-// photons per photon per dye) through the PSF at the component's wavelength, under the excitation's shape (the cycle
-// mean of a pattern), times the component's photons per equivalent dye per frame.
+// photons per photon per dye) through the PSF at the component's wavelength, under the excitation's shape (a stepping
+// pattern: each state's light, one scene per state; else the cycle mean), times the component's photons per equivalent
+// dye per frame.
 bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
 {
    auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    const double um = S.p.pixelSizeNm / 1000.0;
    const auto t0 = TimingClock::now();
    std::unique_ptr<TtMovie> T(new TtMovie());
+   T->states = varies ? PatternStates() : std::vector<long>{ -1 };
+   std::set<int> used;
    for (size_t ci = 0; ci < S.ttComps.size(); ++ci)
    {
-      const SlideComponent& c = S.ttComps[ci];
-      std::unique_ptr<MeanFieldSlot>& slotPtr = cache.meanField[kTtSlot0 - static_cast<int>(ci)];
+   const SlideComponent& c = S.ttComps[ci];
+   TtMovie::Comp C;
+   C.c = c;
+   for (const long stateIdx : T->states)
+   {
+      const int slotKey = kTtSlot0 - (static_cast<int>(ci) * kPatternSlots + (stateIdx < 0 ? 0 : static_cast<int>(stateIdx % kPatternSlots)));
+      used.insert(slotKey);
+      std::unique_ptr<MeanFieldSlot>& slotPtr = cache.meanField[slotKey];
       if (!slotPtr)
          slotPtr.reset(new MeanFieldSlot());
       MeanFieldSlot& slot = *slotPtr;
@@ -5660,11 +5673,12 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       }
       slot.scene.SetAccelerator(nullptr);
       slot.scene.SetDeferImages(false);
+      slot.scene.SetStreamSpectra(stateIdx >= 0);   // (a state's spectra let go after the build, as the labels' states)
       if (shaped)
       {
          auto pf = std::make_shared<ExcitePlaneFactor>();
-         pf->ex = S.excite;
-         pf->cycleMean = true;
+         pf->ex = stateIdx < 0 ? S.excite : ExciteFor(stateIdx);
+         pf->cycleMean = stateIdx < 0;
          pf->shares = c.lineShares;
          pf->pitchUm = um / ws.grid.upscale;
          if (S.window)
@@ -5674,7 +5688,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
             pf->key[kExciteKeyPivot] = 0.0;
          pf->key.push_back(pf->offX);
          pf->key.push_back(pf->offY);
-         pf->key.push_back(-1.0);
+         pf->key.push_back(static_cast<double>(stateIdx));
          pf->key.push_back(pf->pitchUm);
          for (const ExcitationLine& l : c.lineShares)
          {
@@ -5688,19 +5702,24 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
       if (!slot.scene.Update(cache.source, ill, ws, *slot.psf, err))
          return false;
-      TtMovie::Comp C;
-      C.c = c;
-      C.img.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
-      slot.scene.Images().Render({}, C.img);
+      std::vector<float> img(static_cast<size_t>(S.W) * S.H, 0.0f);
+      slot.scene.Images().Render({}, img);
       const float k = static_cast<float>(c.perPxUmSec * S.expSec);
-      for (float& v : C.img)
+      for (float& v : img)
          v *= k;
       T->dyes = std::max(T->dyes, slot.scene.Dyes());
-      T->comps.push_back(std::move(C));
+      C.imgs.push_back(std::move(img));
    }
-   // The slots of components this light path no longer has.
-   for (int ci = static_cast<int>(S.ttComps.size()); ci < 8; ++ci)
-      cache.meanField.erase(kTtSlot0 - ci);
+   T->comps.push_back(std::move(C));
+   }
+   // The slots no component or state of this movie takes (another light path's, a pattern since switched).
+   for (auto it = cache.meanField.begin(); it != cache.meanField.end();)
+   {
+      if (it->first <= kTtSlot0 && it->first > kTtSlot0 - 8 * kPatternSlots && !used.count(it->first))
+         it = cache.meanField.erase(it);
+      else
+         ++it;
+   }
    tt = std::move(T);
    TimingLog("fl.tt-setup", TimingSince(t0));
    return true;
@@ -9061,10 +9080,21 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          if (m.tt)
          {
             const auto ts = TimingClock::now();
+            size_t sj = 0;   // the frame's pattern state's image
+            if (m.tt->states.size() > 1)
+            {
+               const long st = m.StateOf(f);
+               for (size_t j = 0; j < m.tt->states.size(); ++j)
+                  if (m.tt->states[j] == st)
+                     sj = j;
+            }
             auto add = [&](std::vector<float>& to) {
                for (const TtMovie::Comp& C : m.tt->comps)
-                  for (size_t i = 0; i < n && i < C.img.size(); ++i)
-                     to[i] += C.img[i];
+               {
+                  const std::vector<float>& im = C.imgs[std::min(sj, C.imgs.size() - 1)];
+                  for (size_t i = 0; i < n && i < im.size(); ++i)
+                     to[i] += im[i];
+               }
             };
             add(img);
             if (img2)

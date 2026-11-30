@@ -25,6 +25,10 @@ constexpr int TT_COVER_FLUOR = 0;
 constexpr int TT_COVER_BF = 1;
 // Equivalent dyes per um^2 of chrome surface (the unit of TT_COVER_FLUOR; the engine scales its photons per dye).
 constexpr double TT_DYES_PER_UM2 = 1e4;
+// The 3D surfaces' (spheres, tubes, pillars) sample spacing, um: fixed, not the query's cells, so every query sees the
+// same points (a coarse height histogram with points a cell apart missed tiles a sphere's ring only clipped, and the
+// mean field then skipped them: arcs missing from a 10 um sphere, 2026-11-30).
+constexpr double TT_SAMPLE_UM = 0.01;
 // The chrome layer's height (um; 100 nm of chrome on the glass at z = 0: its middle).
 constexpr double TT_LAYER_Z = 0.05;
 // The slide, 18 x 18 mm, in world um (the world origin is the centre of USAF group 7).
@@ -40,14 +44,15 @@ struct TtPoly {
    double bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
 };
 
-enum TtSurfKind { TT_SPHERE = 0, TT_TUBE_X = 1, TT_PILLAR = 2, TT_WEDGE = 3 };
+enum TtSurfKind { TT_SPHERE = 0, TT_TUBE_X = 1, TT_PILLAR = 2, TT_WEDGE = 3, TT_RING = 4 };
 // TT_SPHERE: centre (cx, cy, cz), radius r. TT_TUBE_X: a hollow tube along x, axis (cy, cz), x in [x0, x1], radius r.
 // TT_PILLAR: a hollow vertical tube, axis (cx, cy), z in [z0, z1], radius r. TT_WEDGE: the plane z = z0 + (x - x0)
-// (z1 - z0) / (x1 - x0) over [x0, x1] x [y0, y1].
+// (z1 - z0) / (x1 - x0) over [x0, x1] x [y0, y1]. TT_RING: a flat chrome ring at height cz, centre (cx, cy), radius r
+// (its centre line), width w (the 3D ring matrix: a surface, not polygons, so it repeats cheaply; 2026-11-30).
 struct TtSurf {
    int kind = TT_SPHERE;
    double cx = 0, cy = 0, cz = 0, r = 0;
-   double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+   double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0, w = 0;
    float level = 1.0f;
    double bx0 = 0, by0 = 0, bx1 = 0, by1 = 0, bz0 = 0, bz1 = 0;
 };

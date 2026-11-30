@@ -1393,13 +1393,20 @@ gratings (pitch 10-1000 nm, 10 horizontal above 10 vertical lines each, 5 nm wid
 2 x 16 intensity gradation (the two columns opposite) and 3D ring matrix (`argolight2024`; sizes not given there are
 *estimates* from its images), a flat field, a point grid, a wedge and a nanoscale sector star. Every pattern is
 labelled in chrome in one stroke font (`kGlyphs`). Layout and sizes: `docs/samples/test-target.md`; the world origin
-is the centre of USAF group 7; `isc_testtarget_place` names the places.
+is the centre of USAF group 7; `isc_testtarget_place` names the places. Later the same day (the user's requests): USAF
+groups 8 and 9 beside group 7; every test-zone block five copies of its targets across it (0.62 mm apart), each a grid
+of the targets (the labels on the grid's middle copy, the spheres' sizes and the gratings' pitches in every row: every
+label repeated took the target to 290 000 polygons, ~53 MB in each viewer worker; now ~154 000); the ring matrix's
+rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons each.
 
 - **Geometry** (`core/src/testtarget.*`): analytic and the same in every world (nothing is drawn at random; `ttPolarity`
   and `ttSiteSpacingNm` stay out of `PackingFingerprint`). Flat convex polygons (the chrome layer at z = 0.05 um, 100
   nm thick, and flat rings at their heights) and 3D surfaces (sphere shells, tubes along x, pillars, a tilted plane),
   each with a level (the gradation's). A 50 um bucket index of the items; queries rasterize exactly: a polygon's area
-  in each grid cell (clipped), a surface's area per voxel. `Coverage` sums the layer per cell, caps it at 1 and, in the
+  in each grid cell (clipped), a surface's area per voxel, sampled at a fixed `TT_SAMPLE_UM` (10 nm) whatever the
+  query's cells (it was half a cell: a coarse query, the mean field's height histogram per dye tile, then put a sphere's
+  ring points a cell apart, missed tiles the ring only clipped, and those tiles' planes were skipped: arcs missing from
+  a 10 um sphere at 25 nm planes). `Coverage` sums the layer per cell, caps it at 1 and, in the
   negative (`ttPolarity` 1, R1L1S1N: the user's choice, the fluorescence follows the chrome), takes 1 minus it within
   the slide; the 3D items stay chrome in both.
 - **BrightField** (`BrightfieldRender.cpp`, `kChromeAmplitude` 10^-1.5 = OD 3 in intensity, *estimate*): the chrome's
@@ -1408,8 +1415,9 @@ is the centre of USAF group 7; `isc_testtarget_place` names the places.
   cover-weighted height. The glass is index-matched (no phase).
 - **Fluorescence**: the chrome as equivalent dyes (`TT_DYES_PER_UM2` 1e4 per um^2 of surface x the level;
   `isc_density3d_in_window` bit `ISC_DENSITY_TT_CHROME`), one mean-field `WidefieldScene` per TetraSpeck component (the
-  slide's `Mix`), each at its own density, cached in the movie cache's slots `kTtSlot0 - c`; the excitation's shape (a
-  pattern: its cycle mean) through `ExcitePlaneFactor`. The densities are solved once (`TestTargetDensities`: least
+  slide's `Mix`), each at its own density, cached in the movie cache's slots `kTtSlot0 - (c x kPatternSlots + state)`;
+  the excitation's shape through `ExcitePlaneFactor`: a pattern that steps, one scene per pattern state the movie
+  takes, under that state's light (2026-11-30; it was the cycle mean, every SIM frame alike); else the cycle mean. The densities are solved once (`TestTargetDensities`: least
   squares, kept non-negative by elimination, over the four `Slide-*` presets) so that a large in-focus chrome area
   reaches the camera's full scale ((2^bits - 1 - offset) x gain photons per pixel) at **1.1 kW/cm^2** under each preset
   with its filters, at the default camera, exposure (50 ms) and pixel (100 nm): blue 3.4e4, green 613, orange 520,
@@ -1421,8 +1429,8 @@ is the centre of USAF group 7; `isc_testtarget_place` names the places.
   the 3D items on their surfaces (a Fibonacci sphere, the tubes, pillars and wedge sampled at the spacing). Dyes in 2 um
   tile blocks. DNA-PAINT without imager background (`LabelPhysics::darkImager`; the user's "magically perfect
   conditions"); imager 0.1 nM by default (*estimate*: sparse on a large chrome area).
-- **Not modelled**: drift moves nothing of the chrome's ensemble light; a pattern lights it with its cycle mean; the
-  chrome's reflection and the glass's own fluorescence.
+- **Not modelled**: drift moves nothing of the chrome's ensemble light; under the CSLM pinhole the chrome's kernel is
+  the PSF's, not the pinhole's; the chrome's reflection and the glass's own fluorescence.
 
 ## Large fields of view and the memory estimate (2026-11-18)
 

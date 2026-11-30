@@ -501,10 +501,17 @@ PropDef LabelReadout(int s, const char* suffix, int what, const std::string& hel
 // library.json typicalLabels), every library dye with data in that mode, in Expert the custom dyes Dye1-3, and None (no
 // label: the target is off). The list follows the mode (InSiliScopeHub::TargetModeChanged rebuilds it).
 // The tier of a target's mode and label: Basic, Advanced for a target off until labelled (data/specimens.json
-// defaultDye None: the nuclear lamina).
+// defaultDye None) beside a target that is on (the nuclear lamina). A specimen's only target (the test specimen's
+// chrome) stays Basic: the one way to its single molecules (2026-11-30: Advanced, the viewer hid its label at Basic).
 Tier TargetLabelTier(int s)
 {
-   return sim::TargetAt(s).defaultNone ? Tier::Advanced : Tier::Basic;
+   const sim::TargetData& t = sim::TargetAt(s);
+   if (!t.defaultNone)
+      return Tier::Basic;
+   for (int o = 0; o < sim::TargetCount(); ++o)
+      if (o != s && std::strcmp(sim::TargetAt(o).specimen, t.specimen) == 0 && !sim::TargetAt(o).defaultNone)
+         return Tier::Advanced;
+   return Tier::Basic;
 }
 
 PropDef TargetLabel(const char* device, int s)
