@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadWasmScope } from '../parity/wasm_scope.mjs';
@@ -246,35 +247,52 @@ const pb = gt(hist);
     `Module.onGtFile: photons.npy in ${parts.length} part(s), the same bytes in all`);
 }
 {
-  // counted per 1 ms bin and pixel: photon_bins.npy (bin i8, t f8, x u2, y u2, n u4, source u1) instead of the list; its counts sum to
-  // the list's photons
+  // counted per 1 ms bin and pixel: photon_bins.tif, an image stack (deflated classic TIFF, an IFD per bin) instead of the
+  // list; its counts sum to the list's photons
   photons(PH_ALL + ' bin-ms=1');
   const pc = gt(fresh, { min: 5 });
-  const b = pc.get('photon_bins.npy');
-  let sum = 0, ordered = true, prev = -Infinity, nRows = 0;
+  const b = pc.get('photon_bins.tif');
+  let sum = 0, nPages = 0, bits = 0, desc = '';
   if (b) {
-    const hl = b[8] | (b[9] << 8), v = new DataView(b.buffer, b.byteOffset + 10 + hl);
-    nRows = (b.length - 10 - hl) / 25;
-    for (let i = 0; i < nRows; i++) {
-      const bin = Number(v.getBigInt64(25 * i, true));
-      sum += v.getUint32(25 * i + 20, true);
-      ordered = ordered && bin >= prev;
-      prev = bin;
+    const dv = new DataView(b.buffer, b.byteOffset, b.length);
+    let ifd = dv.getUint32(4, true), w = 0, h = 0, bps = 0;
+    const planes = [];
+    while (ifd) {
+      const n = dv.getUint16(ifd, true);
+      let off = 0, cnt = 0, d = 0;
+      for (let i = 0; i < n; i++) {
+        const e = ifd + 2 + 12 * i, tag = dv.getUint16(e, true), v = dv.getUint32(e + 8, true);
+        if (tag === 256) w = v & 0xFFFF | (dv.getUint16(e + 2, true) === 4 ? v & 0xFFFF0000 : 0);
+        if (tag === 257) h = v & 0xFFFF | (dv.getUint16(e + 2, true) === 4 ? v & 0xFFFF0000 : 0);
+        if (tag === 258) bps = v & 0xFFFF;
+        if (tag === 273) off = v;
+        if (tag === 279) cnt = v;
+        if (tag === 270) d = v;
+      }
+      if (d && !desc) { let e = d; while (b[e]) e++; desc = Buffer.from(b.subarray(d, e)).toString(); }
+      planes.push(zlib.inflateSync(b.subarray(off, off + cnt)));
+      ifd = dv.getUint32(ifd + 2 + 12 * n, true);
+    }
+    nPages = planes.length;
+    bits = bps;
+    for (const p of planes) {
+      if (p.length !== w * h * (bps / 8)) { sum = -1; break; }
+      for (let i = 0; i < p.length; i += bps / 8) sum += bps === 8 ? p[i] : p[i] | (p[i + 1] << 8);
     }
   }
   const listN = npy(pa.get('photons.npy')).rows.length;
-  check(!!b && !pc.has('photons.npy') && nRows > 100 && ordered && sum === listN,
-    `bin-ms=1: photon_bins.npy, ${nRows} rows in time order counting ${sum} photons (the list's ${listN})`);
-  // the limit is on rows when binned: max=50000 is under the list's photons (86476) and over the 18183 rows
+  check(!!b && !pc.has('photons.npy') && nPages > 100 && bits === 8 && sum === listN && /\ninsiliscope\.bin-ms=1\n/.test(desc) && /\nfinterval=0\.001\n/.test(desc),
+    `bin-ms=1: photon_bins.tif, ${nPages} images (${bits}-bit) counting ${sum} photons (the list's ${listN}), the bin size in the description`);
+  // the limit is on cells when binned: max=50000 is under the list's photons (86476) and over the 18183 cells
   photons(PH_ALL + ' bin-ms=1 max=50000');
   const pd = gt(fresh, { min: 5 });
   photons(PH_ALL + ' max=50000');
   const pl = gt(fresh, { min: 5 });
   photons(PH_ALL + ' bin-ms=1 max=1000');
   const pr = gt(fresh, { min: 5 });
-  check(pd.has('photon_bins.npy') && !pl.has('photons.npy') && /NOT WRITTEN/.test(text(pl.get('README.txt'))) &&
-    !pr.has('photon_bins.npy') && /more than 1000 rows/.test(text(pr.get('README.txt'))),
-    'max counts rows when binned: 50000 writes the bins (the list is refused), 1000 refuses them, the README says rows');
+  check(pd.has('photon_bins.tif') && !pl.has('photons.npy') && /NOT WRITTEN/.test(text(pl.get('README.txt'))) &&
+    !pr.has('photon_bins.tif') && /more than 1000 cells/.test(text(pr.get('README.txt'))),
+    'max counts cells when binned: 50000 writes the stack (the list is refused), 1000 refuses it, the README says cells');
 }
 photons('');
 

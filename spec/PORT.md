@@ -1632,9 +1632,10 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   server's `gt` / `gt-run` / `gt-files` jobs carry `photons` (a text; `files.photons` for the files made as a run
   ends); a file in parts is one entry (the worker's `gtSink`, the server's `SinkFiles`, the packed buffer).
 - Time bins (2026-12-04): `bin-ms=<ms>` (`PhotonOptions::binMs`, default 0 = the list; the viewer's box 1 ms) writes
-  `photon_bins.npy/.npz/.csv` = the list counted per bin and pixel (sparse; `PhotonSink::ForEachBin`); a file-format
-  run option (counted in `Take`: no limit on photons, `max` limits rows; `SameRun` compares it, `photRunText` has it).
-  Save box `svPhotBin` + `svPhotBinMs`.
+  `photon_bins.tif` = an image stack of the photons per bin and pixel (`PhotonSink::Prepare`, deflated classic TIFF, the
+  bin size in the description); a run option (counted in `Take`: no limit on photons, `max` limits cells; `SameRun`
+  compares it, `photRunText` has it). The frames' time span comes from `NoteSpan` (ScopeMovie), the pixel size from
+  `pixelUm`. Save box `svPhotBin` + `svPhotBinMs` (format and columns off while binning).
 - Viewer (`web/live/live.js`): Save box rows `svPhot`, `svPhotFmt`, `svPhotDyes/Beads/Bg/Dark`, `svPhotSub/Src/Wl`
   (Advanced and Expert; `saveOpts().phot`), `photText` / `photRunText`, the run's key `phot`; the multi-D Save has
   Ground truth and the same rows (its settings file's recorded runs through `settings::RenderMovie`).

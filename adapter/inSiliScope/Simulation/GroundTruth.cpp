@@ -691,6 +691,7 @@ void GroundTruth::Files(const FileSink& sink, double minCore, double volumeLater
    if (photons.opt.on)
    {
       t0 = TimingClock::now();
+      photons.Prepare();
       if (!photons.refused)
       {
          const std::string name = photons.FileName();

@@ -60,10 +60,10 @@ struct PhotonOptions
    // More photons than this: the list is refused (PhotonSink::refused) and the run goes on without it.
    int64_t maxPhotons = DefaultMax();
    enum Format { Npy = 0, Npz = 1, Csv = 2 } format = Npy;
-   // > 0: not the list of photons but the photons counted per time bin of this many ms (sparse rows: bin, t, x, y, n
-   // [, source]; photon_bins.*), bins from the sample's time 0. The photons are counted as they come (a frame's
-   // photons are let go at once), so there is no limit on photons: `max` is then the limit on rows (a bin and pixel
-   // with a photon; the same number as for the list).
+   // > 0: not the list of photons but the photons counted per time bin of this many ms: an image stack, one image per
+   // bin (photon_bins.tif, deflated TIFF, the bin size in its description), bins counted from the sample's time 0. The
+   // photons are counted as they come (a frame's photons are let go at once), so there is no limit on photons: `max`
+   // is then the limit on counted cells (a bin and pixel with a photon). The format and columns do not apply.
    double binMs = 0;
    static int64_t DefaultMax();   // 50 M natively, 20 M in WASM (24 bytes a photon while held)
    // The parts of an options text that change the run (not the file's format or columns): two runs alike in these
@@ -72,7 +72,8 @@ struct PhotonOptions
 };
 // "key=value" pairs separated by spaces or ';' (the cli's flags and the module's one text argument): on=1
 // format=npy|npz|csv sources=dyes,beads,background,dark max=<n> subpixel=0|1 columns=source,id,wavelength
-// antibunch=0|1 bin-ms=<ms> (0: the list of photons; the viewer's Save box offers 1).
+// antibunch=0|1 bin-ms=<ms> (0: the list of photons; else the image stack of the counts per bin; the viewer's Save box
+// offers 1).
 // An empty text: off. False (with err) on an unknown key or value.
 bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string& err);
 
@@ -178,7 +179,7 @@ class PhotonSink
 public:
    PhotonOptions opt;
    unsigned width = 0, height = 0;   // the whole sensor (a strip: the movie's, not the window's)
-   bool refused = false;             // more than opt.maxPhotons: the photons let go, none added
+   mutable bool refused = false;     // more than opt.maxPhotons: the photons let go, none added
    int64_t count[PhotonSourceCount] = { 0, 0, 0, 0 };
    double expected[PhotonSourceCount] = { 0, 0, 0, 0 };   // the mean number asked for so far, per source
    double saturated = 0;             // dyes: expected photons at the engine's rate less those of the cycle
@@ -195,16 +196,18 @@ public:
    // A frame's photons (any order; frame: the recording's frame number).
    void Take(long frame, std::vector<Photon>&& part);
    int64_t Total() const;
-   // The rows held (binned: bins and pixels counted so far, duplicates among them until merged).
+   // The cells held (binned: bins and pixels counted so far, duplicates among them until merged).
    int64_t Rows() const { return static_cast<int64_t>(bins_.size()); }
+   // The frames' time span in the sample's time (s): the stack covers it (a movie calls it per frame).
+   void NoteSpan(double t0, double t1);
+   double pixelUm = 0;               // the sample's pixel (um), for the stack's calibration (0: unknown)
+   // Binned: makes the stack (before FileName / Write / Readme); false (and refused, with the reason in the README)
+   // when it cannot be made. Does nothing for the list.
+   bool Prepare() const;
 
    // The file: its name, and its bytes in parts in order (a part per ~1 M rows / per column of an .npz).
    std::string FileName() const;
    void Write(const std::function<void(std::string&&)>& part) const;
-   // The counts per time bin and pixel (opt.binMs > 0), as rows in time, row, column (and source) order: each row to f;
-   // the number of rows. Only the source column of the options applies (without it the sources are summed).
-   struct BinRow { int64_t bin; uint16_t x, y; uint32_t n; uint8_t source; };
-   int64_t ForEachBin(const std::function<void(const BinRow&)>& f) const;
    // The README's lines on the list (or on why there is none).
    std::string Readme() const;
 
@@ -216,8 +219,14 @@ private:
    struct BinCell { int64_t bin; uint32_t yx; uint32_t n; uint8_t src; };
    mutable std::vector<BinCell> bins_;
    mutable size_t binsMerged_ = 0;
+   double spanT0_ = 0, spanT1_ = 0;      // the frames' span (NoteSpan); spanT1_ <= spanT0_: none noted
+   mutable bool stackBuilt_ = false;     // (Write hands the stack out and lets it go: a later Prepare makes it again)
+   mutable std::string stack_;           // the TIFF, made by Prepare, handed out by Write
+   mutable std::string stackNote_;       // why there is none
+   mutable int64_t stackPages_ = 0, stackFirst_ = 0;
+   mutable int stackBits_ = 8;
    static void MergeCells(std::vector<BinCell>& cells);
-   void Refuse();
+   void Refuse() const;
 };
 
 // The photons of an expected image over one frame: per pixel of the window's rows [row0, row1) a Poisson number,

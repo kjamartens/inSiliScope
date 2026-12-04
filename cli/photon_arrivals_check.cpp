@@ -26,6 +26,7 @@
 #include <string>
 #include <unordered_map>
 #include <array>
+#include <cstdint>
 #include <map>
 #include <vector>
 
@@ -132,6 +133,264 @@ bool Near(double n, double mean, double s = 6, double rel = 0)
 {
    return std::fabs(n - mean) <= s * std::sqrt(std::max(mean, 1.0)) + rel * mean;
 }
+
+// A minimal zlib inflater (stored, fixed and dynamic Huffman blocks; RFC 1950/1951): reads the deflated stacks and
+// checks vox::Deflate. Throws on a malformed stream.
+struct InBits
+{
+   const unsigned char* p;
+   size_t n, i = 0;
+   uint32_t acc = 0;
+   int k = 0;
+   int Get(int bits)
+   {
+      while (k < bits)
+      {
+         if (i >= n)
+            throw 1;
+         acc |= static_cast<uint32_t>(p[i++]) << k;
+         k += 8;
+      }
+      const int v = static_cast<int>(acc & ((1u << bits) - 1));
+      acc = bits == 32 ? 0 : acc >> bits;
+      k -= bits;
+      return v;
+   }
+};
+struct Huff
+{
+   int count[16] = {};
+   std::vector<int> sym;
+   void Build(const int* len, int n)
+   {
+      std::fill(count, count + 16, 0);
+      for (int i = 0; i < n; ++i)
+         count[len[i]]++;
+      int offs[16] = {};
+      for (int l = 1; l < 15; ++l)
+         offs[l + 1] = offs[l] + count[l];
+      sym.assign(static_cast<size_t>(n), 0);
+      for (int i = 0; i < n; ++i)
+         if (len[i])
+            sym[static_cast<size_t>(offs[len[i]]++)] = i;
+   }
+   int Decode(InBits& b) const
+   {
+      int code = 0, first = 0, index = 0;
+      for (int l = 1; l < 16; ++l)
+      {
+         code |= b.Get(1);
+         const int c = count[l];
+         if (code - c < first)
+            return sym[static_cast<size_t>(index + (code - first))];
+         index += c;
+         first = (first + c) << 1;
+         code <<= 1;
+      }
+      throw 2;
+   }
+};
+bool Inflate(const unsigned char* p, size_t n, std::string& out)
+{
+   static const int lbase[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99,
+                                  115, 131, 163, 195, 227, 258 };
+   static const int lext[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
+   static const int dbase[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025,
+                                  1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+   static const int dext[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+                                 13, 13 };
+   try
+   {
+      if (n < 6 || (p[0] & 15) != 8 || ((p[0] << 8) | p[1]) % 31)
+         return false;
+      InBits b{ p + 2, n - 6 };
+      int last;
+      do
+      {
+         last = b.Get(1);
+         const int type = b.Get(2);
+         if (type == 0)
+         {
+            b.acc = 0;
+            b.k = 0;
+            if (b.i + 4 > b.n)
+               return false;
+            const size_t len = b.p[b.i] | (b.p[b.i + 1] << 8);
+            b.i += 4;
+            if (b.i + len > b.n)
+               return false;
+            out.append(reinterpret_cast<const char*>(b.p + b.i), len);
+            b.i += len;
+            continue;
+         }
+         if (type == 3)
+            return false;
+         Huff lit, dist;
+         int len[320];
+         int nlen = 288, ndist = 30;
+         if (type == 1)
+         {
+            for (int i = 0; i < 288; ++i)
+               len[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+            for (int i = 0; i < 30; ++i)
+               len[288 + i] = 5;
+         }
+         else
+         {
+            nlen = b.Get(5) + 257;
+            ndist = b.Get(5) + 1;
+            const int ncode = b.Get(4) + 4;
+            static const int order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+            int cl[19] = {};
+            for (int i = 0; i < ncode; ++i)
+               cl[order[i]] = b.Get(3);
+            Huff lc;
+            lc.Build(cl, 19);
+            int at = 0;
+            while (at < nlen + ndist)
+            {
+               const int sy = lc.Decode(b);
+               if (sy < 16)
+                  len[at++] = sy;
+               else
+               {
+                  int v = 0, r;
+                  if (sy == 16)
+                  {
+                     if (!at)
+                        return false;
+                     v = len[at - 1];
+                     r = 3 + b.Get(2);
+                  }
+                  else if (sy == 17)
+                     r = 3 + b.Get(3);
+                  else
+                     r = 11 + b.Get(7);
+                  if (at + r > nlen + ndist)
+                     return false;
+                  while (r--)
+                     len[at++] = v;
+               }
+            }
+            std::memmove(len + 288, len + nlen, sizeof(int) * static_cast<size_t>(ndist));
+         }
+         lit.Build(len, nlen);
+         dist.Build(len + 288, ndist);
+         for (;;)
+         {
+            const int sy = lit.Decode(b);
+            if (sy < 256)
+               out.push_back(static_cast<char>(sy));
+            else if (sy == 256)
+               break;
+            else
+            {
+               if (sy > 285)
+                  return false;
+               const size_t l = static_cast<size_t>(lbase[sy - 257] + b.Get(lext[sy - 257]));
+               const int ds = dist.Decode(b);
+               if (ds > 29)
+                  return false;
+               const size_t d = static_cast<size_t>(dbase[ds] + b.Get(dext[ds]));
+               if (d > out.size())
+                  return false;
+               for (size_t k = 0; k < l; ++k)
+                  out.push_back(out[out.size() - d]);
+            }
+         }
+      } while (!last);
+      // the Adler-32 after the deflate stream (byte aligned)
+      const unsigned char* t = b.p + b.i;
+      uint32_t a = 1, s2 = 0;
+      for (unsigned char c : out)
+      {
+         a = (a + c) % 65521;
+         s2 = (s2 + a) % 65521;
+      }
+      const uint32_t want = (static_cast<uint32_t>(t[0]) << 24) | (static_cast<uint32_t>(t[1]) << 16) |
+                            (static_cast<uint32_t>(t[2]) << 8) | t[3];
+      return want == ((s2 << 16) | a);
+   }
+   catch (int)
+   {
+      return false;
+   }
+}
+
+// The photon bins' stack (a classic little-endian TIFF, an IFD per image, deflated strips): the pages as raw bytes, the
+// size, the bit depth and the description.
+struct Stack
+{
+   uint32_t w = 0, h = 0;
+   int bits = 0;
+   std::string desc;
+   std::vector<std::string> pages;
+   std::string Get(const std::string& key) const
+   {
+      const size_t at = desc.find("\n" + key + "=");
+      if (at == std::string::npos)
+         return "";
+      const size_t from = at + key.size() + 2;
+      return desc.substr(from, desc.find('\n', from) - from);
+   }
+   // the count of image k at (x, y)
+   uint32_t At(size_t k, unsigned x, unsigned y) const
+   {
+      const std::string& p = pages[k];
+      const size_t i = static_cast<size_t>(y) * w + x;
+      if (bits == 8)
+         return static_cast<unsigned char>(p[i]);
+      if (bits == 16)
+         return static_cast<unsigned char>(p[2 * i]) | (static_cast<unsigned char>(p[2 * i + 1]) << 8);
+      float f;
+      std::memcpy(&f, p.data() + 4 * i, 4);
+      return static_cast<uint32_t>(f);
+   }
+};
+bool ReadStack(const std::string& b, Stack& s)
+{
+   s = Stack();
+   if (b.size() < 8 || b.compare(0, 4, std::string("II*\0", 4)) != 0)
+      return false;
+   uint32_t ifd;
+   std::memcpy(&ifd, b.data() + 4, 4);
+   while (ifd)
+   {
+      if (ifd + 2 > b.size())
+         return false;
+      uint16_t n;
+      std::memcpy(&n, b.data() + ifd, 2);
+      uint32_t off = 0, count = 0, desc = 0, comp = 1;
+      for (uint16_t i = 0; i < n; ++i)
+      {
+         const char* e = b.data() + ifd + 2 + 12 * i;
+         uint16_t tag, type;
+         uint32_t v;
+         std::memcpy(&tag, e, 2);
+         std::memcpy(&type, e + 2, 2);
+         std::memcpy(&v, e + 8, 4);
+         if (type == 3)
+            v &= 0xFFFF;
+         if (tag == 256) s.w = v;
+         if (tag == 257) s.h = v;
+         if (tag == 258) s.bits = static_cast<int>(v);
+         if (tag == 259) comp = v;
+         if (tag == 273) off = v;
+         if (tag == 279) count = v;
+         if (tag == 270) desc = v;
+      }
+      if (desc && s.desc.empty())
+         s.desc = "\n" + std::string(b.data() + desc);
+      std::string raw;
+      if (comp != 8 || !Inflate(reinterpret_cast<const unsigned char*>(b.data()) + off, count, raw) ||
+          raw.size() != static_cast<size_t>(s.w) * s.h * static_cast<size_t>(s.bits / 8))
+         return false;
+      s.pages.push_back(std::move(raw));
+      std::memcpy(&ifd, b.data() + ifd + 2 + 12 * n, 4);
+   }
+   return !s.pages.empty();
+}
+
 
 } // namespace
 
@@ -393,33 +652,8 @@ int main()
             "past the limit: the movie as before, no list, the README says so");
    }
 
-   // ---- counts per time bin (bin-ms) from the same list ----
+   // ---- counts per time bin (bin-ms): an image stack ----
    {
-      auto binsOf = [&](const std::string& f, std::vector<std::array<int64_t, 6>>& out) {
-         // bin i8, t f8, x u2, y u2, n u4, source u1
-         out.clear();
-         if (f.size() < 10 || std::memcmp(f.data(), "\x93NUMPY\x01\x00", 8) != 0)
-            return false;
-         const size_t hl = static_cast<unsigned char>(f[8]) | (static_cast<unsigned char>(f[9]) << 8);
-         const size_t rb = 8 + 8 + 2 + 2 + 4 + 1;
-         if (f.size() < 10 + hl || (f.size() - 10 - hl) % rb)
-            return false;
-         for (const char* p = f.data() + 10 + hl; p < f.data() + f.size(); p += rb)
-         {
-            int64_t bin;
-            double t;
-            uint16_t x, y;
-            uint32_t n;
-            std::memcpy(&bin, p, 8);
-            std::memcpy(&t, p + 8, 8);
-            std::memcpy(&x, p + 16, 2);
-            std::memcpy(&y, p + 18, 2);
-            std::memcpy(&n, p + 20, 4);
-            out.push_back({ bin, static_cast<int64_t>(x), static_cast<int64_t>(y), static_cast<int64_t>(n),
-                            static_cast<int64_t>(static_cast<unsigned char>(p[24])), static_cast<int64_t>(std::llround(t * 1e6)) });
-         }
-         return true;
-      };
       GroundTruth bg;
       bg.minCorePhotons = 0;
       AllColumns(bg, "bin-ms=1");
@@ -427,65 +661,88 @@ int main()
       const bool okB = Movie(storm, &bg, fb, err);
       std::string bn;
       const std::string bf = okB ? PhotonFile(bg, &bn) : std::string();
-      std::vector<std::array<int64_t, 6>> got;
-      Check(okB && fb == plain && bn == "photon_bins.npy" && binsOf(bf, got) && !got.empty(), "bin-ms=1: photon_bins.npy read back");
-      // the same bins counted from the list's rows
-      std::map<std::array<int64_t, 4>, int64_t> want;   // (bin, y, x, source)
+      Stack st;
+      Check(okB && fb == plain && bn == "photon_bins.tif" && ReadStack(bf, st), "bin-ms=1: photon_bins.tif read back (deflated pages)");
+      // the same counts from the list's rows (sources summed)
+      std::map<std::array<int64_t, 3>, int64_t> want;   // (bin, y, x)
+      int64_t lo = INT64_MAX, hi = INT64_MIN;
       for (const Row& r : rows)
-         ++want[{ static_cast<int64_t>(std::floor(r.t / 1e-3)), static_cast<int64_t>(r.y), static_cast<int64_t>(r.x),
-                  static_cast<int64_t>(r.source) }];
-      bool same = got.size() == want.size();
-      bool order = true;
-      int64_t sum = 0;
-      for (size_t i = 0; same && i < got.size(); ++i)
       {
-         const auto& g = got[i];
-         auto it = want.find({ g[0], g[2], g[1], g[4] });
-         same = it != want.end() && it->second == g[3] && g[5] == std::llround(static_cast<double>(g[0]) * 1000.0);
-         order = order && (!i || got[i - 1][0] <= g[0]);
-         sum += g[3];
+         const int64_t bin = static_cast<int64_t>(std::floor(r.t / 1e-3));
+         ++want[{ bin, static_cast<int64_t>(r.y), static_cast<int64_t>(r.x) }];
+         lo = std::min(lo, bin);
+         hi = std::max(hi, bin);
       }
-      std::snprintf(b, sizeof b, "the bins = the list counted per ms, pixel and source (%zu rows, %lld photons of %lld)", got.size(),
-                    static_cast<long long>(sum), static_cast<long long>(bg.photons.Total()));
-      Check(same && sum == bg.photons.Total(), b);
-      Check(order, "rows in time order");
-      // the other formats: the csv's rows = the npy's, the npz a column each
+      const int64_t first = std::atoll(st.Get("insiliscope.first-bin").c_str());
+      const int64_t pages = static_cast<int64_t>(st.pages.size());
+      std::snprintf(b, sizeof b, "the stack: %u x %u px, %lld images from bin %lld, %d-bit, covers the photons' bins %lld..%lld",
+                    st.w, st.h, static_cast<long long>(pages), static_cast<long long>(first), st.bits, static_cast<long long>(lo),
+                    static_cast<long long>(hi));
+      Check(st.w == 64 && st.h == 64 && st.bits == 8 && first <= lo && first + pages - 1 >= hi, b);
+      // every pixel of every image = the list counted
+      bool same = true;
+      int64_t sum = 0, cells = 0;
+      for (int64_t k = 0; same && k < pages; ++k)
+         for (unsigned y = 0; same && y < st.h; ++y)
+            for (unsigned x = 0; x < st.w; ++x)
+            {
+               const uint32_t v = st.At(static_cast<size_t>(k), x, y);
+               auto it = want.find({ first + k, static_cast<int64_t>(y), static_cast<int64_t>(x) });
+               if (v != (it == want.end() ? 0 : it->second))
+               {
+                  same = false;
+                  break;
+               }
+               sum += v;
+               cells += v > 0;
+            }
+      std::snprintf(b, sizeof b, "every pixel of every image = the list counted per ms (%lld photons of %lld, %lld cells with photons)",
+                    static_cast<long long>(sum), static_cast<long long>(bg.photons.Total()), static_cast<long long>(cells));
+      Check(same && sum == bg.photons.Total() && cells == static_cast<int64_t>(want.size()), b);
+      Check(st.Get("insiliscope.bin-ms") == "1" && std::fabs(std::atof(st.Get("finterval").c_str()) - 0.001) < 1e-12 &&
+               std::atoll(st.Get("images").c_str()) == pages && std::atoll(st.Get("frames").c_str()) == pages &&
+               std::fabs(std::atof(st.Get("insiliscope.t0-s").c_str()) - first * 1e-3) < 1e-9 &&
+               std::fabs(std::atof(st.Get("insiliscope.pixel-um").c_str()) - 0.1) < 1e-9,
+            "the description: bin size (finterval, insiliscope.bin-ms), images = frames, t0, pixel size");
+      // the span is the movie's frames, not the photons': 12 frames of 50 ms in 1 ms bins
+      Check(pages == 600, "the stack spans the movie: 600 images of 1 ms (a pixel may be empty in the first or last)");
+      // the format option does not apply: one stack
       bg.photons.opt.format = PhotonOptions::Csv;
       std::string cn;
-      const std::string bc = PhotonFile(bg, &cn);
-      Check(cn == "photon_bins.csv" && bc.rfind("bin,t_s,x_px,y_px,n,source\n", 0) == 0 &&
-               static_cast<size_t>(std::count(bc.begin(), bc.end(), '\n')) == got.size() + 1,
-            "photon_bins.csv: a header and a row a bin");
-      bg.photons.opt.format = PhotonOptions::Npz;
-      std::string zn2;
-      const std::string bz = PhotonFile(bg, &zn2);
-      size_t ent = 0;
-      for (size_t i = 0; i + 4 <= bz.size(); ++i)
-         ent += std::memcmp(bz.data() + i, "PK\x01\x02", 4) == 0 ? 1 : 0;
-      Check(zn2 == "photon_bins.npz" && ent == 6 && bz.find("n.npy") != std::string::npos, "photon_bins.npz: a zip of a column each");
-      // a bin that is not a divisor of the frame (7 ms in 50 ms frames): still every photon once (a run of its own: the
-      // photons are counted as they come)
+      const std::string again = PhotonFile(bg, &cn);
+      Check(cn == "photon_bins.tif" && again == bf, "the format and the columns do not apply: the same stack, a second Files call too");
+      // a bin that is not a divisor of the frame (7 ms in 50 ms frames): still every photon once (a run of its own)
       GroundTruth g7;
       g7.minCorePhotons = 0;
       AllColumns(g7, "bin-ms=7");
-      std::vector<std::array<int64_t, 6>> got7;
+      Stack s7;
+      const bool ok7 = Movie(storm, &g7, fb, err) && ReadStack(PhotonFile(g7), s7);
       int64_t sum7 = 0;
-      const bool ok7 = Movie(storm, &g7, fb, err) && binsOf(PhotonFile(g7), got7);
-      for (const auto& g : got7)
-         sum7 += g[3];
-      Check(ok7 && !got7.empty() && sum7 == g7.photons.Total() && g7.photons.Total() == bg.photons.Total() && got7.size() < got.size(),
-            "bin-ms=7: a run of its own, the same photons, every one in one bin, fewer rows");
-      // the limit counts rows when binned: 520000 is under the list's 562701 photons and over the 495737 rows
+      for (size_t k = 0; ok7 && k < s7.pages.size(); ++k)
+         for (unsigned y = 0; y < s7.h; ++y)
+            for (unsigned x = 0; x < s7.w; ++x)
+               sum7 += s7.At(k, x, y);
+      Check(ok7 && sum7 == g7.photons.Total() && g7.photons.Total() == bg.photons.Total() && s7.Get("insiliscope.bin-ms") == "7" &&
+               (s7.pages.size() == 86 || s7.pages.size() == 87),
+            "bin-ms=7: a run of its own, the same photons, every one in one bin (86 or 87 images)");
+      // a bin of 1 s: counts past 255 take 16 bits
+      GroundTruth g1;
+      g1.minCorePhotons = 0;
+      AllColumns(g1, "bin-ms=1000");
+      Stack s1;
+      const bool ok1 = Movie(storm, &g1, fb, err) && ReadStack(PhotonFile(g1), s1);
+      Check(ok1 && s1.bits == 16 && s1.pages.size() == 1, "bin-ms=1000: one 16-bit image (the counts pass 255)");
+      // the limit counts cells when binned: 520000 is under the list's 562701 photons and over the 495737 cells
       GroundTruth capL, capB;
       AllColumns(capL, "max=520000");
       AllColumns(capB, "max=520000 bin-ms=1");
       const bool okL = Movie(storm, &capL, fb, err), okBc = Movie(storm, &capB, fb, err);
       std::string nameB;
       const std::string fileB = PhotonFile(capB, &nameB);
-      std::snprintf(b, sizeof b, "max=520000: the list refused (%s), the same photons binned written (%s, %lld rows of %lld photons)",
+      std::snprintf(b, sizeof b, "max=520000: the list refused (%s), the same photons binned written (%s, %lld cells of %lld photons)",
                     capL.photons.refused ? "yes" : "NO", nameB.c_str(), static_cast<long long>(capB.photons.Rows()),
                     static_cast<long long>(capB.photons.Total()));
-      Check(okL && okBc && capL.photons.refused && !capB.photons.refused && nameB == "photon_bins.npy" && !fileB.empty(), b);
+      Check(okL && okBc && capL.photons.refused && !capB.photons.refused && nameB == "photon_bins.tif" && !fileB.empty(), b);
       GroundTruth capR;
       AllColumns(capR, "max=100000 bin-ms=1");
       std::string readme;
@@ -494,8 +751,22 @@ int main()
          if (n == "README.txt")
             readme = bytes;
       }, 300, 0, 0);
-      Check(okR && capR.photons.refused && readme.find("NOT WRITTEN: more than 100000 rows") != std::string::npos,
-            "max=100000 rows binned: refused, the README says rows");
+      Check(okR && capR.photons.refused && readme.find("NOT WRITTEN: more than 100000 cells") != std::string::npos,
+            "max=100000 cells binned: refused, the README says cells");
+      // far too many bins: refused with the reason, the movie as before
+      GroundTruth many;
+      AllColumns(many, "bin-ms=0.0001");
+      std::string readmeM, nameM;
+      const bool okM = Movie(storm, &many, fb, err);
+      many.Files([&](const std::string& n, std::string&& bytes) {
+         if (n == "README.txt")
+            readmeM = bytes;
+         if (n.compare(0, 12, "photon_bins.") == 0)
+            nameM = n;
+      }, 300, 0, 0);
+      Check(okM && fb == plain && many.photons.refused && nameM.empty() && readmeM.find("NOT WRITTEN: ") != std::string::npos &&
+               readmeM.find("larger bins") != std::string::npos,
+            "bins of 0.1 us: no stack, the README says use larger bins, the movie as before");
       PhotonOptions po;
       Check(ParsePhotonOptions("on=1 bin-ms=1", po, err) && po.binMs == 1 && !ParsePhotonOptions("bin-ms=-3", po, err) &&
                !ParsePhotonOptions("bin-ms=x", po, err),

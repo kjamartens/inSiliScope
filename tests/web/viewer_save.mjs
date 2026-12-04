@@ -223,7 +223,7 @@ await runViewer('viewer save', { watchdogSec: 240, viewport: { width: 1200, heig
         // the time bin: 1 ms by default, its size read only while counting, the sub-pixel and wavelength columns then off
         const binOff = g('svPhotBinMs').disabled && !g('svPhotSub').disabled && +g('svPhotBinMs').value === 1;
         g('svPhotBin').checked = true; g('svPhotBin').dispatchEvent(new Event('change'));
-        const binOn = !g('svPhotBinMs').disabled && g('svPhotSub').disabled && g('svPhotWl').disabled && !g('svPhotSrc').disabled;
+        const binOn = !g('svPhotBinMs').disabled && g('svPhotSub').disabled && g('svPhotWl').disabled && g('svPhotSrc').disabled && g('svPhotFmt').disabled;
         g('svPhotBin').checked = false; g('svPhotBin').dispatchEvent(new Event('change'));
         return { off, mid, on, fmt: g('svPhotFmt').value, dyes: g('svPhotDyes').checked, bin: binOff && binOn };
       });

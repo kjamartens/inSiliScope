@@ -1862,15 +1862,23 @@ number first (`PhotonSink::Expect`); past `maxPhotons` (50 M natively, 20 M in W
 is made: the run goes on, the README says how far it was and what each source asked for. (The plan was a refusal
 before the first frame from an estimate; counting as it goes needs no second estimate and stops within a frame.)
 
-**Time bins** (2026-12-04, `bin-ms=<ms>`, `PhotonSink::ForEachBin`, `photon_bins.*`): the photons counted per (bin,
-pixel, source) with bin = floor(t / (ms / 1000)) from the sample's time 0, written sparse (rows of bin, t = bin x
-ms / 1000, x, y, n[, source] in (bin, y, x, source) order). The same draws as the list, so counts do not depend on
-the bin size beyond summing. **Counted in `Take`, no list is kept**: each frame's photons become cells (bin, y x,
-n, source), merged and appended to one vector that is merged again when it passes twice its last merged size; the
-sources are summed at write time without the source column. So there is no limit on photons (`Expect` does not
-refuse); `max` limits the merged rows (`Refuse` past it). Because the bin size is part of what is made, a binned run
-differs from a list run and from another bin size (`SameRun`). A row costs 24 bytes against a photon's 24: a record
-whose photons per bin and pixel are many is far smaller than its list.
+**Time bins** (2026-12-04, `bin-ms=<ms>`, `PhotonSink::Prepare`, `photon_bins.tif`): the photons counted per (bin,
+pixel) with bin = floor(t / (ms / 1000)) from the sample's time 0, written as an **image stack** (the user's choice: a
+dense, image-like layout with the bin size as metadata; sparse rows were written first and dropped, since the background
+fills most cells). The same draws as the list, so counts do not depend on the bin size beyond summing. **Counted in
+`Take`, no list is kept**: each frame's photons become cells (bin, y x, n, source), merged and appended to one vector
+that is merged again when it passes twice its last merged size. So there is no limit on photons (`Expect` does not
+refuse); `max` limits the merged cells (`Refuse` past it). Because the bin size is part of what is made, a binned run
+differs from a list run and from another bin size (`SameRun`). `Prepare` (called by `GroundTruth::Files` before the
+name and the bytes) sums the sources, takes the span of the movie's frames (`NoteSpan`, per frame: first bin =
+floor(first frame start / bin), last = the bin of the last frame's end; widened by any photon outside) and writes one
+image per bin: 8 bits, 16 when a count passes 255, a 32-bit float past 65535; every image deflated (`vox::Deflate`,
+on threads natively) in a classic little-endian TIFF (`vox::LayoutTiff`), the bins with no photon stored once. The
+ImageJ description has `images` = `frames`, `finterval` = the bin size in s, `unit=micron` with the pixel size, and
+`insiliscope.bin-ms`, `.first-bin`, `.t0-s`, `.bins`, `.pixel-um`, `.sources`. The stack is refused (README, no file;
+the movie is untouched) when it would pass 4 million images (1 million in the browser), 64 GB (4 GB) of raw images with
+photons, or a TIFF's 4 GB deflated; the way out is larger bins. The source column and the file format of the list do
+not apply.
 
 
 **Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
