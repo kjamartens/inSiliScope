@@ -1647,13 +1647,14 @@ const SAVE_DEF = { settings: true, gt: false, minCore: 300, dyes: true };
 // The photon arrivals (docs/ground-truth.md "Photon arrivals"; Simulation/PhotonArrivals.h): a part of the ground truth,
 // Advanced and Expert. on; fmt npy | npz | csv; the light that goes in (dyes, beads, bg: background, free imager and
 // slide, dark: the camera's dark counts); the optional columns (sub: the landing point, src: source and emitter id,
-// wl: wavelength).
-const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, dark: false, sub: false, src: false, wl: false };
+// wl: wavelength); bin + binMs: counts per time bin of binMs ms (sparse rows) instead of the list.
+const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, dark: false, sub: false, src: false, wl: false, bin: false, binMs: 1 };
 const photOn = p => { const o = Object.assign({}, PHOT_DEF, p || {}); return o.on && document.body.dataset.level !== 'basic' ? o : null; };
 // The run's options (which photons: a run made for them serves any format and columns) and the files' (all of it).
 const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg', 'dark'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none');
 const photText = p => !p ? '' : `${photRunText(p)} format=${['npy', 'npz', 'csv'].includes(p.fmt) ? p.fmt : 'npy'} subpixel=${p.sub ? 1 : 0}` +
-  ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}`;
+  ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}` +
+  (p.bin && +p.binMs > 0 ? ` bin-ms=${+p.binMs}` : '');
 // The Save boxes' rows for them (under Ground truth; none at Basic), their state from o, read back, greyed with gt off.
 const photRows = () => document.body.dataset.level === 'basic' ? '' :
   '<label class="part" id="svPhotRow"><input type="checkbox" id="svPhot"> <b>Photon arrivals</b><span class="s">gt/photons: every ' +
@@ -1663,21 +1664,26 @@ const photRows = () => document.body.dataset.level === 'basic' ? '' :
   '<option value="npz">.npz (NumPy, a column each)</option><option value="csv">.csv</option></select>' +
   '<label><input type="checkbox" id="svPhotDyes"> dyes</label><label><input type="checkbox" id="svPhotBeads"> beads</label>' +
   '<label><input type="checkbox" id="svPhotBg"> background</label><label><input type="checkbox" id="svPhotDark"> dark counts</label></div>' +
+  '<div class="row" id="svPhotBinRow"><label title="Not the list of photons: how many fall in each time bin and pixel, one row per bin and pixel ' +
+  'with a photon (gt/photon_bins). Smaller than the list at low light. Only the source column applies.">' +
+  '<input type="checkbox" id="svPhotBin"> count per time bin of</label><input type="number" id="svPhotBinMs" min="0.001" step="any" value="1"> ms</div>' +
   '<div class="row" id="svPhotCols"><label>Columns</label><span>time, pixel</span>' +
   '<label><input type="checkbox" id="svPhotSub"> sub-pixel position</label><label><input type="checkbox" id="svPhotSrc"> source and emitter</label>' +
   '<label><input type="checkbox" id="svPhotWl"> wavelength</label></div>';
-const PHOT_IDS = { on: 'svPhot', dyes: 'svPhotDyes', beads: 'svPhotBeads', bg: 'svPhotBg', dark: 'svPhotDark', sub: 'svPhotSub', src: 'svPhotSrc', wl: 'svPhotWl' };
+const PHOT_IDS = { on: 'svPhot', dyes: 'svPhotDyes', beads: 'svPhotBeads', bg: 'svPhotBg', dark: 'svPhotDark', sub: 'svPhotSub', src: 'svPhotSrc', wl: 'svPhotWl', bin: 'svPhotBin' };
 function photFill(q, o) {
   if (!q('#svPhot')) return;
   const p = Object.assign({}, PHOT_DEF, o.phot || {});
   for (const [k, id] of Object.entries(PHOT_IDS)) q('#' + id).checked = !!p[k];
   q('#svPhotFmt').value = p.fmt;
+  q('#svPhotBinMs').value = +p.binMs > 0 ? +p.binMs : 1;
 }
 function photRead(q, o) {
   const p = Object.assign({}, PHOT_DEF, o.phot || {});
   if (!q('#svPhot')) return p;
   for (const [k, id] of Object.entries(PHOT_IDS)) p[k] = q('#' + id).checked;
   p.fmt = q('#svPhotFmt').value;
+  p.binMs = +q('#svPhotBinMs').value > 0 ? +q('#svPhotBinMs').value : 1;
   return p;
 }
 function photSync(q) {
@@ -1685,10 +1691,13 @@ function photSync(q) {
   const gt = q('#svGt').checked, on = gt && q('#svPhot').checked;
   q('#svPhotRow').style.opacity = gt ? '' : '.5';
   q('#svPhot').disabled = !gt;
-  for (const id of ['svPhotOpts', 'svPhotCols']) {
+  for (const id of ['svPhotOpts', 'svPhotBinRow', 'svPhotCols']) {
     q('#' + id).style.opacity = on ? '' : '.5';
     for (const e of q('#' + id).querySelectorAll('input, select')) e.disabled = !on;
   }
+  // binned: only the source column applies; the bin size is read only while binning
+  q('#svPhotBinMs').disabled = !on || !q('#svPhotBin').checked;
+  for (const id of ['svPhotSub', 'svPhotWl']) q('#' + id).disabled = !on || q('#svPhotBin').checked;
 }
 const PHOT_RUN_IDS = ['#svPhot', '#svPhotDyes', '#svPhotBeads', '#svPhotBg', '#svPhotDark'];
 // A ground truth's README (bytes or a Blob) says when the list was over the limit: its line, or ''.
@@ -1768,6 +1777,7 @@ async function openSave() {
   };
   q('#svGt').addEventListener('change', sync);
   if (q('#svPhot')) q('#svPhot').addEventListener('change', sync);
+  if (q('#svPhotBin')) q('#svPhotBin').addEventListener('change', sync);
   sync();
   // The ground truth's run starts while the box is open (Save takes it if the options still fit: L.gtWarm), and again
   // when a change needs another one (a lower threshold, the dye list on); unticked, none.
@@ -1919,6 +1929,7 @@ function openSavePlan() {
   const sync = () => photSync(q);
   q('#svGt').addEventListener('change', sync);
   if (q('#svPhot')) q('#svPhot').addEventListener('change', sync);
+  if (q('#svPhotBin')) q('#svPhotBin').addEventListener('change', sync);
   sync();
   q('#svCancel').onclick = () => D.closeDialog();
   q('#svGo').onclick = async () => {

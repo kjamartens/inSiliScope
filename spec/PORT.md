@@ -1631,6 +1631,9 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   `isc_scope_gt_files` (format, columns; an error when the kept run holds other photons); the worker's and the
   server's `gt` / `gt-run` / `gt-files` jobs carry `photons` (a text; `files.photons` for the files made as a run
   ends); a file in parts is one entry (the worker's `gtSink`, the server's `SinkFiles`, the packed buffer).
+- Time bins (2026-12-04): `bin-ms=<ms>` (`PhotonOptions::binMs`, default 0 = the list; the viewer's box 1 ms) writes
+  `photon_bins.npy/.npz/.csv` = the list counted per bin and pixel (sparse; `PhotonSink::ForEachBin`); a file-format
+  option like `format` (`SameRun` ignores it: a kept run serves any bin size). Save box `svPhotBin` + `svPhotBinMs`.
 - Viewer (`web/live/live.js`): Save box rows `svPhot`, `svPhotFmt`, `svPhotDyes/Beads/Bg/Dark`, `svPhotSub/Src/Wl`
   (Advanced and Expert; `saveOpts().phot`), `photText` / `photRunText`, the run's key `phot`; the multi-D Save has
   Ground truth and the same rows (its settings file's recorded runs through `settings::RenderMovie`).

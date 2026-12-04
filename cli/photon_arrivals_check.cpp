@@ -25,6 +25,8 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <array>
+#include <map>
 #include <vector>
 
 using namespace sim;
@@ -54,7 +56,7 @@ std::string PhotonFile(const GroundTruth& gt, std::string* name = nullptr)
 {
    std::string bytes;
    gt.Files([&](const std::string& n, std::string&& b) {
-      if (n.compare(0, 8, "photons.") == 0)
+      if (n.compare(0, 8, "photons.") == 0 || n.compare(0, 12, "photon_bins.") == 0)
       {
          bytes += b;
          if (name)
@@ -389,6 +391,91 @@ int main()
       }, 300, 0, 0);
       Check(okC && f2 == plain && cap.photons.refused && capName.empty() && readme.find("NOT WRITTEN") != std::string::npos,
             "past the limit: the movie as before, no list, the README says so");
+   }
+
+   // ---- counts per time bin (bin-ms) from the same list ----
+   {
+      auto binsOf = [&](const std::string& f, std::vector<std::array<int64_t, 6>>& out) {
+         // bin i8, t f8, x u2, y u2, n u4, source u1
+         out.clear();
+         if (f.size() < 10 || std::memcmp(f.data(), "\x93NUMPY\x01\x00", 8) != 0)
+            return false;
+         const size_t hl = static_cast<unsigned char>(f[8]) | (static_cast<unsigned char>(f[9]) << 8);
+         const size_t rb = 8 + 8 + 2 + 2 + 4 + 1;
+         if (f.size() < 10 + hl || (f.size() - 10 - hl) % rb)
+            return false;
+         for (const char* p = f.data() + 10 + hl; p < f.data() + f.size(); p += rb)
+         {
+            int64_t bin;
+            double t;
+            uint16_t x, y;
+            uint32_t n;
+            std::memcpy(&bin, p, 8);
+            std::memcpy(&t, p + 8, 8);
+            std::memcpy(&x, p + 16, 2);
+            std::memcpy(&y, p + 18, 2);
+            std::memcpy(&n, p + 20, 4);
+            out.push_back({ bin, static_cast<int64_t>(x), static_cast<int64_t>(y), static_cast<int64_t>(n),
+                            static_cast<int64_t>(static_cast<unsigned char>(p[24])), static_cast<int64_t>(std::llround(t * 1e6)) });
+         }
+         return true;
+      };
+      GroundTruth bg;
+      bg.minCorePhotons = 0;
+      AllColumns(bg, "bin-ms=1");
+      std::vector<uint16_t> fb;
+      const bool okB = Movie(storm, &bg, fb, err);
+      std::string bn;
+      const std::string bf = okB ? PhotonFile(bg, &bn) : std::string();
+      std::vector<std::array<int64_t, 6>> got;
+      Check(okB && fb == plain && bn == "photon_bins.npy" && binsOf(bf, got) && !got.empty(), "bin-ms=1: photon_bins.npy read back");
+      // the same bins counted from the list's rows
+      std::map<std::array<int64_t, 4>, int64_t> want;   // (bin, y, x, source)
+      for (const Row& r : rows)
+         ++want[{ static_cast<int64_t>(std::floor(r.t / 1e-3)), static_cast<int64_t>(r.y), static_cast<int64_t>(r.x),
+                  static_cast<int64_t>(r.source) }];
+      bool same = got.size() == want.size();
+      bool order = true;
+      int64_t sum = 0;
+      for (size_t i = 0; same && i < got.size(); ++i)
+      {
+         const auto& g = got[i];
+         auto it = want.find({ g[0], g[2], g[1], g[4] });
+         same = it != want.end() && it->second == g[3] && g[5] == std::llround(static_cast<double>(g[0]) * 1000.0);
+         order = order && (!i || got[i - 1][0] <= g[0]);
+         sum += g[3];
+      }
+      std::snprintf(b, sizeof b, "the bins = the list counted per ms, pixel and source (%zu rows, %lld photons of %lld)", got.size(),
+                    static_cast<long long>(sum), static_cast<long long>(bg.photons.Total()));
+      Check(same && sum == bg.photons.Total(), b);
+      Check(order, "rows in time order");
+      // the other formats: the csv's rows = the npy's, the npz a column each
+      bg.photons.opt.format = PhotonOptions::Csv;
+      std::string cn;
+      const std::string bc = PhotonFile(bg, &cn);
+      Check(cn == "photon_bins.csv" && bc.rfind("bin,t_s,x_px,y_px,n,source\n", 0) == 0 &&
+               static_cast<size_t>(std::count(bc.begin(), bc.end(), '\n')) == got.size() + 1,
+            "photon_bins.csv: a header and a row a bin");
+      bg.photons.opt.format = PhotonOptions::Npz;
+      std::string zn2;
+      const std::string bz = PhotonFile(bg, &zn2);
+      size_t ent = 0;
+      for (size_t i = 0; i + 4 <= bz.size(); ++i)
+         ent += std::memcmp(bz.data() + i, "PK\x01\x02", 4) == 0 ? 1 : 0;
+      Check(zn2 == "photon_bins.npz" && ent == 6 && bz.find("n.npy") != std::string::npos, "photon_bins.npz: a zip of a column each");
+      // a bin that is not a divisor of the frame (7 ms in 50 ms frames): still every photon once
+      bg.photons.opt.format = PhotonOptions::Npy;
+      bg.photons.opt.binMs = 7;
+      std::vector<std::array<int64_t, 6>> got7;
+      int64_t sum7 = 0;
+      const bool ok7 = binsOf(PhotonFile(bg), got7);
+      for (const auto& g : got7)
+         sum7 += g[3];
+      Check(ok7 && !got7.empty() && sum7 == bg.photons.Total() && got7.size() < got.size(), "bin-ms=7: every photon in one bin, fewer rows");
+      PhotonOptions po;
+      Check(ParsePhotonOptions("on=1 bin-ms=1", po, err) && po.binMs == 1 && !ParsePhotonOptions("bin-ms=-3", po, err) &&
+               !ParsePhotonOptions("bin-ms=x", po, err),
+            "bin-ms read; a negative or a word refused");
    }
 
    // ---- WideField dyes ----

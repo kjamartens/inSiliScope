@@ -1862,6 +1862,13 @@ number first (`PhotonSink::Expect`); past `maxPhotons` (50 M natively, 20 M in W
 is made: the run goes on, the README says how far it was and what each source asked for. (The plan was a refusal
 before the first frame from an estimate; counting as it goes needs no second estimate and stops within a frame.)
 
+**Time bins** (2026-12-04, `bin-ms=<ms>`, `PhotonSink::ForEachBin`, `photon_bins.*`): the list counted per (bin,
+pixel[, source]) with bin = floor(t / (ms / 1000)) from the sample's time 0, written sparse (rows of bin, t = bin x
+ms / 1000, x, y, n[, source] in (bin, y, x, source) order). It is the same list (the same draws, so the counts do not
+depend on the bin size beyond summing), counted at write time: photons are in time order per frame and frames in
+order, so a bin's photons come together and the sorting is per bin; if a host's frames were not in time order the
+whole list is one group. `max` counts photons.
+
 **Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
 `vox::Deflate`, kept when smaller; an `.npy` instead when a column would pass 4 GB: no Zip64), `.csv`; in parts of
 2^20 rows (`GroundTruth::FileSink`: a name given again right after itself continues that file).

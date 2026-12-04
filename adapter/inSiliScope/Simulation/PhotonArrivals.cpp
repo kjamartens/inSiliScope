@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <sstream>
 
 namespace sim {
@@ -93,6 +94,17 @@ bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string
             return false;
          }
       }
+      else if (k == "bin-ms" || k == "bin")
+      {
+         char* end = nullptr;
+         const double ms = std::strtod(v.c_str(), &end);
+         if (end == v.c_str() || *end || !(ms >= 0) || !(ms <= 1e6))
+         {
+            err = "photons: " + k + " is a bin size in ms (0: no bins), not '" + v + "'";
+            return false;
+         }
+         out.binMs = ms;
+      }
       else if (k == "max")
       {
          char* end = nullptr;
@@ -140,7 +152,7 @@ bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string
       }
       else
       {
-         err = "photons: unknown option '" + k + "' (on, format, sources, max, subpixel, columns, antibunch)";
+         err = "photons: unknown option '" + k + "' (on, format, sources, max, subpixel, columns, antibunch, bin-ms)";
          return false;
       }
    }
@@ -617,12 +629,84 @@ std::string PhotonSink::FileName() const
 {
    // An .npz column past 4 GB would need Zip64: the plain .npy then.
    const bool npz = opt.format == PhotonOptions::Npz && static_cast<double>(Total()) * 8 < 4.0e9;
-   return opt.format == PhotonOptions::Csv ? "photons.csv" : npz ? "photons.npz" : "photons.npy";
+   const bool bins = opt.binMs > 0;
+   if (opt.format == PhotonOptions::Csv)
+      return bins ? "photon_bins.csv" : "photons.csv";
+   if (npz)
+      return bins ? "photon_bins.npz" : "photons.npz";
+   return bins ? "photon_bins.npy" : "photons.npy";
+}
+
+int64_t PhotonSink::ForEachBin(const std::function<void(const BinRow&)>& f) const
+{
+   Sort();
+   const double binS = opt.binMs * 1e-3;
+   auto binOf = [&](double t) { return static_cast<int64_t>(std::floor(t / binS)); };
+   // Photons are in time order (frame by frame), so a bin's photons are together; if a host's frames were not in
+   // time order, everything is one group (sorted and counted at the end).
+   bool monotone = true;
+   int64_t last = std::numeric_limits<int64_t>::min();
+   for (const std::vector<Photon>& fr : frames_)
+      for (const Photon& p : fr)
+      {
+         const int64_t b = binOf(p.t);
+         if (b < last)
+            monotone = false;
+         last = b;
+      }
+   struct Key { int64_t bin; uint32_t yx; uint8_t src; };
+   std::vector<Key> group;
+   int64_t rows = 0;
+   auto flush = [&]() {
+      std::sort(group.begin(), group.end(), [](const Key& a, const Key& b) {
+         if (a.bin != b.bin) return a.bin < b.bin;
+         if (a.yx != b.yx) return a.yx < b.yx;
+         return a.src < b.src;
+      });
+      for (size_t i = 0; i < group.size();)
+      {
+         size_t j = i + 1;
+         while (j < group.size() && group[j].bin == group[i].bin && group[j].yx == group[i].yx && group[j].src == group[i].src)
+            ++j;
+         BinRow r{ group[i].bin, static_cast<uint16_t>(group[i].yx & 0xFFFF), static_cast<uint16_t>(group[i].yx >> 16),
+                   static_cast<uint32_t>(j - i), group[i].src };
+         f(r);
+         ++rows;
+         i = j;
+      }
+      group.clear();
+   };
+   int64_t groupBin = 0;
+   for (const std::vector<Photon>& fr : frames_)
+      for (const Photon& p : fr)
+      {
+         const int64_t b = binOf(p.t);
+         if (monotone && !group.empty() && b != groupBin)
+            flush();
+         groupBin = b;
+         const uint32_t px = static_cast<uint32_t>(std::floor(static_cast<double>(p.x) + 0.5));
+         const uint32_t py = static_cast<uint32_t>(std::floor(static_cast<double>(p.y) + 0.5));
+         group.push_back({ b, (py << 16) | (px & 0xFFFF), opt.withSource ? p.source : static_cast<uint8_t>(0) });
+      }
+   flush();
+   return rows;
+}
+
+namespace {
+void WriteNpz(const std::vector<Column>& cols, int64_t rows,
+              const std::function<void(const std::string&, std::string&)>& fill,
+              const std::function<void(std::string&&)>& part);
+void WriteBins(const PhotonSink& sink, const std::string& name, const std::function<void(std::string&&)>& part);
 }
 
 void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
 {
    Sort();
+   if (opt.binMs > 0)
+   {
+      WriteBins(*this, FileName(), part);
+      return;
+   }
    const std::vector<Column> cols = ColumnsOf(opt);
    const int64_t rows = Total();
    const std::string name = FileName();
@@ -717,7 +801,21 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
       });
       return;
    }
-   // .npz: a zip of one .npy per column (numpy.load gives them by name), each deflated when that is smaller.
+   WriteNpz(cols, rows, [&](const std::string& cname, std::string& raw) {
+      for (const std::vector<Photon>& fr : frames_)
+         for (const Photon& p : fr)
+            PutColumn(raw, p, cname);
+   }, part);
+}
+
+namespace {
+
+// .npz: a zip of one .npy per column (numpy.load gives them by name), each deflated when that is smaller; fill appends
+// a column's rows to its raw bytes.
+void WriteNpz(const std::vector<Column>& cols, int64_t rows,
+              const std::function<void(const std::string&, std::string&)>& fill,
+              const std::function<void(std::string&&)>& part)
+{
    struct Entry { std::string name; uint32_t crc, packed, size, at; uint16_t method; };
    std::vector<Entry> entries;
    uint64_t at = 0;
@@ -726,9 +824,7 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
       std::string raw = NpyHeader(std::string("'") + c.descr + "'", rows);
       raw.reserve(raw.size() + static_cast<size_t>(rows) * c.bytes);
       const std::string cname = c.name;
-      for (const std::vector<Photon>& fr : frames_)
-         for (const Photon& p : fr)
-            PutColumn(raw, p, cname);
+      fill(cname, raw);
       Entry e;
       e.name = cname + ".npy";
       e.crc = Crc32(reinterpret_cast<const unsigned char*>(raw.data()), raw.size());
@@ -798,6 +894,99 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
    part(std::move(cd));
 }
 
+// A bin's start in s: bin x ms / 1000 (one rounding).
+double BinStart(int64_t bin, double binMs) { return static_cast<double>(bin) * binMs / 1000.0; }
+
+void WriteBins(const PhotonSink& sink, const std::string& name, const std::function<void(std::string&&)>& part)
+{
+   const PhotonOptions& opt = sink.opt;
+   std::vector<PhotonSink::BinRow> rows;
+   sink.ForEachBin([&](const PhotonSink::BinRow& r) { rows.push_back(r); });
+   std::vector<Column> cols = { { "bin", "<i8", 8 }, { "t", "<f8", 8 }, { "x", "<u2", 2 }, { "y", "<u2", 2 }, { "n", "<u4", 4 } };
+   if (opt.withSource)
+      cols.push_back({ "source", "|u1", 1 });
+   auto put = [&](std::string& s, const PhotonSink::BinRow& r, const std::string& c) {
+      if (c == "bin") Put<int64_t>(s, r.bin);
+      else if (c == "t") Put<double>(s, BinStart(r.bin, opt.binMs));
+      else if (c == "x") Put<uint16_t>(s, r.x);
+      else if (c == "y") Put<uint16_t>(s, r.y);
+      else if (c == "n") Put<uint32_t>(s, r.n);
+      else Put<uint8_t>(s, r.source);
+   };
+   if (name == "photon_bins.csv")
+   {
+      std::string s = "bin,t_s,x_px,y_px,n";
+      if (opt.withSource)
+         s += ",source";
+      s += "\n";
+      size_t k = 0;
+      for (const PhotonSink::BinRow& r : rows)
+      {
+         const double t = BinStart(r.bin, opt.binMs);
+         double whole = std::floor(std::fabs(t));
+         long long frac = std::llround((std::fabs(t) - whole) * 1e12);
+         if (frac >= 1000000000000LL)
+         {
+            frac -= 1000000000000LL;
+            whole += 1;
+         }
+         char tb[48];
+         std::snprintf(tb, sizeof tb, "%s%.0f.%012lld", t < 0 ? "-" : "", whole, frac);
+         s += std::to_string(r.bin);
+         s += ',';
+         s += tb;
+         s += ',';
+         s += std::to_string(r.x);
+         s += ',';
+         s += std::to_string(r.y);
+         s += ',';
+         s += std::to_string(r.n);
+         if (opt.withSource)
+         {
+            s += ',';
+            s += PhotonSourceName(r.source);
+         }
+         s += '\n';
+         if (++k % kRowsPerPart == 0)
+         {
+            part(std::move(s));
+            s.clear();
+         }
+      }
+      if (!s.empty())
+         part(std::move(s));
+      return;
+   }
+   if (name == "photon_bins.npy")
+   {
+      std::string descr = "[";
+      for (size_t c = 0; c < cols.size(); ++c)
+         descr += std::string(c ? ", " : "") + "('" + cols[c].name + "', '" + cols[c].descr + "')";
+      descr += "]";
+      std::string s = NpyHeader(descr, static_cast<int64_t>(rows.size()));
+      size_t k = 0;
+      for (const PhotonSink::BinRow& r : rows)
+      {
+         for (const Column& c : cols)
+            put(s, r, c.name);
+         if (++k % kRowsPerPart == 0)
+         {
+            part(std::move(s));
+            s.clear();
+         }
+      }
+      if (!s.empty())
+         part(std::move(s));
+      return;
+   }
+   WriteNpz(cols, static_cast<int64_t>(rows.size()), [&](const std::string& cname, std::string& raw) {
+      for (const PhotonSink::BinRow& r : rows)
+         put(raw, r, cname);
+   }, part);
+}
+
+} // namespace
+
 std::string PhotonSink::Readme() const
 {
    char b[600];
@@ -820,8 +1009,12 @@ std::string PhotonSink::Readme() const
       return s;
    }
    const std::string name = FileName();
-   std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:", name.c_str(),
-                 static_cast<long long>(Total()));
+   if (opt.binMs > 0)
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals counted in time bins of %g ms, %lld detected photons:",
+                    name.c_str(), opt.binMs, static_cast<long long>(Total()));
+   else
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:",
+                    name.c_str(), static_cast<long long>(Total()));
    s = b;
    for (int k = 0; k < PhotonSourceCount; ++k)
       if (opt.sources[k])
@@ -829,6 +1022,17 @@ std::string PhotonSink::Readme() const
          std::snprintf(b, sizeof b, " %s %lld", PhotonSourceName(k), static_cast<long long>(count[k]));
          s += b;
       }
+   if (opt.binMs > 0)
+   {
+      s += ".\n"
+           "                   One row per bin and pixel with at least one photon (the rest are zero), in time order:\n"
+           "                   bin: the bin's number (bin 0 starts at the sample's time 0), t: its start in s (frames.csv's\n"
+           "                   t), x, y: the pixel (0, 0 = the image's top-left pixel), n: the photons counted";
+      if (opt.withSource)
+         s += "; source: 0 dye, 1 bead, 2 background (imager,\n                   slide, lamp), 3 dark count (a row per source)";
+   }
+   else
+   {
    s += ".\n"
         "                   t: the sample's time in s (frames.csv's t; a frame lasts its exposure); x, y: the pixel\n"
         "                   (0, 0 = the image's top-left pixel)";
@@ -841,6 +1045,7 @@ std::string PhotonSink::Readme() const
    if (opt.withWavelength)
       s += "; wavelength_nm: drawn from the source's detected spectrum\n                   (emission x dichroic x "
            "emission filter x camera QE; 0: none)";
+   }
    s += ".\n"
         "                   A random draw of its own of the light the frames show (not the movie's shot noise).\n";
    if (opt.antibunch)
@@ -849,7 +1054,12 @@ std::string PhotonSink::Readme() const
            "                   are Poisson.\n";
    else
       s += "                   Every source is Poisson (the dyes' single-photon cycle is off).\n";
-   if (name == "photons.npy")
+   if (opt.binMs > 0)
+   {
+      if (name != "photon_bins.csv")
+         s += "                   numpy: a = numpy.load('" + name + "'); a['t'], a['x'], a['y'], a['n'].\n";
+   }
+   else if (name == "photons.npy")
       s += "                   numpy: a = numpy.load('photons.npy'); a['t'], a['x'], a['y'].\n";
    else if (name == "photons.npz")
       s += "                   numpy: a = numpy.load('photons.npz'); a['t'], a['x'], a['y'].\n";

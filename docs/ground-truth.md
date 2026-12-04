@@ -23,7 +23,7 @@ chose it then), so the Save box has it sooner. All photons are expected values, 
 | `gt/dyes.csv` | Dye list (WideField) | one row per dye |
 | `gt/gt_volume_<target>.tif` | continuous dyes | detected photons per voxel |
 | `gt/voxelize.html` | Dye list | makes a stack at any voxel size from `dyes.csv` |
-| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)) |
+| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)); `photon_bins.*` instead when counted per time bin |
 | `open_in_napari.py` | always | opens the recording in napari ([below](#open-it-in-napari)) |
 
 Dye and blink positions lie on a 0.1 nm lattice (the simulation keeps each dye's position to 0.1 nm, at most 0.05 nm
@@ -159,6 +159,38 @@ for.
 | `columns=source,id,wavelength` | none | the optional columns |
 | `max=<photons>` | 5e7 | the limit |
 | `antibunch=0` | 1 | 0: dyes are Poisson sources at the frames' rate (no cycle, no saturation) |
+| `bin-ms=<ms>` | 0 | more than 0: [counts per time bin](#photons-in-time-bins) instead of the list (the Save box offers 1 ms) |
+
+### Photons in time bins
+
+For a detector that counts photons per time bin (a SPAD array read out at 1 kHz, say) the list of single photons is
+more than you need. **Count per time bin** in the Save box (cli `bin-ms=<ms>`, 1 ms in the box) writes the number of
+photons in each time bin and pixel instead, in `gt/photon_bins.npy` (`.npz`, `.csv`):
+
+```bash
+insiliscope_cli --settings settings.isc.json --out movie.tif --gt-out gt --gt-photons "sources=dyes,beads bin-ms=1"
+```
+
+```python
+import numpy
+b = numpy.load("gt/photon_bins.npy")    # or photon_bins.npz: the same names
+b["bin"], b["t"], b["x"], b["y"], b["n"]  # bin number, its start (s), pixel column, pixel row, photons counted
+```
+
+| Column | Meaning |
+|---|---|
+| `bin` | the bin's number: bin *k* covers the sample's time [*k* × size, (*k* + 1) × size), so bin 0 starts at time 0, not at the recording's first frame |
+| `t` | the bin's start in seconds (`bin` × size) |
+| `x`, `y` | the pixel, as in the list |
+| `n` | the photons counted in that bin and pixel |
+| `source` | *source and emitter* (a row for each source in a bin and pixel): as in the list; the other optional columns do not apply |
+
+Only bins and pixels with at least one photon have a row, in time order (then row, column): the rest are zero. A dense
+stack follows from it, for example `stack = numpy.zeros((nbins, H, W), "u4")` then
+`stack[b["bin"] - b["bin"].min(), b["y"], b["x"]] = b["n"]`; mind the size, 1 ms bins of a minute of a 256 × 256 field
+are 4 × 10⁹ numbers. The file is the list counted: the same seed gives the same photons whatever the bin size, so a
+coarser bin is the sum of finer ones. A bin may cross a frame's edge (frames lie end to end). The limit (`max`) still
+counts photons, not rows, because the list is made first. The bin size has no effect on the movie.
 
 Not in the list: the transmitted lamp's light, pulsed excitation (the lasers are continuous, so there is no
 micro-time relative to a pulse), afterpulsing, dead time and crosstalk of a real photon-counting sensor.

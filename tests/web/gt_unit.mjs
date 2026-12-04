@@ -245,6 +245,27 @@ const pb = gt(hist);
   check(n > 0 && parts.length >= 1 && parts.reduce((t, g) => t + g[1], 0) === pa.get('photons.npy').length,
     `Module.onGtFile: photons.npy in ${parts.length} part(s), the same bytes in all`);
 }
+{
+  // counted per 1 ms bin and pixel: photon_bins.npy (bin i8, t f8, x u2, y u2, n u4, source u1) instead of the list; its counts sum to
+  // the list's photons
+  photons(PH_ALL + ' bin-ms=1');
+  const pc = gt(fresh, { min: 5 });
+  const b = pc.get('photon_bins.npy');
+  let sum = 0, ordered = true, prev = -Infinity, nRows = 0;
+  if (b) {
+    const hl = b[8] | (b[9] << 8), v = new DataView(b.buffer, b.byteOffset + 10 + hl);
+    nRows = (b.length - 10 - hl) / 25;
+    for (let i = 0; i < nRows; i++) {
+      const bin = Number(v.getBigInt64(25 * i, true));
+      sum += v.getUint32(25 * i + 20, true);
+      ordered = ordered && bin >= prev;
+      prev = bin;
+    }
+  }
+  const listN = npy(pa.get('photons.npy')).rows.length;
+  check(!!b && !pc.has('photons.npy') && nRows > 100 && ordered && sum === listN,
+    `bin-ms=1: photon_bins.npy, ${nRows} rows in time order counting ${sum} photons (the list's ${listN})`);
+}
 photons('');
 
 // ---- the cli writes the same files ----

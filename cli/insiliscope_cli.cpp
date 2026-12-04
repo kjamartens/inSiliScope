@@ -93,6 +93,8 @@ void Usage()
                "                         excitation-and-decay cycle): 1 for the defaults, or key=value pairs in quotes:\n"
                "                         format=npy|npz|csv sources=dyes,beads,background,dark subpixel=1\n"
                "                         columns=source,id,wavelength max=<photons> antibunch=0\n"
+               "                         bin-ms=<ms> counts per time bin and pixel (sparse rows: bin, t, x, y, n) instead\n"
+               "                         of the list (photon_bins.*; the viewer's Save box offers 1 ms)\n"
                "\n"
                "  --progress 1           print '@@isc-frame <k>' as frame k (1, 2, ...) is written (a front end's\n"
                "                         progress bar; tools/isc_render.py)\n"

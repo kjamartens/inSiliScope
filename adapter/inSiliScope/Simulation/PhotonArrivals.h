@@ -60,6 +60,9 @@ struct PhotonOptions
    // More photons than this: the list is refused (PhotonSink::refused) and the run goes on without it.
    int64_t maxPhotons = DefaultMax();
    enum Format { Npy = 0, Npz = 1, Csv = 2 } format = Npy;
+   // > 0: not the list of photons but the photons counted per time bin of this many ms (sparse rows: bin, t, x, y, n
+   // [, source]; photon_bins.*), bins from the sample's time 0. The run is the same; `max` still counts photons.
+   double binMs = 0;
    static int64_t DefaultMax();   // 50 M natively, 20 M in WASM (24 bytes a photon while held)
    // The parts of an options text that change the run (not the file's format or columns): two runs alike in these
    // hold the same photons.
@@ -67,7 +70,7 @@ struct PhotonOptions
 };
 // "key=value" pairs separated by spaces or ';' (the cli's flags and the module's one text argument): on=1
 // format=npy|npz|csv sources=dyes,beads,background,dark max=<n> subpixel=0|1 columns=source,id,wavelength
-// antibunch=0|1.
+// antibunch=0|1 bin-ms=<ms> (0: the list of photons; the viewer's Save box offers 1).
 // An empty text: off. False (with err) on an unknown key or value.
 bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string& err);
 
@@ -194,6 +197,10 @@ public:
    // The file: its name, and its bytes in parts in order (a part per ~1 M rows / per column of an .npz).
    std::string FileName() const;
    void Write(const std::function<void(std::string&&)>& part) const;
+   // The counts per time bin and pixel (opt.binMs > 0), as rows in time, row, column (and source) order: each row to f;
+   // the number of rows. Only the source column of the options applies.
+   struct BinRow { int64_t bin; uint16_t x, y; uint32_t n; uint8_t source; };
+   int64_t ForEachBin(const std::function<void(const BinRow&)>& f) const;
    // The README's lines on the list (or on why there is none).
    std::string Readme() const;
 
