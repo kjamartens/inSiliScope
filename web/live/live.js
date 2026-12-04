@@ -1651,21 +1651,22 @@ const SAVE_DEF = { settings: true, gt: false, minCore: 300, dyes: true };
 const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, dark: false, sub: false, src: false, wl: false, bin: false, binMs: 1 };
 const photOn = p => { const o = Object.assign({}, PHOT_DEF, p || {}); return o.on && document.body.dataset.level !== 'basic' ? o : null; };
 // The run's options (which photons: a run made for them serves any format and columns) and the files' (all of it).
-const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg', 'dark'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none');
-const photText = p => !p ? '' : `${photRunText(p)} format=${['npy', 'npz', 'csv'].includes(p.fmt) ? p.fmt : 'npy'} subpixel=${p.sub ? 1 : 0}` +
-  ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}` +
+// (a binned run counts the photons as they come, so its bin size is part of the run)
+const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg', 'dark'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none') +
   (p.bin && +p.binMs > 0 ? ` bin-ms=${+p.binMs}` : '');
+const photText = p => !p ? '' : `${photRunText(p)} format=${['npy', 'npz', 'csv'].includes(p.fmt) ? p.fmt : 'npy'} subpixel=${p.sub ? 1 : 0}` +
+  ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}`;
 // The Save boxes' rows for them (under Ground truth; none at Basic), their state from o, read back, greyed with gt off.
 const photRows = () => document.body.dataset.level === 'basic' ? '' :
   '<label class="part" id="svPhotRow"><input type="checkbox" id="svPhot"> <b>Photon arrivals</b><span class="s">gt/photons: every ' +
   'detected photon\'s time and pixel, a dye one photon per excitation-and-decay cycle. Large: up to 50 million photons, ' +
-  'else none (the free DNA-PAINT imager alone is hundreds per pixel per frame)</span></label>' +
+  'else none (the free DNA-PAINT imager alone is hundreds per pixel per frame). Counted per time bin: no limit on photons</span></label>' +
   '<div class="row" id="svPhotOpts"><label for="svPhotFmt">File</label><select id="svPhotFmt"><option value="npy">.npy (NumPy)</option>' +
   '<option value="npz">.npz (NumPy, a column each)</option><option value="csv">.csv</option></select>' +
   '<label><input type="checkbox" id="svPhotDyes"> dyes</label><label><input type="checkbox" id="svPhotBeads"> beads</label>' +
   '<label><input type="checkbox" id="svPhotBg"> background</label><label><input type="checkbox" id="svPhotDark"> dark counts</label></div>' +
   '<div class="row" id="svPhotBinRow"><label title="Not the list of photons: how many fall in each time bin and pixel, one row per bin and pixel ' +
-  'with a photon (gt/photon_bins). Smaller than the list at low light. Only the source column applies.">' +
+  'with a photon (gt/photon_bins). The photons are not held, so only the rows are limited (50 million). Only the source column applies.">' +
   '<input type="checkbox" id="svPhotBin"> count per time bin of</label><input type="number" id="svPhotBinMs" min="0.001" step="any" value="1"> ms</div>' +
   '<div class="row" id="svPhotCols"><label>Columns</label><span>time, pixel</span>' +
   '<label><input type="checkbox" id="svPhotSub"> sub-pixel position</label><label><input type="checkbox" id="svPhotSrc"> source and emitter</label>' +

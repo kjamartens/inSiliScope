@@ -463,15 +463,39 @@ int main()
       for (size_t i = 0; i + 4 <= bz.size(); ++i)
          ent += std::memcmp(bz.data() + i, "PK\x01\x02", 4) == 0 ? 1 : 0;
       Check(zn2 == "photon_bins.npz" && ent == 6 && bz.find("n.npy") != std::string::npos, "photon_bins.npz: a zip of a column each");
-      // a bin that is not a divisor of the frame (7 ms in 50 ms frames): still every photon once
-      bg.photons.opt.format = PhotonOptions::Npy;
-      bg.photons.opt.binMs = 7;
+      // a bin that is not a divisor of the frame (7 ms in 50 ms frames): still every photon once (a run of its own: the
+      // photons are counted as they come)
+      GroundTruth g7;
+      g7.minCorePhotons = 0;
+      AllColumns(g7, "bin-ms=7");
       std::vector<std::array<int64_t, 6>> got7;
       int64_t sum7 = 0;
-      const bool ok7 = binsOf(PhotonFile(bg), got7);
+      const bool ok7 = Movie(storm, &g7, fb, err) && binsOf(PhotonFile(g7), got7);
       for (const auto& g : got7)
          sum7 += g[3];
-      Check(ok7 && !got7.empty() && sum7 == bg.photons.Total() && got7.size() < got.size(), "bin-ms=7: every photon in one bin, fewer rows");
+      Check(ok7 && !got7.empty() && sum7 == g7.photons.Total() && g7.photons.Total() == bg.photons.Total() && got7.size() < got.size(),
+            "bin-ms=7: a run of its own, the same photons, every one in one bin, fewer rows");
+      // the limit counts rows when binned: 520000 is under the list's 562701 photons and over the 495737 rows
+      GroundTruth capL, capB;
+      AllColumns(capL, "max=520000");
+      AllColumns(capB, "max=520000 bin-ms=1");
+      const bool okL = Movie(storm, &capL, fb, err), okBc = Movie(storm, &capB, fb, err);
+      std::string nameB;
+      const std::string fileB = PhotonFile(capB, &nameB);
+      std::snprintf(b, sizeof b, "max=520000: the list refused (%s), the same photons binned written (%s, %lld rows of %lld photons)",
+                    capL.photons.refused ? "yes" : "NO", nameB.c_str(), static_cast<long long>(capB.photons.Rows()),
+                    static_cast<long long>(capB.photons.Total()));
+      Check(okL && okBc && capL.photons.refused && !capB.photons.refused && nameB == "photon_bins.npy" && !fileB.empty(), b);
+      GroundTruth capR;
+      AllColumns(capR, "max=100000 bin-ms=1");
+      std::string readme;
+      const bool okR = Movie(storm, &capR, fb, err);
+      capR.Files([&](const std::string& n, std::string&& bytes) {
+         if (n == "README.txt")
+            readme = bytes;
+      }, 300, 0, 0);
+      Check(okR && capR.photons.refused && readme.find("NOT WRITTEN: more than 100000 rows") != std::string::npos,
+            "max=100000 rows binned: refused, the README says rows");
       PhotonOptions po;
       Check(ParsePhotonOptions("on=1 bin-ms=1", po, err) && po.binMs == 1 && !ParsePhotonOptions("bin-ms=-3", po, err) &&
                !ParsePhotonOptions("bin-ms=x", po, err),

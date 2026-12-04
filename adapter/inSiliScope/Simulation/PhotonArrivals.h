@@ -61,7 +61,9 @@ struct PhotonOptions
    int64_t maxPhotons = DefaultMax();
    enum Format { Npy = 0, Npz = 1, Csv = 2 } format = Npy;
    // > 0: not the list of photons but the photons counted per time bin of this many ms (sparse rows: bin, t, x, y, n
-   // [, source]; photon_bins.*), bins from the sample's time 0. The run is the same; `max` still counts photons.
+   // [, source]; photon_bins.*), bins from the sample's time 0. The photons are counted as they come (a frame's
+   // photons are let go at once), so there is no limit on photons: `max` is then the limit on rows (a bin and pixel
+   // with a photon; the same number as for the list).
    double binMs = 0;
    static int64_t DefaultMax();   // 50 M natively, 20 M in WASM (24 bytes a photon while held)
    // The parts of an options text that change the run (not the file's format or columns): two runs alike in these
@@ -193,12 +195,14 @@ public:
    // A frame's photons (any order; frame: the recording's frame number).
    void Take(long frame, std::vector<Photon>&& part);
    int64_t Total() const;
+   // The rows held (binned: bins and pixels counted so far, duplicates among them until merged).
+   int64_t Rows() const { return static_cast<int64_t>(bins_.size()); }
 
    // The file: its name, and its bytes in parts in order (a part per ~1 M rows / per column of an .npz).
    std::string FileName() const;
    void Write(const std::function<void(std::string&&)>& part) const;
    // The counts per time bin and pixel (opt.binMs > 0), as rows in time, row, column (and source) order: each row to f;
-   // the number of rows. Only the source column of the options applies.
+   // the number of rows. Only the source column of the options applies (without it the sources are summed).
    struct BinRow { int64_t bin; uint16_t x, y; uint32_t n; uint8_t source; };
    int64_t ForEachBin(const std::function<void(const BinRow&)>& f) const;
    // The README's lines on the list (or on why there is none).
@@ -208,6 +212,12 @@ private:
    mutable std::vector<std::vector<Photon>> frames_;
    mutable bool sorted_ = false;
    void Sort() const;
+   // Binned (opt.binMs > 0): the counts per (bin, pixel, source), merged when they pass twice the merged size.
+   struct BinCell { int64_t bin; uint32_t yx; uint32_t n; uint8_t src; };
+   mutable std::vector<BinCell> bins_;
+   mutable size_t binsMerged_ = 0;
+   static void MergeCells(std::vector<BinCell>& cells);
+   void Refuse();
 };
 
 // The photons of an expected image over one frame: per pixel of the window's rows [row0, row1) a Poisson number,

@@ -157,9 +157,9 @@ for.
 | `sources=dyes,beads,background,dark` | `dyes,beads,background` | the light that goes in |
 | `subpixel=1` | 0 | the `x_sub`, `y_sub` columns |
 | `columns=source,id,wavelength` | none | the optional columns |
-| `max=<photons>` | 5e7 | the limit |
+| `max=<photons>` | 5e7 | the limit (with `bin-ms`: on rows, not photons) |
 | `antibunch=0` | 1 | 0: dyes are Poisson sources at the frames' rate (no cycle, no saturation) |
-| `bin-ms=<ms>` | 0 | more than 0: [counts per time bin](#photons-in-time-bins) instead of the list (the Save box offers 1 ms) |
+| `bin-ms=<ms>` | 0 | more than 0: [counts per time bin](#photons-in-time-bins) instead of the list, with no limit on photons (the Save box offers 1 ms) |
 
 ### Photons in time bins
 
@@ -188,9 +188,14 @@ b["bin"], b["t"], b["x"], b["y"], b["n"]  # bin number, its start (s), pixel col
 Only bins and pixels with at least one photon have a row, in time order (then row, column): the rest are zero. A dense
 stack follows from it, for example `stack = numpy.zeros((nbins, H, W), "u4")` then
 `stack[b["bin"] - b["bin"].min(), b["y"], b["x"]] = b["n"]`; mind the size, 1 ms bins of a minute of a 256 × 256 field
-are 4 × 10⁹ numbers. The file is the list counted: the same seed gives the same photons whatever the bin size, so a
-coarser bin is the sum of finer ones. A bin may cross a frame's edge (frames lie end to end). The limit (`max`) still
-counts photons, not rows, because the list is made first. The bin size has no effect on the movie.
+are 4 × 10⁹ numbers. The same seed gives the same photons whatever the bin size, so a coarser bin is the sum of finer
+ones. A bin may cross a frame's edge (frames lie end to end). The bin size has no effect on the movie.
+
+**No limit on photons.** The photons are counted as each frame makes them and then let go, so what is held is the
+rows. `max` is then the limit on rows (default 50 million, 20 million in the browser; a row is 24 bytes while held),
+not on photons: a recording of billions of photons is fine as long as the bins and pixels with a photon stay under it.
+Past it no file is written and the README says so. Light that fills every pixel (the background, the free DNA-PAINT
+imager) makes a row per pixel and bin: use larger bins or leave it out.
 
 Not in the list: the transmitted lamp's light, pulsed excitation (the lasers are continuous, so there is no
 micro-time relative to a pulse), afterpulsing, dead time and crosstalk of a real photon-counting sensor.

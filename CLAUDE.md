@@ -536,8 +536,8 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   subpixel=1 columns=source,id,wavelength max=<n> antibunch=0>"`; module `isc_scope_gt_photons(text)` before
   `isc_scope_gt_run` / `_files`, the jobs' `photons` text; Save box rows `svPhot*` (Advanced, Expert;
   `saveOpts().phot`). **Time bins (2026-12-04, `bin-ms=<ms>`, default 0 = the list, the Save box offers 1 ms):** the same
-  list counted per bin and pixel, sparse rows (bin, t, x, y, n[, source]) in `gt/photon_bins.*`
-  (`PhotonSink::ForEachBin`; `max` still counts photons). A `GroundTruth` is not copyable any more. **A multi-D plan's Save has Ground truth now** (its
+  photons counted per bin and pixel as each frame makes them (none kept: **no limit on photons**, `max` limits rows),
+  sparse rows (bin, t, x, y, n[, source]) in `gt/photon_bins.*` (`PhotonSink::ForEachBin`). A `GroundTruth` is not copyable any more. **A multi-D plan's Save has Ground truth now** (its
   settings file's recorded runs rendered again; `gt/frames.csv` = the frames taken). Checks: ctest `photon_arrivals`
   (~1.2 s), `tests/web/gt_unit.mjs` (the module's list = the cli's), `viewer_save.mjs`, `viewer_mda.mjs` (a plan's).
 - `web/live/mobile.js` -- the viewer **on a phone** (2026-10-22; windows up to 700 px, `body.mobile`, CSS in

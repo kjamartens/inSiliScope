@@ -265,6 +265,16 @@ const pb = gt(hist);
   const listN = npy(pa.get('photons.npy')).rows.length;
   check(!!b && !pc.has('photons.npy') && nRows > 100 && ordered && sum === listN,
     `bin-ms=1: photon_bins.npy, ${nRows} rows in time order counting ${sum} photons (the list's ${listN})`);
+  // the limit is on rows when binned: max=50000 is under the list's photons (86476) and over the 18183 rows
+  photons(PH_ALL + ' bin-ms=1 max=50000');
+  const pd = gt(fresh, { min: 5 });
+  photons(PH_ALL + ' max=50000');
+  const pl = gt(fresh, { min: 5 });
+  photons(PH_ALL + ' bin-ms=1 max=1000');
+  const pr = gt(fresh, { min: 5 });
+  check(pd.has('photon_bins.npy') && !pl.has('photons.npy') && /NOT WRITTEN/.test(text(pl.get('README.txt'))) &&
+    !pr.has('photon_bins.npy') && /more than 1000 rows/.test(text(pr.get('README.txt'))),
+    'max counts rows when binned: 50000 writes the bins (the list is refused), 1000 refuses them, the README says rows');
 }
 photons('');
 

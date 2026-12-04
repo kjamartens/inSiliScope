@@ -47,7 +47,7 @@ bool PhotonOptions::SameRun(const PhotonOptions& o) const
    for (int s = 0; s < PhotonSourceCount; ++s)
       if (sources[s] != o.sources[s])
          return false;
-   return antibunch == o.antibunch && maxPhotons == o.maxPhotons;
+   return antibunch == o.antibunch && maxPhotons == o.maxPhotons && binMs == o.binMs;
 }
 
 bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string& err)
@@ -479,13 +479,38 @@ bool PhotonSink::Expect(PhotonSource s, double mean)
    double all = 0;
    for (double e : expected)
       all += e;
-   if (all > static_cast<double>(opt.maxPhotons) || Total() > opt.maxPhotons)
+   // (binned: the photons are counted as they come, only the rows are limited, in Take)
+   if (opt.binMs <= 0 && (all > static_cast<double>(opt.maxPhotons) || Total() > opt.maxPhotons))
    {
-      refused = true;
-      std::vector<std::vector<Photon>>().swap(frames_);
+      Refuse();
       return false;
    }
    return true;
+}
+
+void PhotonSink::Refuse()
+{
+   refused = true;
+   std::vector<std::vector<Photon>>().swap(frames_);
+   std::vector<BinCell>().swap(bins_);
+}
+
+void PhotonSink::MergeCells(std::vector<BinCell>& cells)
+{
+   std::sort(cells.begin(), cells.end(), [](const BinCell& a, const BinCell& b) {
+      if (a.bin != b.bin) return a.bin < b.bin;
+      if (a.yx != b.yx) return a.yx < b.yx;
+      return a.src < b.src;
+   });
+   size_t w = 0;
+   for (size_t i = 0; i < cells.size(); ++i)
+   {
+      if (w && cells[w - 1].bin == cells[i].bin && cells[w - 1].yx == cells[i].yx && cells[w - 1].src == cells[i].src)
+         cells[w - 1].n += cells[i].n;
+      else
+         cells[w++] = cells[i];
+   }
+   cells.resize(w);
 }
 
 void PhotonSink::Add(std::vector<Photon>& into, double t, double x, double y, unsigned rowY0, PhotonSource s,
@@ -515,10 +540,37 @@ void PhotonSink::Take(long frame, std::vector<Photon>&& part)
       return;
    for (const Photon& p : part)
       ++count[p.source < PhotonSourceCount ? p.source : 0];
+   if (opt.binMs > 0)
+   {
+      // counted at once: the frame's photons are not kept
+      const double binS = opt.binMs * 1e-3;
+      std::vector<BinCell> cells;
+      cells.reserve(part.size());
+      for (const Photon& p : part)
+      {
+         const uint32_t px = static_cast<uint32_t>(std::floor(static_cast<double>(p.x) + 0.5));
+         const uint32_t py = static_cast<uint32_t>(std::floor(static_cast<double>(p.y) + 0.5));
+         cells.push_back({ static_cast<int64_t>(std::floor(p.t / binS)), (py << 16) | (px & 0xFFFF), 1u, p.source });
+      }
+      MergeCells(cells);
+      bins_.insert(bins_.end(), cells.begin(), cells.end());
+      if (bins_.size() > 2 * binsMerged_ + (size_t(1) << 20))
+      {
+         MergeCells(bins_);
+         binsMerged_ = bins_.size();
+      }
+      if (static_cast<int64_t>(bins_.size()) > opt.maxPhotons)
+      {
+         MergeCells(bins_);
+         binsMerged_ = bins_.size();
+         if (static_cast<int64_t>(bins_.size()) > opt.maxPhotons)
+            Refuse();
+      }
+      return;
+   }
    if (Total() > opt.maxPhotons)
    {
-      refused = true;
-      std::vector<std::vector<Photon>>().swap(frames_);
+      Refuse();
       return;
    }
    if (static_cast<size_t>(frame) >= frames_.size())
@@ -628,7 +680,7 @@ uint32_t Crc32(const unsigned char* b, size_t n, uint32_t crc = 0)
 std::string PhotonSink::FileName() const
 {
    // An .npz column past 4 GB would need Zip64: the plain .npy then.
-   const bool npz = opt.format == PhotonOptions::Npz && static_cast<double>(Total()) * 8 < 4.0e9;
+   const bool npz = opt.format == PhotonOptions::Npz && static_cast<double>(opt.binMs > 0 ? Rows() : Total()) * 8 < 4.0e9;
    const bool bins = opt.binMs > 0;
    if (opt.format == PhotonOptions::Csv)
       return bins ? "photon_bins.csv" : "photons.csv";
@@ -639,57 +691,25 @@ std::string PhotonSink::FileName() const
 
 int64_t PhotonSink::ForEachBin(const std::function<void(const BinRow&)>& f) const
 {
-   Sort();
-   const double binS = opt.binMs * 1e-3;
-   auto binOf = [&](double t) { return static_cast<int64_t>(std::floor(t / binS)); };
-   // Photons are in time order (frame by frame), so a bin's photons are together; if a host's frames were not in
-   // time order, everything is one group (sorted and counted at the end).
-   bool monotone = true;
-   int64_t last = std::numeric_limits<int64_t>::min();
-   for (const std::vector<Photon>& fr : frames_)
-      for (const Photon& p : fr)
-      {
-         const int64_t b = binOf(p.t);
-         if (b < last)
-            monotone = false;
-         last = b;
-      }
-   struct Key { int64_t bin; uint32_t yx; uint8_t src; };
-   std::vector<Key> group;
-   int64_t rows = 0;
-   auto flush = [&]() {
-      std::sort(group.begin(), group.end(), [](const Key& a, const Key& b) {
-         if (a.bin != b.bin) return a.bin < b.bin;
-         if (a.yx != b.yx) return a.yx < b.yx;
-         return a.src < b.src;
-      });
-      for (size_t i = 0; i < group.size();)
-      {
-         size_t j = i + 1;
-         while (j < group.size() && group[j].bin == group[i].bin && group[j].yx == group[i].yx && group[j].src == group[i].src)
-            ++j;
-         BinRow r{ group[i].bin, static_cast<uint16_t>(group[i].yx & 0xFFFF), static_cast<uint16_t>(group[i].yx >> 16),
-                   static_cast<uint32_t>(j - i), group[i].src };
-         f(r);
-         ++rows;
-         i = j;
-      }
-      group.clear();
-   };
-   int64_t groupBin = 0;
-   for (const std::vector<Photon>& fr : frames_)
-      for (const Photon& p : fr)
-      {
-         const int64_t b = binOf(p.t);
-         if (monotone && !group.empty() && b != groupBin)
-            flush();
-         groupBin = b;
-         const uint32_t px = static_cast<uint32_t>(std::floor(static_cast<double>(p.x) + 0.5));
-         const uint32_t py = static_cast<uint32_t>(std::floor(static_cast<double>(p.y) + 0.5));
-         group.push_back({ b, (py << 16) | (px & 0xFFFF), opt.withSource ? p.source : static_cast<uint8_t>(0) });
-      }
-   flush();
-   return rows;
+   MergeCells(bins_);
+   binsMerged_ = bins_.size();
+   // without the source column the sources are summed
+   const std::vector<BinCell>* cells = &bins_;
+   std::vector<BinCell> summed;
+   if (!opt.withSource)
+   {
+      summed = bins_;
+      for (BinCell& c : summed)
+         c.src = 0;
+      MergeCells(summed);
+      cells = &summed;
+   }
+   for (const BinCell& c : *cells)
+   {
+      BinRow r{ c.bin, static_cast<uint16_t>(c.yx & 0xFFFF), static_cast<uint16_t>(c.yx >> 16), c.n, c.src };
+      f(r);
+   }
+   return static_cast<int64_t>(cells->size());
 }
 
 namespace {
@@ -996,8 +1016,13 @@ std::string PhotonSink::Readme() const
       double all = 0;
       for (double e : expected)
          all += e;
-      std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld photons (the limit). Up to frame %ld of %ld the "
-                    "list asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons), framesSeen, framesOf, all);
+      if (opt.binMs > 0)
+         std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld rows (bins and pixels with a photon; the limit). "
+                       "Up to frame %ld of %ld the counts asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons),
+                       framesSeen, framesOf, all);
+      else
+         std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld photons (the limit). Up to frame %ld of %ld the "
+                       "list asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons), framesSeen, framesOf, all);
       s = b;
       for (int k = 0; k < PhotonSourceCount; ++k)
          if (expected[k] > 0)
@@ -1005,13 +1030,15 @@ std::string PhotonSink::Readme() const
             std::snprintf(b, sizeof b, " %s %.3g", PhotonSourceName(k), expected[k]);
             s += b;
          }
-      s += ". Leave a source out, record fewer frames or a smaller field, or raise the limit.\n";
+      s += opt.binMs > 0 ? ". Use larger bins, leave a source out (the background alone fills a row per pixel and bin), record fewer "
+                           "frames or a smaller field, or raise the limit.\n"
+                         : ". Leave a source out, record fewer frames or a smaller field, or raise the limit.\n";
       return s;
    }
    const std::string name = FileName();
    if (opt.binMs > 0)
-      std::snprintf(b, sizeof b, "%-18s single photon arrivals counted in time bins of %g ms, %lld detected photons:",
-                    name.c_str(), opt.binMs, static_cast<long long>(Total()));
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals counted in time bins of %g ms, %lld rows, %lld detected photons:",
+                    name.c_str(), opt.binMs, static_cast<long long>(bins_.size()), static_cast<long long>(Total()));
    else
       std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:",
                     name.c_str(), static_cast<long long>(Total()));
