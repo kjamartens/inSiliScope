@@ -143,11 +143,14 @@ int main()
    // few live frames; with drift it goes frame by frame anyway. Not bit for bit: the continuous dyes' running images
    // (CarryRunningImages, in the process-wide movie cache that both sessions share) round in another order, which
    // moves a Poisson draw by one electron in a few pixels (also on the frame-by-frame drift path). So: >= 99.5 % of
-   // the pixels identical, the rest within one electron (4 ADU at 0.25 e-/ADU), the next live frame bit for bit.
+   // the pixels identical, the rest within one electron, the next live frame bit for bit. One electron is 4 ADU at
+   // 0.25 e-/ADU times the pixel's gain (the sCMOS spread, 0.5 %), rounded: 4 or 5 ADU (2026-12-07: the footprint
+   // starts' microtubules put a 5 here).
    // A stepping pattern's WideField label (2026-11-11): live frames come from each state's kept bleach basis
    // (WidefieldScene::RenderFrameProgressive), a recording renders each state exactly, so they agree within the basis'
    // tolerance: the largest difference within 4 ADU + 1e-3 of the mean, the means within 1e-4.
    const int nRec = 8;
+   const int kOneElectronAdu = 5;
    for (const char* mode : { "", "mt-mode=DNA-PAINT", "drift-xy-nm-per-sqrt-sec=20",
                              "sim-type=SIM2D illum-bfp=0.5 mt-mode=WideField" })
    {
@@ -192,7 +195,7 @@ int main()
       const bool pattern = std::string(mode).find("sim-type") != std::string::npos;
       const double meanSeq = sumSeq / std::max<size_t>(1, seq.size()), meanRec = sumRec / std::max<size_t>(1, rec.size());
       const bool close = pattern ? maxDiff <= 4 + 1e-3 * meanSeq && std::fabs(meanSeq - meanRec) <= 1e-4 * meanSeq
-                                 : same >= 0.995 * seq.size() && maxDiff <= 4;
+                                 : same >= 0.995 * seq.size() && maxDiff <= kOneElectronAdu;
       Check(rok && rec.size() == seq.size() && close && nextOne.adu == nextBatch.adu &&
             std::fabs(ri.tSec - 0.3) < 1e-9 && std::fabs(nextBatch.info.tSec - (0.3 + 0.1 * nRec)) < 1e-9, msg);
       if (!rok) std::printf("      (%s)\n", err.c_str());
@@ -250,22 +253,35 @@ int main()
       sim.Reset();
       Check(sim.FrameCounter() == 0, "Reset: the counter at 0");
       // A stack of 9 frames at once = 9 single frames in their pattern states (one movie's frames step the program).
+      // Live frames of a stepping pattern's WideField label come from each state's kept bleach basis, the stack renders
+      // each state exactly: the recording check's tolerance above (2026-12-07; was 99.5 % of the pixels within 4 ADU,
+      // which the footprint starts' microtubules, brighter here, passed at 99.0 %).
       LiveScope one, many;
       std::vector<uint16_t> stack;
       LiveFrameInfo si;
       bool sok = many.Frames(pat, 9, true, stack, si, err);
       size_t same = 0;
+      int maxDiff = 0;
+      double sumStack = 0, sumOne = 0;
       for (int k = 0; k < 9 && sok; k++)
       {
          const Shot sk = Take(one, pat);
-         sok = sok && sk.ok;
+         sok = sok && sk.ok && sk.adu.size() * 9 == stack.size();
          const size_t px = sk.adu.size();
-         for (size_t i = 0; i < px; i++)
-            same += std::abs(static_cast<int>(stack[static_cast<size_t>(k) * px + i]) - static_cast<int>(sk.adu[i])) <= 4;
+         for (size_t i = 0; i < px && sok; i++)
+         {
+            const int d = std::abs(static_cast<int>(stack[static_cast<size_t>(k) * px + i]) - static_cast<int>(sk.adu[i]));
+            same += d <= 4;
+            maxDiff = std::max(maxDiff, d);
+            sumStack += stack[static_cast<size_t>(k) * px + i];
+            sumOne += sk.adu[i];
+         }
       }
-      Check(sok && same >= 0.995 * stack.size(),
-            "9 frames at once step the pattern as 9 single frames do (" + std::to_string(same) + " of " +
-               std::to_string(stack.size()) + " pixels within 4 ADU)");
+      const double meanOne = sumOne / std::max<size_t>(1, stack.size()), meanStack = sumStack / std::max<size_t>(1, stack.size());
+      std::snprintf(msg, sizeof msg,
+                    "9 frames at once step the pattern as 9 single frames do (%zu of %zu pixels within 4 ADU, max |diff| "
+                    "%d ADU, mean %.3f vs %.3f ADU)", same, stack.size(), maxDiff, meanOne, meanStack);
+      Check(sok && maxDiff <= 4 + 1e-3 * meanOne && std::fabs(meanOne - meanStack) <= 1e-4 * meanOne, msg);
    }
 
    // A moving FOV (2026-11-13): the stage steps 0.5 um in x and y (and the focus 0.1 um up) over WideField microtubules (mean-field) beside

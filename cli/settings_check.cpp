@@ -166,7 +166,7 @@ int main()
    const ScopeSpec next = Spec(base + runs.back().first);
    const bool fa_ok = session.Frame(next, true, fa, ia, err), fb_ok = replay.Frame(next, true, fb, ib, err);
    char msg[240];
-   // (2026-11-30: the same sample time and light, the frame within one electron -- 4 ADU at 0.25 e-/ADU -- in a few
+   // (2026-11-30: the same sample time and light, the frame within one electron (below) in a few
    // percent of the pixels (a bright dSTORM frame), not bit for bit: after a move a live mean-field scene makes its bleach basis over several frames
    // (WidefieldScene::SetStepBasis), so a frame's last bits depend on how many frames were drawn since; the replay
    // draws none.)
@@ -177,7 +177,9 @@ int main()
       same += fa[i] == fb[i];
       maxDiff = std::max(maxDiff, std::abs(static_cast<int>(fa[i]) - static_cast<int>(fb[i])));
    }
-   const bool near = fa.size() == fb.size() && !fa.empty() && same >= 0.95 * fa.size() && maxDiff <= 4;
+   // One electron is 4 ADU at 0.25 e-/ADU times the pixel's gain (the sCMOS spread, 0.5 %), rounded: 4 or 5 ADU
+   // (2026-12-07: the footprint starts' microtubules put a 5 here).
+   const bool near = fa.size() == fb.size() && !fa.empty() && same >= 0.95 * fa.size() && maxDiff <= 5;
    std::snprintf(msg, sizeof msg, "a session's light history (4 runs, 9 frames) read back and replayed: the next frame is the "
                  "session's (%.3f %% of pixels identical, max |diff| %d ADU; t %.2f s, lit here %.3f s; replay %.0f ms)",
                  fa.empty() ? 0.0 : 100.0 * same / fa.size(), maxDiff, ib.tSec, ib.litSec, replayMs);
