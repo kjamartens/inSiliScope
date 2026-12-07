@@ -39,6 +39,16 @@
       "lightPreset": "Slide-561",
       "notes": "A uniform layer of dye on the coverslip (the user's choice, 2026-10-30): its thickness (default 5 um), its dye (default Mix: TetraSpeck's four components, data/fiducials, as equivalent dyes; or a library dye), each dye's concentration (default 10 uM, an estimate) and its bleach half-time at 1 kW/cm^2 at the dye's excitation peak (default 900 s, an estimate): the FluorescentSlide settings, the engine's slide-* options (adapter/inSiliScope/Simulation/Slide.*). No geometry in the core and no targets. The automatic light preset: lightPreset (the Mix's: 561 nm at 0.02 kW/cm^2), a library dye's the Slide preset with its WideField preset's filters.",
       "targets": []
+    },
+    {
+      "id": "TestTarget", "name": "Test specimen", "lightPreset": "Slide-561",
+      "notes": "An 18 x 18 mm chrome-on-glass target after the Thorlabs R1L1S1P (positive; the negative R1L1S1N with polarity 1, the chrome layer inverted): grids of 100, 50 and 10 um, USAF 1951 groups 2-7, a sector star, concentric circles and Ronchi rulings 30-150 lp/mm (thorlabsR1L1S1P), with a test zone of sub-micron chrome targets: hollow spheres 10 nm - 10 um (5 nm shells), line gratings 10-1000 nm pitch (10 horizontal above 10 vertical lines, 5 nm wide), the Argo-SIM v2 crossing stairs, 2 x 16 intensity gradation and 9 x 9 x 9 ring matrix (argolight2024; sizes not published are estimates), a flat field, a point grid, a wedge and a nanoscale sector star; every pattern labelled in chrome (the user's layout, 2026-11-30; core/src/testtarget.*). The chrome is opaque in BrightField (OD 3, an estimate) and fluorescent in every channel: TetraSpeck's four components as equivalent dyes on its surface, their densities solved so a large in-focus chrome area saturates the default camera at 1.1 kW/cm^2 under each Slide-* preset (the user's choice). Labelled (the chrome target's label: tt-dye, Micro-Manager TestTarget.Chrome_Label), the chrome carries single-molecule sites instead (ttSiteSpacingNm apart, 20 nm) that blink in the label's mode, with no imager background in DNA-PAINT (the user's choice: perfect conditions).",
+      "targets": [
+        { "id": "chrome", "name": "Chrome", "prefix": "tt", "structure": 4, "defaultDye": "None",
+          "notes": "The chrome's single-molecule sites (core TestTarget::Sites: a jittered lattice on the chrome layer, sites along lines thinner than the spacing, on the 3D items' surfaces). Off by default (defaultDye None): the chrome is then an ensemble fluorescence; a label turns the sites on and the ensemble off.",
+          "paint": { "konPerMPerSec": 1.0e6, "onSec": 0.28853900817779266, "imagerNm": 0.1, "refs": ["jungmann2010", "schnitzbauer2017"],
+                     "notes": "k_on and the 200 ms bound half-time as the nanorulers' docking strands (estimate). imagerNm 0.1 nM (estimate, chosen 2026-11-30): 2500 sites per um^2 of chrome bind 0.25 times per um^2 per second, about 0.07 blinks per um^2 of chrome at once -- sparse on a large chrome area." } }
+      ]
     }
   ],
   "default": "CellField"

@@ -268,6 +268,9 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   add_executable(slide_check slide_check.cpp)
   target_link_libraries(slide_check PRIVATE insiliscope_sim)
   add_test(NAME slide COMMAND slide_check)
+  add_executable(test_target_check test_target_check.cpp)
+  target_link_libraries(test_target_check PRIVATE insiliscope_sim)
+  add_test(NAME test_target COMMAND test_target_check)
 
   # A movie in strips (ScopeMovie.h RenderScopeMovieStrips) = the movie rendered whole (docs/dev/LARGE_RECORDS.md).
   add_executable(strips_check strips_check.cpp)

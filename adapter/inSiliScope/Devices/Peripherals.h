@@ -91,6 +91,14 @@ public:
    FluorescentSlideDevice();
 };
 
+// The test specimen (spec/MM_DEVICES.md): its polarity, the single-molecule sites' spacing and its one target's label;
+// the image shows it when SampleHolder mounts it.
+class TestTargetDevice : public GenericPeripheral<TestTargetDevice>
+{
+public:
+   TestTargetDevice();
+};
+
 class FluorophoresDevice : public GenericPeripheral<FluorophoresDevice>
 {
 public:

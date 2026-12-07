@@ -119,6 +119,7 @@ const STRUCTURES = [
   { id: 'fid', label: 'Fiducial', reps: ['beads'] },          // fiducial beads on either specimen (drawn in 2D, no GL kind)
   { id: 'slide', label: 'Fluorescent slide', reps: ['layer'] }, // the slide's dye layer, a translucent slab (drawn in 2D, no GL kind)
   { id: 'lamin', label: 'Nuclear lamina', reps: ['surface'] }, // the nuclear envelope the lamina points lie on, as a surface
+  { id: 'tt', label: 'Test specimen chrome', reps: ['layer'] },  // the test specimen's chrome, its projected cover (drawn in 2D, no GL kind)
 ];
 // Representations the renderer draws today; the other layers are listed but marked not available yet.
 const IMPLEMENTED = new Set(['surface', 'outline', 'contours', 'lines', 'dyes', 'wfSlice', 'srFrames', 'srFramesLoc', 'bfSlice', 'wfIso', 'locs', 'beads', 'points', 'layer']);
@@ -165,6 +166,7 @@ const THEMES = {
     'ruler.outline': { color: [90, 169, 230], opacity: 0.55 },
     'fid.beads': { color: [255, 215, 120], opacity: 0.85 },
     'slide.layer': { color: [255, 145, 30], opacity: 0.5 },
+    'tt.layer': { color: [200, 205, 215], opacity: 0.85 },
     'mt.wfIso': { color: [120, 200, 255], opacity: 0.55, level: 1 },
     'mt.locs': { color: [255, 170, 60], opacity: 0.9, size: 1.5, colorBy: 'z', spread: false },
     'npc.lines': { color: [255, 190, 235], opacity: 1 },
@@ -184,6 +186,7 @@ const THEMES = {
     'ruler.outline': { color: [110, 170, 255], opacity: 0.45 },
     'fid.beads': { color: [255, 240, 200], opacity: 0.9 },
     'slide.layer': { color: [255, 135, 20], opacity: 0.5 },
+    'tt.layer': { color: [255, 200, 120], opacity: 0.9 },
     'mt.wfIso': { color: [255, 90, 200], opacity: 0.5, level: 1 },
     'mt.locs': { color: [255, 200, 80], opacity: 0.9, size: 1.5, colorBy: 'z', spread: false },
     'npc.lines': { color: [255, 90, 140], opacity: 1 },

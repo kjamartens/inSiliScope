@@ -114,6 +114,12 @@ Upcoming ideas:
   a TetraSpeck-colour mix or a library dye at 10 uM, bleach half-time 900 s at 1 kW/cm^2; its light 0.02 kW/cm^2),
   [x] its light the free imager's collected column, bleaching per pixel column from the light history, [x] MM
   `FluorescentSlide`, viewer group, docs (`docs/samples/slide.md`), figure `slide-bleach`, gallery, ctest `slide`.
+- Test specimen (2026-11-30, spec/PORT.md 38): [x] a fifth specimen, chrome on glass after the Thorlabs R1L1S1P with a
+  test zone (ABI 22, analytic geometry, labels in a stroke font, polarity), [x] BrightField (OD 3 chrome per slice),
+  [x] fluorescence (TetraSpeck mix, saturating at 1.1 kW/cm^2 under the Slide presets), [x] single-molecule sites
+  (DNA-PAINT with no imager background), [x] MM `TestTarget`, viewer group and world-view layer, docs
+  (`docs/samples/test-target.md`), ctest `test_target`, figure `tt-layout`, gallery entries; [ ] an anti-aliased coverage
+  for lines thinner than the grid (a moiré where a pitch is no whole number of cells).
 - more targets
 - deliniation of dstorm, palm, dna-paint, spt.
 - addition of regular fluorescence -- WideField modality done (2026-09-27: core ABI 5 density3d, CPU FFT

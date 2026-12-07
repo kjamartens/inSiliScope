@@ -13,14 +13,18 @@
 #include <limits>
 #include <unordered_set>
 #include <new>
+#include <string>
 #include <vector>
 
 static_assert(ISC_STRUCT_COUNT == isc::STRUCTURE_COUNT && ISC_STRUCT_MICROTUBULE == isc::STRUCTURE_MT &&
                  ISC_STRUCT_NPC == isc::STRUCTURE_NPC && ISC_NPC_STRIDE == 9 && ISC_STRUCT_LAMIN == isc::STRUCTURE_LAMIN &&
                  ISC_LAMIN_STRIDE == 6 &&
-                 ISC_STRUCT_ORIGAMI_SITES == isc::STRUCTURE_ORIGAMI, "structures");
+                 ISC_STRUCT_ORIGAMI_SITES == isc::STRUCTURE_ORIGAMI && ISC_STRUCT_TT_SITES == isc::STRUCTURE_TT &&
+                 ISC_DENSITY_TT_CHROME == (int)isc::DENSITY_TT_CHROME && ISC_TT_COVER_FLUOR == isc::TT_COVER_FLUOR &&
+                 ISC_TT_COVER_BF == isc::TT_COVER_BF, "structures");
 static_assert(ISC_SPECIMEN_CELLFIELD == isc::SPECIMEN_CELLFIELD && ISC_SPECIMEN_NANORULERS == isc::SPECIMEN_NANORULERS &&
-                 ISC_SPECIMEN_BEADS == isc::SPECIMEN_BEADS && ISC_SPECIMEN_SLIDE == isc::SPECIMEN_SLIDE,
+                 ISC_SPECIMEN_BEADS == isc::SPECIMEN_BEADS && ISC_SPECIMEN_SLIDE == isc::SPECIMEN_SLIDE &&
+                 ISC_SPECIMEN_TESTTARGET == isc::SPECIMEN_TESTTARGET,
               "specimens");
 static_assert(ISC_STATE_BLINK == isc::STATE_BLINK && ISC_STATE_PRE == isc::STATE_PRE &&
                  ISC_STATE_INITIAL_ON == isc::STATE_INITIAL_ON && ISC_STATE_ALWAYS_ON == isc::STATE_ALWAYS_ON, "states");
@@ -702,11 +706,43 @@ int32_t isc_density_in_window(IscWorld* w, double x0, double y0, double x1, doub
    }
 }
 
+int32_t isc_testtarget_place(const char* name, double* xy)
+{
+   if (!name || !xy) return -1;
+   try {
+      if (std::string(name) == "slide") {
+         const isc::TtRect r = isc::TestTarget::Slide();
+         xy[0] = (r.x0 + r.x1) / 2;
+         xy[1] = (r.y0 + r.y1) / 2;
+         return 0;
+      }
+      return isc::TestTarget::Place(name, xy[0], xy[1]) ? 0 : -1;
+   } catch (...) {
+      return -1;
+   }
+}
+
+double isc_testtarget_coverage(IscWorld* w, double x0, double y0, double x1, double y1, double zMin, double zMax,
+                               int32_t nx, int32_t ny, int32_t nz, int32_t mode, float* out)
+{
+   if (!w || BadRect(x0, y0, x1, y1) || nx <= 0 || ny <= 0 || nz <= 0 || !out || !(zMax > zMin) ||
+       (mode != ISC_TT_COVER_FLUOR && mode != ISC_TT_COVER_BF) ||
+       (nz > 1 && (!std::isfinite(zMin) || !std::isfinite(zMax))))
+      return -1;
+   if ((double)nx * ny * nz > 2.0e9) return -1;
+   try {
+      const isc::TestTarget* t = w->w.Tt();
+      return t ? t->Coverage(x0, y0, x1, y1, zMin, zMax, nx, ny, nz, mode, out) : 0.0;
+   } catch (...) {
+      return -1;
+   }
+}
+
 int32_t isc_density3d_in_window(IscWorld* w, double x0, double y0, double x1, double y1, double zMin, double zMax,
                                 int32_t nx, int32_t ny, int32_t nz, int32_t structureMask, float* out)
 {
    if (!w || BadRect(x0, y0, x1, y1) || nx <= 0 || ny <= 0 || nz <= 0 || !out || structureMask < 0 ||
-       (structureMask & ~((1 << ISC_STRUCT_COUNT) - 1)) != 0 || !(zMax > zMin) ||
+       (structureMask & ~(((1 << ISC_STRUCT_COUNT) - 1) | ISC_DENSITY_TT_CHROME)) != 0 || !(zMax > zMin) ||
        (nz > 1 && (!std::isfinite(zMin) || !std::isfinite(zMax))))
       return -1;
    if ((double)nx * ny * nz > 2.0e9) return -1;

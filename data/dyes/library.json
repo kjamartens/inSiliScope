@@ -37,6 +37,7 @@
       "DNA-PAINT": { "dye": "Cy3B", "labelingPct": 70 },
       "WideField": { "dye": "mEGFP", "labelingPct": 100 }
     },
+    "chrome": { "dSTORM": { "dye": "AF647", "labelingPct": 100 }, "PALM": { "dye": "mEos3.2", "labelingPct": 100 }, "DNA-PAINT": { "dye": "ATTO655", "labelingPct": 100 }, "WideField": { "dye": "ATTO655", "labelingPct": 100 } },
     "docking": {
       "dSTORM": { "dye": "AF647", "labelingPct": 80 },
       "PALM": { "dye": "mEos3.2", "labelingPct": 80 },
