@@ -213,6 +213,12 @@
     { "id": "cslm-band", "title": "CSLM, a scan longer than the frame",
       "text": "As the whole-scan CSLM entry (no pinhole), at a dwell of 4.58 us (cslm-dwell-us): a 75 ms scan, two thirds of it in each 50 ms frame, so each frame shows the band of rows swept in it, moving on from frame to frame.",
       "options": {"npc-dye": "None", "mt-dye": "mEGFP", "light-preset": "auto", "sim-type": "CSLM", "cslm-flyback-us": 0, "cslm-dwell-us": 4.57763671875, "cslm-pinhole-au": 0, "frames": 3} },
+    { "id": "mt-under-nucleus", "title": "Microtubules under the nucleus",
+      "text": "CSLM through a 1 AU pinhole, focused 0.25 um above the coverslip on a cell of today's default field (this page's other entries look at the older one), the 25.6 um field (size 256) scanned once per 50 ms frame (cslm-dwell-us 0.763): the plane between the coverslip and the nucleus. By default 85 % of the microtubules start from the nucleus's footprint (p.mtFootprintStartPct 85), at any height above or below the nucleus, so some run under it.",
+      "options": {"npc-dye": "None", "mt-dye": "mEGFP", "light-preset": "auto", "sim-type": "CSLM", "cslm-flyback-us": 0, "cslm-dwell-us": 0.762939453125, "cslm-pinhole-au": 1, "size": 256, "z": 0.25, "frames": 3, "occupancy": 0.7, "cell-diam-min-um": 20, "cell-diam-max-um": 30, "p.jitter": 1, "p.cellElongMin": 0.8, "p.cellBlob": 0.6, "p.cellRough": 0.05, "p.cellFractalDim": 1.2, "x": 10.6, "y": -5.6} },
+    { "id": "mt-under-nucleus-surface", "title": "Microtubules under the nucleus, all started near its surface",
+      "text": "As the entry before, with every microtubule started near the nucleus surface (p.mtFootprintStartPct 0, the model before 2026-12-07): few run under the nucleus, which leaves a dark patch in this low plane.",
+      "options": {"npc-dye": "None", "mt-dye": "mEGFP", "light-preset": "auto", "sim-type": "CSLM", "cslm-flyback-us": 0, "cslm-dwell-us": 0.762939453125, "cslm-pinhole-au": 1, "size": 256, "z": 0.25, "frames": 3, "occupancy": 0.7, "cell-diam-min-um": 20, "cell-diam-max-um": 30, "p.jitter": 1, "p.cellElongMin": 0.8, "p.cellBlob": 0.6, "p.cellRough": 0.05, "p.cellFractalDim": 1.2, "x": 10.6, "y": -5.6, "p.mtFootprintStartPct": 0} },
     { "id": "light-flat", "title": "Flat beam profile",
       "text": "illum-profile Flat: a laterally infinite beam instead of the default Gaussian (FWHM 100 % of the field's width, a quarter of the centre's light in the corners): the corners are as bright as the centre.",
       "options": {"illum-profile": "Flat"} },
@@ -267,7 +273,8 @@
       "rows": [
         {"panels": [["gt-mt", "microtubules: ground truth"], ["gt-npc", "nuclear pores: ground truth"], ["gt-both", "both: ground truth"]], "caption": "The world model's positions in this field of view, in the viewer's colours (height above the coverslip)."},
         {"panels": [["mt-only", "microtubules (640 nm)"], ["npc-paint", "nuclear pores (561 nm), focus 0.85 um"], ["sr-default", "both (default)"]], "caption": "Two colours, one camera: ATTO 655 on the microtubules, Cy3B on the pores, through a multi-band filter set. In the two-target movie the dense microtubules outshine most pores."},
-        {"panels": [["npc-paint", "nuclear pores (default label)"], ["lamin-paint", "nuclear lamina (lamin-dye Typical)"]], "caption": "The third cell-field target, the nuclear lamina, is off until labelled: here on its own beside the pores, both Cy3B DNA-PAINT at 561 nm, focus 0.85 um."}
+        {"panels": [["npc-paint", "nuclear pores (default label)"], ["lamin-paint", "nuclear lamina (lamin-dye Typical)"]], "caption": "The third cell-field target, the nuclear lamina, is off until labelled: here on its own beside the pores, both Cy3B DNA-PAINT at 561 nm, focus 0.85 um."},
+        {"panels": [["mt-under-nucleus-surface", "all started near the nucleus surface"], ["mt-under-nucleus", "85 % from the nucleus footprint (default)"]], "shared": true, "caption": "Where the microtubules start: a confocal plane 0.25 um above the coverslip, under the nucleus. Starting most of them anywhere over the nucleus's footprint also fills the space beneath it."}
       ] },
     { "title": "Focus and the objective",
       "story": "The cells are a few micrometres tall and the focus is a plane through them. What lies above or below it blurs with the 3D PSF; the objective's numerical aperture sets how small a spot can get.",

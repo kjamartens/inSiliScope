@@ -1459,6 +1459,8 @@ std::vector<PropDef> BuildTable()
          "Tightest bend a microtubule may make (um; 0 = no limit).",
          "Distance kept between microtubules (um).",
          "Largest height change per unit of lateral microtubule path.",
+         "Share of microtubules (%) starting from the nucleus's footprint (uniform by area, at any height of the cytoplasm "
+         "above or below the nucleus) instead of near its surface.",
       };
       const char* names[CF_COUNT] = { "ChunkSizeUm", "Occupancy", "CellDiameterMinUm", "CellDiameterMaxUm",
          "MicrotubuleDensityPerUm2", "FocusHeightUm", "ZRangeUm", "NucBaseMinUm", "NucBaseMaxUm", "NucIrregMin",
@@ -1466,13 +1468,14 @@ std::vector<PropDef> BuildTable()
          "NucWidestMax", "MicrotubuleStartDecayPct", "MicrotubuleEndDecayPct", "MicrotubuleDirKappa",
          "NuclearPoreDensityPerUm2", "NuclearPoreMinDistNm", "NuclearPoreRadiusNm", "NuclearPoreRingSepNm",
          "NuclearPoreCornerSpreadNm", "NuclearLaminaDensityPerUm2", "NuclearLaminaPoreExclusionNm",
-         "PositionJitter", "CellElongationMin", "CellElongationMax", "CellBlobbiness", "CellRoughness", "CellFractalDim", "NucLongAxisMinUm", "NucLongAxisMaxUm", "NucAxisRatioMin", "NucAxisRatioMax", "NucHeightMin", "NucHeightMax", "NucOffset", "NucMarginUm", "CytoRimHeightMinUm", "CytoRimHeightMaxUm", "CytoEdgeRiseMinUm", "CytoEdgeRiseMaxUm", "CytoMidHeightMinUm", "CytoMidHeightMaxUm", "CytoMidDistanceMin", "CytoMidDistanceMax", "CytoSlopeCap", "CytoDomeSlope", "CytoRelaxUm", "CytoMeshRings", "CytoMeshAngles", "PackingRotation", "PackingMinGap", "PackingIterations", "PackingStep", "MicrotubuleWobble", "MicrotubulePathLength", "MicrotubuleStepUm", "MicrotubuleSmoothingUm", "MicrotubuleMinTurnRadiusUm", "MicrotubuleMinSeparationUm", "MicrotubuleMaxZSlope" };
+         "PositionJitter", "CellElongationMin", "CellElongationMax", "CellBlobbiness", "CellRoughness", "CellFractalDim", "NucLongAxisMinUm", "NucLongAxisMaxUm", "NucAxisRatioMin", "NucAxisRatioMax", "NucHeightMin", "NucHeightMax", "NucOffset", "NucMarginUm", "CytoRimHeightMinUm", "CytoRimHeightMaxUm", "CytoEdgeRiseMinUm", "CytoEdgeRiseMaxUm", "CytoMidHeightMinUm", "CytoMidHeightMaxUm", "CytoMidDistanceMin", "CytoMidDistanceMax", "CytoSlopeCap", "CytoDomeSlope", "CytoRelaxUm", "CytoMeshRings", "CytoMeshAngles", "PackingRotation", "PackingMinGap", "PackingIterations", "PackingStep", "MicrotubuleWobble", "MicrotubulePathLength", "MicrotubuleStepUm", "MicrotubuleSmoothingUm", "MicrotubuleMinTurnRadiusUm", "MicrotubuleMinSeparationUm", "MicrotubuleMaxZSlope",
+         "MicrotubuleFootprintStartPct" };
       const double lo[CF_COUNT] = { 4.0, 0.05, 5.0, 5.0, 0.0, -10.0, 0.0,
          0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.9, 0.0, 0.0, 0.05, 0.5, 0.0, 0.0, 0.0, 20.0, 0.0, 0.0, 100.0, 0.0,
-         0.1, 0.1, 0.1, 0.0, 0.0, 1.0, 2.0, 2.0, 0.2, 0.2, 0.1, 0.1, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 32.0, 0.0, 0.6, 4.0, 0.1, 0.0, 0.9, 0.05, 1.0, 0.0, 0.0, 1.0 };
+         0.1, 0.1, 0.1, 0.0, 0.0, 1.0, 2.0, 2.0, 0.2, 0.2, 0.1, 0.1, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 32.0, 0.0, 0.6, 4.0, 0.1, 0.0, 0.9, 0.05, 1.0, 0.0, 0.0, 1.0, 0.0 };
       const double hi[CF_COUNT] = { 200.0, 1.0, 100.0, 100.0, 2.0, 10.0, 50.0,
          2.0, 2.0, 0.3, 0.3, 1.0, 1.0, 4.0, 0.4, 0.9, 1.0, 1.0, 10.0, 50.0, 10.0, 30.0, 500.0, 150.0, 150.0, 30.0, 10000.0, 300.0,
-         1.0, 1.0, 1.0, 4.0, 1.0, 2.0, 30.0, 30.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 3.0, 3.0, 6.0, 6.0, 1.0, 1.0, 3.0, 6.0, 3.0, 60.0, 512.0, 1.0, 1.1, 150.0, 1.0, 3.0, 1.3, 1.0, 10.0, 2.0, 0.5, 20.0 };
+         1.0, 1.0, 1.0, 4.0, 1.0, 2.0, 30.0, 30.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 3.0, 3.0, 6.0, 6.0, 1.0, 1.0, 3.0, 6.0, 3.0, 60.0, 512.0, 1.0, 1.1, 150.0, 1.0, 3.0, 1.3, 1.0, 10.0, 2.0, 0.5, 20.0, 100.0 };
       // Cell size and densities are everyday physics; packing blocks, slab and shape parameters are expert.
       for (int i : { CF_CELL_DIAM_MIN_UM, CF_CELL_DIAM_MAX_UM, CF_OCCUPANCY, CF_MT_DENSITY, CF_NPC_DENSITY, CF_LAMIN_DENSITY })
          add(Arr(F, names[i], Tier::Advanced, std::string("cf.") + names[i], &SceneState::cellField, i, lo[i], hi[i],

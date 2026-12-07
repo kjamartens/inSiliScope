@@ -9,9 +9,10 @@ const out = [];
 // compiled-in defaults until 2026-11-27, when the defaults became the "Round, smooth" cell at occupancy 0.7 and
 // jitter 1, the user's choice): written out, so the outputs frozen from the JS stay as they were, bit for bit.
 // "builtin" sets nothing else: every other compiled-in default, which it checks did not move. "defaults" sets
-// nothing at all: the compiled-in defaults of today (frozen from the C++).
+// nothing at all: the compiled-in defaults of today (frozen from the C++). mtFootprintStartPct 0: the microtubules
+// started near the nucleus surface alone until 2026-12-07 (now 85 % start from the nucleus's footprint).
 const FIELD0 = { density: 0.33, jitter: 0.8, cellDiamMin: 25, cellDiamMax: 35, cellElongMin: 0.5, cellElongMax: 1,
-                 cellBlob: 1.75, cellRough: 0.15, cellFractalDim: 1.35 };
+                 cellBlob: 1.75, cellRough: 0.15, cellFractalDim: 1.35, mtFootprintStartPct: 0 };
 const PARAM_SETS = {
   builtin: {},
   blobby: { cellBlob: 3.2, density: 0.6 },
@@ -22,6 +23,8 @@ const PARAM_SETS = {
   // Microtubules: sparse enough that the collision pass runs (it is skipped
   // above 8000 points per cell), with a wide separation so it nudges and resamples.
   mtsparse: { mtDensity: 0.03, mtMinSeparation: 0.25, mtStartDecayPct: 4 },
+  // Starts from the nucleus footprint (2026-12-07): every one, sparse with a wide separation (nudges and resamples).
+  mtfoot: { mtFootprintStartPct: 100, mtDensity: 0.05, mtMinSeparation: 0.25 },
   mtvar: { mtDensity: 0.3, mtStepLen: 0.1, cellBlob: 2.5, mtDirKappa: 6, mtEndDecayPct: 5, mtWobbleTurn: 1.6, mtSmoothLen: 4,
            nucMargin: 1.2, cytoMaxSlope: 0.5, cytoDomeSlope: 1.5, mtMaxZSlope: 2 },
   mtflat: { mtDensity: 0.1, mtWobbleTurn: 0, mtMinTurnRadius: 0, mtSmoothLen: 0, cytoRelaxUm: 0, cellRough: 0,
@@ -86,6 +89,7 @@ out.push('cells m03 5 mtflat -1000000 1000000 -999997 1000003 1');
 out.push('cells m05 77 rough -4 -4 0 0 1');
 out.push('cells m06 2024 nucplain -2 -2 2 2 1');
 out.push('cells m07 9001 nucwild -2 -2 2 2 1');
+out.push('cells m09 4242 mtfoot -2 -2 2 2 1');
 out.push('case n00 4711 nucwild -4 -4 5 5');
 out.push('case r00 31337 rough -4 -4 5 5');
 // Today's compiled-in defaults (2026-11-27): a packing window, a cell's mesh and microtubules, its pores.

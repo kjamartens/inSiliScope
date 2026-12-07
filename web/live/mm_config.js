@@ -2849,6 +2849,10 @@ self.ISC_MM_TIERS = {
 "tier": "Expert",
 "prop": "CellField.MicrotubuleEndDecayPct"
 },
+"p.mtFootprintStartPct": {
+"tier": "Expert",
+"prop": "CellField.MicrotubuleFootprintStartPct"
+},
 "p.mtMaxZSlope": {
 "tier": "Expert",
 "prop": "CellField.MicrotubuleMaxZSlope"
@@ -3252,6 +3256,7 @@ self.ISC_MM_TIERS = {
 "CellField.MicrotubuleDensityPerUm2": "Advanced",
 "CellField.MicrotubuleDirKappa": "Expert",
 "CellField.MicrotubuleEndDecayPct": "Expert",
+"CellField.MicrotubuleFootprintStartPct": "Expert",
 "CellField.MicrotubuleMaxZSlope": "Expert",
 "CellField.MicrotubuleMinSeparationUm": "Expert",
 "CellField.MicrotubuleMinTurnRadiusUm": "Expert",
@@ -6201,6 +6206,15 @@ self.ISC_MM_CFG = {
 },
 {
 "dev": "CellField",
+"prop": "MicrotubuleFootprintStartPct",
+"tier": "Expert",
+"kind": "num",
+"opts": {
+"p.mtFootprintStartPct": null
+}
+},
+{
+"dev": "CellField",
 "prop": "PackingRotation",
 "tier": "Expert",
 "kind": "choice",
@@ -8302,6 +8316,7 @@ self.ISC_MM_CFG = {
 "p.laminNpcExclNm": "40",
 "p.mtDirKappa": "1.5",
 "p.mtEndDecayPct": "20",
+"p.mtFootprintStartPct": "85",
 "p.mtMaxZSlope": "5",
 "p.mtMinSeparation": "0.05",
 "p.mtMinTurnRadius": "0.15",

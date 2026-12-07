@@ -51,15 +51,21 @@ The raw and the relaxed height of one cell:
 
 ## Microtubules
 
-Each microtubule is a 3D path from near the nucleus to near the cell edge:
+Each microtubule is a 3D path from the nucleus's region to near the cell edge:
 
-1. **Start**: a point of the cytoplasm volume with density \(\propto e^{-d/\lambda}\), \(d\) the distance to the nucleus
-   surface and \(\lambda\) = `mtStartDecayPct` (1.6 %, *estimate*) of the cell's equivalent diameter (~0.5 µm).
+1. **Start**, one of two kinds (`mtFootprintStartPct`, 85 %: the share of the first, since 2026-12-07):
+   - **from the nucleus's footprint**: a point uniform by area over the nucleus seen from above, at a height uniform over
+     the cytoplasm above and below the nucleus there (keeping the clearance from it). So microtubules also run between
+     the nucleus and the coverslip, as in adherent cells, and over its top.
+   - **near the nucleus surface**: a point of the cytoplasm volume with density \(\propto e^{-d/\lambda}\), \(d\) the
+     distance to the nucleus surface and \(\lambda\) = `mtStartDecayPct` (1.6 %, *estimate*) of the cell's equivalent
+     diameter (~0.5 µm). Until 2026-12-07 every microtubule started so (`mtFootprintStartPct` 0): the space under the
+     nucleus then held few, and a low focal plane showed a dark patch below the nucleus.
 2. **End**: twelve candidate points of the footprint outside the nucleus, density \(\propto e^{-d/\lambda}\) with \(d\) the
    distance to the outline (`mtEndDecayPct`, 20 %, ~6 µm, *estimate*); one is picked with weight \(e^{\kappa(\cos a - 1)}\),
    \(a\) the angle between start-to-end and the outward direction at the start (`mtDirKappa`, 1.5, *estimate*; 0 = any
    direction, so paths also cross over or under the nucleus).
-   Micro-Manager: `CellField.MicrotubuleStartDecayPct`, `...EndDecayPct`, `...DirKappa`.
+   Micro-Manager: `CellField.MicrotubuleFootprintStartPct`, `...StartDecayPct`, `...EndDecayPct`, `...DirKappa`.
 3. **Path**: a correlated random walk in \(xy\) with a bounded turn radius, forced onto both endpoints with a
    Brownian-bridge drift correction. The persistence length is shared between the heading walk and \(z\), implemented so that
    the correlation length is fixed in real um regardless of step length (a discretised Ornstein-Uhlenbeck process in arc length;

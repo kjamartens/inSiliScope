@@ -281,7 +281,8 @@ def struct_microtubules(ctx):
     return figure(body,
                   "Microtubule centrelines of the cell nearest the spot, coloured by height: %d of its %d shown. Top: "
                   "with the default "
-                  "direction weight the paths run outward from near the nucleus; with mtDirKappa 0 the end point "
+                  "direction weight the paths run outward from the nucleus (most start over or under it, "
+                  "mtFootprintStartPct 85 %%, the rest near its surface); with mtDirKappa 0 the end point "
                   "ignores direction and paths also cross over the nucleus. Bottom: the default paths seen from the "
                   "side, each a fraction of the local cytoplasm ceiling, over (or, starting low, under) the nucleus."
                   % (len(subset(cell["mts"])), len(cell["mts"])))

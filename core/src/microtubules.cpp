@@ -320,6 +320,43 @@ Pt3 MtSampleStart(const Cell& c, const Params& p, const MtCellGeom& g, HashStrea
    return { c.nucOffX + r * cr, c.nucOffY + r * sr, c.nucZ };
 }
 
+// START from the nucleus footprint (2026-12-07): (x, y) uniform by area over the nucleus's xy footprint, z uniform
+// over that column's free length -- under the nucleus [0, bottom - min(clearance, bottom / 2)] (the room
+// MtObstacleBounds leaves a path routed under it) and over it [top + clearance, ceiling x margin]. Three draws per
+// try (x, y, z), always. False if no try lands (a degenerate cell); the caller falls back to MtSampleStart.
+bool MtSampleFootprintStart(const Cell& c, const Params& p, const MtCellGeom& g, HashStream& next, Pt3& out)
+{
+   const double clr = MtNucleusClearance(p);
+   const double* nb = g.nucBox;
+   for (int t = 0; t < MT_SAMPLE_TRIES; t++) {
+      const double x = lerp(nb[0], nb[2], next.Next());
+      const double y = lerp(nb[1], nb[3], next.Next());
+      const double u = next.Next();
+      double below, above;
+      if (!NucleusColumnLocal(c, x, y, below, above)) continue;
+      const double bottom = c.nucZ - below, top = c.nucZ + above;
+      const double ceilM = std::max(0.0, SampleCytoMeshHeight(c, g.mesh, x, y)) * MT_CONTAIN_MARGIN;
+      const double lb = std::max(0.0, bottom - std::min(clr, 0.5 * bottom));
+      const double la = std::max(0.0, ceilM - (top + clr));
+      if (!(lb + la > 0)) continue;
+      const double s = u * (lb + la);
+      const double z = s < lb ? s : top + clr + (s - lb);
+      if (!(z > 0) || !(jsm::hypot(x, y) < CellRadiusAt(c, jsm::atan2(y, x)) * MT_CONTAIN_MARGIN)) continue;
+      out = { x, y, z };
+      return true;
+   }
+   return false;
+}
+
+// Whether microtubule mtIndex (resample round r) starts from the nucleus footprint: its own address on a salted seed,
+// so mtFootprintStartPct 0 leaves every stream as before.
+bool MtStartsInFootprint(uint32_t seed, const Cell& c, const Params& p, int mtIndex, int resampleRound)
+{
+   if (!(p.mtFootprintStartPct > 0)) return false;
+   const uint32_t k = (uint32_t)mtIndex + (uint32_t)resampleRound * MT_RESAMPLE_SPACING;
+   return HashUnit(seed ^ MT_FOOTPRINT_SALT, c.cx, c.cy, k) * 100 < p.mtFootprintStartPct;
+}
+
 // END (x, y): a footprint point outside the nucleus footprint, density ~
 // exp(-gap to the outline / lambda); polar proposal, three draws each.
 Pt2m MtSampleEnd(const Cell& c, const Params& p, const MtCellGeom& g, HashStream& next)
@@ -575,7 +612,9 @@ Microtubule MtGenerateOne(uint32_t seed, int mtIndex, int resampleRound, const C
    using namespace jsm;
    HashStream next(seed, c.cx, c.cy, MT_STREAM_BASE + (uint32_t)mtIndex + (uint32_t)resampleRound * MT_RESAMPLE_SPACING);
 
-   const Pt3 S = MtSampleStart(c, p, g, next);
+   Pt3 S;
+   if (!MtStartsInFootprint(seed, c, p, mtIndex, resampleRound) || !MtSampleFootprintStart(c, p, g, next, S))
+      S = MtSampleStart(c, p, g, next);
    const Pt2m E = MtPickEnd(c, p, g, next, S);
    const double startX = S.x, startY = S.y, endX = E.x, endY = E.y;
 

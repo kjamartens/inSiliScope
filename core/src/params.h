@@ -53,6 +53,9 @@ struct Params {
    double mtDensity = 0.9;          // per um^2 of footprint
    double mtStartDecayPct = 1.6;    // start density ~ exp(-gap to the nucleus / L), L = this % of the equivalent diameter
    double mtEndDecayPct = 20;       // end density ~ exp(-gap to the outline / L), same L convention
+   // share of microtubules (%) starting from the nucleus's xy footprint (uniform by area, z uniform over the free
+   // column above and below the nucleus) instead of near its surface (2026-12-07); 0 = the old field
+   double mtFootprintStartPct = 85;
    double mtDirKappa = 1.5;         // end direction weight exp(kappa (cos a - 1)); 0 = any
    double mtWobbleTurn = 0.8;
    double mtWobbleFactor = 1.05;

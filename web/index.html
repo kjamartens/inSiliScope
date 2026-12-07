@@ -925,9 +925,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=d88e3f4e39c4"></script>
+<script src="insiliscope_module.js?v=da4b5adc0978"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=78fa50b57628"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=05b9d290b96e"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -965,8 +965,9 @@ const mounted = () => DD.specimens[typeof document !== 'undefined' && $('mv_spec
                                                                                        : SPECIMEN_DEFAULT];
 const CF = () => mounted().id === 'CellField', NR = () => mounted().id === 'Nanorulers';
 // ?defaults=2026-10 (for testing): the default cell field and camera field of before 2026-11-27 (occupancy 33 %,
-// jitter 0.8, the 'Blobby' cell, 128 px). The browser checks and the Home page's 3D loop look at places of that
-// field; the defaults since are the 'Round, smooth' cell at occupancy 70 % and jitter 1, 256 px (the user's choice).
+// jitter 0.8, the 'Blobby' cell, 128 px; and no microtubule started from the nucleus footprint before 2026-12-07,
+// 85 % since). The browser checks and the Home page's 3D loop look at places of that field; the defaults since are
+// the 'Round, smooth' cell at occupancy 70 % and jitter 1, 256 px (the user's choice).
 const D0 = typeof location !== 'undefined' && /[?&]defaults=2026-10(&|$)/.test(location.search), d0 = (now, before) => D0 ? before : now;
 const DATA = () => CF() && !!self.ISC_SHOW_DATA;   // the View's simulated-data layers, hidden for now
 const FID = () => typeof document === 'undefined' || !$('mv_fid-density') || +$('mv_fid-density').value > 0;   // beads on
@@ -1434,6 +1435,7 @@ const UI_GROUPS = [
   { id: 'mt', title: 'Microtubules', show: CF, items: [
     range('mtDensity', 'Density', '/µm²', 'Microtubules per µm² of cell footprint. <code>CellField.MicrotubuleDensityPerUm2</code>', 0, 2, 0.005, 0.9, { fmt: fx(3) }),
     range('mtStartDecayPct', 'Start near nucleus', '% size', 'Starts lie in the cytoplasm, more likely near the nucleus: the start density falls off as exp(-distance to the nucleus / L), L = this % of the equivalent diameter of the cell (1.6 % = ~0.5 µm for a 30 µm cell).', 0.05, 10, 0.05, 1.6, { adv, fmt: fx(2) }),
+    range('mtFootprintStartPct', 'Footprint starts', '%', 'Share of microtubules that start from the nucleus\'s footprint instead of near its surface: anywhere over the nucleus by area, at any height of the cytoplasm above or below it, so microtubules also run under the nucleus. <code>CellField.MicrotubuleFootprintStartPct</code>', 0, 100, 1, d0(85, 0), { adv, fmt: fx(0) }),
     range('mtEndDecayPct', 'End near edge', '% size', 'Ends lie in the cytoplasm, more likely near the cell edge: the end density falls off as exp(-distance to the edge / L), L = this % of the equivalent diameter of the cell (20 % = ~6 µm for a 30 µm cell).', 0.5, 50, 0.5, 20, { adv, fmt: fx(1) }),
     range('mtDirKappa', 'Direction focus', 'κ', 'How strongly a microtubule heads away from the nucleus: the end is picked from candidates with weight exp(κ (cos angle - 1)), angle between start-to-end and outward. 0 = any direction, crossing over and under the nucleus.', 0, 10, 0.1, 1.5, { adv, fmt: fx(1) }),
     range('mtWobbleTurn', 'Wobble strength', 'a.u.', 'Strength of the random turning along the path.', 0, 3, 0.05, 0.8, { adv, fmt: fx(2) }),
@@ -2438,7 +2440,7 @@ const worldSeed = () => (noiseSeed() ^ 0x43454C4C) | 0;
  'cytoMidHeightMin', 'cytoMidHeightMax', 'cytoMidDistanceMin', 'cytoMidDistanceMax',
  'cytoContourStep', 'cytoContourStepVal', 'cytoMaxSlope', 'cytoMaxSlopeVal', 'cytoDomeSlope', 'cytoDomeSlopeVal', 'cytoRelaxUm', 'cytoRelaxUmVal', 'cytoRings', 'cytoRingsVal', 'cytoTheta', 'cytoThetaVal', 'showCytoContours',
  'enablePacking', 'allowPackRotation', 'packFrac', 'packFracVal', 'relaxIters', 'relaxItersVal', 'relaxDamping', 'relaxDampingVal',
- 'mtDensity', 'mtDensityVal', 'mtStartDecayPct', 'mtStartDecayPctVal', 'mtEndDecayPct', 'mtEndDecayPctVal',
+ 'mtDensity', 'mtDensityVal', 'mtStartDecayPct', 'mtStartDecayPctVal', 'mtFootprintStartPct', 'mtFootprintStartPctVal', 'mtEndDecayPct', 'mtEndDecayPctVal',
  'mtDirKappa', 'mtDirKappaVal', 'mtWobbleTurn', 'mtWobbleTurnVal',
  'mtWobbleFactor', 'mtWobbleFactorVal', 'mtLineWidth', 'mtLineWidthVal', 'mtStepLen', 'mtStepLenVal', 'mtSmoothLen', 'mtSmoothLenVal',
  'mtMinTurnRadius', 'mtMinTurnRadiusVal',
@@ -2507,6 +2509,7 @@ function params() {
     relaxDamping: +els.relaxDamping.value,
     mtDensity: +els.mtDensity.value,
     mtStartDecayPct: +els.mtStartDecayPct.value,
+    mtFootprintStartPct: Math.min(100, Math.max(0, +els.mtFootprintStartPct.value)),
     mtEndDecayPct: +els.mtEndDecayPct.value,
     mtDirKappa: +els.mtDirKappa.value,
     mtWobbleTurn: +els.mtWobbleTurn.value,

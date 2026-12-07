@@ -81,6 +81,7 @@ const char* g_CellFieldCoreParam[CF_COUNT] = {
    "mtMinTurnRadius",
    "mtMinSeparation",
    "mtMaxZSlope",
+   "mtFootprintStartPct",
 };
 
 SceneState::SceneState()
@@ -96,7 +97,8 @@ SceneState::SceneState()
       0.4, 0.9, 0.03, 0.2, 0.0, 0.3, 2.5, 0.1, 0.5, 0.2, 0.4, 1.6, 20.0, 1.5,
       8.0, 180.0, 53.5, 50.0, 12.0, 2000.0, 40.0,
       // the rest of the geometry: the core's defaults (core/src/params.h)
-      1.0, 0.8, 1.0, 0.6, 0.05, 1.2, 8.0, 12.0, 0.6, 1.0, 0.2, 0.3, 0.1, 0.5, 0.2, 0.5, 0.1, 0.5, 2.0, 3.5, 0.1, 0.3, 2.0, 4.0, 1.0, 60.0, 256.0, 1.0, 1.0, 80.0, 0.55, 0.8, 1.05, 0.05, 1.5, 0.15, 0.05, 5.0 };
+      1.0, 0.8, 1.0, 0.6, 0.05, 1.2, 8.0, 12.0, 0.6, 1.0, 0.2, 0.3, 0.1, 0.5, 0.2, 0.5, 0.1, 0.5, 2.0, 3.5, 0.1, 0.3, 2.0, 4.0, 1.0, 60.0, 256.0, 1.0, 1.0, 80.0, 0.55, 0.8, 1.05, 0.05, 1.5, 0.15, 0.05, 5.0,
+      85.0 };
    for (int i = 0; i < CF_COUNT; ++i)
       cellField[i] = cellFieldDefaults[i];
    // Mean-field grid: 1 cell/pixel, 100 nm dye planes (the cli/viewer's wf-upscale / wf-plane-nm; 25 nm until

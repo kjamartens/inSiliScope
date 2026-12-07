@@ -155,7 +155,7 @@ Cytoplasm (defaults "Rounded" since 2026-10-03; were rim 0.1-0.3, mid 1-2, slope
 Packing: enabled, min gap 1.0, relax iterations 80 (slider to 150), step (damping) 0.55, rotation allowed.
 Microtubules: density 0.9 /µm², start decay `mtStartDecayPct` 1.6 % and end decay `mtEndDecayPct` 20 % of the
 equivalent diameter, direction concentration `mtDirKappa` 1.5 (these replaced start offset, start XY jitter, end offset
-and end direction jitter on 2026-10-05), wobble turn 0.8, wobble path x1.05, step length 0.05, path smoothing 1.5,
+and end direction jitter on 2026-10-05), footprint starts `mtFootprintStartPct` 85 % (2026-12-07; 0 before), wobble turn 0.8, wobble path x1.05, step length 0.05, path smoothing 1.5,
 min turn radius 0.15, min separation 0.05, max z slope 5, line width (draw only, skip).
 
 ### 4.3 The viewport-dependence trap (do not port this part as-is)

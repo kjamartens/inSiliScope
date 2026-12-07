@@ -19,6 +19,8 @@ namespace isc {
 constexpr uint32_t MT_CH_COUNT = 500;
 constexpr uint32_t MT_STREAM_BASE = 1000;
 constexpr uint32_t MT_RESAMPLE_SPACING = 100000;
+// Whether a microtubule starts from the nucleus footprint (mtFootprintStartPct): pcg4d(seed ^ salt, cx, cy, index).
+constexpr uint32_t MT_FOOTPRINT_SALT = 0x4D544650u;   // "MTFP"
 // Start/end sampling: at most MT_SAMPLE_TRIES candidates per point; the start
 // region reaches MT_DECAY_SPAN decay lengths; decay lengths are floored at
 // MT_MIN_DECAY_UM; an end is picked from MT_END_CANDIDATES by its direction.

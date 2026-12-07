@@ -537,7 +537,17 @@ where they met it (a footprint blend, a nominal-step slope limiter and per-point
 
 - **Decay lengths** are a percentage of the cell's equivalent diameter `2 sqrt(area / pi)` (48-point outline), floored
   at 0.02 um, so one setting fits small and large cells (defaults 1.6 % and 20 %: ~0.5 and ~6 um).
-- **Start**: a point of the cytoplasm volume with density `exp(-d / lambda)`, `d` = an approximate distance to the
+- **Start from the nucleus footprint** (2026-12-07, `mtFootprintStartPct`, default 85, the user's choice): whether a
+  microtubule (index i, resample round r) starts so is `pcg4d(seed ^ "MTFP", cx, cy, i + r x 100000)` < pct / 100, an
+  address of its own, so 0 leaves every stream and every old output bit for bit. Then (x, y) uniform in the nucleus
+  bounding box, kept inside the nucleus footprint (`NucleusColumnLocal`), and z uniform over the free length of that
+  column: `[0, bottom - min(clearance, bottom / 2)]` under the nucleus (the room `MtObstacleBounds` leaves a path routed
+  under it) and `[top + clearance, ceiling x margin]` over it; three draws per try always, at most 128 tries, else the
+  surface start below. The path then goes under (start below `nucZ`) or over the nucleus by the obstacle envelope and
+  heads outward by `mtDirKappa` as any other. Why: every start near the nucleus surface left the space between the
+  nucleus and the coverslip nearly empty (13 % of the length below 0.5 um in the nucleus footprint; 19 % with 85 %), a
+  dark patch in a low plane.
+- **Start near the nucleus surface**: a point of the cytoplasm volume with density `exp(-d / lambda)`, `d` = an approximate distance to the
   nucleus surface (`mtNucleusGap`: in shape coordinates, the lateral gap `(s - W(zeta)) rDir` and the vertical gap to the
   column, combined as `gl gv / hypot(gl, gv)`, exact for a locally flat surface). Rejection sampling in the nucleus
   bounding box grown by `min(5 lambda, rMax)`, four draws per try always (so the stream position never depends on the
