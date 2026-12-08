@@ -48,7 +48,11 @@
  * dipole, for the ground truth); outputs unchanged. ABI 20:
  * isc_continuous_in_map_masked (the map's windows of some structures only);
  * outputs unchanged. ABI 21: isc_world_set_dye_cache_hard (a bound on the dyes
- * held while one query runs); outputs unchanged.
+ * held while one query runs); outputs unchanged. ABI 22: the test specimen
+ * (specimen ISC_SPECIMEN_TESTTARGET 4: a chrome-on-glass target; structure
+ * ISC_STRUCT_TT_SITES 4, so ISC_STRUCT_COUNT is 5 and ISC_KIN_ROW wider),
+ * isc_testtarget_coverage / isc_testtarget_place, the density bit
+ * ISC_DENSITY_TT_CHROME; outputs of the other specimens unchanged.
  *
  * Units: um; z is height above the coverslip. Windows are half-open
  * [x0,x1) x [y0,y1) x [zMin,zMax); pass -INFINITY/INFINITY for no z limit.
