@@ -16,7 +16,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "InSiliScopeCamera.h"
-#include "Simulation/Timing.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <chrono>

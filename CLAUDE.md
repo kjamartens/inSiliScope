@@ -159,7 +159,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   from the `insiliscope_block` target, `cli/CMakeLists.txt`: the core's C ABI + `cli/block_entry.cpp`
   `isc_drift_trajectory` = `Simulation/Drift.cpp` (the trajectory; the image shifts are `DriftShift.cpp`); not
   committed; published as a release asset by `.github/workflows/release.yml`). 
-- **Memory report (2026-10-31, `Simulation/MemoryReport.h`):** bytes per owner of the engine's caches
+- **Memory report (2026-10-31, `engine/base/MemoryReport.h`):** bytes per owner of the engine's caches
   (`ScopeMemoryReport`: the PSF kernel stacks of the memo, the mean-field slots and the beads, each stack once; the
   mean-field scenes' plane / kernel spectra, dye tiles and planes, per-cell arrays, images; the background maps; a
   scene's own share `WidefieldScene::AddMemory`); the cli prints `ISC_MEMORY` lines after a movie with `ISC_TIMING=1`;
@@ -472,7 +472,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   adds sites and dipoles by core queries over chunks of 2^18 rows along x (core ABI 19 `isc_dye_details_in_window`,
   stride 11, by id; goldens unchanged; the dyes' only when dyes.csv is written; a merged dye keeps its site; the core
   looks a run of dyes' cell up once, `DyeSiteIn` / `DyeOrientationIn`, world_checks: = the per-dye functions bit for
-  bit). Speed (2026-11-04, every file byte for byte): footprints within the halo cut's spans, bead footprints on threads, tables by `std::to_chars` (`Simulation/CsvNumber.cpp`, ctest
+  bit). Speed (2026-11-04, every file byte for byte): footprints within the halo cut's spans, bead footprints on threads, tables by `std::to_chars` (`engine/base/CsvNumber.cpp`, ctest
   `csv_numbers` natively and in WASM) formatted on all cores, a stack's planes on all cores (`Stack::PlaneInto`),
   `vox::Deflate` 8 bytes at a time (= a verbatim copy, `cli/deflate_reference.inc`). Later (2026-11-04, the offset
   columns' last digits moved, every other byte the same): the light under a blink (`offset`, `bg_centre_photons`) is
@@ -875,14 +875,14 @@ assets) by `tools/gen_mm_configs.py`, checked by `tools/test_mm_configs.py`; `do
 Live pacing (2026-10-07, docs/dev/PERF_PASS.md): `LiveClock.h` `PreciseWaiter` (never `Sleep()`/`SleepMs` for frame
 timing: Windows rounds it up to 15.6 ms), an absolute frame schedule, a condition variable from producer to consumer;
 `tools/bench_live.py` measures fps per channel x exposure (the median of 3 windows of 1.5 s, 2026-11-05) and action latencies (Test rows `Test_LiveRenderMs`,
-`Test_LivePrefetchMs`). Profiling (2026-10-07): every `TimingLog` phase (`Simulation/Timing.h`; live frames: `live.*`,
+`Test_LivePrefetchMs`). Profiling (2026-10-07): every `TimingLog` phase (`engine/base/Timing.h`; live frames: `live.*`,
 movie setup `fl.*`, GPU `gpu.*`, the camera side `mm.*`, `init.*`) is also collected in memory (`TimingCollect`, on
 with `ISC_PROFILE=1` from process start or Camera `Test_ProfileCollect`), and Camera `Test_ProfileWriteTo <file>` writes
 count/total/mean/max per phase as JSON (MMCore strings stop at 1024 chars) and starts afresh. `bench_live.py --profile
 [--history benchmarks.json --version vX]` records it per case; `release.yml` job `mm-bench` (Windows, pymmcore
 12.5.0.75.0 = device interface 75) runs it on the built DLL and `tools/benchmarks_page.py` shows fps per version and
 the latest frame breakdown on the site's Benchmarks page. Add a `TimingLog` for any new per-frame step (and a line in
-`benchmarks_page.py` `DESCRIBE`). `ParallelFor` (`Simulation/Parallel.h`) runs on a persistent pool (a per-call
+`benchmarks_page.py` `DESCRIBE`). `ParallelFor` (`engine/base/Parallel.h`) runs on a persistent pool (a per-call
 thread spawn cost ~1 ms); the camera's `Shutdown` joins it (`ParallelPoolShutdown`) before the DLL can unload.
 Render-ahead (2026-10-07, `LiveAhead.cpp`, docs/dev/PERF_PASS.md phase 2): in a sequence acquisition at an unchanged
 state a helper thread renders batches of the next frames (K = 300 ms / exposure, 2-16, ramped from 2 after any change;
@@ -1323,7 +1323,7 @@ travel as typed arrays (mesh interleaved, outline = its outer ring, microtubules
 `requestAnimationFrame`; microtubule `Path2D`s are built in cell-local um per (tilt, rotation, detail level) and stroked
 under `ctx.scale` (a zoom reuses them), the quad painter's order is a typed-array key sort, the dyes one path + one fill. Build: Release by default, `ISC_LTO` (IPO where supported),
 `-msimd128` for the core under Emscripten, 96 MB initial heap for the viewer module. Tooling: `ISC_TIMING=1`
-(`Simulation/Timing.h`: phase times of a cli/viewer movie), `isc_core_bench`, `tools/bench_core.mjs`,
+(`engine/base/Timing.h`: phase times of a cli/viewer movie), `isc_core_bench`, `tools/bench_core.mjs`,
 `sr_render_check --bench`, `tools/bench.py` configs `sr-128px-1000f`, `wf-256px-200f`, `bf-256px-q3/q4`. Measured
 (12 threads): SR 128 px 200 f 3.3 -> 1.4 s, 256 px 10.3 -> 4.5 s, 1000 f 10.7 -> 7.1 s (the 7000 nm splat is
 memory-bound), WF 256 px 20 f 2.7 -> 1.7 s, 200 f 3.3 -> 1.8 s, BF 256 px level 3 0.59 -> 0.47 s, level 4 2.0 -> 1.4 s;
@@ -1395,7 +1395,7 @@ and `ISC_WORLD_VERSION`; FIFO cap 4096 blocks, a few MB; rewritten whole every 1
 `isc_world_flush_cache` and when the world is freed; a block read back is validated like `isc_world_set_block`, so a
 stale or damaged file costs a repack, never a wrong cell), `isc_world_version()` = `ISC_WORLD_VERSION` (the date
 `spec/golden` was last re-frozen: **bump it with every change that moves a cell**, the block caches are keyed on it). Hosts: the per-user cache
-directory is `Simulation/CacheDir.h` (`$ISC_CACHE_DIR`, else `%LOCALAPPDATA%\inSiliScope\cache` /
+directory is `engine/base/CacheDir.h` (`$ISC_CACHE_DIR`, else `%LOCALAPPDATA%\inSiliScope\cache` /
 `~/.cache/insiliscope`; `ISC_CACHE=0` disables); cli `--disk-cache 0|1|2` (default 1 = blocks; 2 adds the PSF kernel:
 `psf_kernel.bin`, one file of up to 512 MB, the adapter's default kernel is 200 MB and reads back in ~0.35 s instead of
 0.6 s of compute -- opt-in because of its size), `--prepare 1` builds the world, packs the FOV's blocks and computes the
@@ -2012,7 +2012,7 @@ repo's `PARITY.md`, refreshed on both sides in this round). Verified via:
     oversampling x oversampling block sums (`BuildBlockSums`), so the splat
     does one interpolation per camera pixel (`SplatSetup`).
   - Frames render only their own events (`BucketEventsByFrame`).
-  - Camera noise uses counter-based pcg4d draws (`SMLMCounterRng.h`), so
+  - Camera noise uses counter-based pcg4d draws (`CounterRng.h`), so
     frames are independent.
   - The precomputed stack renders on all CPU cores or on the GPU
     (`Simulation/GpuSimD3D11.*`: one fused D3D11 compute shader, HLSL

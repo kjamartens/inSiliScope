@@ -9,10 +9,10 @@
 
 #include "BfpField.h"
 #include "BfpMaps.h"
-#include "ChirpZ.h"
-#include "Parallel.h"
+#include "base/ChirpZ.h"
+#include "base/Parallel.h"
 #include "SimPattern.h"
-#include "Timing.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <chrono>

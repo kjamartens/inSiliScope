@@ -16,9 +16,9 @@
 
 #include "insiliscope/insiliscope.h"
 
-#include "MemoryReport.h"
-#include "Parallel.h"
-#include "Timing.h"
+#include "base/MemoryReport.h"
+#include "base/Parallel.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <cmath>

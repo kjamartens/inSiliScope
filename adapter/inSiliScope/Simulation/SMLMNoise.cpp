@@ -1,6 +1,6 @@
 #include "SMLMNoise.h"
-#include "SMLMCounterRng.h"
-#include "Parallel.h"
+#include "base/CounterRng.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +22,7 @@ double GaussianRng(std::mt19937_64& rng, double mean, double stdDev)
    // implementation involves a rejection loop (draws pairs until inside the
    // unit circle) plus per-call construction overhead. (Used for events and
    // the per-pixel maps; the per-frame noise has its own counter-based
-   // draws, SMLMCounterRng.h.) The two uniforms are drawn in separate
+   // draws, CounterRng.h.) The two uniforms are drawn in separate
    // statements so their order is fixed -- two rng calls in one expression
    // would be evaluated in an unspecified order.
    std::uniform_real_distribution<double> unif(0.0, 1.0);

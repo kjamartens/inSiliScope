@@ -1,11 +1,11 @@
 #include "PsfGeneratorBridge.h"
-#include "FftRadix2.h"
+#include "base/FftRadix2.h"
 #include "JvmPsf.h"
 #include "SplatKernel.h"
 #include "ZernikePsf.h"
-#include "MemoryReport.h"
-#include "Parallel.h"
-#include "Timing.h"
+#include "base/MemoryReport.h"
+#include "base/Parallel.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <atomic>

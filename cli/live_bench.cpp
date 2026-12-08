@@ -12,8 +12,8 @@
 // uint16 pixels one after another (to compare two builds); --hash prints a per-frame FNV-1a of the pixels.
 // ISC_TIMING=1 / ISC_THREADS=1 apply as for the cli.
 #include "LiveScope.h"
-#include "MemoryReport.h"
-#include "Timing.h"
+#include "base/MemoryReport.h"
+#include "base/Timing.h"
 #include "ScopeMovie.h"
 
 #include <chrono>

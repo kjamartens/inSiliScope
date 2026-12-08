@@ -11,7 +11,7 @@
 #include "test_field.h"
 #include "BinnedBlinks.h"
 #include "BlinkExpectation.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 #include "PsfGeneratorBridge.h"
 #include "SMLMSimulation.h"
 #include "ScopeMovie.h"

@@ -7,9 +7,9 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Fft2d.h"
+#include "base/Fft2d.h"
 
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <cmath>

@@ -45,7 +45,7 @@ README).
 
 | File | What to port |
 |---|---|
-| `index.html` `pcg4d`, `hashUnit`, `hashStream` | Address-based RNG. Same primitive as demoCam's `Pcg4d` in `SMLMCounterRng.h`. |
+| `index.html` `pcg4d`, `hashUnit`, `hashStream` | Address-based RNG. Same primitive as demoCam's `Pcg4d` in `CounterRng.h`. |
 | `index.html` `CH`, `rawCandidate`, `cellRadiusAt`, `envelopNucleus`, `cellOutlineLocal`, `nucleusSignedDistLocal` | Per-chunk cell candidate: position, ellipse + angular-harmonic outline (+ the fractal tail, `cellTailAt`, 2026-10-01), nucleus ellipsoid. |
 | `index.html` `cytoHeightAt`, `buildCytoHeightGrid` (+ `edt1d`, `cytoGridCrossings`, `cytoCrossFrac`), `sampleCytoHeightGrid`, `buildCytoMesh`, `getCytoGeometry`, `sampleCytoMeshHeight` | Cytoplasm height field: the raw profile relaxed on a Cartesian grid (screened Poisson, nucleus obstacle; was `smoothCytoGrid` on the polar mesh until 2026-10-01). Microtubules are clamped against the *relaxed* height, not the analytic function, so the grid must be ported too. |
 | `index.html` `buildCandidateMap`, `relax`, `prune`, `interactionChunks` | Packing (cells are moved apart, never shrunk). **See the viewport-dependence trap in 4.3.** |
@@ -100,7 +100,7 @@ ABI) and `InSiliScopeXYStage.h/.cpp` in `adapter/inSiliScope/`; add them and cor
 ## 3. RNG and addressing
 
 * `hashUnit(seed, cx, cy, k)` = `((Pcg4d(seed, cx, cy, k).a >> 9) + 0.5) * 2^-23`. Identical to
-  `CounterRng::Uniform()` in `SMLMCounterRng.h` (same constants). Add a free function
+  `CounterRng::Uniform()` in `CounterRng.h` (same constants). Add a free function
   `HashUnit(uint32_t, uint32_t, uint32_t, uint32_t)`.
 * **Integer semantics.** JS does `seed|0`, `cx|0`, `k|0` (int32 wrap) then `Math.imul` (uint32 wrap).
   In C++ take each argument as `int64_t`/`double`, reduce mod 2^32, cast to `uint32_t`. `hashStream`
@@ -552,7 +552,7 @@ key overwrites it ("keep the last one"). `isc_world_version()` returns `ISC_WORL
 date `spec/golden` was last re-frozen: bump it with every change that moves a cell. Nothing under Emscripten: the
 viewer keeps the same five numbers per cell in the browser's `localStorage` (one entry, its pack key plus the
 module's `ISC_WORLD_VERSION`, at most 3000 blocks) and hands them to its pack job (`inject` before the query). Hosts (CellFieldSettings::cacheDir,
-`Simulation/CacheDir.h`): cli `--disk-cache` 0/1/2 (default 1; 2 adds the opt-in PSF kernel file, see
+`engine/base/CacheDir.h`): cli `--disk-cache` 0/1/2 (default 1; 2 adds the opt-in PSF kernel file, see
 PsfGeneratorBridge.h), MM `General_DiskCache` Off/Cells/CellsAndPsf. `world_checks` `BlockStoreTest`: a second
 world of the same key takes every block from the file (same cells, nothing packed), mt*/label* changes keep the
 key, a packing parameter changes it, a damaged file is ignored and rewritten.
@@ -1419,7 +1419,7 @@ C++ only; docs/ground-truth.md has the files.
   = `DyeSiteOf` / `DyeOrientationOf` per dye, bit for bit), the id filter an open-addressing table; `EndMovie` keeps a
   re-seen dye's site and asks the core once per chunk. Per frame: footprints over the halo cut's spans only (later:
   the offset from the frame before its blinks, no blink drawn twice; a blink's core first, none short of it measured), bead footprints on threads. Files:
-  numbers by `std::to_chars` (`Simulation/CsvNumber.cpp`; ctest `csv_numbers`, also in WASM), rows formatted on all
+  numbers by `std::to_chars` (`engine/base/CsvNumber.cpp`; ctest `csv_numbers`, also in WASM), rows formatted on all
   cores, a stack's planes on all cores (`vox::Stack::PlaneInto`), `vox::Deflate` with 8-byte run scans, codes reversed
   once per block and zero-word Adler-32 (ground_truth_check: = `cli/deflate_reference.inc`, the old one). Measured
   (128 px, 12 threads): WideField MT + pores 20 f details 2.8 -> 0.8 s, dyes.csv 2.8 -> 0.2 s, stacks 1.4 -> 0.2 s;

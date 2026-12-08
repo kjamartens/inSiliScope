@@ -17,7 +17,7 @@
 #pragma once
 
 #include "BrightfieldRender.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <atomic>
 #include <condition_variable>

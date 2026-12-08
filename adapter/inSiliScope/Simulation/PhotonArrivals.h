@@ -30,7 +30,7 @@
 
 #pragma once
 
-#include "SMLMCounterRng.h"
+#include "base/CounterRng.h"
 
 #include <cstdint>
 #include <functional>

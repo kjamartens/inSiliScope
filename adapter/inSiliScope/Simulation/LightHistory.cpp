@@ -8,8 +8,8 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "LightHistory.h"
-#include "Timing.h"
-#include "Parallel.h"
+#include "base/Timing.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <array>

@@ -14,7 +14,7 @@
 // runs many commands in one process (one per stdin line).
 #include "LiveScope.h"
 #include "MemoryBudget.h"
-#include "MemoryReport.h"
+#include "base/MemoryReport.h"
 #include "Excitation.h"
 #include "GroundTruth.h"
 #include "ScopeMovie.h"

@@ -1,6 +1,6 @@
 // Address-based RNG: pcg4d + hashUnit, bit-exact with the JS prototype
 // (web/ cell_field_sim `pcg4d`/`hashUnit`/`hashStream`) and with demoCam's
-// sim::Pcg4d (SMLMCounterRng.h). Pure uint32 arithmetic, so every platform
+// sim::Pcg4d (CounterRng.h). Pure uint32 arithmetic, so every platform
 // (MSVC, clang, Emscripten/WASM, HLSL) produces identical bits.
 //
 // Integer semantics: JS does `seed|0`, `cx|0`, `k|0` (int32 wrap) and then

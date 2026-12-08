@@ -9,7 +9,7 @@
 
 #include "SceneSettings.h"
 
-#include "../Simulation/CacheDir.h"
+#include "base/CacheDir.h"
 #include "../Simulation/DyeLibrary.h"
 #include "../Simulation/Spectra.h"
 #include "insiliscope/insiliscope.h"

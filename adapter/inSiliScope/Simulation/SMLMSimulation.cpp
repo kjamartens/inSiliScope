@@ -1,5 +1,5 @@
 #include "SMLMSimulation.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <cmath>

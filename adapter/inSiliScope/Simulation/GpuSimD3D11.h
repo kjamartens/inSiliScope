@@ -12,7 +12,7 @@
 //                reads, with the same SplatSetup() indices/weights), adds the
 //                background, and applies the sCMOS or EMCCD noise chain with
 //                the same counter-based pcg4d stream as the CPU
-//                (SMLMCounterRng.h, mirrored line for line in the HLSL). The
+//                (CounterRng.h, mirrored line for line in the HLSL). The
 //                CPU and GPU therefore produce the same frame up to float32
 //                (GPU) vs float64 (CPU) transcendental rounding -- a pixel
 //                whose Poisson draw sits within ~1e-7 of a count boundary may

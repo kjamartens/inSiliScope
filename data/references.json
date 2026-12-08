@@ -399,7 +399,7 @@
       "volume": "17",
       "pages": "86-92",
       "doi": "10.1109/TAU.1969.1162034",
-      "use": "the chirp-z transform (a DFT on an arbitrary frequency grid by a convolution), which evaluates the GibsonLanniZernike pupil-to-image integral (Simulation/ZernikePsf.*, Simulation/ChirpZ.h)",
+      "use": "the chirp-z transform (a DFT on an arbitrary frequency grid by a convolution), which evaluates the GibsonLanniZernike pupil-to-image integral (Simulation/ZernikePsf.*, engine/base/ChirpZ.h)",
       "checked": "bibliographic details from the Crossref DOI record; not re-read"
     },
     "bluestein1970": {

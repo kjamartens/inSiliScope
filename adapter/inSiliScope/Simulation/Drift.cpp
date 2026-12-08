@@ -10,7 +10,7 @@
 
 #include "Drift.h"
 
-#include "SMLMCounterRng.h"
+#include "base/CounterRng.h"
 
 #include <algorithm>
 #include <cmath>

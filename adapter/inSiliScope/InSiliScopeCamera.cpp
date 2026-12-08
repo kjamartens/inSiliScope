@@ -14,10 +14,10 @@
 
 #include "InSiliScopeCamera.h"
 #include "LiveClock.h"
-#include "Simulation/CacheDir.h"
+#include "base/CacheDir.h"
 #include "Simulation/SharedStageState.h"
-#include "Simulation/Timing.h"
-#include "Simulation/Parallel.h"
+#include "base/Timing.h"
+#include "base/Parallel.h"
 #include "Simulation/ScopeMovie.h"
 
 #include "CameraImageMetadata.h"
@@ -172,7 +172,7 @@ int CInSiliScopeCamera::Initialize()
       // The sample drift of the last frame taken ("x y z", nm).
       pAct = new CPropertyAction(this, &CInSiliScopeCamera::OnDriftNm);
       CreateStringProperty("Test_DriftNm", "0 0 0", true, pAct);
-      // The phase profile (Simulation/Timing.h; tools/bench_live.py --profile):
+      // The phase profile (engine/base/Timing.h; tools/bench_live.py --profile):
       // collecting On starts afresh, WriteTo writes the phases since then as
       // JSON to the given file and starts afresh again.
       pAct = new CPropertyAction(this, &CInSiliScopeCamera::OnProfileCollect);

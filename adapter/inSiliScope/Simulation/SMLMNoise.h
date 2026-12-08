@@ -25,7 +25,7 @@ namespace sim {
 
 // Standard normal / Poisson draws on a sequential stream -- used for the
 // emitter events and the static per-pixel maps. (The per-frame camera noise
-// uses the counter-based draws in SMLMCounterRng.h instead.)
+// uses the counter-based draws in CounterRng.h instead.)
 double GaussianRng(std::mt19937_64& rng, double mean, double stdDev);
 double PoissonRng(std::mt19937_64& rng, double mean);
 
@@ -138,7 +138,7 @@ struct PixelGainMap
 
 // Converts a clean photon-count image (incident photons, background
 // included) into a 16-bit ADU frame, drawing every random number from the
-// counter-based stream (noiseSeed, frame, pixel) -- SMLMCounterRng.h -- so a
+// counter-based stream (noiseSeed, frame, pixel) -- CounterRng.h -- so a
 // frame's noise does not depend on which thread or device made it, or on
 // any other frame (webSMLM build 2026-09-21b). The GPU kernel
 // (GpuSimD3D11.cpp) applies the identical chain. sCMOS path (cam.emccd ==

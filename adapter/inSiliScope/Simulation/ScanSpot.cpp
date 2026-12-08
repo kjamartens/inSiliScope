@@ -12,8 +12,8 @@
 
 #include "BfpField.h"
 #include "BfpMaps.h"
-#include "Parallel.h"
-#include "Timing.h"
+#include "base/Parallel.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <cmath>

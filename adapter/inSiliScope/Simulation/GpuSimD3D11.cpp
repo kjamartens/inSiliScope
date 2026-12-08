@@ -24,7 +24,7 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 // The fused splat + noise kernel. The RNG and noise transforms mirror
-// SMLMCounterRng.h LINE FOR LINE (change one, change both); the splat
+// CounterRng.h LINE FOR LINE (change one, change both); the splat
 // mirrors SplatPsfKernel's block-sum read (PsfGeneratorBridge.cpp) and the
 // noise chain mirrors ApplyNoiseChain (SMLMNoise.cpp).
 const char kShaderSource[] = R"HLSL(

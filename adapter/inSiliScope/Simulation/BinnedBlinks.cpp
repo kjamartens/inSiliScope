@@ -2,7 +2,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
 #include "BinnedBlinks.h"
-#include "Fft2d.h"
+#include "base/Fft2d.h"
 #include "WidefieldRender.h"
 
 #include <algorithm>

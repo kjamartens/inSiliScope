@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-#include "CsvNumber.h"
+#include "base/CsvNumber.h"
 
 #include <algorithm>
 #include <charconv>

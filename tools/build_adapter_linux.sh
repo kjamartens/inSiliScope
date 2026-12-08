@@ -11,8 +11,8 @@ A="$ROOT/adapter/inSiliScope"; MM="$ROOT/third_party/mmCoreAndDevices/MMDevice";
 [ -f "$MM/MMDevice.h" ] || { echo "run: git submodule update --init third_party/mmCoreAndDevices" >&2; exit 1; }
 OUT="$ROOT/build/adapter-linux"; mkdir -p "$OUT"
 ${CXX:-g++} -std=c++17 -O2 -fPIC -shared -ffp-contract=off -fno-fast-math \
-  -I"$MM" -I"$A" -I"$A/Simulation" -I"$CORE/include" \
-  "$A"/*.cpp "$A"/Registry/*.cpp "$A"/Devices/*.cpp "$A"/Simulation/*.cpp \
+  -I"$MM" -I"$A" -I"$A/Simulation" -I"$ROOT/engine" -I"$CORE/include" \
+  "$A"/*.cpp "$A"/Registry/*.cpp "$A"/Devices/*.cpp "$A"/Simulation/*.cpp "$ROOT"/engine/*/*.cpp \
   $(ls "$CORE"/src/*.cpp | grep -v -e jsmath_std.cpp -e wasm_entry.cpp) \
   "$MM"/DeviceUtils.cpp "$MM"/ImgBuffer.cpp "$MM"/MMDevice.cpp "$MM"/ModuleInterface.cpp "$MM"/Property.cpp \
   -o "$OUT/libmmgr_dal_inSiliScope.so.0" -lpthread

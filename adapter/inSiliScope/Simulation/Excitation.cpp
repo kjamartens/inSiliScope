@@ -11,7 +11,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "Excitation.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <cmath>

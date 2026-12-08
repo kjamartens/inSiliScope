@@ -5,6 +5,10 @@
 # PSF: GibsonLanniZernike in C++ (ZernikePsf.cpp) or Gaussian; on Windows the D3D11/JNI sources still compile and link
 # (unused), elsewhere they are stubs.
 set(ISC_SIM ${PROJECT_SOURCE_DIR}/adapter/inSiliScope/Simulation)
+# The libraries under engine/ (engine/CMakeLists.txt): their folder, sources and names.
+set(ISC_ENGINE ${PROJECT_SOURCE_DIR}/engine)
+get_property(ISC_ENGINE_SRC GLOBAL PROPERTY ISC_ENGINE_SRC)
+get_property(ISC_ENGINE_LIBS GLOBAL PROPERTY ISC_ENGINE_LIBS)
 set(ISC_SIM_SRC
   ${ISC_SIM}/ScopeMovie.cpp
   ${ISC_SIM}/BrightfieldRender.cpp
@@ -21,10 +25,8 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/ScanSpot.cpp
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/Spectra.cpp
-  ${ISC_SIM}/Fft2d.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/Fiducials.cpp
-  ${ISC_SIM}/CsvNumber.cpp
   ${ISC_SIM}/GroundTruth.cpp
   ${ISC_SIM}/PhotonArrivals.cpp
   ${ISC_SIM}/Voxelize.cpp
@@ -61,8 +63,8 @@ if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|AMD64|amd64)")
 endif()
 
 if(EMSCRIPTEN)
-  add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC})
-  target_include_directories(insiliscope_scope_web PRIVATE ${ISC_SIM})
+  add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
+  target_include_directories(insiliscope_scope_web PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_libraries(insiliscope_scope_web PRIVATE insiliscope_core)
   # WASM SIMD for the render code (FFT butterflies, multiply loops); the core
   # library is built without it. Vectorizing plain loops does not change
@@ -92,8 +94,8 @@ if(EMSCRIPTEN)
   # (web/insiliscope_module_mt.js, tools/embed_web_module.mjs) and falls back to the plain one. Its pool of workers is
   # made up front -- a thread cannot be made while the caller waits --: 8 per pool, the engine's and the core's.
   # node: tests/web/live_speed.mjs --mt.
-  add_executable(insiliscope_scope_mt scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC})
-  target_include_directories(insiliscope_scope_mt PRIVATE ${ISC_SIM})
+  add_executable(insiliscope_scope_mt scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
+  target_include_directories(insiliscope_scope_mt PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_libraries(insiliscope_scope_mt PRIVATE insiliscope_core_mt)
   target_compile_options(insiliscope_scope_mt PRIVATE -msimd128 -pthread)
   get_target_property(ISC_WEB_LINK insiliscope_scope_web LINK_OPTIONS)
@@ -109,7 +111,7 @@ if(EMSCRIPTEN)
   # always async), because webSMLM builds structures synchronously on the main thread. ~100 KB, far under the
   # browsers' sync compile limit. tools/make_cellfield_block.mjs wraps it into dist/cellfield_block.js.
   add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/core/src/wasm_entry.cpp block_entry.cpp ${ISC_SIM}/Drift.cpp)
-  target_include_directories(insiliscope_block PRIVATE ${ISC_SIM})
+  target_include_directories(insiliscope_block PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_libraries(insiliscope_block PRIVATE insiliscope_core)
   target_link_options(insiliscope_block PRIVATE
     -O3
@@ -127,7 +129,7 @@ if(EMSCRIPTEN)
   # web/voxelize.html's module: Simulation/Voxelize.cpp (the ground truth's density stacks' code) behind a small C
   # API (voxelize_wasm.cpp), self-contained; tools/embed_web_module.mjs puts it into the page.
   add_executable(insiliscope_voxelize voxelize_wasm.cpp ${ISC_SIM}/Voxelize.cpp)
-  target_include_directories(insiliscope_voxelize PRIVATE ${ISC_SIM})
+  target_include_directories(insiliscope_voxelize PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_options(insiliscope_voxelize PRIVATE
     -O3
     -sMODULARIZE=1 -sEXPORT_NAME=createVoxelize
@@ -139,11 +141,11 @@ if(EMSCRIPTEN)
     "-sEXPORTED_RUNTIME_METHODS=[HEAPF64,HEAPU8,stringToUTF8,lengthBytesUTF8,UTF8ToString]"
   )
   set_target_properties(insiliscope_voxelize PROPERTIES OUTPUT_NAME insiliscope_voxelize SUFFIX ".js")
-  # ctest csv_numbers in WASM: the ground truth tables' numbers (Simulation/CsvNumber.cpp: libc++'s std::to_chars) =
+  # ctest csv_numbers in WASM: the ground truth tables' numbers (engine/base/CsvNumber.cpp: libc++'s std::to_chars) =
   # musl's snprintf (the module writes the viewer's tables with them).
   if(ISC_BUILD_TESTS)
-    add_executable(csv_number_check csv_number_check.cpp ${ISC_SIM}/CsvNumber.cpp)
-    target_include_directories(csv_number_check PRIVATE ${ISC_SIM})
+    add_executable(csv_number_check csv_number_check.cpp ${ISC_ENGINE}/base/CsvNumber.cpp)
+    target_include_directories(csv_number_check PRIVATE ${ISC_SIM} ${ISC_ENGINE})
     target_link_options(csv_number_check PRIVATE -O3 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node)
     find_program(ISC_NODE_CLI node NAMES node nodejs)
     add_test(NAME csv_numbers COMMAND ${ISC_NODE_CLI} $<TARGET_FILE:csv_number_check>)
@@ -155,8 +157,8 @@ endif()
 # ${ISC_SIM_SRC} each (a change in ScopeMovie.cpp cost nine compiles, 254 s). Same sources, flags, defines and include
 # paths as before, so the same code.
 add_library(insiliscope_sim STATIC ${ISC_SIM_SRC})
-target_include_directories(insiliscope_sim PUBLIC ${ISC_SIM})
-target_link_libraries(insiliscope_sim PUBLIC insiliscope_core)
+target_include_directories(insiliscope_sim PUBLIC ${ISC_SIM} ${ISC_ENGINE})
+target_link_libraries(insiliscope_sim PUBLIC insiliscope_core ${ISC_ENGINE_LIBS})
 if(WIN32)
   target_include_directories(insiliscope_sim PUBLIC ${PROJECT_SOURCE_DIR}/third_party/jni ${PROJECT_SOURCE_DIR}/third_party/jni/win32)
   target_compile_definitions(insiliscope_sim PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -305,7 +307,7 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   isc_cap_test_threads()
 endif()
 
-# The ground truth tables' numbers (Simulation/CsvNumber.cpp: std::to_chars) = snprintf's (the WASM copy above).
+# The ground truth tables' numbers (engine/base/CsvNumber.cpp: std::to_chars) = snprintf's (the WASM copy above).
 if(ISC_BUILD_TESTS)
   add_executable(csv_number_check csv_number_check.cpp)
   target_link_libraries(csv_number_check PRIVATE insiliscope_sim)

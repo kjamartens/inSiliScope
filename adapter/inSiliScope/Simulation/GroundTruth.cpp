@@ -12,10 +12,10 @@
 
 #include "PsfGeneratorBridge.h"
 #include "SMLMSimulation.h"
-#include "Timing.h"
+#include "base/Timing.h"
 #include "Voxelize.h"
 
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <charconv>

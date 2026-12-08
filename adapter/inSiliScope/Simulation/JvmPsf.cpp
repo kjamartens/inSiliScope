@@ -7,7 +7,7 @@
 #ifdef _WIN32
 
 #include "PsfResource.h"
-#include "Timing.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <atomic>

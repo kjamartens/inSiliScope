@@ -8,7 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "SimPattern.h"
-#include "SMLMCounterRng.h"
+#include "base/CounterRng.h"
 
 #include <algorithm>
 #include <cmath>

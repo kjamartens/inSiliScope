@@ -23,7 +23,7 @@
 #include "../Simulation/BfpExpr.h"
 #include "../Simulation/BfpField.h"
 #include "../Simulation/BfpMaps.h"
-#include "../Simulation/CacheDir.h"
+#include "base/CacheDir.h"
 #include "../Simulation/DyeLibrary.h"
 #include "../Simulation/Excitation.h"
 #include "../Simulation/RenderPresets.h"

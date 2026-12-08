@@ -13,7 +13,7 @@
 #include "Slide.h"
 #include "ScopeResolved.h"
 
-#include "CacheDir.h"
+#include "base/CacheDir.h"
 
 #include "BinnedBlinks.h"
 #include "BlinkExpectation.h"
@@ -24,10 +24,10 @@
 #include "LightHistory.h"
 #include "LightPath.h"
 #include "MemoryBudget.h"
-#include "MemoryReport.h"
-#include "Parallel.h"
+#include "base/MemoryReport.h"
+#include "base/Parallel.h"
 #include "Spectra.h"
-#include "Timing.h"
+#include "base/Timing.h"
 
 #include "SampleSource.h"
 #include "ScanSpot.h"

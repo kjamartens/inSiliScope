@@ -18,6 +18,12 @@
     <Filter Include="Devices">
       <UniqueIdentifier>{a3d5c7e9-1b2f-4c6d-8e0a-9f7b5d3c1e02}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine">
+      <UniqueIdentifier>{a43cef2c-a5e8-43b7-9cf9-4902e8c24867}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\base">
+      <UniqueIdentifier>{5428abb2-de20-4937-9a30-adf61f9ac358}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -106,8 +112,8 @@
     <ClCompile Include="Simulation\Spectra.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Fft2d.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\base\Fft2d.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\BinnedBlinks.cpp">
       <Filter>Simulation</Filter>
@@ -118,8 +124,8 @@
     <ClCompile Include="Simulation\Slide.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\CsvNumber.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\GroundTruth.cpp">
       <Filter>Simulation</Filter>
@@ -225,6 +231,15 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\base\ChirpZ.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\CacheDir.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\Timing.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
     <ClInclude Include="InSiliScopeHub.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -285,8 +300,8 @@
     <ClInclude Include="Simulation\ScanSpot.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\MemoryReport.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\MemoryReport.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\MemoryBudget.h">
       <Filter>Simulation</Filter>
@@ -297,8 +312,8 @@
     <ClInclude Include="Simulation\Spectra.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Fft2d.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\Fft2d.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\BinnedBlinks.h">
       <Filter>Simulation</Filter>
@@ -309,8 +324,8 @@
     <ClInclude Include="Simulation\Slide.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\CsvNumber.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\CsvNumber.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\GroundTruth.h">
       <Filter>Simulation</Filter>
@@ -321,8 +336,8 @@
     <ClInclude Include="Simulation\BlinkExpectation.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Parallel.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\Parallel.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\Illumination.h">
       <Filter>Simulation</Filter>
@@ -402,11 +417,11 @@
     <ClInclude Include="Simulation\ZernikePsf.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\FftRadix2.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\FftRadix2.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMCounterRng.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\CounterRng.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\GpuSimD3D11.h">
       <Filter>Simulation</Filter>

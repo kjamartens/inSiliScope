@@ -5,7 +5,7 @@ import html
 import json
 import sys
 
-# What each phase of a live Micro-Manager frame is (Simulation/Timing.h names). The stacked bar of a frame is made
+# What each phase of a live Micro-Manager frame is (engine/base/Timing.h names). The stacked bar of a frame is made
 # of the FRAME phases (they follow each other on the producer thread); the others are inside one of them.
 FRAME = [
     ("live.state", "read settings, pose, drift"),
@@ -142,7 +142,7 @@ def mm_section(hist):
           f"{html.escape(latest.get('gpu') or 'unknown')}). "
           + ("" if "GPU:" in (latest.get("gpu") or "") else
              "Without a usable GPU every frame renders on the CPU; a desktop GPU makes DNA-PAINT faster. ")
-          + "The phase times come from the adapter itself (`Simulation/Timing.h`, Camera `Test_ProfileWriteTo`).\n")
+          + "The phase times come from the adapter itself (`engine/base/Timing.h`, Camera `Test_ProfileWriteTo`).\n")
     exps = sorted({r["exposureMs"] for r in latest["live"]})
     channels = list(dict.fromkeys(r["channel"] for r in latest["live"]))
     print("### Frames per second, by version\n")

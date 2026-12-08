@@ -40,7 +40,7 @@ const ENGINE_NOT = { structure: ['lightfield'], fieldprop: ['photons'], motion: 
 
 const LEGACY = [
   { id: 'core', title: 'core/ (world model)', dirs: ['core/src', 'core/include'], uses: [] },
-  { id: 'simulation', title: 'Simulation/ (render engine)', dirs: ['adapter/inSiliScope/Simulation'], uses: ['core'] },
+  { id: 'simulation', title: 'Simulation/ (render engine)', dirs: ['adapter/inSiliScope/Simulation'], uses: ['core', 'engine'] },
   { id: 'adapter', title: 'adapter (Micro-Manager devices)', dirs: ['adapter/inSiliScope'], flat: ['Devices', 'Registry'],
     uses: ['core', 'simulation', 'engine'] },
   { id: 'cli', title: 'cli/ (program, module entry points, checks)', dirs: ['cli'], uses: ['core', 'simulation', 'engine'] },

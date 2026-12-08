@@ -3,9 +3,9 @@
 
 #include "Fiducials.h"
 #include "KernelBoxPart.h"
-#include "MemoryReport.h"
+#include "base/MemoryReport.h"
 #include "DyeLibrary.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 #include "Spectra.h"
 #include "ZernikePsf.h"
 

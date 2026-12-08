@@ -12,8 +12,8 @@
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
-#include "ChirpZ.h"
-#include "FftRadix2.h"
+#include "base/ChirpZ.h"
+#include "base/FftRadix2.h"
 #include "SMLMZernike.h"
 #include "ZernikePsf.h"
 

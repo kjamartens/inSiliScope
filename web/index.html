@@ -1661,7 +1661,7 @@ const UI_GROUPS = [
   ] },
   // the simulation itself (not the instrument): where a frame's time and memory go, how the image is formed
   { sect: 'Simulation', id: 'perf', title: 'Performance', open: true, items: [
-    { kind: 'html', expert: true, html: '<div id="lv_perfBox" title="Where each frame’s time goes: the engine’s phases (Simulation/Timing.h), the worker and the display; the worker’s memory (Expert)"><div id="lv_perfNote"></div><div id="lv_perfOut"></div><div id="lv_memOut"></div></div>' },
+    { kind: 'html', expert: true, html: '<div id="lv_perfBox" title="Where each frame’s time goes: the engine’s phases (engine/base/Timing.h), the worker and the display; the worker’s memory (Expert)"><div id="lv_perfNote"></div><div id="lv_perfOut"></div><div id="lv_memOut"></div></div>' },
   ] },
   { id: 'formation', title: 'Image formation', items: [
     num('mv_wf-upscale', 'Mean-field upscaling', '× per px', 'Mean-field (FFT) grid cells per camera pixel, per axis: WideField dyes, pre states and the dSTORM initial ON while they are dense. <code>Renderer.WideFieldUpscaling</code>', 1, 4, 1, 1, { adv, show: FL }),

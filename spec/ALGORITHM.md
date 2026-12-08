@@ -25,7 +25,7 @@ world coordinate, not a stored array**. That means:
 ## Method
 
 **Hash**: `pcg4d`, ported line-for-line from webSMLM's `makeSimNoiseRng` /
-demoCam_SMLM_MM's `sim::Pcg4d` (`SMLMCounterRng.h`) — the same counter/address-based
+demoCam_SMLM_MM's `sim::Pcg4d` (`CounterRng.h`) — the same counter/address-based
 hash both codebases already use for camera noise. A draw depends only on its own
 `(seed, a, b, c)` address, never on how many draws came before it, which is exactly
 what "seed → coordinate" placement needs. Reusing it (rather than a sequential PRNG

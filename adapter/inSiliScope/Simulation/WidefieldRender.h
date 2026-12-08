@@ -26,7 +26,7 @@
 #pragma once
 
 #include "Drift.h"
-#include "Fft2d.h"
+#include "base/Fft2d.h"
 #include "Illumination.h"
 #include "PsfGeneratorBridge.h"
 

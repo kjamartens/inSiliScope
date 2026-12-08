@@ -8,7 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "BrightfieldLive.h"
-#include "Timing.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <cmath>

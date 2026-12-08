@@ -899,7 +899,7 @@ function renderPaths(bf, both) {
   return parts.join(' + ');
 }
 // ---- performance: where a frame's time goes ----
-// The engine's phases (Simulation/Timing.h, collected per frame by the module: isc_live_profile), the rest of the
+// The engine's phases (engine/base/Timing.h, collected per frame by the module: isc_live_profile), the rest of the
 // worker's call, the message to and from it, the display; and the wait that paces frames to the exposure. Every row is
 // always there, in a fixed order ("—" when the frame did not have it), so nothing jumps; a phase run more than once in
 // the frame shows its count in the row's tooltip. Phases not in the list add up in "other engine phases".

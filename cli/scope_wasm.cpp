@@ -4,10 +4,10 @@
 #include "BfpMaps.h"
 #include "GroundTruth.h"
 #include "LiveScope.h"
-#include "MemoryReport.h"
-#include "Parallel.h"
+#include "base/MemoryReport.h"
+#include "base/Parallel.h"
 #include "ScopeMovie.h"
-#include "Timing.h"
+#include "base/Timing.h"
 #include "WidefieldRender.h"
 #include "scope_panels.h"
 #include "scope_setup.h"
@@ -156,7 +156,7 @@ int32_t Bits(float f)
 
 extern "C" {
 
-// Phase timing (Simulation/Timing.h) on or off: the WASM has no ISC_TIMING
+// Phase timing (engine/base/Timing.h) on or off: the WASM has no ISC_TIMING
 // environment; lines go to stderr (the console in a browser, Node's stderr).
 ISC_API void isc_timing(int32_t on) { sim::TimingForced() = on != 0; }
 

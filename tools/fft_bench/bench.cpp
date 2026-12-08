@@ -6,7 +6,7 @@
 //
 // Input: a block of 0.75 n x 0.75 n at the origin (the scene's grid inside the padded FFT), 30 % of its cells nonzero
 // (a dye plane); the rest zero, as RealFft2d::Forward(in, inW, inH, ...) sees it. Libraries: tools/fft_bench/README.md.
-#include "Fft2d.h"
+#include "base/Fft2d.h"
 
 #include "pocketfft_hdronly.h"
 extern "C" {

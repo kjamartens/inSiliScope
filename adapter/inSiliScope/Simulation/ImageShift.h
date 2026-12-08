@@ -4,7 +4,7 @@
 // (Was in Drift.h; a header of its own since 2026-12-08, so the drift trajectory needs no FFT. Code: DriftShift.cpp.)
 #pragma once
 
-#include "Fft2d.h"
+#include "base/Fft2d.h"
 
 #include <vector>
 

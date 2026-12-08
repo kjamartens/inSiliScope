@@ -11,8 +11,8 @@
 #include "ImageShift.h"
 
 #include "SampleSource.h"
-#include "Parallel.h"
-#include "Timing.h"
+#include "base/Parallel.h"
+#include "base/Timing.h"
 #include "ZernikePsf.h"
 
 #include "insiliscope/insiliscope.h"

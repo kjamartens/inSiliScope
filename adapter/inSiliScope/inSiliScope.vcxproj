@@ -64,7 +64,7 @@
       <Optimization>Disabled</Optimization>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NOMINMAX;WIN32;_DEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
@@ -87,7 +87,7 @@
       <Optimization>MaxSpeed</Optimization>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NOMINMAX;WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeader>
@@ -134,11 +134,11 @@
     <ClCompile Include="Simulation\BfpField.cpp" />
     <ClCompile Include="Simulation\ScanSpot.cpp" />
     <ClCompile Include="Simulation\Spectra.cpp" />
-    <ClCompile Include="Simulation\Fft2d.cpp" />
+    <ClCompile Include="..\..\engine\base\Fft2d.cpp" />
     <ClCompile Include="Simulation\BinnedBlinks.cpp" />
     <ClCompile Include="Simulation\Fiducials.cpp" />
     <ClCompile Include="Simulation\Slide.cpp" />
-    <ClCompile Include="Simulation\CsvNumber.cpp" />
+    <ClCompile Include="..\..\engine\base\CsvNumber.cpp" />
     <ClCompile Include="Simulation\GroundTruth.cpp" />
     <ClCompile Include="Simulation\PhotonArrivals.cpp" />
     <ClCompile Include="Simulation\Voxelize.cpp" />
@@ -184,6 +184,7 @@
     <ClCompile Include="Simulation\SMLMBackground.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\base\CacheDir.h" />
     <ClInclude Include="InSiliScopeCamera.h" />
     <ClInclude Include="InSiliScopeHub.h" />
     <ClInclude Include="Registry\SceneState.h" />
@@ -203,22 +204,22 @@
     <ClInclude Include="Simulation\BfpMaps.h" />
     <ClInclude Include="Simulation\BfpField.h" />
     <ClInclude Include="Simulation\ScanSpot.h" />
-    <ClInclude Include="Simulation\MemoryReport.h" />
+    <ClInclude Include="..\..\engine\base\MemoryReport.h" />
     <ClInclude Include="Simulation\MemoryBudget.h" />
     <ClInclude Include="Simulation\Spectra.h" />
     <ClInclude Include="Simulation\ScopeMovie.h" />
     <ClInclude Include="Simulation\LightHistory.h" />
     <ClInclude Include="Simulation\DyeLibraryData.inc" />
-    <ClInclude Include="Simulation\Fft2d.h" />
+    <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="Simulation\BinnedBlinks.h" />
     <ClInclude Include="Simulation\Fiducials.h" />
     <ClInclude Include="Simulation\Slide.h" />
-    <ClInclude Include="Simulation\CsvNumber.h" />
+    <ClInclude Include="..\..\engine\base\CsvNumber.h" />
     <ClInclude Include="Simulation\GroundTruth.h" />
     <ClInclude Include="Simulation\Voxelize.h" />
     <ClInclude Include="Simulation\BlinkExpectation.h" />
-    <ClInclude Include="Simulation\Parallel.h" />
-    <ClInclude Include="Simulation\Timing.h" />
+    <ClInclude Include="..\..\engine\base\Parallel.h" />
+    <ClInclude Include="..\..\engine\base\Timing.h" />
     <ClInclude Include="Simulation\SplatKernel.h" />
     <ClInclude Include="Simulation\SplatKernel.inl" />
     <ClInclude Include="Simulation\Illumination.h" />
@@ -258,9 +259,9 @@
     <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
     <ClInclude Include="Simulation\SMLMZernike.h" />
     <ClInclude Include="Simulation\ZernikePsf.h" />
-    <ClInclude Include="Simulation\FftRadix2.h" />
-    <ClInclude Include="Simulation\ChirpZ.h" />
-    <ClInclude Include="Simulation\SMLMCounterRng.h" />
+    <ClInclude Include="..\..\engine\base\FftRadix2.h" />
+    <ClInclude Include="..\..\engine\base\ChirpZ.h" />
+    <ClInclude Include="..\..\engine\base\CounterRng.h" />
     <ClInclude Include="Simulation\GpuSimD3D11.h" />
     <ClInclude Include="Simulation\SMLMBackground.h" />
     <ClInclude Include="Simulation\PsfResource.h" />

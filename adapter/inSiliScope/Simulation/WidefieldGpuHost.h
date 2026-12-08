@@ -14,7 +14,7 @@
 //                re-pairing with the kernel spectra, the images. RenderFrames
 //                then makes whole stack batches on the GPU: dyes from the
 //                images, background, the camera noise chain (the counter-based
-//                stream of SMLMCounterRng.h), read back as ADU.
+//                stream of CounterRng.h), read back as ADU.
 //
 //                SelfCheck: a synthetic scene's images against the CPU's
 //                (<= 1e-3 rms) and its frame noise (>= 90 % of the pixels

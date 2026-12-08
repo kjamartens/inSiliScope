@@ -9,10 +9,10 @@
 
 #include "PhotonArrivals.h"
 
-#include "CsvNumber.h"
+#include "base/CsvNumber.h"
 #include "PsfGeneratorBridge.h"
 #include "Spectra.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 #include "Voxelize.h"
 
 #include <algorithm>

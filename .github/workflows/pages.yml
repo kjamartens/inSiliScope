@@ -11,7 +11,7 @@ on:
     branches: [main]
     paths: ['docs/**', 'mkdocs.yml', 'web/**', 'core/**', 'tools/build_site.sh', 'tools/embed_web_module.mjs', 'gallery/**', '.github/workflows/pages.yml',
             # the physics figures are rendered by the cli from the adapter's render code
-            'adapter/inSiliScope/Simulation/**', 'adapter/inSiliScope/Registry/**', 'cli/**', 'data/**',
+            'adapter/inSiliScope/Simulation/**', 'engine/**', 'adapter/inSiliScope/Registry/**', 'cli/**', 'data/**',
             'tools/physics_figures/**', 'tools/build_physics_figures.py', 'CMakeLists.txt', 'CMakePresets.json']
   workflow_call:
   workflow_dispatch:

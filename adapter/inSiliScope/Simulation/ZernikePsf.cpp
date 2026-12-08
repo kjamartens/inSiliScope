@@ -14,11 +14,11 @@
 
 #include "ZernikePsf.h"
 
-#include "ChirpZ.h"
-#include "FftRadix2.h"
-#include "Parallel.h"
+#include "base/ChirpZ.h"
+#include "base/FftRadix2.h"
+#include "base/Parallel.h"
 #include "SMLMZernike.h"
-#include "Timing.h"
+#include "base/Timing.h"
 
 #include <algorithm>
 #include <cmath>

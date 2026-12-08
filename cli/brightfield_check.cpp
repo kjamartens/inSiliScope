@@ -8,7 +8,7 @@
 #include "BrightfieldRender.h"
 #include "Drift.h"
 #include "SampleSource.h"
-#include "Parallel.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <chrono>

@@ -13,12 +13,12 @@
 
 #include "InSiliScopeCamera.h"
 #include "LiveClock.h"
-#include "Simulation/CacheDir.h"
-#include "Simulation/Parallel.h"
+#include "base/CacheDir.h"
+#include "base/Parallel.h"
 #include "Simulation/DyeLibrary.h"
 #include "Simulation/SharedStageState.h"
 #include "Simulation/BrightfieldLive.h"
-#include "Simulation/Timing.h"
+#include "base/Timing.h"
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
@@ -1028,7 +1028,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
       // after this instant (GenerateNextFrameIntoImg: liveFrameStart_).
       const long long seqStartTicks = liveSeqStartTicks_.load();
       const sim::SharedStageState::Clock::time_point frameStart = sim::SharedStageState::Clock::now();
-      // Phase times of this frame (Simulation/Timing.h: ISC_TIMING, Test_ProfileCollect).
+      // Phase times of this frame (engine/base/Timing.h: ISC_TIMING, Test_ProfileCollect).
       auto tLap = sim::TimingClock::now();
       auto lap = [&tLap](const char* phase) {
          const auto now = sim::TimingClock::now();
