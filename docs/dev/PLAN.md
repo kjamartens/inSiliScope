@@ -323,3 +323,8 @@ Upcoming ideas:
   pinhole (a per-pixel sweep map in the WGSL / HLSL splat; blink Records), [ ] a point detector (PMT),
   [ ] the fluorescent slide per frame under a scan, [ ] faster mean-field planes per frame (live WideField 1.7 s a frame
   on one thread).
+- The engine as a set of libraries (2026-12-08, branch `engine-libraries`, [docs/dev/ENGINE_LIBRARIES.md](ENGINE_LIBRARIES.md):
+  the plan, the file map and the phase checklist): one folder `engine/` with a library per component (light field,
+  structure, photophysics, photon generation, field propagation, image formation, detector; base, catalog, motion,
+  gpu, outputs, scope), the core split into structure + photophysics, `ScopeMovie` split, then shot noise in image
+  formation and the QE as a draw in the detector, then a C ABI per library. [ ] phase 0 (baseline, the code map).

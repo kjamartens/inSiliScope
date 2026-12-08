@@ -100,6 +100,9 @@ tests/ tools/              parity and golden harness, GPU checks, adapter smoke 
 docs/  gallery/            the project site (mkdocs) and the manifest rendered into the gallery
 ```
 
+Every source file with a line on what it is, and which folder uses which: [docs/code-map.md](docs/code-map.md)
+(generated from the tree by `node tools/gen_engine_map.mjs`; CI fails when it is out of date).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/extending.md](docs/extending.md). Ideas: [docs/roadmap.md](docs/roadmap.md).

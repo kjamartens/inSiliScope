@@ -1,3 +1,4 @@
+// The driver the adapter calls through JNI: runs one of PSFGenerator's PSF models and returns its intensity planes as a float array.
 package psfbridge;
 
 import java.lang.reflect.Constructor;

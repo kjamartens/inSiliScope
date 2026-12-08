@@ -13,6 +13,10 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 | Viewer | `web/` | generated module + UI |
 | webSMLM block | `tools/make_cellfield_block.mjs` | generated |
 
+Every source file with a line on what it is, and which folder uses which, is in the [code map](code-map.md). It is
+generated from the tree (`node tools/gen_engine_map.mjs`, `--check` in CI): a new or moved file starts with a comment
+line saying what it is, and the map is regenerated in the same commit.
+
 ## Recipe: a new structure or cell type
 
 1. Pick a fresh hash **channel** number; never reuse one (a reused channel correlates two decisions).

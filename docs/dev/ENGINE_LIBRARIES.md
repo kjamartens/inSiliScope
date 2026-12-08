@@ -1,0 +1,285 @@
+# Plan: the engine as a set of libraries
+
+Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in the commit that finishes each:
+
+- [ ] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
+- [ ] 1 Untangle headers in place
+- [ ] 2 `engine/` created, the clean libraries moved
+- [ ] 3 Core -> structure + photophysics + world_abi
+- [ ] 4 Mixed files split along the component lines
+- [ ] 5 `ScopeMovie` split
+- [ ] 6 GPU as a backend
+- [ ] 7 Output changes (shot noise, dark current, QE) and the re-freeze
+- [ ] 8 C ABI facades and standalone use
+
+## Baseline (2026-12-08, main at 0d3bfca, the laptop, 12 threads)
+
+- Native: MSVC build, `ctest -C Release -j 8` 45 / 45 in 58.7 s. WASM: build 178 s, `ctest -j 8` 20 / 20 in 12 s;
+  `embed_web_module.mjs --check` up to date (the added export leaves the module's bytes as they were).
+- Golden scenes (`python tests/golden_scenes/run.py`, 162 s): 40 pass, **59 fail: every cell-field case**. The
+  references were not re-frozen when the footprint starts (PR 57) moved the microtubules: with
+  `p.mtFootprintStartPct 0` all 49 cell-field movie cases are bit for bit. Open: re-freeze, or pin 0 in the cases.
+- Speed (`run.py --bench build/golden_bench_baseline.json`, kept locally; cold s / warm s / warm frame ms):
+
+| Case | Cold | Warm | Frame |
+|---|---|---|---|
+| paint.128 / .256 | 1.79 / 2.05 | 0.13 / 0.21 | 5.60 / 9.74 |
+| wf.128 / .256 / .512 | 1.46 / 2.15 / 7.62 | 0.11 / 0.19 / 0.75 | 0.59 / 2.09 / 9.54 |
+| dstorm.128 | 1.42 | 0.31 | 13.99 |
+| palm.128 | 1.91 | 0.20 | 5.92 |
+| sim.128 / .256 | 5.00 / 6.06 | 1.00 / 1.57 | 42.61 / 71.15 |
+| cslm.128 | 2.62 | 0.14 | 1.98 |
+| bf.128 | 0.26 | 0.04 | 0.32 |
+| sim3d.128 / latticesim3d.128 | 4.67 / 5.31 | 0.42 / 0.97 | 15.50 / 40.88 |
+| wf / sim / dstorm / palm / cslm .128.drift | 2.81 / 8.67 / 1.51 / 1.80 / 2.65 | 0.41 / 4.68 / 0.34 / 0.31 / 0.33 | 13.07 / 154.95 / 15.07 / 11.47 / 10.06 |
+| live paint / wf / sim / cslm .focus.128 | 1.88 / 1.94 / 4.32 / 3.07 (first frame) | | 10.50 / 34.30 / 111.30 / 52.80 (median) |
+| live sim / wf .move.128 | 3.52 / 2.24 (first frame) | | 44.30 / 38.40 (median) |
+
+  These are one run on a laptop: a step is compared by running the bench before and after it in the same sitting
+  (`--bench-base`), not against this table alone.
+- The map's table carries no line counts (unlike the plan's wording): the map then changes only when a file is added,
+  moved or renamed, or its purpose line or a dependency changes.
+
+## Context
+
+The render engine sits inside the Micro-Manager adapter (`adapter/inSiliScope/Simulation/`, 98 files, flat, three
+naming styles) and the world model in `core/`. One file (`ScopeMovie.cpp`, 11 090 lines) touches every part. The aim is
+a clear chain of components, each a library that builds alone and can be used alone (C++ inside, a C ABI facade for
+Python / MATLAB), in one folder.
+
+Decisions already taken (2026-12-08):
+
+- Components: 1 Light field, 2 Structure, 3 Photophysics, 4a Photon generation, 4b Field propagation (BrightField),
+  5 Image formation, 6 Detector. Outside the chain: orchestrator, cache, base, GPU backend, side outputs.
+- Bleaching stays a function of the light history (no per-frame feedback). API per movie, frames inside.
+- Structure hands over four forms: emitter lists, density planes, uniform layers, refractive-index volume.
+- Photophysics is split out of the core; it may link the structure library's C++ internals; the current core C ABI
+  stays as a facade over both.
+- Downstream libraries may use upstream types (image formation asks the light field for the CSLM spot).
+- GPU is a backend of its own behind the same interfaces, data staying on the GPU between image formation and detector.
+- Output changes (accepted, one re-freeze): shot noise drawn in image formation; dark current drawn separately in the
+  detector; QE moves to the detector as a binomial draw per pixel with a per-pixel effective-QE map; the expected
+  (noise-free) image and one image per source stay available as side outputs; ground-truth photon columns become
+  photons at the sensor.
+- One folder for all libraries (core included), files renamed to subject names, reorganise first (bit for bit) and
+  change outputs last, `ScopeMovie` fully split in this plan.
+- Scope: the engine only (`cli/`, `web/`, tests, tools change only where paths or build lists force it).
+
+## Target layout
+
+```
+engine/
+  base/          threads, timing, FFT, counter RNG, pcg4d, jsmath, CSV numbers, cache dir, memory report
+  catalog/       shared data: spectra, dyes, filters, cameras, light presets (generated DyeLibraryData.inc)
+  motion/        drift trajectory and walker
+  lightfield/    1  beams, patterns, BFP maps, scanned spot, lamp/condenser, light records (dose)
+  structure/     2  cells, microtubules, pores, lamina, origami, test target, beads, dye sites, density, index volume
+  photophysics/  3  kinetics, schedules, clock map (core side + building it from the light records), bleach weights
+  world_abi/     the existing C ABI (insiliscope.h, capi.cpp) over structure + photophysics; target insiliscope_core
+  photons/       4a excitation rate per dye state, photons per frame, bead / slide / imager emission
+  fieldprop/     4b multislice propagation, exit fields per condenser source
+  imaging/       5  PSF kernels, splat, plane convolution, emission filters, pinhole, layer collection, (shot noise)
+    jvm/            PSFGenerator JNI backend + psfbridge-java (Windows, the GPL boundary; its own target)
+  detector/      6  camera chain, per-pixel maps, EMCCD
+  gpu/           D3D11 and WGSL backends, generated HLSL
+  outputs/       ground truth, photon arrivals, voxelizer
+  scope/         orchestrator: spec and options, setup, movie, live, strips, memory, presets, the cache object
+```
+
+- One CMake static library per folder (`isc_base`, `isc_lightfield`, ...); `insiliscope_sim` stays as an umbrella
+  target that links them all, so `cli/` targets keep working. Include root is `engine/`, includes are written
+  `"lightfield/Excitation.h"`, so a dependency is visible in the include line.
+- Allowed dependencies (each may use those before it):
+  `base < catalog, motion < lightfield, structure < photophysics < photons, fieldprop < imaging < detector < outputs <
+  scope`; `gpu` beside `imaging` + `detector`. `tools/gen_engine_map.mjs` fails on any other include (next section).
+- fp flags (`/fp:precise`, `-ffp-contract=off -fno-fast-math`) become PUBLIC on `isc_base`, so every library inherits
+  them. The per-file AVX2 block moves into `engine/imaging/CMakeLists.txt` (source-file properties are per directory).
+- The MSBuild project keeps listing sources (now `..\..\engine\...`), with include dir `..\..\engine`, and object files
+  per source folder (two `Fiducials.cpp` and one flat `IntDir` collide today; one file has a manual object name).
+- Adapter-only files stay in the adapter: `SharedStageState.h`, `PsfResource.h`.
+
+## A map of the code that stays up to date
+
+`tools/gen_engine_map.mjs [--check]`, in the style of the other generators (`gen_dye_library.mjs --check` etc.):
+
+- Reads the real tree: every file under `engine/<library>/`, its first comment line (the file's one-line purpose),
+  and every `#include "<library>/..."` in it. Nothing is hand-maintained.
+- Writes `engine/README.md`: a Mermaid diagram of the libraries with an arrow per actual dependency (GitHub draws
+  Mermaid in a README), then per library a table of its files with their one-line purpose and line count.
+- Writes the same diagram as `docs/code-map.md` for the site (mkdocs-material draws Mermaid once
+  `pymdownx.superfences` has the mermaid fence in `mkdocs.yml`), linked from `docs/extending.md` and `README.md`.
+- Is also the dependency check: an include against the allowed order (below) is an error naming the file and line.
+  This replaces the separate CMake check.
+- CI job `viewer-js` (the light Node job) runs `--check`: it fails when the committed map differs from what the
+  tree gives, so a moved, added or renamed file, or a new dependency, cannot land without the map.
+- Runtime well under a second (a few hundred files, text only).
+
+It is written in phase 0 against today's folders (one box per current folder, so the starting state is on record)
+and follows every move from phase 2 on. A file without a first-line purpose comment is reported, so the moves also
+give every file its one-line description.
+
+## File map (today -> library, new name where it changes)
+
+| Library | Files |
+|---|---|
+| base | `Parallel.h`, `Timing.h`, `MemoryReport.h`, `CacheDir.h`, `CsvNumber.*`, `Fft2d.*`, `FftRadix2.h`, `ChirpZ.h`, `SMLMCounterRng.h` -> `CounterRng.h`; from core: `rng`, `jsmath*`, `parallel` (-> `WorldPool`, the two pools stay separate) |
+| catalog | `Spectra.*`, the data half of `DyeLibrary.*` -> `Catalog.*`, `DyeLibraryData.inc` |
+| motion | `Drift.*` (trajectory, walker) |
+| lightfield | `Excitation.*` (less the imager collection), `SimPattern.*`, `BfpExpr.*`, `BfpField.*`, `BfpMaps.*`, `ScanSpot.*` (less the pinhole) -> `ScanSpot.*`, `Illumination.*`, `SMLMBackground.*` -> `LegacyField.*`, the excitation half of `LightPath.*` -> `ExcitationPath.*`, the record half of `LightHistory.*` -> `LightRecords.*`, the lamp / condenser description from `BrightfieldRender` |
+| structure | core, renamed by specimen (table below): the cell field's parts as `cell_*`, `origami*`, `fiducials`, `testtarget`, `blockstore`, `params`, the geometry half of `dyes` and `world`; engine: `SampleSource.*` -> `Sample.*` (structure queries), `WidefieldDyeGrid` / `WidefieldDyeTiles` -> `DensityPlanes.*`, the RI-volume part of `BrightfieldRender` -> `IndexVolume.*`, `ScopeGeometryJson` |
+| photophysics | core: `clockmap.*`, the kinetics half of `dyes` (`Schedule`, `HazardWalk`, `Persistent*`) and of `world` (`EventsInMap`, `ContinuousInMap`, `MapState`, history slots); engine: `BlinkExpectation.*`, the clock-map half of `LightHistory.*` -> `ClockMapBuilder.*`, `MakeLabelPhysics` and kinetic env, clock helpers from `ScopeMovie.cpp` (4282-4479), `WidefieldPhotophysics` + the Chebyshev bleach coefficients, bead and slide survival (`LightPast*`) |
+| world_abi | `core/include/insiliscope/*`, `capi.cpp`, `wasm_entry.cpp` |
+| photons | `StatePhotophysics` / `StateSpectra`, `FiducialPhotophysics`, `GoldScatteringUm2`, `SlidePhotophysics`, `TestTargetPhotophysics` + densities, `ExcitePlaneFactor`, per-frame photon weights (`BlinkWeights`, `PopulationPhotons`) |
+| fieldprop | `BrightfieldRender` 403-563 (propagator, `ExitField`) -> `Multislice.*` |
+| imaging | `PsfGeneratorBridge.*` -> `PsfTypes.h` + `PsfKernelCache.*` + `KernelSplat.*`; `ZernikePsf.*`, `SMLMZernike.*` -> `ZernikeModes.*`, `SplatKernel.*`, `SplatSse2/Avx2`, `SMLMSimulation.*` -> `EmitterSplat.*`, `BinnedBlinks.*`, `WidefieldRender.*` (scene, FFT) -> `PlaneConvolution.*`, the detection half of `LightPath.*` -> `DetectionPath.*`, imager collection from `Excitation.cpp` 1098-1477 -> `LayerCollection.*`, pinhole from `ScanSpot.cpp` + `PinholeKernel` / `PinholePass` -> `Pinhole.*`, bead kernels / halo -> `BeadKernel.*`, `SlideFringes` + `SlideOtf`, BF pupil and focal imaging -> `TransmittedImage.*`, `DriftShift.cpp` -> `ImageShift.*`, `FootprintOf` / `*BoxPart` from `GroundTruth` |
+| imaging/jvm | `PsfGeneratorBridge.cpp` 63-666 -> `JvmPsf.*`, `psfbridge-java/` |
+| detector | `SMLMNoise.*` -> `Camera.*`, `NoiseSetup` / `SharedNoise`, `MakeScopeCamera`, `CameraPresetGain`, QE curve (phase 7) |
+| gpu | `GpuSimD3D11.*` -> `SplatD3D11.*`, `WidefieldGpuD3D11.*`, `WidefieldGpuHost.*`, `SplatGpu.*`, `*.wgsl`, `WidefieldGpuHlsl.inc`; `GpuSplatEmitter` -> `imaging/SplatRecords.h` |
+| outputs | `GroundTruth.*`, `PhotonArrivals.*`, `Voxelize.*` |
+| scope | `ScopeMovie.*` -> `Spec.*`, `Options.cpp`, `Setup.*`, `Movie.*`, `Cache.*`, `Strips.cpp`, `MemoryEstimate.cpp`, `Prefetch.cpp`; `ScopeResolved.h`, `LiveScope.*`, `RenderPresets.h`, `MemoryBudget.*`, `BrightfieldLive.*` |
+
+### Names inside `engine/structure/`
+
+Every part of the cell-field specimen carries the `cell_` prefix, so a folder listing groups by specimen:
+
+| Today (`core/src/`) | New | Holds |
+|---|---|---|
+| `cells.*` | `cell_outline.*` | cell shape, outline, nucleus |
+| `packing.*` | `cell_packing.*` | placing the cells in the field |
+| `cytomesh.*` | `cell_cytoplasm.*` | cytoplasm height mesh |
+| `microtubules.*` | `cell_microtubules.*` | microtubules |
+| `npcs.*` (pores) | `cell_pores.*` | nuclear pores, the envelope mesh |
+| `npcs.*` (lamina part) | `cell_lamina.*` | nuclear lamina (cut out of `npcs.*`, functions unchanged) |
+| `origami.*`, `origami_designs.*` | `origami.*`, `origami_designs.*` | nanorulers (already prefixed) |
+| `testtarget.*` | `testtarget.*` | test specimen |
+| `fiducials.*` | `beads.*` | fiducial beads (also ends the clash with the engine's `Fiducials.cpp`) |
+| `dyes.*` (geometry half) | `dye_sites.*` | labelling: dye positions, linkage, orientation |
+| `world.*` (geometry half) | `world.*` | the block walk and caches |
+
+A structure added later follows the same rule (`cell_<name>.*` for a cell part). The golden-vector tools, the
+`world_checks` includes and `tools/gen_origami_designs.mjs` follow the new names in the same commit.
+
+## Phases
+
+Every phase is on one branch (`engine-libraries`, cut from `main` at 0d3bfca or later: `mt-footprint-starts` is
+merged, PR 57), a commit per step, and ends with the gate below. Phases 1-6 keep every output bit for bit.
+
+**Gate after each step:** `ctest` native and WASM, `python tests/golden_scenes/run.py` (99 cases exact, ~2-3 min),
+`node tools/embed_web_module.mjs --check`, `node tools/gen_engine_map.mjs --check`, the MSBuild DLL + `python tools/adapter_pixel_hash.py` (quiet machine),
+and speed: `run.py --bench` and `live_bench` against the phase-0 numbers; more than 3 % slower stops the step.
+
+### 0. Baseline
+Record the speed numbers and confirm every check passes on the starting commit. Write `tools/gen_engine_map.mjs`
+(the map and the dependency check), generate the first map of today's folders, add its `--check` to CI.
+
+### 1. Untangle headers in place (no file moves)
+Break every include that points upstream, so the later moves are only moves:
+- `PsfGeneratorBridge.h` -> `PsfTypes.h` (types), kernel cache + splat, JVM backend; ends the `ZernikePsf` cycle.
+- `BlinkEvent` out of `SMLMSimulation.h` (ends `SampleSource.h -> SMLMSimulation.h`); `GpuSplatEmitter` into its own
+  header; `SimulationParams` split into camera, imaging and drift parts.
+- `LightHistory` off `ScopeMovie.h`: `ScopeSpec`, `KineticEnv` and the spec readers (`ScopeExcitationSpec`,
+  `ScopeKineticEnv`, `ScopeSampleLines`, `ScopeEnvLabels`, ...) move to a spec header and per-component adapter files.
+- `DyeLibrary` / `LightPath` cycle: catalog data below, `LightPath` types above it.
+- `Drift.h` loses the image-shift helpers; `Fiducials.cpp` loses `GroundTruth.h` (`PlaneBoxPart` moves).
+- The three hand-declared core symbols (`isc::QueryTimesOut`, `WorldMemoryOut`, `SetWorldThreads`) get a header.
+
+### 2. Create `engine/` and move the clean libraries, bottom-up
+Order: base, catalog, motion, detector, gpu, outputs, then the clean files of lightfield and imaging. Per library:
+`git mv` with the new names, its `CMakeLists.txt`, and in the same commit every list that names the files:
+`cli/CMakeLists.txt` (`ISC_SIM_SRC` shrinks to the umbrella), `inSiliScope.vcxproj` + `.filters` (also adds the files
+missing from them today), `tools/build_adapter_linux.sh`, `tools/wine_wf_gpu_check.sh`, `tools/fft_bench`, the
+generators that write into the folders (`gen_dye_library.mjs`, `gen_wf_gpu.mjs`, `embed_web_module.mjs`), CI
+(`build-dll.yml` jar paths, `pages.yml` path filters), `.gitignore`, `inSiliScope.rc`, `make_cellfield_block.mjs`'s
+dirty check, and the docs (`CLAUDE.md`, `README.md`, `BUILDING.md`, `spec/PORT.md`, `docs/extending.md`,
+`THIRD_PARTY_NOTICES.md`).
+
+### 3. Core -> structure + photophysics + world_abi
+- `git mv core/` into `engine/structure/` and `engine/world_abi/`; `rng`, `jsmath`, `parallel` to base.
+- Split `World`: geometry, dye generation, the block walk (`ForEachDyeBlock`, `WalkMemo`, caps, assets) stay in
+  `structure::World`. Schedules, history, clock map and `MapState` become `photophysics::Kinetics`, holding its state
+  in a sidecar per dye block (a slot on the block, so the LRU and eviction stay as they are) and entering the walk
+  through the existing `BlockNeeds` / `BlockPrep` callbacks. `Label` splits into labelling fields (structure) and
+  kinetic fields (photophysics); `isc_world_set_label` keeps its vector and feeds both.
+- The draws depend only on `(h1, K(), N())` of the stored dye, so nothing moves; `golden_vectors` and
+  `world_checks.*` are the proof. `ISC_ABI_VERSION` and `ISC_WORLD_VERSION` unchanged.
+- `tests/parity` white-box includes and the vcxproj core list follow.
+
+### 4. Split the mixed files along the component lines
+One file per commit, each a cut-and-paste into two or three files with the functions unchanged:
+`Excitation` (imager collection -> imaging), `ScanSpot` (pinhole -> imaging), `LightHistory` (records -> lightfield,
+clock-map building -> photophysics), `LightPath` (excitation / detection / QE), `DyeLibrary` (catalog / photophysics /
+photons / detector), `WidefieldRender` (density planes / photophysics / convolution / async cache),
+`BrightfieldRender` (index volume / multislice / transmitted image), `Fiducials`, `Slide`, `SampleSource`
+(structure queries / photophysics queries).
+
+### 5. Split `ScopeMovie`
+a. Move the ~20 clean sections to their libraries (options and spec, noise memo, camera, light presets, test target,
+   beams and excitation spec, label physics, PSF requests, pinhole kernels, dye index, slide OTF, clock helpers,
+   splat units, background map cache, BrightField glue, geometry JSON, memory estimate, prefetch, strips).
+b. Global state -> one `scope::Context` handed to each library: the movie cache, kernel memo, background-map cache,
+   dye-index prefetch, async basis, GPU hosts, PSF hook. Each library owns its cache type and its shutdown; the
+   context owns the instances and the shutdown order. A default process-wide context keeps today's entry points.
+c. The stage interfaces (C++), each produced by one library and consumed by the next:
+   - `lightfield::LightField` (`At`, `MeanAt`, `PlaneMean`, `SetFrame`, `Spot`) and `LightRecords`.
+   - `structure::Sample` forms: `EmitterBlocks`, `DensityPlanes`, `UniformLayers`, `IndexVolume`, `Beads`.
+   - `photophysics::States`: blink events per group, continuous windows, plane weights over time, bead / layer
+     survival.
+   - `photons::Emission`: per frame, photons per emitter, weights per density plane, columns per layer.
+   - `fieldprop::ExitFields`.
+   - `imaging::Imager`: kernels, splat / binned / convolution, detection path, pinhole -> expected image per source.
+   - `detector::Camera`: expected image -> frame.
+d. `Group`, `Population`, `MeanFieldNode`, `MapEntriesFor`, `Survey`, `BuildMeanFieldNode`, `AdvanceAcc`,
+   `MakeScopeSetup`, `EstimateScopeMemory`, `RenderScopePhotons` are each cut into their per-component parts.
+e. `FluorescenceMovie::Begin` and `::Render` become `scope::Movie`: the frame loop, the order in which light terms
+   are summed (kept exactly: it is the output's summation order), batches, progress. Every computation is a call
+   into a library. One sub-phase of Begin / one term of Render per commit, gate after each.
+
+### 6. GPU as a backend
+`gpu::` implements the imaging and detector interfaces. The fused splat + noise shaders are cut into two passes with
+the expected image kept in a GPU buffer between them (no read-back). Measure against the fused path; if a backend
+loses more than 3 %, report before going on. `wf_frame` (no production caller) is removed; the D3D11 splat's noise
+pass gains the pixel base.
+
+### 7. Output changes (one deliberate re-freeze)
+- Image formation accumulates two images per frame: expected photons at the sensor, and expected x QE of each
+  source's spectrum (QE curve from the catalog). It draws the shot noise (Poisson) and hands over counts, the
+  effective-QE map (ratio of the two), and as side outputs the expected image and, on request, one image per source.
+- Detector: binomial draw per pixel with the map, a separate Poisson draw of the dark current (and CIC), then read
+  noise, gain, offset, EMCCD register as now.
+- Each stage draws from its own counter stream (a stage index in the key), so strips = whole, live = movie and
+  serial = parallel still hold.
+- Dyes, beads, slide, imager, background, test target stop folding the QE into `detectedPerSec`; the lamp becomes one
+  more source with its own spectrum weight. The adapter's `SceneSettings.cpp` background (QE missing today) goes
+  through the same path.
+- The same change in `SplatD3D11` HLSL, `SplatGpu.wgsl`, and the regenerated web module.
+- Ground truth and photon arrivals: columns are photons at the sensor; `README.txt` and `docs/ground-truth.md` say so.
+  `blink-min-photons`, `gt-min` thresholds: restated in sensor photons (values kept unless you say otherwise).
+- Re-freeze `tests/golden_scenes/ref`, `tools/adapter_pixel_hash_ref.txt`; update `spec/ALGORITHM.md`,
+  `spec/PORT.md`, `docs/physics/camera.md`, gallery texts. `ISC_WORLD_VERSION` unchanged (no cell moves).
+
+### 8. C ABI facades and standalone use
+A `capi/` per library in the core's style (opaque handles, caller buffers with two-call sizing, `-1` on error, no
+exceptions across), shared-library targets, and one short Python (ctypes) example per library as its test:
+an excitation section, dye sites, blink events from a dose, a PSF stack, a noisy frame from a photon image.
+
+## Verification
+
+- Bit for bit (phases 1-6): the gate above; in addition after phases 3 and 5 the browser checks
+  `tests/web/viewer_save.mjs`, `viewer_remote.mjs`, `tests/remote/server_check.mjs`, and the MM smoke tests
+  (`test_insiliscope.py`, `test_cellfield_stage.py`, `test_history.py`, `test_sim.py`). Each run is under 5 minutes.
+- Speed: `tests/golden_scenes/run.py --bench`, `live_bench`, `tools/bench_live.py`; numbers reported per phase.
+- Phase 7: statistical checks replace the exact ones before the re-freeze: mean and variance of a flat field per
+  camera type against the old chain, GPU vs CPU agreement, strips = whole, then freeze.
+- Phase 8: each example runs against the built shared library in CI.
+
+## Found on the way, fixed in this plan
+
+| Finding | Fix | When |
+|---|---|---|
+| `tools/make_cellfield_block.mjs` sets labels for 4 structures; the core has 5 | The script reads `ISC_STRUCT_COUNT` from `insiliscope.h` instead of a number of its own | Phase 0, own commit |
+| `isc_dye_details_in_window` is missing from `ISC_EXPORTS`; the header's ABI history stops at 21 | Add the export (the viewer module already keeps it through `ISC_API`); add the ABI 22 entry (the test specimen) to the history comment; regenerate the web module | Phase 0, own commit |
+| The three build lists disagree (`LiveScope.cpp` not in MSBuild, 5 engine and 5 core headers not in the vcxproj, 8 files missing from the filters) | Phase 2 writes the lists anew as the files move. To keep them equal after that, `gen_engine_map.mjs --check` also compares CMake's sources, the vcxproj and its filters against the tree, with the intended differences written down in the script (the JVM backend and D3D11 files per platform, `wasm_entry.cpp`, `jsmath_std.cpp`) | Phases 0 (check, reporting only) and 2 (lists equal, check enforced) |
+| `Registry/SceneSettings.cpp:41` computes the background without the QE; the cli applies it | First establish whether any adapter path still reads that value (the fluorescence goes through the engine's own setup). If none does, remove the dead field in phase 1 (no output moves). If one does, it is an output change and is fixed in phase 7, where the background becomes one more source with its own QE weight | Phase 1 or 7, reported which |
+| `WidefieldGpu.wgsl` `wf_frame` and `WidefieldGpuHost::RenderFrames` have no production caller | Removed in phase 6 with their self-check and the d3d11 test's use, the HLSL regenerated: one copy fewer of the noise to keep in step in phase 7 | Phase 6 |
+| `GpuSimD3D11` noise has no pixel base (no strips), unlike `SplatGpu.wgsl` | Gains the pixel base when its noise pass is separated | Phase 6 |
+| `PackingFingerprint` skips a `label` prefix no parameter has | Left as it is: harmless, and the fingerprint keys the on-disk block caches | - |

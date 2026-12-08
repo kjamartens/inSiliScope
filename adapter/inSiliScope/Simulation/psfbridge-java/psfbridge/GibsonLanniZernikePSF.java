@@ -1,3 +1,4 @@
+// A scalar Gibson-Lanni PSF with Zernike pupil aberrations as a PSFGenerator model (chirp-Z): the reference for the C++ ZernikePsf.
 package psfbridge;
 
 import javax.swing.JPanel;
