@@ -7,7 +7,7 @@
 #include "DyeLibrary.h"
 #include "base/Parallel.h"
 #include "catalog/Spectra.h"
-#include "ZernikePsf.h"
+#include "imaging/ZernikePsf.h"
 
 #include <algorithm>
 #include <atomic>

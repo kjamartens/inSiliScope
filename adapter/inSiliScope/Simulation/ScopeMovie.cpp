@@ -34,7 +34,7 @@
 #include "lightfield/BfpField.h"
 #include "motion/Drift.h"
 #include "PsfGeneratorBridge.h"
-#include "SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "detector/Camera.h"
 #include "SMLMSimulation.h"
 #include "SplatGpu.h"

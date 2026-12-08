@@ -1,15 +1,15 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          DriftShift.cpp
+// FILE:          ImageShift.cpp
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
-// DESCRIPTION:   See Drift.h: the WideField/BrightField image shifts (the
+// DESCRIPTION:   See ImageShift.h: the WideField/BrightField image shifts (the
 //                spectrum's phase ramp, the shifted camera frame); apart from
-//                Drift.cpp so the drift path needs no FFT.
+//                motion/Drift.cpp so the drift path needs no FFT.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "ImageShift.h"
+#include "imaging/ImageShift.h"
 
 #include <algorithm>
 #include <cmath>

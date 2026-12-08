@@ -3,7 +3,7 @@
 // PSFGenerator in the embedded JVM. Windows only.
 #pragma once
 
-#include "PsfTypes.h"
+#include "imaging/PsfTypes.h"
 
 #include <functional>
 #include <string>

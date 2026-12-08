@@ -10,4 +10,4 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #define ISC_SPLAT_NS splat_sse2
-#include "SplatKernel.inl"
+#include "imaging/SplatKernel.inl"

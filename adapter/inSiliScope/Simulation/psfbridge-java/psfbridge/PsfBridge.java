@@ -89,7 +89,7 @@ public class PsfBridge
     *                           for a 0.15-wave vertical astigmatism (index 5) with
     *                           everything else unaberrated. A malformed/wrong-length list
     *                           is treated the same as this bridge's C++ caller treats one
-    *                           (see SMLMZernike::ParseZernikeCoefficients): fall back to
+    *                           (see ZernikeModes.h ParseZernikeCoefficients): fall back to
     *                           all-zero (unaberrated) rather than partially applying it.
     * @param maskType           "GibsonLanniZernike" only (ignored otherwise): pupil phase
     *                           mask, "none" (default if null/unrecognized) or "doubleHelix"
@@ -361,7 +361,7 @@ public class PsfBridge
    // position = OSA Zernike mode number, see GibsonLanniZernikePSF's class
    // Javadoc), zero-padding a 15-value list to N_ZERNIKE (28) -- the same
    // rule as webSMLM's custom-coefficient field. Mirrors the C++-side parser
-   // (Simulation/SMLMZernike.h/.cpp) in style, kept in sync by convention
+   // (engine/imaging/ZernikeModes.h/.cpp) in style, kept in sync by convention
    // rather than sharing code (the two sides don't share a build). Any other
    // length, or a non-number, logs a warning and returns all-zero
    // (unaberrated) rather than partially applying it -- silently

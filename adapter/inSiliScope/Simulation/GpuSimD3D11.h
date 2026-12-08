@@ -35,7 +35,7 @@
 
 #include "PsfGeneratorBridge.h"
 #include "detector/Camera.h"
-#include "SplatRecords.h"
+#include "imaging/SplatRecords.h"
 
 #include <cstdint>
 #include <memory>

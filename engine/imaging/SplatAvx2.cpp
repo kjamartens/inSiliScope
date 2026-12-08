@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   The splat row kernel compiled for AVX2 (this file alone
-//                gets /arch:AVX2 or -mavx2: cli/CMakeLists.txt,
+//                gets /arch:AVX2 or -mavx2: its CMakeLists.txt,
 //                inSiliScope.vcxproj), used when Available() says the CPU
 //                and OS have it. Without the flag (other architectures,
 //                Emscripten) it is only a forwarder to the baseline copy.
@@ -20,7 +20,7 @@
 #if defined(__AVX2__)
 
 #define ISC_SPLAT_NS splat_avx2
-#include "SplatKernel.inl"
+#include "imaging/SplatKernel.inl"
 
 #if defined(_MSC_VER)
 #include <intrin.h>
@@ -66,7 +66,7 @@ bool Available()
 
 #else // no AVX2 in this translation unit: forward to the baseline copy
 
-#include "SplatKernel.h"
+#include "imaging/SplatKernel.h"
 
 namespace sim {
 namespace splat_avx2 {

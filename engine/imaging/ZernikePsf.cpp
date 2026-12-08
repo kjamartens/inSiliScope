@@ -12,12 +12,12 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "ZernikePsf.h"
+#include "imaging/ZernikePsf.h"
 
 #include "base/ChirpZ.h"
 #include "base/FftRadix2.h"
 #include "base/Parallel.h"
-#include "SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "base/Timing.h"
 
 #include <algorithm>

@@ -28,7 +28,7 @@
 #include "../Simulation/Excitation.h"
 #include "scope/RenderPresets.h"
 #include "../Simulation/ScopeMovie.h"
-#include "../Simulation/SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "../Simulation/Slide.h"
 #include "SceneSettings.h"
 

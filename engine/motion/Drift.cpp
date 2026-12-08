@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   See Drift.h: the drift path (pure, no FFT: the webSMLM block links it alone);
-//                the image shifts (ApplyShiftRamp, ShiftedCamera) are in DriftShift.cpp.
+//                the image shifts (ApplyShiftRamp, ShiftedCamera) are in imaging/ImageShift.cpp.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 

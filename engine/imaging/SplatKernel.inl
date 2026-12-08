@@ -14,7 +14,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "SplatKernel.h"
+#include "imaging/SplatKernel.h"
 
 #ifndef ISC_SPLAT_NS
 #error "define ISC_SPLAT_NS before including SplatKernel.inl"

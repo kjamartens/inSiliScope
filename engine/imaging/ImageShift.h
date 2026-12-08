@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of
 // such a shifted image: the WideField pose shift and the drift shift of WideField / BrightField frames.
-// (Was in Drift.h; a header of its own since 2026-12-08, so the drift trajectory needs no FFT. Code: DriftShift.cpp.)
+// (Was in Drift.h; a header of its own since 2026-12-08, so the drift trajectory needs no FFT. Code: ImageShift.cpp.)
 #pragma once
 
 #include "base/Fft2d.h"

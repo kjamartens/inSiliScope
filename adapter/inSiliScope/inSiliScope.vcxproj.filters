@@ -45,6 +45,9 @@
     <Filter Include="engine\structure">
       <UniqueIdentifier>{02122d33-2205-4749-a77a-09c1fdd0ede8}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\imaging">
+      <UniqueIdentifier>{c3c7cc3d-4d51-4be4-af6e-cc03a4643e7f}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -55,6 +58,12 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\SplatAvx2.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\SplatSse2.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="InSiliScopeCamera.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -76,8 +85,8 @@
     <ClCompile Include="..\..\engine\motion\Drift.cpp">
       <Filter>engine\motion</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\DriftShift.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\ImageShift.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
     <ClCompile Include="InSiliScopeHub.cpp">
       <Filter>Source Files</Filter>
@@ -235,11 +244,11 @@
     <ClCompile Include="..\..\engine\detector\Camera.cpp">
       <Filter>engine\detector</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMZernike.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\ZernikeModes.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ZernikePsf.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\ZernikePsf.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\GpuSimD3D11.cpp">
       <Filter>Simulation</Filter>
@@ -252,6 +261,21 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\ImageShift.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatRecords.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.inl">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PsfTypes.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h">
       <Filter>engine\structure</Filter>
     </ClInclude>
@@ -438,11 +462,11 @@
     <ClInclude Include="..\..\engine\detector\Camera.h">
       <Filter>engine\detector</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMZernike.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ZernikeModes.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ZernikePsf.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ZernikePsf.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\FftRadix2.h">
       <Filter>engine\base</Filter>

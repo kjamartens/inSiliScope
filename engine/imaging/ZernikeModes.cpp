@@ -1,4 +1,4 @@
-#include "SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 
 #include <initializer_list>
 #include <sstream>
@@ -29,7 +29,7 @@ ZernikeCoefficients ParseZernikeCoefficients(const std::string& text, bool& outO
 {
    ZernikeCoefficients result = ZeroZernikeCoefficients();
    // Commas, semicolons and whitespace all separate values (see
-   // SMLMZernike.h -- MMCore rejects a comma in any property value SET
+   // ZernikeModes.h -- MMCore rejects a comma in any property value SET
    // through it). Empty fields ("0,,0") are an error, not skipped, so a
    // missing value can't silently shift every later mode down by one.
    std::vector<std::string> tokens;
@@ -98,7 +98,7 @@ ZernikeCoefficients Modes(std::initializer_list<std::pair<int, double>> modes)
    return z;
 }
 
-// OSA indices used below (see SMLMZernike.h's ZernikeCoefficients doc
+// OSA indices used below (see ZernikeModes.h's ZernikeCoefficients doc
 // comment for the full 0-27 mode list):
 constexpr int kDefocus = 4;
 constexpr int kVerticalAstigmatism = 5;
@@ -131,7 +131,7 @@ const std::vector<std::string>& ZernikePresetNames()
 }
 
 // Values: webSMLM's PSF_ZERNIKE_PRESETS, one-to-one (webSMLM name in the
-// trailing comment) -- see SMLMZernike.h.
+// trailing comment) -- see ZernikeModes.h.
 ZernikeCoefficients ZernikePresetCoefficients(const std::string& presetName)
 {
    if (presetName == "AstigmatismWeak") // astigWeak

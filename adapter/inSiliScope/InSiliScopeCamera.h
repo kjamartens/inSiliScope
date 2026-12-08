@@ -41,7 +41,7 @@
 #include "Simulation/SMLMSimulation.h"
 #include "Simulation/SimulationParams.h"
 #include "Simulation/SharedStageState.h"
-#include "Simulation/SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "Simulation/WidefieldGpuD3D11.h"
 #include "Simulation/WidefieldRender.h"
 

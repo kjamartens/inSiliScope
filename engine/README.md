@@ -12,21 +12,24 @@ flowchart TD
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>12 files"]
   structure["2 Structure<br/>1 files"]
+  imaging["5 Image formation<br/>12 files"]
   detector["6 Detector<br/>2 files"]
   outputs["Side outputs<br/>2 files"]
   scope["Orchestrator<br/>3 files"]
   core["core/ (world model)<br/>39 files"]
-  simulation["Simulation/ (render engine)<br/>74 files"]
+  simulation["Simulation/ (render engine)<br/>62 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
   lightfield --> base
+  imaging --> base
   detector --> base
   simulation --> base
   simulation --> catalog
   simulation --> motion
   simulation --> lightfield
   simulation --> structure
+  simulation --> imaging
   simulation --> detector
   simulation --> outputs
   simulation --> scope
@@ -35,6 +38,7 @@ flowchart TD
   adapter --> catalog
   adapter --> motion
   adapter --> lightfield
+  adapter --> imaging
   adapter --> scope
   adapter --> core
   adapter --> simulation
@@ -42,6 +46,7 @@ flowchart TD
   cli --> catalog
   cli --> motion
   cli --> lightfield
+  cli --> imaging
   cli --> detector
   cli --> outputs
   cli --> scope
@@ -102,9 +107,24 @@ Folder: `engine/structure/`. May use: `base`, `catalog`, `motion`.
 |---|---|
 | [`BlinkEvent`](../engine/structure/BlinkEvent.h) .h | One blink or continuous window of one dye in a field of view's frame: what the sample hands the renderers |
 
+## 5 Image formation
+
+Folder: `engine/imaging/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`.
+
+| File | What it is |
+|---|---|
+| [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
+| [`PsfTypes`](../engine/imaging/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
+| [`SplatAvx2`](../engine/imaging/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: its CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |
+| [`SplatKernel`](../engine/imaging/SplatKernel.h) .h .inl | The inner loop of the diffraction-PSF splat (SplatRows in PsfGeneratorBridge), compiled twice: SplatSse2.cpp with the build's baseline instruction set and... |
+| [`SplatRecords`](../engine/imaging/SplatRecords.h) .h | One emitter of one frame as a GPU splat reads it (the record the D3D11 and WGSL splat shaders share) |
+| [`SplatSse2`](../engine/imaging/SplatSse2.cpp) .cpp | The splat row kernel with the build's baseline instruction set (x64 SSE2, WASM SIMD where the target has it) |
+| [`ZernikeModes`](../engine/imaging/ZernikeModes.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
+| [`ZernikePsf`](../engine/imaging/ZernikePsf.h) .cpp .h | The GibsonLanniZernike PSF in C++: a scalar Gibson-Lanni pupil (sample-depth and immersion-defocus OPD terms, unit amplitude, no apodization or polarization) plus a... |
+
 ## 6 Detector
 
-Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`.
+Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`.
 
 | File | What it is |
 |---|---|
@@ -112,7 +132,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 
 ## Side outputs
 
-Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`.
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`.
 
 | File | What it is |
 |---|---|
@@ -120,7 +140,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 ## Orchestrator
 
-Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`.
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`.
 
 | File | What it is |
 |---|---|
@@ -160,7 +180,7 @@ Folder: `core/include/insiliscope/`, `core/src/`. May use: nothing.
 
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -169,14 +189,12 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`BrightfieldLive`](../adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`Catalog`](../adapter/inSiliScope/Simulation/Catalog.h) .h | The catalog: the data generated from data/ (dyes and their states and modes, filters, light presets, cameras, specimens and targets, linkage presets, fiducial beads)... |
-| [`DriftShift`](../adapter/inSiliScope/Simulation/DriftShift.cpp) .cpp | See Drift.h: the WideField/BrightField image shifts (the spectrum's phase ramp, the shifted camera frame); apart from Drift.cpp so the drift path needs no FFT |
 | [`DyeLibrary`](../adapter/inSiliScope/Simulation/DyeLibrary.h) .cpp .h | Dyes and their photophysics in a light path (issue 16) |
 | [`DyeLibraryData`](../adapter/inSiliScope/Simulation/DyeLibraryData.inc) .inc | GENERATED by tools/gen_dye_library.mjs from data/dyes/*.json -- do not edit; run the generator |
 | [`Excitation`](../adapter/inSiliScope/Simulation/Excitation.h) .cpp .h | Excitation geometry: the beam's in-plane profile and where the laser spot sits in the objective's back focal plane -- epi, HILO, TIRF -- as one 3D excitation factor... |
 | [`Fiducials`](../adapter/inSiliScope/Simulation/Fiducials.h) .cpp .h | Fiducial beads: their light and image |
 | [`GpuSimD3D11`](../adapter/inSiliScope/Simulation/GpuSimD3D11.h) .cpp .h | Optional GPU path for the per-frame work -- diffraction PSF splat + camera noise -- as ONE fused Direct3D 11 compute shader, the analog of webSMLM's WebGPU simulation... |
 | [`GroundTruth`](../adapter/inSiliScope/Simulation/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
-| [`ImageShift`](../adapter/inSiliScope/Simulation/ImageShift.h) .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`JvmPsf`](../adapter/inSiliScope/Simulation/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |
 | [`KernelBoxPart`](../adapter/inSiliScope/Simulation/KernelBoxPart.h) .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`LightHistory`](../adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
@@ -185,9 +203,7 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`PhotonArrivals`](../adapter/inSiliScope/Simulation/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
 | [`PsfGeneratorBridge`](../adapter/inSiliScope/Simulation/PsfGeneratorBridge.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfResource`](../adapter/inSiliScope/Simulation/PsfResource.h) .h | Resource ID for the embedded PSFGenerator+bridge jar (inSiliScope.rc) |
-| [`PsfTypes`](../adapter/inSiliScope/Simulation/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
 | [`SMLMSimulation`](../adapter/inSiliScope/Simulation/SMLMSimulation.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
-| [`SMLMZernike`](../adapter/inSiliScope/Simulation/SMLMZernike.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`SampleSource`](../adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`ScanSpot`](../adapter/inSiliScope/Simulation/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`ScopeLight`](../adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
@@ -197,23 +213,18 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`SharedStageState`](../adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
 | [`SimulationParams`](../adapter/inSiliScope/Simulation/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 | [`Slide`](../adapter/inSiliScope/Simulation/Slide.h) .cpp .h | The fluorescent slide (specimen 3, data/specimens.json Slide; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye, slide-thickness-um thick on the... |
-| [`SplatAvx2`](../adapter/inSiliScope/Simulation/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: cli/CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |
 | [`SplatGpu`](../adapter/inSiliScope/Simulation/SplatGpu.h) .cpp .h .wgsl | The blink splat + camera noise on a GPU backend (GpuBackend, WidefieldGpuHost.h) running SplatGpu.wgsl: the viewer module's (cli/gpu_js_backend.cpp), on the same... |
-| [`SplatKernel`](../adapter/inSiliScope/Simulation/SplatKernel.h) .h .inl | The inner loop of the diffraction-PSF splat (SplatRows in PsfGeneratorBridge), compiled twice: SplatSse2.cpp with the build's baseline instruction set and... |
-| [`SplatRecords`](../adapter/inSiliScope/Simulation/SplatRecords.h) .h | One emitter of one frame as a GPU splat reads it (the record the D3D11 and WGSL splat shaders share) |
-| [`SplatSse2`](../adapter/inSiliScope/Simulation/SplatSse2.cpp) .cpp | The splat row kernel with the build's baseline instruction set (x64 SSE2, WASM SIMD where the target has it) |
 | [`WidefieldGpu`](../adapter/inSiliScope/Simulation/WidefieldGpu.wgsl) .wgsl | the WideField GPU kernels (spec/PORT.md 13), ONE source for both GPU paths: WebGPU in the viewer (web/wf_gpu.js) and Direct3D 11 in the adapter... |
 | [`WidefieldGpuD3D11`](../adapter/inSiliScope/Simulation/WidefieldGpuD3D11.h) .cpp .h | The WideField GPU host of the adapter: WidefieldGpuHost (the algorithm over a GpuBackend) on a Direct3D 11 backend that runs the kernels of WidefieldGpu.wgsl as HLSL... |
 | [`WidefieldGpuHlsl`](../adapter/inSiliScope/Simulation/WidefieldGpuHlsl.inc) .inc | GENERATED by tools/gen_wf_gpu.mjs from WidefieldGpu.wgsl (naga, Shader Model 5.0) -- do not edit |
 | [`WidefieldGpuHost`](../adapter/inSiliScope/Simulation/WidefieldGpuHost.h) .cpp .h | The WideField GPU host's algorithm, over a backend that runs the kernels of WidefieldGpu.wgsl: Direct3D 11 in the adapter (WidefieldGpuD3D11, HLSL generated by... |
 | [`WidefieldRender`](../adapter/inSiliScope/Simulation/WidefieldRender.h) .cpp .h | The WideField imaging modality: every labelled dye emits at once |
-| [`ZernikePsf`](../adapter/inSiliScope/Simulation/ZernikePsf.h) .cpp .h | The GibsonLanniZernike PSF in C++: a scalar Gibson-Lanni pupil (sample-depth and immersion-defocus OPD terms, unit amplitude, no apodization or polarization) plus a... |
 | [`psfbridge-java/psfbridge/GibsonLanniZernikePSF`](../adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/GibsonLanniZernikePSF.java) .java | A scalar Gibson-Lanni PSF with Zernike pupil aberrations as a PSFGenerator model (chirp-Z): the reference for the C++ ZernikePsf |
 | [`psfbridge-java/psfbridge/PsfBridge`](../adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/PsfBridge.java) .java | The driver the adapter calls through JNI: runs one of PSFGenerator's PSF models and returns its intensity planes as a float array |
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -234,7 +245,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
+Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -276,5 +287,5 @@ Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lig
 | [`tiff_writer_check`](../cli/tiff_writer_check.cpp) .cpp | ctest tiff_writer: cli/tiff_writer.h's classic and BigTIFF files read back by a small reader of its own (the IFD chain, each page's size, offset and pixels, the... |
 | [`voxelize_wasm`](../cli/voxelize_wasm.cpp) .cpp | web/voxelize.html's module (target insiliscope_voxelize): the voxel grid, the stack made plane by plane, its description and slice labels and the TIFF's layout are... |
 | [`widefield_check`](../cli/widefield_check.cpp) .cpp | ctest widefield: the WideField modality's pieces (WidefieldRender.h, Fft2d.h, Illumination.h) against direct references |
-| [`zernike_psf_check`](../cli/zernike_psf_check.cpp) .cpp | ctest zernike_psf: the C++ GibsonLanniZernike PSF (Simulation/ZernikePsf.cpp) against webSMLM's own JS (tests/psf/zernike_ref.bin, written by `node... |
+| [`zernike_psf_check`](../cli/zernike_psf_check.cpp) .cpp | ctest zernike_psf: the C++ GibsonLanniZernike PSF (engine/imaging/ZernikePsf.cpp) against webSMLM's own JS (tests/psf/zernike_ref.bin, written by `node... |
 

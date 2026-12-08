@@ -26,7 +26,7 @@
 
 #include "motion/Drift.h"
 #include "base/Fft2d.h"
-#include "SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 
 #include <cstdint>
 #include <functional>

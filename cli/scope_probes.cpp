@@ -12,9 +12,9 @@
 #include "Fiducials.h"
 #include "PsfGeneratorBridge.h"
 #include "scope/RenderPresets.h"
-#include "SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "catalog/Spectra.h"
-#include "ZernikePsf.h"
+#include "imaging/ZernikePsf.h"
 
 #include "insiliscope/insiliscope.h"
 

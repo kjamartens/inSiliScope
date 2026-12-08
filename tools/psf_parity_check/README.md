@@ -55,7 +55,7 @@ normalized) -- bit-for-bit agreement modulo floating-point noise.
 
 ## The C++ port (2026-10-01)
 
-`adapter/inSiliScope/Simulation/ZernikePsf.cpp` computes the same model in
+`engine/imaging/ZernikePsf.cpp` computes the same model in
 C++ (used by the adapter for `GibsonLanniZernike`, the cli and the viewer).
 Two checks:
 

@@ -20,7 +20,7 @@
 
 #include "../Simulation/PsfGeneratorBridge.h"
 #include "lightfield/LegacyField.h"
-#include "../Simulation/SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 
 #include <atomic>
 #include <map>

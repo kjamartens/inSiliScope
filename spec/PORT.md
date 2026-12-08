@@ -682,7 +682,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
 ## 14. The PSF in the cli and the viewer (2026-10-01)
 
 `ScopeMovie` (cli and viewer) renders with the adapter's default PSF, `GibsonLanniZernike`, computed by
-`Simulation/ZernikePsf.cpp` (a C++ port of webSMLM's chirp-Z code, the same as the Java class; no JVM),
+`engine/imaging/ZernikePsf.cpp` (a C++ port of webSMLM's chirp-Z code, the same as the Java class; no JVM),
 through the same memoized `ComputePsfKernelCache`, `RenderPhotonImage(..., &kernel, z)` (SR) and
 `KernelWidefieldPsf` (WideField) as the adapter. Options mirror the `PSFParam_` properties and their
 defaults: `psf-model` (0 Gaussian, 3 GibsonLanniZernike; 1/2 need the JVM and are refused),
@@ -849,7 +849,7 @@ eadm7765 (2024); docs/physics/camera.md). Replaces the linear `SimType_DriftNmPe
 per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleForSeed`.
 
 - `Simulation/Drift.{h,cpp}` (the webSMLM block's `driftTrajectory` too, `isc_drift_trajectory`; the shifts in
-  `DriftShift.cpp`): `d(0) = 0`, `d(f) = d(f-1) + sqrt(frameSec) x
+  `ImageShift.cpp`): `d(0) = 0`, `d(f) = d(f-1) + sqrt(frameSec) x
   (sxy g0, sxy g1, sz g2)`, `g` = `CounterGauss` on `CounterRng(seed ^ 0x44524654 "DRFT", f)`, pixel 0, draws x, y, z in
   that order (`DriftStep`, `DriftTrajectory`). nm, camera axes, +z away from the coverslip; the focal plane is `focus -
   dz`. The JS uses the same pcg4d and Box-Muller: the trajectories agree to the last digit.

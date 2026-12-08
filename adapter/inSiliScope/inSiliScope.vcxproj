@@ -123,7 +123,7 @@
     <ClCompile Include="InSiliScopeXYStage.cpp" />
     <ClCompile Include="Simulation\SampleSource.cpp" />
     <ClCompile Include="..\..\engine\motion\Drift.cpp" />
-    <ClCompile Include="Simulation\DriftShift.cpp" />
+    <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
     <ClCompile Include="Simulation\DyeLibrary.cpp" />
     <ClCompile Include="Simulation\LightPath.cpp" />
     <ClCompile Include="Simulation\Excitation.cpp" />
@@ -174,10 +174,10 @@
     <ClCompile Include="..\..\engine\detector\Camera.cpp" />
     <ClCompile Include="Simulation\JvmPsf.cpp" />
     <ClCompile Include="Simulation\PsfGeneratorBridge.cpp" />
-    <ClCompile Include="Simulation\SMLMZernike.cpp" />
-    <ClCompile Include="Simulation\ZernikePsf.cpp" />
-    <ClCompile Include="Simulation\SplatSse2.cpp" />
-    <ClCompile Include="Simulation\SplatAvx2.cpp">
+    <ClCompile Include="..\..\engine\imaging\ZernikeModes.cpp" />
+    <ClCompile Include="..\..\engine\imaging\ZernikePsf.cpp" />
+    <ClCompile Include="..\..\engine\imaging\SplatSse2.cpp" />
+    <ClCompile Include="..\..\engine\imaging\SplatAvx2.cpp">
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
     </ClCompile>
     <ClCompile Include="Simulation\GpuSimD3D11.cpp" />
@@ -221,8 +221,8 @@
     <ClInclude Include="Simulation\BlinkExpectation.h" />
     <ClInclude Include="..\..\engine\base\Parallel.h" />
     <ClInclude Include="..\..\engine\base\Timing.h" />
-    <ClInclude Include="Simulation\SplatKernel.h" />
-    <ClInclude Include="Simulation\SplatKernel.inl" />
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.h" />
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.inl" />
     <ClInclude Include="..\..\engine\lightfield\Illumination.h" />
     <ClInclude Include="Simulation\BrightfieldRender.h" />
     <ClInclude Include="Simulation\BrightfieldLive.h" />
@@ -251,15 +251,15 @@
     <ClInclude Include="Simulation\ScopeLight.h" />
     <ClInclude Include="Simulation\ScopeSpec.h" />
     <ClInclude Include="Simulation\SimulationParams.h" />
-    <ClInclude Include="Simulation\PsfTypes.h" />
-    <ClInclude Include="Simulation\ImageShift.h" />
+    <ClInclude Include="..\..\engine\imaging\PsfTypes.h" />
+    <ClInclude Include="..\..\engine\imaging\ImageShift.h" />
     <ClInclude Include="Simulation\KernelBoxPart.h" />
-    <ClInclude Include="Simulation\SplatRecords.h" />
+    <ClInclude Include="..\..\engine\imaging\SplatRecords.h" />
     <ClInclude Include="..\..\engine\detector\Camera.h" />
     <ClInclude Include="Simulation\JvmPsf.h" />
     <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
-    <ClInclude Include="Simulation\SMLMZernike.h" />
-    <ClInclude Include="Simulation\ZernikePsf.h" />
+    <ClInclude Include="..\..\engine\imaging\ZernikeModes.h" />
+    <ClInclude Include="..\..\engine\imaging\ZernikePsf.h" />
     <ClInclude Include="..\..\engine\base\FftRadix2.h" />
     <ClInclude Include="..\..\engine\base\ChirpZ.h" />
     <ClInclude Include="..\..\engine\base\CounterRng.h" />

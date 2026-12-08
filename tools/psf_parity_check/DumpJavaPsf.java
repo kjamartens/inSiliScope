@@ -83,7 +83,7 @@ public class DumpJavaPsf
    // mask with no Zernike terms), every plane, little-endian float32 after a
    // "ZPSF" + int32 1, nx, ny, nz header -- for
    // `zernike_psf_check <fixture> --stack <file> mixed|doubleHelix`, which
-   // compares the C++ port (Simulation/ZernikePsf.cpp) against it.
+   // compares the C++ port (engine/imaging/ZernikePsf.cpp) against it.
    private static void dumpAdapterDefaultStack(String path, String which) throws Exception
    {
       boolean dh = which.equals("doubleHelix");

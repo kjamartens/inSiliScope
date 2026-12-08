@@ -5,7 +5,7 @@
 #include "PsfGeneratorBridge.h"
 #include "detector/Camera.h"
 #include "SMLMSimulation.h"
-#include "SplatKernel.h"
+#include "imaging/SplatKernel.h"
 
 #include <algorithm>
 #include <chrono>

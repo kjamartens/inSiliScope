@@ -8,12 +8,12 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "BrightfieldRender.h"
-#include "ImageShift.h"
+#include "imaging/ImageShift.h"
 
 #include "SampleSource.h"
 #include "base/Parallel.h"
 #include "base/Timing.h"
-#include "ZernikePsf.h"
+#include "imaging/ZernikePsf.h"
 
 #include "insiliscope/insiliscope.h"
 

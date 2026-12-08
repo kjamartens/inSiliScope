@@ -388,7 +388,7 @@
       "volume": "18",
       "pages": "S652-S660",
       "doi": "10.3928/1081-597X-20020901-30",
-      "use": "the OSA/ANSI Zernike polynomials and their single index j = (n(n+2)+m)/2 (Renderer.PsfZernikeCoefficients, Simulation/SMLMZernike.h)",
+      "use": "the OSA/ANSI Zernike polynomials and their single index j = (n(n+2)+m)/2 (Renderer.PsfZernikeCoefficients, engine/imaging/ZernikeModes.h)",
       "checked": "citation and abstract via PubMed; the full text was not available, so the single-index formula is the one used in the code, not re-read from the paper"
     },
     "rabiner1969": {

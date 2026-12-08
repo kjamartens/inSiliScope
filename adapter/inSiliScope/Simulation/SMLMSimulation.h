@@ -20,7 +20,7 @@
 #pragma once
 
 #include "structure/BlinkEvent.h"
-#include "SplatRecords.h"
+#include "imaging/SplatRecords.h"
 #include "lightfield/LegacyField.h"
 #include "PsfGeneratorBridge.h"
 

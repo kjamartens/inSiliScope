@@ -21,8 +21,8 @@
 
 #pragma once
 
-#include "PsfTypes.h"
-#include "SMLMZernike.h"
+#include "imaging/PsfTypes.h"
+#include "imaging/ZernikeModes.h"
 
 #include <string>
 #include <vector>

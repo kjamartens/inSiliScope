@@ -29,7 +29,7 @@
 
 #pragma once
 
-#include "PsfTypes.h"
+#include "imaging/PsfTypes.h"
 
 #include <cstdint>
 #include <functional>

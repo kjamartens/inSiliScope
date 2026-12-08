@@ -16,7 +16,7 @@
 
 #include "../Simulation/DyeLibrary.h"
 #include "scope/RenderPresets.h"
-#include "../Simulation/SMLMZernike.h"
+#include "imaging/ZernikeModes.h"
 #include "../Simulation/ScopeMovie.h"
 
 #include "SceneSettings.h"
