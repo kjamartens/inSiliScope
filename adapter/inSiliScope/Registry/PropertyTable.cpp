@@ -501,10 +501,17 @@ PropDef LabelReadout(int s, const char* suffix, int what, const std::string& hel
 // library.json typicalLabels), every library dye with data in that mode, in Expert the custom dyes Dye1-3, and None (no
 // label: the target is off). The list follows the mode (InSiliScopeHub::TargetModeChanged rebuilds it).
 // The tier of a target's mode and label: Basic, Advanced for a target off until labelled (data/specimens.json
-// defaultDye None: the nuclear lamina).
+// defaultDye None) beside a target that is on (the nuclear lamina). A specimen's only target (the test specimen's
+// chrome) stays Basic: the one way to its single molecules (2026-11-30: Advanced, the viewer hid its label at Basic).
 Tier TargetLabelTier(int s)
 {
-   return sim::TargetAt(s).defaultNone ? Tier::Advanced : Tier::Basic;
+   const sim::TargetData& t = sim::TargetAt(s);
+   if (!t.defaultNone)
+      return Tier::Basic;
+   for (int o = 0; o < sim::TargetCount(); ++o)
+      if (o != s && std::strcmp(sim::TargetAt(o).specimen, t.specimen) == 0 && !sim::TargetAt(o).defaultNone)
+         return Tier::Advanced;
+   return Tier::Basic;
 }
 
 PropDef TargetLabel(const char* device, int s)
@@ -1664,6 +1671,28 @@ std::vector<PropDef> BuildTable()
               "The layer's fluorescence half-time at 1 kW/cm^2 at its dye's excitation peak, s (an estimate: 900 s; "
               "~ 1 / the excitation, so 12.5 h at 0.02 kW/cm^2; 0 = no bleaching). The bleaching follows the sample's "
               "light history pixel by pixel."));
+   }
+
+   // =========================== TestTarget ===========================
+   // The test specimen (specimen 4, data/specimens.json TestTarget; core/src/testtarget.*, the engine's tt-* options):
+   // chrome patterns on glass, fluorescent in every channel; its one target, Chrome, carries single-molecule sites.
+   {
+      const char* D = "TestTarget";
+      add(OptNames(D, "Polarity", Tier::Basic, "tt-polarity", { "Positive", "Negative" }, 0,
+                   "Positive: chrome patterns on clear glass (Thorlabs R1L1S1P); Negative: the chrome layer inverted, "
+                   "clear patterns in a chrome field (R1L1S1N). The test zone's 3D items stay chrome."));
+      for (int s = 0; s < TargetCount(); ++s)
+         if (!std::strcmp(TargetAt(s).specimen, D))
+            AddTargetLabelRows(t, D, s);
+      add(Opt(D, "SiteSpacingNm", Tier::Advanced, "tt-site-spacing-nm", 1, 1000,
+              "Distance between the single-molecule sites on the chrome, nm (Chrome_Label not None: the chrome's "
+              "fluorescence is these sites instead)."));
+      for (int s = 0; s < TargetCount(); ++s)
+         if (!std::strcmp(TargetAt(s).specimen, D))
+         {
+            AddTargetDyeFieldRows(t, D, s);
+            AddTargetOrientRows(t, D, s);
+         }
    }
 
    // =========================== Fluorophores ===========================

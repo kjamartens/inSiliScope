@@ -193,6 +193,12 @@ public:
    // (isc_origami_heights; JS World.maxCellHeight); 0 if none, -1 on a
    // failure.
    double MaxCellHeight(double x0, double y0, double x1, double y1);
+   // The test specimen (specimen 4): whether this world is one, its chrome (isc_testtarget_coverage, ADDED to out;
+   // 0 elsewhere) and the top of its chrome over a rect (um above the glass; 0 none or another specimen).
+   bool TestTarget() const { return testTarget_; }
+   double TestTargetCover(double x0, double y0, double x1, double y1, double zMin, double zMax, int nx, int ny, int nz,
+                          int mode, float* out);
+   double TestTargetTopUm(double x0, double y0, double x1, double y1);
 
    // Lets the query rows' buffer go (it keeps the largest query's size: the ground truth's dye list frees it).
    void ReleaseBuffers() { std::vector<double>().swap(buf_); }
@@ -225,6 +231,7 @@ private:
    SampleSettings settings_;
    double dyeHardCap_ = 1e15;
    bool cacheDirApplied_ = false;   // settings_.cacheDir given to world_ (a new world starts without)
+   bool testTarget_ = false;          // a test-specimen world (specimen 4)
    double origamiTopUm_ = -1;        // a nanoruler world's isc_origami_heights out[1]; < 0 in a cell field
    std::vector<double> buf_;
 };

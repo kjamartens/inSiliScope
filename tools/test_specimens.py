@@ -1,10 +1,11 @@
 """Smoke test of the specimens in Micro-Manager (pymmcore-plus): SampleHolder mounts the cell field, the nanorulers,
-the bead sample or the fluorescent slide.
+the bead sample, the fluorescent slide or the test specimen.
 
     ADAPTER_DIR=<dir with mmgr_dal_inSiliScope.dll> python tools/test_specimens.py
 
 Precomputed 10-frame stacks at 128 px (Camera Test rows, ISC_TEST=1); docs/samples/index.md, spec/MM_DEVICES.md.
-- SampleHolder: its positions are data/specimens.json's (CellField, Nanorulers, Beads, Slide), CellField mounted at start.
+- SampleHolder: its positions are data/specimens.json's (CellField, Nanorulers, Beads, Slide, TestTarget), CellField
+  mounted at start.
 - The Nanorulers device: its label (Docking_*), design and strands rows; Fluorophores resolves the docking strands'
   Typical label in DNA-PAINT to ATTO 655.
 - Nanorulers mounted, focus on the docking strands (0.02 um), Docking_Mode dSTORM (the docking strands' Typical
@@ -22,6 +23,10 @@ Precomputed 10-frame stacks at 128 px (Camera Test rows, ISC_TEST=1); docs/sampl
 - The fluorescent slide: the FluorescentSlide device's defaults (5 um, Mix, 10 uM, 900 s); the Lasers' Auto preset is
   its Slide-561 (561 nm at 0.02 kW/cm^2, the others off); a stack is bright and smooth (no spots), its signal linear in
   the concentration; a short half-time bleaches it from frame to frame; a Dye pick of AF647 sets 640 nm at 0.02.
+- The test specimen: the TestTarget device's defaults (Positive, 20 nm sites, Chrome unlabelled); the Lasers' Auto
+  preset is its Slide-561; at the stage's origin (USAF group 7) a stack shows chrome bars and clear glass between them
+  (fluorescent and dark), Negative inverts them (the clear glass now the fluorescent one), BrightField shows the bars
+  dark.
 """
 
 import os
@@ -76,7 +81,7 @@ def main():
     core.setExposure(50.0)
 
     labels = list(core.getStateLabels("SampleHolder"))
-    assert labels == ["CellField", "Nanorulers", "Beads", "Slide"], f"SampleHolder positions: {labels}"
+    assert labels == ["CellField", "Nanorulers", "Beads", "Slide", "TestTarget"], f"SampleHolder positions: {labels}"
     assert core.getProperty("SampleHolder", "Label") == "CellField", "the cell field should be mounted at start"
     for p in ("Docking_Label", "Design", "SpacingNm", "StrandsPerSpot", "PersistenceLengthNm", "Bending"):
         assert core.hasProperty("Nanorulers", p), f"missing Nanorulers.{p}"
@@ -226,6 +231,37 @@ def main():
     core.setProperty("SampleHolder", "State", "0")
     print(f"Fluorescent slide OK: defaults, Slide-561, {full[c, c].mean():.0f} ADU at the centre (spots "
           f"{s_slide:.1f} sigma), 5 / 10 uM = {ratio:.4f}, bleached to {drop:.2f} in {N} frames, AF647 -> 640 nm")
+
+    # The test specimen: chrome on glass, fluorescent in every channel.
+    core.setProperty("SampleHolder", "Label", "TestTarget")
+    rows = {k: core.getProperty("TestTarget", k) for k in ("Polarity", "SiteSpacingNm", "Chrome_Label")}
+    assert (rows["Polarity"], float(rows["SiteSpacingNm"]), rows["Chrome_Label"]) == ("Positive", 20, "None"), \
+        f"the test specimen's defaults: {rows}"
+    core.setProperty("Lasers", "Preset", "Auto")
+    lasers = {nm: float(core.getProperty("Lasers", f"Laser{nm}KWcm2")) for nm in (405, 488, 561, 640)}
+    assert lasers == {405: 0, 488: 0, 561: 0.02, 640: 0}, f"the test specimen's light (Slide-561): {lasers}"
+    core.setXYPosition(0, 0)
+    core.waitForDevice(core.getXYStageDevice())
+    focus(core, 0.0)
+    pos = np.mean(stack(core), axis=0) - offset
+    lo, hi = np.percentile(pos, [5, 95])
+    assert hi > 600 and lo < 0.1 * hi, f"USAF group 7: chrome bars bright, the glass dark: 5 / 95 % {lo:.0f} / {hi:.0f} ADU"
+    core.setProperty("TestTarget", "Polarity", "Negative")
+    neg = np.mean(stack(core), axis=0) - offset
+    bars = pos > 0.5 * hi
+    assert neg[bars].mean() < 0.1 * pos[bars].mean() and neg[~bars].mean() > 0.5 * hi, \
+        f"Negative should invert the chrome: bars {neg[bars].mean():.0f} ADU (were {pos[bars].mean():.0f}), " \
+        f"glass {neg[~bars].mean():.0f}"
+    core.setProperty("TestTarget", "Polarity", "Positive")
+    brightfield(core, True)
+    bf = np.mean(stack(core), axis=0) - offset
+    brightfield(core, False)
+    assert bf[bars].mean() < 0.2 * bf[~bars].mean(), \
+        f"BrightField: the chrome dark, the glass bright: {bf[bars].mean():.0f} / {bf[~bars].mean():.0f} ADU"
+    core.setProperty("SampleHolder", "State", "0")
+    print(f"Test specimen OK: defaults, Slide-561, chrome {pos[bars].mean():.0f} / glass {pos[~bars].mean():.0f} ADU, "
+          f"Negative {neg[bars].mean():.0f} / {neg[~bars].mean():.0f}, BrightField {bf[bars].mean():.0f} / "
+          f"{bf[~bars].mean():.0f}")
     print(f"All specimen checks passed in {time.time() - t_start:.1f} s")
 
 

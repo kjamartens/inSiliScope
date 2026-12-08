@@ -160,6 +160,7 @@
     <ClCompile Include="..\..\core\src\microtubules.cpp" />
     <ClCompile Include="..\..\core\src\npcs.cpp" />
     <ClCompile Include="..\..\core\src\origami.cpp" />
+    <ClCompile Include="..\..\core\src\testtarget.cpp" />
     <ClCompile Include="..\..\core\src\fiducials.cpp">
       <!-- Simulation\Fiducials.cpp compiles to Fiducials.obj too (file names are case-insensitive here) -->
       <ObjectFileName>$(IntDir)core_fiducials.obj</ObjectFileName>
@@ -234,6 +235,7 @@
     <ClInclude Include="..\..\core\src\jsmath.h" />
     <ClInclude Include="..\..\core\src\microtubules.h" />
     <ClInclude Include="..\..\core\src\origami.h" />
+    <ClInclude Include="..\..\core\src\testtarget.h" />
     <ClInclude Include="..\..\core\src\packing.h" />
     <ClInclude Include="..\..\core\src\parallel.h" />
     <ClInclude Include="..\..\core\src\params.h" />

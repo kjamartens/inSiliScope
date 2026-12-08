@@ -119,5 +119,37 @@ await runViewer('viewer nanorulers', { watchdogSec: 120 }, async ({ page, check 
   await set('mv_specimen', '0');
   await page.waitForFunction(() => +document.getElementById('hud').dataset.cells > 0, null, { timeout: 120000 });
   check(true, 'slide: back to the cell field, cells again');
+  // The test specimen (2026-11-30): its group shown and opened, its light (Slide-561: 561 nm at 0.02 kW/cm^2), the movie
+  // spec specimen=4, the chrome drawn (#hud data-tt: the drawn window's chrome share) and in the legend; Negative
+  // inverts the drawn chrome; the view zooms out to 0.02 px/um (the whole slide), the cell field again only to 0.3.
+  await set('mv_specimen', '4');
+  await page.waitForFunction(() => +document.getElementById('hud').dataset.tt > 0, null, { timeout: 120000 });
+  const tt = await page.evaluate(async () => {
+    const $ = id => document.getElementById(id);
+    const lasers = Object.fromEntries([...document.querySelectorAll('[id^="mv_laser-"]')].filter(e => /^mv_laser-\d+$/.test(e.id)).map(e => [e.id.slice(9), +e.value]));
+    const grp = document.querySelector('details.grp[data-group="testTarget"]');
+    view.cx = 0; view.cy = 0; view.scale = 2; requestDraw();   // USAF group 7 and around it
+    const share = async () => { const t0 = performance.now(); let s = '';
+      while (performance.now() - t0 < 20000) { await new Promise(r => setTimeout(r, 200)); if (!ttPending && $('hud').dataset.tt) { s = +$('hud').dataset.tt; break; } }
+      return s; };
+    const pos = await share();
+    const pol = $('mv_tt-polarity');
+    pol.value = '1'; pol.dispatchEvent(new Event('input', { bubbles: true })); requestDraw();
+    await new Promise(r => setTimeout(r, 300));
+    const neg = await share();
+    pol.value = '0'; pol.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let i = 0; i < 80; i++) cv.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true }));
+    return { shown: grp && grp.style.display !== 'none', open: grp && grp.open, lasers, spec: /(^| )specimen=4( |$)/.test(movieSpec()),
+      legend: $('legend').textContent.includes('chrome'), pos, neg, far: view.scale };
+  });
+  check(tt.shown && tt.open && tt.spec && tt.legend && Object.entries(tt.lasers).every(([nm, kw]) => kw === (nm === '561' ? 0.02 : 0)),
+    `test specimen: its group shown and open, the spec has specimen=4, chrome in the legend, 561 nm at 0.02 kW/cm^2 (${JSON.stringify(tt.lasers)})`);
+  check(tt.pos > 0.01 && tt.pos < 0.6 && tt.neg > 0.4 && Math.abs(tt.pos + tt.neg - 1) < 0.2,
+    `test specimen: the chrome drawn around USAF group 7 (${tt.pos} of the window), Negative inverts it (${tt.neg})`);
+  check(Math.abs(tt.far - 0.02) < 1e-9, `test specimen: the view zooms out to ${tt.far} px/um`);
+  await set('mv_specimen', '0');
+  await page.waitForFunction(() => +document.getElementById('hud').dataset.cells > 0, null, { timeout: 120000 });
+  const cfScale = await page.evaluate(() => view.scale);
+  check(cfScale === 2, `test specimen: back to the cell field from its far zoom, cells again at ${cfScale} px/um (2)`);
 
 });

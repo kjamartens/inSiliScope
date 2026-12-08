@@ -16,7 +16,7 @@ from pymmcore_plus._util import USER_DATA_DIR
 HUB = "Hub"
 ALL_DEVICES = ["Camera", "XYStage", "ZStage", "Objective", "EmissionPath", "FilterCube", "ExcitationFilter", "Dichroic",
                "EmissionFilter",
-               "Lasers", "TransmittedLamp", "SampleHolder", "CellField", "Nanorulers", "Fiducials", "FluorescentSlide",
+               "Lasers", "TransmittedLamp", "SampleHolder", "CellField", "Nanorulers", "Fiducials", "FluorescentSlide", "TestTarget",
                "Fluorophores", "Renderer"]
 
 

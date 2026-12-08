@@ -82,7 +82,7 @@ struct Params {
 
    // Specimen (ABI 12; data/specimens.json): 0 the cell field above, 1 the
    // DNA-origami nanorulers (origami.h; JS origami.js ORIGAMI_DEFAULTS), 2 the bead sample, 3 the fluorescent slide
-   // (no geometry: the layer's light is the host's).
+   // (no geometry: the layer's light is the host's), 4 the test specimen (testtarget.h; params tt*).
    double specimen = 0;
    double origamiDesign = 0;            // index into data/origami/designs.json
    double origamiSpacingNm = 80;        // lattice step between neighbouring spots, nm
@@ -96,6 +96,10 @@ struct Params {
    double origamiRoll = 0;              // 0 uniform roll about the axis, 1 fixed at origamiRollDeg
    double origamiRollDeg = 0;
    double origamiHeights = 0;           // 0 = 2D (every site at the axis height), 1 = the ring's heights
+   // The test specimen (specimen 4, ABI 22; testtarget.h): 0 positive (R1L1S1P: chrome patterns on clear glass),
+   // 1 negative (R1L1S1N: the chrome layer inverted); its single-molecule sites' spacing on the chrome, nm.
+   double ttPolarity = 0;
+   double ttSiteSpacingNm = 20;
 
    // Fiducial beads on every specimen (ABI 15; fiducials.h; JS fiducials.js FIDUCIAL_DEFAULTS). Sites only: their
    // light is the engine's.

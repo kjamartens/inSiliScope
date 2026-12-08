@@ -311,6 +311,27 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   view a band up to the thickness; `#hud` `data-slide`). Checks: ctest `slide` (`cli/slide_check.cpp`, ~1 s), `world_checks.fiducials` (a slide world),
   `tools/test_specimens.py` (Slide), `tests/web/viewer_nanorulers.mjs` (the slide); figure `slide-bleach`, gallery
   `slide-sample`, `slide-af647`, `slide-tirf`, `slide-bleached`. Timing phases `fl.slide-setup`, `fl.slide`.
+- **Test specimen (2026-11-30, branch `test-target`, spec/ALGORITHM.md "Test specimen", spec/PORT.md 38,
+  docs/samples/test-target.md):** a fifth specimen `TestTarget` (`specimen` 4, ABI 22 `ISC_SPECIMEN_TESTTARGET`): an
+  18 x 18 mm chrome-on-glass target after the Thorlabs R1L1S1P (grids, USAF 1951 groups 2-9, sector star, circles,
+  Ronchi) with a test zone column (hollow spheres, line gratings, Argo-SIM v2 stairs / 2 x 16 gradation / ring matrix,
+  flat field, point grid, wedge, nano star), every pattern labelled in a stroke font; analytic geometry in
+  `core/src/testtarget.*` (`isc_testtarget_coverage` FLUOR / BF, `isc_testtarget_place`, density bit
+  `ISC_DENSITY_TT_CHROME`), `tt-polarity` Positive / Negative (the fluorescence follows the chrome; the 3D items stay
+  chrome). BrightField: OD 3 chrome per slice (`kChromeAmplitude`, at most `kTtMaxSlices` 24). Fluorescence: TetraSpeck
+  `Mix` as equivalent dyes, one mean-field scene per component and pattern state (`TtMovie`, slots `kTtSlot0 - (c x
+  kPatternSlots + state)`: SIM steps on the chrome), densities solved once
+  (`TestTargetDensities`) so a large in-focus chrome area saturates at 1.1 kW/cm^2 under each `Slide-*` preset (default
+  camera, 50 ms, 100 nm); no blinking or bleaching. Target `chrome` (structure 4, prefix `tt`, off by default):
+  labelled, single-molecule sites every `tt-site-spacing-nm` (20) on the chrome; DNA-PAINT with no imager background
+  (`LabelPhysics::darkImager`). Auto light `Slide-561`. MM device `TestTarget` (Polarity Basic, `Chrome_*`,
+  SiteSpacingNm Advanced); viewer group `testTarget`, world-view layer `tt.layer` (a `testtarget` job, `#hud data-tt`).
+  Known limit: sub-grid lines alias (a moiré where the pitch is no whole number of grid cells). USAF groups 2-9; the
+  test zone's blocks five copies of a grid of their targets (labels on the middle copy: ~154 000 polygons, each viewer
+  worker holds them); the 3D surfaces (spheres, tubes, pillars, `TT_RING` rings) sampled at a fixed `TT_SAMPLE_UM` 10 nm,
+  not per query cell (a coarse histogram query missed ring arcs). Checks: ctest
+  `test_target` (~6 s: geometry, polarity, sites, the saturation per preset, BF OD 3, DNA-PAINT dark glass; `--places`,
+  `--pgm`), `tools/test_specimens.py` (TestTarget); figure `tt-layout`.
 - **Multi-D Record (2026-11-23, Advanced and Expert):** the Record box's "multi-D plan" (`#lv_recPlan`, Edit… =
   `web/live/mda_ui.js` in the settings dialog) runs a plan instead of N frames: `{ positions: [{name, x, y, z}], root:
   [node] }`, a node a for block (`axis` position / z (`relative`: offsets from the position's z) / setting (`key`, any

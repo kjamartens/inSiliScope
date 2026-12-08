@@ -51,6 +51,8 @@ const OrigamiDesign& OrigamiDesignAt(int i) { return kOrigamiDesigns[std::min(kD
 void NormalizeOrigamiParams(Params& p)
 {
    p.specimen = std::trunc(Clamp(p.specimen, 0, SPECIMEN_COUNT - 1));
+   p.ttPolarity = p.ttPolarity >= 0.5 ? 1 : 0;
+   p.ttSiteSpacingNm = Clamp(p.ttSiteSpacingNm, 1, 1000);
    p.origamiDesign = std::trunc(Clamp(p.origamiDesign, 0, kDesignCount - 1));
    const OrigamiDesign& d = kOrigamiDesigns[(int)p.origamiDesign];
    p.origamiSpacingNm = Clamp(p.origamiSpacingNm, 1, 10000);

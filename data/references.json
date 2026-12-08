@@ -147,6 +147,22 @@
       "use": "mScarlet",
       "checked": "citation via Europe PMC"
     },
+    "thorlabsR1L1S1P": {
+      "authors": "Thorlabs",
+      "year": 2026,
+      "title": "R1L1S1P / R1L1S1N combined resolution and distortion test targets, 18 x 18 mm (product pages)",
+      "url": "https://www.thorlabs.com/item/R1L1S1P",
+      "use": "the test specimen's layout (specimen 4, core/src/testtarget.*): positive (chrome patterns on clear glass) and negative versions; grids of 100, 50 and 10 um, USAF 1951 groups 2-7, a sector star, concentric circles, Ronchi rulings; low-reflectivity chrome on soda-lime glass. Positions and line widths not given there are estimates from the product photo, rearranged as the user asked (2026-11-30)",
+      "checked": "the product family page read 2026-11-30 (the pattern list); the CAD drawing did not load: no exact positions"
+    },
+    "argolight2024": {
+      "authors": "Argolight",
+      "year": 2024,
+      "title": "Argo-SIM v2 calibration slide (product page)",
+      "url": "https://argolight.com/argo-sim-v2/",
+      "use": "the test specimen's test zone: the 3D crossing stairs, the 2 x 16 intensity gradation and the 3D matrix of rings (9 x 9 x 9). Sizes the page does not give (ring diameter 1 um, cylinder 0.3 x 1.6 um, stair steps 1 / 0.5 / 0.25 / 0.125 um, bar 15 x 0.7 um, pitch 2 um) are estimates from its images",
+      "checked": "the product page read 2026-11-30 (the pattern names and their arrangement)"
+    },
     "kinetix-datasheet": {
       "authors": "Teledyne Photometrics",
       "year": 2024,

@@ -1672,3 +1672,20 @@ CSLM frames change (1 AU), `cslm-pinhole-au 0` = the previous frames byte for by
 quadrature (each plane's sum = the M = 1 one), `FocusedSpot::RadialProfile`; MM `EmissionPath.RescanMagnification`
 (Advanced) and `SceneState::RescanMagnification` (the pixel size / M); viewer `mv_cslm-rescan` (Advanced),
 `rescanMag()` in mm_config_ui.js; setup JSON `excitation.rescan`.
+
+## 38. Test specimen (2026-11-30)
+
+spec/ALGORITHM.md "Test specimen". Core ABI 22: `ISC_SPECIMEN_TESTTARGET` 4, `ISC_STRUCT_TT_SITES` 4
+(`ISC_STRUCT_COUNT` 5, kinetics rows follow), `ISC_DENSITY_TT_CHROME` (bit 30 of `isc_density3d_in_window`'s mask),
+`isc_testtarget_coverage` (`ISC_TT_COVER_FLUOR` / `_BF`), `isc_testtarget_place`; params `ttPolarity`,
+`ttSiteSpacingNm` (outside the packing fingerprint); `core/src/testtarget.*`, `World::ForEachTtBlock` /
+`GenerateTtDyes`. Goldens and `ISC_WORLD_VERSION` unchanged (no other specimen moves). Engine: options `tt-polarity`
+(Positive / Negative), `tt-site-spacing-nm`, the target's `tt-*` label options; `TestTargetDensities`,
+`ScopeTestTargetDensities`, the movie's `TtMovie` (`fl.tt-setup`, `fl.tt`), the photon arrivals' salt 5;
+`LabelPhysicsOptions::darkImager`; BrightField `kChromeAmplitude`, `kTtMaxSlices`, `SampleSource::TestTargetCover` /
+`TestTargetTopUm`. Data: `data/specimens.json` `TestTarget` (target `chrome`, light preset `Slide-561`),
+`library.json` `typicalLabels.chrome`, references `thorlabsR1L1S1P`, `argolight2024`. MM: device `TestTarget`
+(`Polarity` Basic, `Chrome_*` label rows, `SiteSpacingNm` Advanced), a `SampleHolder` position. Viewer: group
+`testTarget` (`mv_tt-polarity`, `mv_tt-site-spacing-nm` Advanced), the Chrome label group, world-view layer `tt.layer`
+(a `testtarget` job on a cell worker: `isc_testtarget_coverage` BF mode over the view; `#hud data-tt`). Checks: ctest
+`test_target` (`cli/test_target_check.cpp`), `tools/test_specimens.py` (TestTarget).

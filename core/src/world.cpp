@@ -209,6 +209,7 @@ World::World(uint32_t seed, const Params& p, size_t assetCacheCells, size_t dyeC
    NormalizeParams(p_);
    NormalizeOrigamiParams(p_);
    if ((int)p_.specimen == SPECIMEN_NANORULERS) origami_.reset(new OrigamiField(seed_, p_));
+   if ((int)p_.specimen == SPECIMEN_TESTTARGET) tt_ = &TestTargetFor(p_.ttPolarity >= 0.5);
    fiducials_.reset(new FiducialField(seed_, p_, [this](double x, double y) { return SurfaceHeightAt(x, y); }));
    for (int s = 0; s < STRUCTURE_COUNT; s++) {
       labels_[(size_t)s].linkage = NormLinkage(LegacyLinkage(s));
@@ -467,6 +468,10 @@ void World::ForEachDyeBlock(double x0, double y0, double x1, double y1, double z
       ForEachOrigamiBlock(x0, y0, x1, y1, prep, needs, fn);
       return;
    }
+   if (tt_) {
+      ForEachTtBlock(x0, y0, x1, y1, prep, needs, fn);
+      return;
+   }
    if (NoCells()) return;   // a bead sample: no labelled structure
    // The window walked before, nothing evicted since: its blocks as that walk found them (WalkMemo), their prep in
    // one parallel pass over all of them (was one per cell), then fn in the walk's order. Not under a deadline (that
@@ -715,6 +720,100 @@ void World::GenerateOrigamiDyes(DyeBlock& blk, const OrigamiMolecule& m) const
       blk.zHi = std::max(blk.zHi, q.z);
    }
    blk.phase = Pcg4d((uint32_t)m.tx, (uint32_t)m.ty, (uint32_t)m.i, ORIGAMI_SALT).a;
+   blk.generated = true;
+}
+
+// The test specimen's sites: one block per TT_TILE_UM tile (key {tx, ty, STRUCTURE_TT, 0, 0}), its sites
+// TestTarget::Sites at ttSiteSpacingNm, each a dye with chance label density x fluorescent fraction (its id's draw).
+namespace {
+constexpr double TT_TILE_UM = 2.0;
+constexpr uint32_t TT_SALT = 0x54545354u;   // 'TTST'
+}
+
+template <class Fn>
+void World::ForEachTtBlock(double x0, double y0, double x1, double y1, const BlockPrep& prep, const BlockNeeds& needs,
+                           Fn fn)
+{
+   const Label& label = labels_[STRUCTURE_TT];
+   if (!(label.density > 0) || !(label.fluorescentFraction > 0)) return;
+   const int32_t tx0 = (int32_t)std::floor(x0 / TT_TILE_UM), tx1 = (int32_t)std::floor(x1 / TT_TILE_UM);
+   const int32_t ty0 = (int32_t)std::floor(y0 / TT_TILE_UM), ty1 = (int32_t)std::floor(y1 / TT_TILE_UM);
+   std::vector<DyeBlock*> batch;
+   std::vector<std::pair<int32_t, int32_t>> tiles;
+   for (int32_t ty = ty0; ty <= ty1; ty++)
+      for (int32_t tx = tx0; tx <= tx1; tx++) {
+         if (PastDeadline()) break;
+         const BlockKey key = { tx, ty, STRUCTURE_TT, 0, 0 };
+         auto it = dyeIndex_.find(key);
+         if (it != dyeIndex_.end()) {
+            stats_.dyeBlockHits++;
+            if (it->second != dyeLru_.begin()) dyeLru_.splice(dyeLru_.begin(), dyeLru_, it->second);
+            dyeLru_.front().second.used = query_;
+            batch.push_back(&dyeLru_.front().second);
+            tiles.push_back({ tx, ty });
+            continue;
+         }
+         DyeBlock blk;
+         blk.used = query_;
+         stats_.dyeBlocks++;
+         dyeLru_.emplace_front(key, std::move(blk));
+         dyeIndex_[key] = dyeLru_.begin();
+         batch.push_back(&dyeLru_.front().second);
+         tiles.push_back({ tx, ty });
+      }
+   std::vector<size_t> work;
+   for (size_t k = 0; k < batch.size(); k++)
+      if (!batch[k]->generated) work.push_back(k);
+   QueryTimes& qt = LastQueryTimes();
+   QClock::time_point tPart = QClock::now();
+   ParallelFor(work.size(), 2, [&](size_t w) { GenerateTtDyes(*batch[work[w]], tiles[work[w]].first, tiles[work[w]].second); });
+   qt.generate += QSince(tPart);
+   for (size_t k : work) dyeCount_ += batch[k]->dyes.size();
+   qt.blocks = (long)batch.size();
+   if (prep) {
+      work.clear();
+      for (size_t k = 0; k < batch.size(); k++)
+         if (needs(*batch[k])) work.push_back(k);
+      tPart = QClock::now();
+      ParallelFor(work.size(), 2, [&](size_t w) { prep(*batch[work[w]]); });
+      qt.prep += QSince(tPart);
+      qt.prepped = (long)work.size();
+      qt.forks++;
+   }
+   tPart = QClock::now();
+   for (DyeBlock* b : batch) fn(*b);
+   qt.take += QSince(tPart);
+   while (dyeCount_ > dyeCap_ && !dyeLru_.empty() && dyeLru_.back().second.used != query_) {
+      dyeCount_ -= dyeLru_.back().second.dyes.size();
+      dyeIndex_.erase(dyeLru_.back().first);
+      dyeLru_.pop_back();
+      evictions_++;
+   }
+}
+
+void World::GenerateTtDyes(DyeBlock& blk, int32_t tx, int32_t ty) const
+{
+   const Label& label = labels_[STRUCTURE_TT];
+   const double keep = std::min(1.0, std::max(0.0, label.density)) *
+                       std::min(1.0, std::max(0.0, label.fluorescentFraction));
+   std::vector<double> xyz;
+   std::vector<uint32_t> ids;
+   tt_->Sites(tx * TT_TILE_UM, ty * TT_TILE_UM, (tx + 1) * TT_TILE_UM, (ty + 1) * TT_TILE_UM,
+              std::max(0.001, p_.ttSiteSpacingNm / 1000.0), xyz, ids);
+   blk.dyes.clear();
+   blk.cx = tx; blk.cy = ty; blk.mtIndex = 0;
+   blk.h1 = Pcg4d(seed_ ^ TT_SALT, (uint32_t)tx, (uint32_t)ty, 0).a;
+   blk.structure = STRUCTURE_TT;
+   blk.zLo = INFINITY; blk.zHi = -INFINITY;
+   for (size_t i = 0; i < ids.size(); i++) {
+      // The label draw: keyed by the site (its id) and the world's seed.
+      const uint32_t id = Pcg4d(seed_ ^ TT_SALT, ids[i], (uint32_t)tx, (uint32_t)ty).a;
+      if (keep < 1 && Pcg4d(seed_ ^ TT_SALT, ids[i], (uint32_t)tx, (uint32_t)ty).b / 4294967296.0 >= keep) continue;
+      const PackedDye q = blk.dyes.push_back({ xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2], id, (uint32_t)(i & 0xFFFFFFu) });
+      blk.zLo = std::min(blk.zLo, q.z);
+      blk.zHi = std::max(blk.zHi, q.z);
+   }
+   blk.phase = blk.h1;
    blk.generated = true;
 }
 
@@ -1528,6 +1627,13 @@ long World::Density3dInWindow(double x0, double y0, double x1, double y1, double
    PoolScope scope(pool_);
    std::fill(out, out + (size_t)nx * ny * nz, 0.0f);
    if (!structureMask) return 0;
+   long chrome = 0;
+   if (structureMask & DENSITY_TT_CHROME) {
+      structureMask &= ~DENSITY_TT_CHROME;
+      if (tt_)
+         chrome = (long)std::llround(tt_->Coverage(x0, y0, x1, y1, zMin, zMax, nx, ny, nz, TT_COVER_FLUOR, out));
+      if (!structureMask) return chrome;
+   }
    // Same binning as DensityInWindow, so nz = 1 reproduces it.
    const double sx = nx / (x1 - x0), sy = ny / (y1 - y0);
    const double sz = nz > 1 ? nz / (zMax - zMin) : 0.0;
@@ -1544,7 +1650,7 @@ long World::Density3dInWindow(double x0, double y0, double x1, double y1, double
       total++;
       }
    });
-   return total;
+   return total + chrome;
 }
 
 
