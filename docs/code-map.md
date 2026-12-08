@@ -8,7 +8,7 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 ```mermaid
 flowchart TD
   core["core/ (world model)<br/>39 files"]
-  simulation["Simulation/ (render engine)<br/>107 files"]
+  simulation["Simulation/ (render engine)<br/>109 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   simulation --> core
@@ -79,6 +79,7 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`GroundTruth`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
 | [`Illumination`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`ImageShift`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ImageShift.h) .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
+| [`JvmPsf`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |
 | [`KernelBoxPart`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/KernelBoxPart.h) .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`LightHistory`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
 | [`LightPath`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |

@@ -37,6 +37,7 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/WidefieldGpuHost.cpp
   ${ISC_SIM}/SplatGpu.cpp
   ${ISC_SIM}/GpuSimD3D11.cpp
+  ${ISC_SIM}/JvmPsf.cpp
   ${ISC_SIM}/PsfGeneratorBridge.cpp
   ${ISC_SIM}/SMLMBackground.cpp
   ${ISC_SIM}/SMLMNoise.cpp

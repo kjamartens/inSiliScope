@@ -651,6 +651,11 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   every source file with its first comment sentence. It is also the dependency check (an include against the allowed
   order fails, naming file and line) and reports where CMake, the vcxproj and its filters disagree with the tree. A new,
   moved or renamed source file: start it with a comment line saying what it is and regenerate the map in the same commit.
+  Phase 1 (done 2026-12-08, headers untangled in place): shared types in headers of their own (`BlinkEvent.h`,
+  `SplatRecords.h`, `PsfTypes.h`, `ImageShift.h`, `KernelBoxPart.h`, `ScopeSpec.h` + `ScopeLight.h` out of `ScopeMovie.h`,
+  `Catalog.h` out of `DyeLibrary.h`, `SimulationParams.h` = `ImagingParams` + `CameraParams` + drift, the core's
+  `insiliscope/diagnostics.h`), the JNI code in `JvmPsf.cpp`. Include the narrow header, not `ScopeMovie.h` /
+  `SMLMSimulation.h` / `DyeLibrary.h`, where it is enough.
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip

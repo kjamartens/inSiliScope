@@ -3,7 +3,7 @@
 Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in the commit that finishes each:
 
 - [x] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
-- [ ] 1 Untangle headers in place
+- [x] 1 Untangle headers in place (2026-12-08; results below)
 - [ ] 2 `engine/` created, the clean libraries moved
 - [ ] 3 Core -> structure + photophysics + world_abi
 - [ ] 4 Mixed files split along the component lines
@@ -41,6 +41,39 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - The map's table carries no line counts (unlike the plan's wording): the map then changes only when a file is added,
   moved or renamed, or its purpose line or a dependency changes.
 
+## Phase 1 results (2026-12-08)
+
+Declarations moved verbatim into headers of their own; definitions stay where they were until the files move.
+
+| New file | Out of | What it ends |
+|---|---|---|
+| `core/include/insiliscope/diagnostics.h` | hand declarations in `ScopeMovie.cpp`, `cli/scope_wasm.cpp` | hosts declaring core symbols themselves |
+| `BlinkEvent.h` | `SMLMSimulation.h` | `SampleSource.h` including the render header |
+| `SplatRecords.h` (`GpuSplatEmitter`) | `GpuSimD3D11.h` | the CPU render header and `SplatGpu.h` including the D3D11 header |
+| `ImageShift.h` | `Drift.h` | the drift trajectory needing the FFT |
+| `KernelBoxPart.h` | `GroundTruth.h` | `Fiducials.cpp` including the ground truth |
+| `PsfTypes.h` | `PsfGeneratorBridge.h` | the `ZernikePsf` / `PsfGeneratorBridge` cycle |
+| `ScopeSpec.h`, `ScopeLight.h` | `ScopeMovie.h` | `LightHistory.h` including the movie header |
+| `Catalog.h` | `DyeLibrary.h` | the `DyeLibrary` / `LightPath` cycle |
+| `SimulationParams.h` | `SMLMSimulation.h` | the render header including the noise and drift headers |
+| `JvmPsf.cpp`, `JvmPsf.h` | `PsfGeneratorBridge.cpp` | the JNI code inside the kernel memo's file |
+
+- `SimulationParams` = `ImagingParams` (`SMLMSimulation.h`) + `CameraParams` (`SMLMNoise.h`) as bases, plus the drift and
+  the frame time; every field keeps its name.
+- `Registry/SceneSettings.cpp` flat background without the QE: **no reader**. `PrepareGpu` is the only one and both of
+  its callers put the engine plan's background (QE included) in first. Set to 0 with a note; nothing left for phase 7.
+- Left for the move (phase 2): `PsfGeneratorBridge.*` into the kernel memo and the splat (both image formation, no
+  dependency between libraries involved). Left for phase 5a: the spec readers `LightHistory.cpp` calls are declared in
+  `ScopeLight.h` but still defined in `ScopeMovie.cpp`.
+- Gate: native ctest 45 / 45 (~90 s), WASM 20 / 20 (10 s), golden scenes 99 / 99 bit for bit (110-150 s), MSBuild,
+  the map check. The member order of `SimulationParams` changed, so the viewer module's bytes changed once
+  (regenerated; `gt_unit`, `settings_unit`, `strips_unit`, `bf_split_check`: the module's output = the cli's).
+- Adapter pixel hash: equal to the reference, but only in some runs: over 14 runs of the three DLLs on an idle machine
+  4 passed, 7 differed on `dstorm-ixon` alone, 2 on `mean-field` alone, 1 on `defaults` + `mean-field`. The run-to-run flips are the
+  open point CLAUDE.md already names; the gate takes a pass within four runs.
+- Speed (`run.py --bench`, sum of 36 walls): baseline 71.9 s, after phase 1 73.9 s and 72.3 s (two runs of one binary:
+  the sum moves 2 %, single cases up to 50 %). No change within the noise; the 3 % rule needs a quieter measure than
+  one run of this bench (median of three from phase 2 on).
 ## Context
 
 The render engine sits inside the Micro-Manager adapter (`adapter/inSiliScope/Simulation/`, 98 files, flat, three

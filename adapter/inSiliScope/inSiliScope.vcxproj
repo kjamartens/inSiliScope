@@ -172,6 +172,7 @@
     <ClCompile Include="..\..\core\src\world.cpp" />
     <ClCompile Include="Simulation\SMLMSimulation.cpp" />
     <ClCompile Include="Simulation\SMLMNoise.cpp" />
+    <ClCompile Include="Simulation\JvmPsf.cpp" />
     <ClCompile Include="Simulation\PsfGeneratorBridge.cpp" />
     <ClCompile Include="Simulation\SMLMZernike.cpp" />
     <ClCompile Include="Simulation\ZernikePsf.cpp" />
@@ -253,6 +254,7 @@
     <ClInclude Include="Simulation\KernelBoxPart.h" />
     <ClInclude Include="Simulation\SplatRecords.h" />
     <ClInclude Include="Simulation\SMLMNoise.h" />
+    <ClInclude Include="Simulation\JvmPsf.h" />
     <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
     <ClInclude Include="Simulation\SMLMZernike.h" />
     <ClInclude Include="Simulation\ZernikePsf.h" />
