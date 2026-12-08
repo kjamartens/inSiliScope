@@ -45,6 +45,9 @@
     <Filter Include="engine\structure">
       <UniqueIdentifier>{02122d33-2205-4749-a77a-09c1fdd0ede8}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\photophysics">
+      <UniqueIdentifier>{7c1f6d0e-3b52-4a9e-9c64-2e5a8d1f0b37}</UniqueIdentifier>
+    </Filter>
     <Filter Include="engine\imaging">
       <UniqueIdentifier>{c3c7cc3d-4d51-4be4-af6e-cc03a4643e7f}</UniqueIdentifier>
     </Filter>
@@ -217,8 +220,14 @@
     <ClCompile Include="..\..\engine\structure\cell_cytoplasm.cpp">
       <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\engine\structure\dyes.cpp">
+    <ClCompile Include="..\..\engine\structure\dye_sites.cpp">
       <Filter>engine\structure</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\schedules.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\kinetics.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\base\jsmath.cpp">
       <Filter>engine\base</Filter>
@@ -253,8 +262,8 @@
     <ClCompile Include="..\..\engine\structure\params.cpp">
       <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\engine\structure\clockmap.cpp">
-      <Filter>engine\structure</Filter>
+    <ClCompile Include="..\..\engine\photophysics\clockmap.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\structure\world.cpp">
       <Filter>engine\structure</Filter>
@@ -300,8 +309,8 @@
     <ClInclude Include="..\..\engine\structure\beads.h">
       <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\structure\clockmap.h">
-      <Filter>engine\structure</Filter>
+    <ClInclude Include="..\..\engine\photophysics\clockmap.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\structure\blockstore.h">
       <Filter>engine\structure</Filter>
@@ -486,8 +495,14 @@
     <ClInclude Include="..\..\engine\structure\cell_cytoplasm.h">
       <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\structure\dyes.h">
+    <ClInclude Include="..\..\engine\structure\dye_sites.h">
       <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\schedules.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\kinetics.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\jsmath.h">
       <Filter>engine\base</Filter>

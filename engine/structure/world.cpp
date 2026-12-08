@@ -50,23 +50,6 @@ Pt3 PointAtArc(const std::vector<Pt3>& pts, const MtFrames& fr, double S)
    return { pts[seg].x + t.x * f, pts[seg].y + t.y * f, pts[seg].z + t.z * f };
 }
 
-// A dose clock's kinetics history for a dye at (x, y, z) (ABI 14): epoch e >= 1 from its dose bound[e - 1] there; an
-// epoch the dye had no dose in gives way to the next (the later kinetics from the same dose).
-void DoseHistory(const ClockMap& m, const StructClock& c, double x, double y, double z, KineticsHistory& out)
-{
-   out.tStart.assign(1, 0.0);
-   out.kin.assign(1, c.hist.kin[0]);
-   for (size_t e = 1; e < c.hist.Size(); e++) {
-      const double B = m.Eval(c.bound[e - 1], x, y, z);
-      if (B > out.tStart.back()) {
-         out.tStart.push_back(B);
-         out.kin.push_back(c.hist.kin[e]);
-      } else {
-         out.kin.back() = c.hist.kin[e];
-      }
-   }
-}
-
 // Upper bound on how far a cell's footprint reaches from its home chunk:
 // the worst-case rOuter (as InteractionChunks) twice over, plus a chunk for
 // the packing displacement.
@@ -219,7 +202,7 @@ World::World(uint32_t seed, const Params& p, size_t assetCacheCells, size_t dyeC
 
 bool World::NpcsLabelled() const
 {
-   const Label& l = labels_[STRUCTURE_NPC];
+   const Labelling& l = labels_[STRUCTURE_NPC];
    return p_.npcDensity > 0 && l.density > 0 && l.fluorescentFraction > 0;
 }
 
@@ -236,7 +219,7 @@ double World::NpcDyeReach() const
 
 bool World::LaminLabelled() const
 {
-   const Label& l = labels_[STRUCTURE_LAMIN];
+   const Labelling& l = labels_[STRUCTURE_LAMIN];
    return p_.laminDensity > 0 && l.density > 0 && l.fluorescentFraction > 0;
 }
 
@@ -297,7 +280,7 @@ void World::DropCaches()
    dyeLru_.clear();
    dyeIndex_.clear();
    dyeCount_ = 0;
-   prefetchDone_.valid = false;
+   evictions_++;   // (what a cache above keyed on the blocks: gone)
    assetFloor_ = 0;
    for (WalkMemo& m : walkMemo_) m = WalkMemo();
 }
@@ -704,7 +687,7 @@ void World::ForEachOrigamiBlock(double x0, double y0, double x1, double y1, cons
 
 void World::GenerateOrigamiDyes(DyeBlock& blk, const OrigamiMolecule& m) const
 {
-   const Label& label = labels_[STRUCTURE_ORIGAMI];
+   const Labelling& label = labels_[STRUCTURE_ORIGAMI];
    std::vector<OrigamiSite> sites;
    OrigamiMoleculeSites(origami_->Design(), origami_->P(), m, origami_->Shape(m), label.density,
                         label.fluorescentFraction, sites);
@@ -734,7 +717,7 @@ template <class Fn>
 void World::ForEachTtBlock(double x0, double y0, double x1, double y1, const BlockPrep& prep, const BlockNeeds& needs,
                            Fn fn)
 {
-   const Label& label = labels_[STRUCTURE_TT];
+   const Labelling& label = labels_[STRUCTURE_TT];
    if (!(label.density > 0) || !(label.fluorescentFraction > 0)) return;
    const int32_t tx0 = (int32_t)std::floor(x0 / TT_TILE_UM), tx1 = (int32_t)std::floor(x1 / TT_TILE_UM);
    const int32_t ty0 = (int32_t)std::floor(y0 / TT_TILE_UM), ty1 = (int32_t)std::floor(y1 / TT_TILE_UM);
@@ -793,7 +776,7 @@ void World::ForEachTtBlock(double x0, double y0, double x1, double y1, const Blo
 
 void World::GenerateTtDyes(DyeBlock& blk, int32_t tx, int32_t ty) const
 {
-   const Label& label = labels_[STRUCTURE_TT];
+   const Labelling& label = labels_[STRUCTURE_TT];
    const double keep = std::min(1.0, std::max(0.0, label.density)) *
                        std::min(1.0, std::max(0.0, label.fluorescentFraction));
    std::vector<double> xyz;
@@ -824,66 +807,6 @@ bool World::PastDeadline()
    return stopped_;
 }
 
-World::PersistRange World::PersistFor(int s, double t0, double t1, const ClockView& v) const
-{
-   const Kinetics& kin = labels_[(size_t)s].kin;
-   const KineticsHistory* h = v.hist;
-   const double maxOn = PersistentMaxOn(kin, h);
-   bool any = kin.activationRatePerSec > 0;
-   if (h) {
-      any = false;
-      for (const Kinetics& q : h->kin) any = any || q.activationRatePerSec > 0;
-   }
-   return { any && t1 > t0, std::max(0L, (long)std::floor((t0 - maxOn) / PERSIST_BIN_SEC)),
-            (long)std::floor(t1 / PERSIST_BIN_SEC) };
-}
-
-bool World::Prefetch(double x0, double y0, double x1, double y1, double zMin, double zMax, double t0, double t1,
-                     double budgetMs)
-{
-   PoolScope scope(pool_);
-   // Nothing new since the last complete prefetch of a region holding this one.
-   const PrefetchRegion r = { x0, y0, x1, y1, zMin, zMax, evictions_, labelVersion_, histVersion_, true };
-   const PrefetchRegion& d = prefetchDone_;
-   if (d.valid && x0 >= d.x0 && y0 >= d.y0 && x1 <= d.x1 && y1 <= d.y1 && zMin >= d.zMin && zMax <= d.zMax &&
-       d.evictions == evictions_ && d.labelVersion == labelVersion_ && d.histVersion == histVersion_)
-      return true;
-   const auto deadline = std::chrono::steady_clock::now() +
-                         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                            std::chrono::duration<double, std::milli>(std::max(0.0, budgetMs)));
-   deadline_ = &deadline;
-   stopped_ = false;
-   PrepCounts n;
-   ForEachDyeBlock(
-      x0, y0, x1, y1, zMin, zMax,
-      [&](DyeBlock& b) {
-         if (Schedule(b, t0, t1)) n.schedules++;
-         const PersistRange pr = PersistFor(b.structure, t0, t1);
-         if (pr.persist && b.persistent && PersistentCover(b, pr.b0, pr.b1, t1, false)) n.covers++;
-      },
-      [&](const DyeBlock& b) {
-         if (b.dyes.empty()) return false;
-         if (!ScheduleCovers(b, t0, t1)) return true;
-         const PersistRange pr = PersistFor(b.structure, t0, t1);
-         return pr.persist && b.persistent && CoverWouldBuild(b, pr.b0, pr.b1, t1);
-      },
-      [](DyeBlock&) {});
-   stats_.schedulesBuilt += n.schedules.load();
-   stats_.persistentBuilt += n.covers.load();
-   deadline_ = nullptr;
-   const bool complete = !stopped_;
-   stopped_ = false;
-   if (complete) {
-      // Whatever this pass evicted lay outside the region (it keeps the
-      // blocks it used), so count from after it.
-      prefetchDone_ = r;
-      prefetchDone_.evictions = evictions_;
-      prefetchDone_.valid = true;
-   }
-   stats_.prefetches++;
-   return complete;
-}
-
 World::DyeBlock& World::FindDyeBlock(const Cell& c, int structure, int element, int block)
 {
    const BlockKey key = { c.cx, c.cy, structure, element, block };
@@ -907,7 +830,7 @@ World::DyeBlock& World::FindDyeBlock(const Cell& c, int structure, int element, 
 void World::GenerateDyes(DyeBlock& blk, const Cell& c, const std::vector<Pt3>& pts, const MtFrames& fr, int mtIndex,
                          int block) const
 {
-   const Label& label = labels_[STRUCTURE_MT];
+   const Labelling& label = labels_[STRUCTURE_MT];
    std::vector<Dye> dyes;
    // ~1625 lattice sites per block; the fluorescent fraction of them.
    dyes.reserve((size_t)(1625 * std::min(1.0, std::max(0.0, label.density)) *
@@ -938,7 +861,7 @@ void World::GenerateDyes(DyeBlock& blk, const Cell& c, const std::vector<Pt3>& p
 
 void World::GenerateNpcDyes(DyeBlock& blk, const Cell& c, const CellAssets& A, int block) const
 {
-   const Label& label = labels_[STRUCTURE_NPC];
+   const Labelling& label = labels_[STRUCTURE_NPC];
    std::vector<NpcDye> dyes;
    NpcDyesInBlock(seed_, c.cx, c.cy, A.npcs, A.npcBlocks[(size_t)block].ids, A.npcSites, label.density,
                   label.fluorescentFraction, dyes, label.linkage);
@@ -967,7 +890,7 @@ void World::GenerateNpcDyes(DyeBlock& blk, const Cell& c, const CellAssets& A, i
 
 void World::GenerateLaminDyes(DyeBlock& blk, const Cell& c, const CellAssets& A, int block) const
 {
-   const Label& label = labels_[STRUCTURE_LAMIN];
+   const Labelling& label = labels_[STRUCTURE_LAMIN];
    std::vector<NpcDye> dyes;
    LaminDyesInBlock(seed_, c.cx, c.cy, A.lamin, A.laminBlocks[(size_t)block].ids, label.density, label.fluorescentFraction,
                     dyes, label.linkage);
@@ -991,238 +914,6 @@ void World::GenerateLaminDyes(DyeBlock& blk, const Cell& c, const CellAssets& A,
    }
    blk.phase = Pcg4d((uint32_t)c.cx, (uint32_t)c.cy, 0x80000000u | (uint32_t)block, LAMIN_DYE_SALT).a;
    blk.generated = true;
-}
-
-void World::UseHistorySlot(DyeBlock& b, uint64_t fp) const
-{
-   if (b.fp == fp) return;
-   DyeBlock::Slot cur;
-   cur.fp = b.fp;
-   cur.scheduled = b.scheduled;
-   cur.tLo = b.tLo;
-   cur.horizon = b.horizon;
-   cur.maxOn = b.maxOn;
-   cur.events.swap(b.events);
-   cur.pEvents.swap(b.pEvents);
-   cur.pBin0 = b.pBin0;
-   cur.pBin1 = b.pBin1;
-   auto it = std::find_if(b.parked.begin(), b.parked.end(), [&](const DyeBlock::Slot& s) { return s.fp == fp; });
-   if (it != b.parked.end()) {
-      b.scheduled = it->scheduled;
-      b.tLo = it->tLo;
-      b.horizon = it->horizon;
-      b.maxOn = it->maxOn;
-      b.events.swap(it->events);
-      b.pEvents.swap(it->pEvents);
-      b.pBin0 = it->pBin0;
-      b.pBin1 = it->pBin1;
-      b.parked.erase(it);
-   } else {
-      b.scheduled = false;
-      b.tLo = b.horizon = b.maxOn = 0;
-      b.pBin0 = b.pBin1 = 0;
-   }
-   b.fp = fp;
-   if (cur.scheduled || !cur.pEvents.empty()) {
-      b.parked.push_back(std::move(cur));
-      if (b.parked.size() > kParkedSlots) b.parked.erase(b.parked.begin());   // the oldest
-   }
-}
-
-bool World::SetKineticsHistory(const std::vector<double>& tStart, const std::vector<Kinetics>& kin)
-{
-   const size_t n = tStart.size();
-   if (kin.size() != n * STRUCTURE_COUNT) return false;
-   for (size_t i = 0; i < n; i++)
-      if (!std::isfinite(tStart[i]) || (i == 0 ? tStart[i] != 0 : !(tStart[i] > tStart[i - 1]))) return false;
-   for (const Kinetics& q : kin)
-      if (!std::isfinite(q.activationRatePerSec) || !(q.activationRatePerSec >= 0) || !std::isfinite(q.onSec) ||
-          !(q.onSec > 0) || !std::isfinite(q.offSec) || !(q.offSec >= 0) || !std::isfinite(q.bleachProb) ||
-          !(q.bleachProb > 0) || !std::isfinite(q.photonCV) || !(q.photonCV >= 0) || !std::isfinite(q.initialOnSec) ||
-          !(q.initialOnSec >= 0))
-         return false;
-   bool changed = false;
-   for (int s = 0; s < STRUCTURE_COUNT; s++) {
-      KineticsHistory h;
-      h.tStart = tStart;
-      for (size_t i = 0; i < n; i++) h.kin.push_back(kin[i * STRUCTURE_COUNT + (size_t)s]);
-      // FNV-1a over the segments' bits (0 is kept for "no history").
-      uint64_t fp = 0;
-      if (n) {
-         fp = 0xcbf29ce484222325ull;
-         auto mix = [&](double v) {
-            uint64_t u;
-            std::memcpy(&u, &v, sizeof u);
-            for (int byte = 0; byte < 8; byte++) { fp ^= (u >> (8 * byte)) & 0xFF; fp *= 0x100000001b3ull; }
-         };
-         for (size_t i = 0; i < n; i++) {
-            const Kinetics& q = h.kin[i];
-            mix(h.tStart[i]); mix(q.activationRatePerSec); mix(q.onSec); mix(q.offSec);
-            mix(q.bleachProb); mix(q.photonCV); mix(q.initialOnSec);
-         }
-         if (fp == 0) fp = 1;
-      }
-      if (fp != histFp_[(size_t)s]) changed = true;
-      hist_[(size_t)s] = std::move(h);
-      histFp_[(size_t)s] = fp;
-   }
-   if (changed) {
-      // The prefetch's key: the histories themselves (two alternating
-      // histories do not redo each other's prefetch).
-      histVersion_ = 0;
-      for (uint64_t f : histFp_) histVersion_ = (histVersion_ ^ f) * 0x100000001b3ull + 0x9E3779B97F4A7C15ull;
-   }
-   return true;
-}
-
-bool World::Schedule(DyeBlock& b, double tLo, double tMax, const ClockView& v) const
-{
-   UseHistorySlot(b, v.fp);
-   if (b.scheduled && b.horizon >= tMax && b.tLo <= tLo) return false;
-   const double horizon = 2 * tMax;
-   b.events.clear();
-   b.maxOn = 0;
-   const Label& label = labels_[(size_t)b.structure];
-   b.persistent = label.mode == LabelMode::DnaPaint;
-   if (!b.persistent && label.mode != LabelMode::WideField) {
-      std::vector<Blink> blinks;
-      KineticsHistory own;   // a dose clock with epochs: each dye's history from its bounds (ABI 14)
-      for (uint32_t i = 0; i < (uint32_t)b.dyes.size(); i++) {
-         const PackedDye& d = b.dyes[i];
-         blinks.clear();
-         const KineticsHistory* h = v.hist;
-         if (v.dose) {
-            DoseHistory(*map_, *v.dose, d.x, d.y, d.z, own);
-            h = &own;
-         }
-         LabelSchedule(b.h1, d.K(), d.N(), label, &blinks, nullptr, horizon, h);
-         for (uint32_t j = 0; j < (uint32_t)blinks.size(); j++) {
-            const Blink& bl = blinks[j];
-            if (!(bl.tOff > tLo)) continue;
-            WorldEvent e = { d.x, d.y, d.z, bl.tOn, bl.tOff, bl.brightness, 0.0, d.id, (uint8_t)b.structure,
-                             STATE_BLINK };
-            e.key = (uint64_t)i << 32 | j;
-            b.events.push_back(e);
-            b.maxOn = std::max(b.maxOn, bl.tOff - bl.tOn);
-         }
-      }
-      // Stable order: by tOn, ties by dye order (deterministic either way).
-      std::stable_sort(b.events.begin(), b.events.end(),
-                       [](const WorldEvent& a, const WorldEvent& e) { return a.tOn < e.tOn; });
-   }
-   b.scheduled = true;
-   b.horizon = horizon;
-   b.tLo = tLo;
-   return true;
-}
-
-bool World::CoverWouldBuild(const DyeBlock& b, long b0, long b1, double t1, uint64_t fp) const
-{
-   if (b.fp != fp || b0 < b.pBin0 || b0 >= b.pBin1) return true;
-   const double frac = b.phase * (1.0 / 4294967296.0);
-   return !(b1 < b.pBin1 && t1 < (b.pBin1 - 1 + frac) * PERSIST_BIN_SEC);
-}
-
-bool World::PersistentCover(DyeBlock& b, long b0, long b1, double t1, bool shortFirst, const ClockView& v) const
-{
-   UseHistorySlot(b, v.fp);
-   const Kinetics& kin = labels_[(size_t)b.structure].kin;
-   const KineticsHistory* hist = v.hist;
-   double rate = kin.activationRatePerSec;
-   if (hist) {
-      rate = 0;
-      for (const Kinetics& q : hist->kin) rate = std::max(rate, q.activationRatePerSec);
-   }
-   // Bins per build: up to 16 or ~2048 expected blinks.
-   const double perBin = (double)b.dyes.size() * rate * PERSIST_BIN_SEC;
-   const long L = (long)std::min(16.0, std::max(1.0, std::floor(2048.0 / std::max(perBin, 1e-9))));
-   // A build ends on the block's own bin modulo L (aligned(base): the first such bin after base, at most L on), so
-   // the blocks of a window extend in different bins, each every L bins (2026-11-29: they all ended on the same
-   // bin, and a live DNA-PAINT view made L bins of blinks for every block within one bin's frames -- a second at
-   // twice the frame time or more, every L seconds). What a block holds is only how far ahead it is made.
-   const long resid = (long)(((uint64_t)(b.phase * 0x9E3779B1u) >> 8) % (uint64_t)L);
-   auto aligned = [&](long base) { return base + 1 + (((resid - (base + 1)) % L) + L) % L; };
-   long lo, hi;
-   if (b0 < b.pBin0 || b0 >= b.pBin1) {
-      // First use, a jump in time or a new label: build from scratch -- for a
-      // query (shortFirst) only one bin ahead, so a window full of new blocks
-      // (a stage jump, a label change) builds what it shows now and the rest
-      // in the staggered extensions below.
-      b.pEvents.clear();
-      b.pBin0 = lo = b0;
-      hi = shortFirst ? b1 + 2 : aligned(b1 + 1);
-   } else {
-      // Extend ahead of time, once t1 passes a per-block point in the last
-      // bin covered: the blocks of a window then spread their builds over
-      // that bin's frames instead of all building on the frame that enters
-      // the next bin (a stall every PERSIST_BIN_SEC).
-      const double frac = b.phase * (1.0 / 4294967296.0);
-      if (b1 < b.pBin1 && t1 < (b.pBin1 - 1 + frac) * PERSIST_BIN_SEC) return false;
-      // Drop the bins the lookback no longer reaches (tOn, hence bin, ascends).
-      b.pEvents.erase(b.pEvents.begin(),
-                      std::partition_point(b.pEvents.begin(), b.pEvents.end(),
-                                           [&](const PersistentEvent& e) { return (long)e.bin < b0; }));
-      b.pBin0 = b0;
-      lo = b.pBin1;
-      hi = aligned(std::max(b1 + 1, b.pBin1));
-   }
-   const size_t start = b.pEvents.size();
-   std::vector<BinBlink> bl;
-   for (uint32_t i = 0; i < (uint32_t)b.dyes.size(); i++) {
-      const PackedDye& d = b.dyes[i];
-      bl.clear();
-      PersistentBlinksInBins(b.h1, d.K(), d.N(), kin, lo, hi - 1, bl, hist);
-      for (const BinBlink& e : bl) b.pEvents.push_back({ e.tOn, e.tOff, e.brightness, i, e.bin, e.j });
-   }
-   // The new bins all start after the kept ones, so sorting them keeps the
-   // whole list sorted by tOn.
-   std::sort(b.pEvents.begin() + start, b.pEvents.end(),
-             [](const PersistentEvent& a, const PersistentEvent& e) { return a.tOn < e.tOn; });
-   b.pBin1 = hi;
-   return true;
-}
-
-bool World::SetLabel(int structure, const Label& l)
-{
-   if (structure < 0 || structure >= STRUCTURE_COUNT || ValidateLabel(l)) return false;
-   Label nl = l;
-   nl.linkage = NormLinkage(nl.hasLinkage ? nl.linkage : LegacyLinkage(structure));
-   nl.hasLinkage = true;
-   Label& cur = labels_[(size_t)structure];
-   const bool dyesChange = l.density != cur.density || l.fluorescentFraction != cur.fluorescentFraction ||
-                           nl.linkage != cur.linkage;
-   // Only the kinetics change: the schedules made under a kinetics history
-   // (fp != 0) never read the label's kinetics, so they stay.
-   const bool kinOnly = !dyesChange && l.mode == cur.mode && l.preState == cur.preState &&
-                        l.orientation.mode == cur.orientation.mode && l.orientation.polarDeg == cur.orientation.polarDeg &&
-                        l.orientation.azimuthDeg == cur.orientation.azimuthDeg &&
-                        l.orientation.wobbleDeg == cur.orientation.wobbleDeg && l.motion == cur.motion &&
-                        l.offTargetCount == cur.offTargetCount;
-   cur = nl;
-   labelVersion_++;
-   prefetchDone_.valid = false;
-   for (WalkMemo& m : walkMemo_) m = WalkMemo();   // (their blocks may go; the label version is in their key too)
-   if (dyesChange) {
-      dyeLru_.clear();
-      dyeIndex_.clear();
-      dyeCount_ = 0;
-      return true;
-   }
-   for (auto& e : dyeLru_) {
-      if (e.second.structure != structure) continue;
-      if (kinOnly) {
-         auto& pk = e.second.parked;
-         pk.erase(std::remove_if(pk.begin(), pk.end(), [](const DyeBlock::Slot& x) { return x.fp == 0; }), pk.end());
-         if (e.second.fp != 0) continue;
-      }
-      e.second.scheduled = false;
-      e.second.map.reset();
-      std::vector<WorldEvent>().swap(e.second.events);
-      std::vector<PersistentEvent>().swap(e.second.pEvents);
-      e.second.pBin0 = e.second.pBin1 = 0;
-      if (!kinOnly) e.second.parked.clear();
-   }
-   return true;
 }
 
 bool World::CellNpcs(int32_t cx, int32_t cy, std::vector<Npc>& out)
@@ -1314,87 +1005,43 @@ void World::ForEachDye(double x0, double y0, double x1, double y1, double zMin, 
    });
 }
 
+void World::WalkDyeBlocks(double x0, double y0, double x1, double y1, double zMin, double zMax, const BlockPrep& prep,
+                          const BlockNeeds& needs, const std::function<void(DyeBlock&)>& fn)
+{
+   ForEachDyeBlock(x0, y0, x1, y1, zMin, zMax, prep, needs, [&](DyeBlock& b) { fn(b); });
+}
+
+void World::ForEachCachedBlock(const std::function<void(DyeBlock&)>& f)
+{
+   for (auto& e : dyeLru_) f(e.second);
+}
+
+bool World::SetLabelling(int structure, const Labelling& l, bool* dyesChanged)
+{
+   if (structure < 0 || structure >= STRUCTURE_COUNT || ValidateLabelling(l)) return false;
+   Labelling nl = l;
+   nl.linkage = NormLinkage(nl.hasLinkage ? nl.linkage : LegacyLinkage(structure));
+   nl.hasLinkage = true;
+   Labelling& cur = labels_[(size_t)structure];
+   const bool dyesChange = l.density != cur.density || l.fluorescentFraction != cur.fluorescentFraction ||
+                           nl.linkage != cur.linkage;
+   cur = nl;
+   labelVersion_++;
+   for (WalkMemo& m : walkMemo_) m = WalkMemo();   // (their blocks may go; the label version is in their key too)
+   if (dyesChange) {
+      dyeLru_.clear();
+      dyeIndex_.clear();
+      dyeCount_ = 0;
+   }
+   if (dyesChanged) *dyesChanged = dyesChange;
+   return true;
+}
+
 void World::SitesInWindow(double x0, double y0, double x1, double y1, double zMin, double zMax,
                           std::vector<WorldDye>& out)
 {
    PoolScope scope(pool_);
    ForEachDye(x0, y0, x1, y1, zMin, zMax, [&](const DyeBlock& b, const PackedDye& d) { out.push_back(DyeAt(b, d)); });
-}
-
-void World::EventsInWindow(double x0, double y0, double x1, double y1, double zMin, double zMax,
-                           double t0, double t1, std::vector<WorldEvent>& out)
-{
-   PoolScope scope(pool_);
-   // Blocks the window can see: their schedules and persistent blinks are
-   // built (in parallel) before the serial pass below reads them.
-   auto visible = [&](const DyeBlock& b) { return !b.dyes.empty() && !(b.zHi < zMin || b.zLo >= zMax); };
-   PrepCounts n;
-   auto prep = [&](DyeBlock& b) {
-      if (Schedule(b, t0, t1)) n.schedules++;
-      const PersistRange pr = PersistFor(b.structure, t0, t1);
-      if (pr.persist && b.persistent && PersistentCover(b, pr.b0, pr.b1, t1, true)) n.covers++;
-   };
-   ForEachDyeBlock(
-      x0, y0, x1, y1, zMin, zMax, prep,
-      [&](const DyeBlock& b) {
-         if (!visible(b)) return false;
-         if (!ScheduleCovers(b, t0, t1)) return true;
-         const PersistRange pr = PersistFor(b.structure, t0, t1);
-         return pr.persist && b.persistent && CoverWouldBuild(b, pr.b0, pr.b1, t1);
-      },
-      [&](DyeBlock& b) {
-         if (!visible(b)) return;
-         // Built above; this only checks (a block the prep skipped needs nothing).
-         prep(b);
-         // Only blinks with tOn in [t0 - maxOn, t1) can overlap [t0, t1).
-         auto it = std::lower_bound(b.events.begin(), b.events.end(), t0 - b.maxOn,
-                                    [](const WorldEvent& e, double t) { return e.tOn < t; });
-         for (; it != b.events.end() && it->tOn < t1; ++it) {
-            const WorldEvent& e = *it;
-            if (e.tOff > t0 && e.z >= zMin && e.z < zMax && e.x >= x0 && e.x < x1 && e.y >= y0 && e.y < y1)
-               out.push_back(e);
-         }
-         // DNA-PAINT sites never bleach, so their blinks are addressed per time
-         // bin (see PersistentBlinks) and cached for a range of bins. The answer
-         // is PersistentBlinks' for every site in the window, in its order
-         // (site, bin, j).
-         const PersistRange pr = PersistFor(b.structure, t0, t1);
-         if (!b.persistent || !pr.persist) return;
-         std::vector<const PersistentEvent*>& hit = persistentScratch_;
-         hit.clear();
-         auto p = std::lower_bound(b.pEvents.begin(), b.pEvents.end(), pr.b0 * PERSIST_BIN_SEC,
-                                   [](const PersistentEvent& e, double t) { return e.tOn < t; });
-         for (; p != b.pEvents.end() && p->tOn < t1; ++p) {
-            if (p->bin < (uint32_t)pr.b0 || !(p->tOff > t0)) continue;
-            const PackedDye& d = b.dyes[p->dye];
-            if (d.z >= zMin && d.z < zMax && d.x >= x0 && d.x < x1 && d.y >= y0 && d.y < y1) hit.push_back(&*p);
-         }
-         std::sort(hit.begin(), hit.end(), [](const PersistentEvent* a, const PersistentEvent* e) {
-            return a->dye != e->dye ? a->dye < e->dye : a->bin != e->bin ? a->bin < e->bin : a->j < e->j;
-         });
-         for (const PersistentEvent* e : hit) {
-            const PackedDye& d = b.dyes[e->dye];
-            out.push_back({ d.x, d.y, d.z, e->tOn, e->tOff, e->brightness, 0.0, d.id, (uint8_t)b.structure, STATE_BLINK });
-         }
-      });
-   stats_.schedulesBuilt += n.schedules.load();
-   stats_.persistentBuilt += n.covers.load();
-}
-
-void World::ContinuousInWindow(double x0, double y0, double x1, double y1, double zMin, double zMax, double tMin,
-                               std::vector<WorldEvent>& out)
-{
-   PoolScope scope(pool_);
-   std::vector<ContWindow> cont;
-   ForEachDye(x0, y0, x1, y1, zMin, zMax, [&](const DyeBlock& b, const PackedDye& d) {
-      const Label& label = labels_[(size_t)b.structure];
-      if (label.mode == LabelMode::DnaPaint) return;
-      cont.clear();
-      LabelSchedule(b.h1, d.K(), d.N(), label, nullptr, &cont, INFINITY, HistoryOf(b.structure));
-      for (const ContWindow& w : cont)
-         if (w.tOff > tMin)
-            out.push_back({ d.x, d.y, d.z, w.tOn, w.tOff, 1.0, w.aux, d.id, (uint8_t)b.structure, w.state });
-   });
 }
 
 bool World::MtDyeAtOf(CellAssets& A, const WorldDye& d, MtDyeAt& m)
@@ -1410,7 +1057,7 @@ bool World::MtDyeAtOf(CellAssets& A, const WorldDye& d, MtDyeAt& m)
 
 bool World::DyeOrientationIn(CellAssets& A, const WorldDye& d, const MtDyeAt* mt, Pt3& dir)
 {
-   const Label& label = labels_[(size_t)d.structure];
+   const Labelling& label = labels_[(size_t)d.structure];
    if (d.structure == STRUCTURE_NPC) {
       // Fixed: from the pore axis (its outward normal), azimuth from the corner's direction in the ring plane.
       const Orientation& o = label.orientation;
@@ -1507,7 +1154,7 @@ bool World::DyeSiteIn(CellAssets& A, const WorldDye& d, const MtDyeAt* mt, Pt3& 
 bool World::DyeOrientationOf(const WorldDye& d, Pt3& dir)
 {
    PoolScope scope(pool_);
-   const Label& label = labels_[(size_t)d.structure];
+   const Labelling& label = labels_[(size_t)d.structure];
    if (label.orientation.mode == OrientationMode::Free) return false;
    // Docking strands: no orientation model (Free only; the JS refuses the others).
    if (d.structure != STRUCTURE_MT && d.structure != STRUCTURE_NPC && d.structure != STRUCTURE_LAMIN) return false;
@@ -1653,7 +1300,6 @@ long World::Density3dInWindow(double x0, double y0, double x1, double y1, double
    return total + chrome;
 }
 
-
 namespace {
 double Overlap(double a0, double a1, double b0, double b1)
 {
@@ -1768,113 +1414,7 @@ long World::OpticalVolumeInWindow(double x0, double y0, double x1, double y1, do
    return (long)cells.size();
 }
 
-// ---- ABI 14: the clock map (clockmap.h; spec/ALGORITHM.md "Exact light history") ----
-
-// A block's map state: made on first use, touched only by its block's prep (in parallel over blocks).
-struct World::DyeBlock::MapState {
-   // The present (the structure clock's fpNow): DOSE: per dye its dose at tOpen and per second after (valid where
-   // mark == gen, made on demand); the bounds over the block of both (ACTIVATION: of the rate).
-   uint64_t fpNow = 0;
-   uint32_t gen = 0;
-   std::vector<uint32_t> mark;
-   std::vector<double> clock, rate;
-   bool bounded = false;
-   double cLo = 0, cHi = 0, rLo = 0, rHi = 0;
-   // ACTIVATION: per dye its draw E and its walk over the steps (from: the steps summed, H: the hazard after them;
-   // from = CROSSED: activated within them, at H), valid for the steps of fingerprint chain (the first chainLen; a
-   // longer list with that prefix continues the walks); each step's increment bound over the block (stepHi, for the
-   // steps up to fingerprint stepFp) and their suffix sums remHi. For the present (actFp = fpNow): tAct, the exact
-   // activation where known (NaN: not yet; CROSSED: H), the end of its last blink (endAt, NaN: not known), and a
-   // min-heap of the dyes not live (a lower bound of their activation, or it), popped as the queries reach it.
-   static constexpr uint32_t CROSSED = 0xFFFFFFFFu;
-   bool haveE = false;
-   std::vector<double> E, H;
-   std::vector<uint32_t> from;
-   uint64_t chain = 0;
-   size_t chainLen = 0;
-   uint64_t stepFp = 0;
-   std::vector<double> stepHi, remHi;
-   bool haveAct = false;
-   uint64_t actFp = 0;
-   std::vector<double> tAct, endAt;
-   std::vector<uint8_t> isLive;
-   std::vector<std::pair<double, uint32_t>> heap;
-   // The live dyes of EventsInMap: activated before the last query's end, each with its whole schedule in arena (the
-   // blinks before next ended by liveT0; the dye dropped once all have). Time going back makes them anew.
-   struct Live {
-      uint32_t dye, begin, count, next;
-   };
-   double liveT0 = -INFINITY;
-   std::vector<Live> live;
-   std::vector<Blink> arena;
-   // The continuous windows of a dose or global clock on the dye's own clock (made once per schedule fingerprint
-   // contFp), sorted by their end (ties: dye order), each with its place in dye order.
-   struct Cont {
-      double on, off, aux;
-      uint32_t dye, order;
-      uint8_t state;
-   };
-   bool haveCont = false;
-   uint64_t contFp = 0;
-   std::vector<Cont> cont;
-   // With a bleach (the clock's bleach fields): each window's answer in T (on, off -- its own end and its bleach's --,
-   // the dye's clock and rate; off -INFINITY: never), made once per present (endFp) and window cache, and the windows
-   // that are ever open by that end (byEnd).
-   struct End {
-      double on, off, clock, rate;
-   };
-   bool haveEnd = false;
-   uint64_t endFp = 0;
-   std::vector<End> end;
-   std::vector<uint32_t> byEnd;
-   // The query's answer for this block (made in the parallel prep, taken in block order), and its counts (schedules
-   // built, dye clocks read, activation walks), summed into the stats by the serial pass.
-   std::vector<WorldEvent> out;
-   std::vector<MapWindow> contOut;
-   long nSchedules = 0, nDyes = 0, nWalks = 0;
-};
-
-namespace {
-struct MapQuery {
-   double x0, y0, x1, y1, zMin, zMax, t0, t1;
-   bool In(double x, double y, double z) const { return z >= zMin && z < zMax && x >= x0 && x < x1 && y >= y0 && y < y1; }
-};
-} // namespace
-
-bool World::SetClockMap(ClockMap m, std::string* err)
-{
-   if (m.s.size() != (size_t)STRUCTURE_COUNT) {
-      if (err) *err = "the clock map needs one clock per structure";
-      return false;
-   }
-   if (const char* e = m.Finish()) {
-      if (err) *err = e;
-      return false;
-   }
-   map_ = std::make_shared<const ClockMap>(std::move(m));
-   mapVersion_++;
-   return true;
-}
-
-int World::MapMode(int s) const
-{
-   const StructClock& c = map_->s[(size_t)s];
-   const Label& label = labels_[(size_t)s];
-   if (label.mode == LabelMode::DnaPaint) return CLOCK_GLOBAL;
-   if (c.mode == CLOCK_ACTIVATION && label.mode != LabelMode::PALM) return CLOCK_GLOBAL;
-   return c.mode;
-}
-
-World::ClockView World::MapView(int s) const
-{
-   const StructClock& c = map_->s[(size_t)s];
-   const bool doseEpochs = MapMode(s) == CLOCK_DOSE && c.hist.Size() > 1;
-   // A clock read on T where the map gives a dose or activation clock (MapMode): its kinetics as a history in T.
-   if (MapMode(s) == CLOCK_GLOBAL && c.mode != CLOCK_GLOBAL) return { &c.hist, c.fpHistT, nullptr };
-   return { &c.hist, c.fpSchedule, doseEpochs ? &c : nullptr };
-}
-
-void World::BlockBox(DyeBlock& b) const
+void World::BlockBox(DyeBlock& b)
 {
    if (b.box) return;
    double x0 = INFINITY, x1 = -INFINITY, y0 = INFINITY, y1 = -INFINITY;
@@ -1895,553 +1435,12 @@ void World::MemoryOut(double* out, int n) const
       v[0] += 1;
       v[1] += (double)b.dyes.size();
       v[2] += (double)b.dyes.Bytes();
-      v[3] += bytes(b.events);
-      v[4] += bytes(b.pEvents);
-      for (const DyeBlock::Slot& s : b.parked) {
-         v[3] += bytes(s.events) + sizeof(DyeBlock::Slot);
-         v[4] += bytes(s.pEvents);
-      }
-      if (b.map) {
-         const DyeBlock::MapState& m = *b.map;
-         v[5] += sizeof(DyeBlock::MapState) + bytes(m.mark) + bytes(m.clock) + bytes(m.rate) + bytes(m.E) + bytes(m.H) +
-                 bytes(m.from) + bytes(m.stepHi) + bytes(m.remHi) + bytes(m.tAct) + bytes(m.endAt) + bytes(m.isLive) +
-                 bytes(m.heap) + bytes(m.live) + bytes(m.arena) + bytes(m.cont) + bytes(m.end) + bytes(m.byEnd) +
-                 bytes(m.out) + bytes(m.contOut);
-      }
+      if (b.side) b.side->AddMemory(v);
       // (the list node's two pointers, the index's node and bucket: ~4 pointers + the key again)
       v[6] += sizeof(std::pair<BlockKey, DyeBlock>) + sizeof(BlockKey) + 6 * sizeof(void*);
    }
    for (const WalkMemo& m : walkMemo_) v[6] += bytes(m.blocks);
    for (int i = 0; i < n && i < 7; i++) out[i] = v[i];
-}
-
-World::DyeBlock::MapState& World::MapStateOf(DyeBlock& b) const
-{
-   if (!b.map) b.map = std::make_shared<DyeBlock::MapState>();
-   DyeBlock::MapState& ms = *b.map;
-   const StructClock& c = map_->s[(size_t)b.structure];
-   if (ms.fpNow != c.fpNow || !ms.bounded) {
-      ms.fpNow = c.fpNow;
-      if (++ms.gen == 0) {
-         std::fill(ms.mark.begin(), ms.mark.end(), 0u);
-         ms.gen = 1;
-      }
-      BlockBox(b);
-      map_->Bounds(c.total, b.bx0, b.bx1, b.by0, b.by1, b.zLo, b.zHi, c.totalC, ms.cLo, ms.cHi);
-      map_->Bounds(c.rate, b.bx0, b.bx1, b.by0, b.by1, b.zLo, b.zHi, c.rateC, ms.rLo, ms.rHi);
-      ms.bounded = true;
-   }
-   return ms;
-}
-
-void World::DoseOf(DyeBlock& b, uint32_t i, double& clock, double& rate) const
-{
-   DyeBlock::MapState& ms = *b.map;
-   if (ms.mark.size() != b.dyes.size()) {   // made on the first dose read
-      ms.mark.assign(b.dyes.size(), 0u);
-      ms.clock.assign(b.dyes.size(), 0.0);
-      ms.rate.assign(b.dyes.size(), 0.0);
-   }
-   if (ms.mark[i] != ms.gen) {
-      const StructClock& c = map_->s[(size_t)b.structure];
-      const PackedDye& d = b.dyes[i];
-      ms.clock[i] = map_->Eval(c.total, d.x, d.y, d.z, c.totalC);
-      ms.rate[i] = map_->Eval(c.rate, d.x, d.y, d.z, c.rateC);
-      ms.mark[i] = ms.gen;
-      ms.nDyes++;
-   }
-   clock = ms.clock[i];
-   rate = ms.rate[i];
-}
-
-namespace {
-using HeapItem = std::pair<double, uint32_t>;
-// A min-heap on (time, dye).
-bool HeapAfter(const HeapItem& a, const HeapItem& e) { return a > e; }
-} // namespace
-
-void World::ActPrep(DyeBlock& b) const
-{
-   DyeBlock::MapState& ms = MapStateOf(b);
-   const StructClock& c = map_->s[(size_t)b.structure];
-   const size_t n = b.dyes.size();
-   const double nan = std::numeric_limits<double>::quiet_NaN();
-   if (!ms.haveE || ms.E.size() != n) {
-      ms.E.resize(n);
-      for (size_t i = 0; i < n; i++) ms.E[i] = ActivationDraw(b.h1, b.dyes[i].K(), b.dyes[i].N());
-      ms.haveE = true;
-      ms.from.clear();
-   }
-   if (ms.from.size() != n || ms.chainLen > c.steps.size() ||
-       (ms.chainLen > 0 && c.stepFp[ms.chainLen - 1] != ms.chain)) {
-      // Steps other than those walked: every walk from the start.
-      ms.from.assign(n, 0u);
-      ms.H.assign(n, 0.0);
-      ms.tAct.assign(n, nan);
-      ms.endAt.assign(n, nan);
-      ms.isLive.assign(n, 0);
-      ms.live.clear();
-      ms.arena.clear();
-      ms.chainLen = 0;
-      ms.chain = 0;
-      ms.haveAct = false;
-   }
-   const uint64_t sfp = c.steps.empty() ? 0 : c.stepFp.back();
-   if (ms.stepFp != sfp || ms.stepHi.size() != c.steps.size() || ms.remHi.size() != c.steps.size() + 1) {
-      // The bounds of the steps both lists share (the same prefix), then the new ones.
-      size_t keep = ms.stepHi.size();
-      if (!(keep <= c.steps.size() && (keep == 0 || c.stepFp[keep - 1] == ms.stepFp))) keep = 0;
-      BlockBox(b);
-      ms.stepHi.resize(keep);
-      for (size_t k = keep; k < c.steps.size(); k++) {
-         double lo, hi;
-         map_->Bounds(c.steps[k].field, b.bx0, b.bx1, b.by0, b.by1, b.zLo, b.zHi, c.steps[k].c, lo, hi);
-         ms.stepHi.push_back(std::max(0.0, hi));
-      }
-      ms.remHi.assign(c.steps.size() + 1, 0.0);
-      for (size_t k = c.steps.size(); k-- > 0;) ms.remHi[k] = ms.remHi[k + 1] + ms.stepHi[k];
-      ms.stepFp = sfp;
-   }
-   if (ms.haveAct && ms.actFp == c.fpNow) return;
-   // A new present: the activations after the steps are new (the live dyes activated in them stay).
-   for (size_t i = 0; i < n; i++) {
-      if (ms.from[i] == DyeBlock::MapState::CROSSED) {
-         ms.tAct[i] = ms.H[i];
-      } else {
-         ms.tAct[i] = nan;
-         ms.endAt[i] = nan;
-      }
-   }
-   size_t k = 0;
-   for (const DyeBlock::MapState::Live& L : ms.live) {
-      if (ms.from[L.dye] == DyeBlock::MapState::CROSSED) ms.live[k++] = L;
-      else ms.isLive[L.dye] = 0;
-   }
-   ms.live.resize(k);
-   ActHeap(b, ms.liveT0);
-   ms.haveAct = true;
-   ms.actFp = c.fpNow;
-}
-
-void World::ActHeap(DyeBlock& b, double tNow) const
-{
-   DyeBlock::MapState& ms = *b.map;
-   const StructClock& c = map_->s[(size_t)b.structure];
-   ms.heap.clear();
-   for (uint32_t i = 0; i < (uint32_t)b.dyes.size(); i++) {
-      if (ms.isLive[i] || ms.endAt[i] <= tNow) continue;   // live, or every blink ended by now
-      double key = ms.tAct[i];
-      if (std::isnan(key)) {
-         // A lower bound: the hazard still missing after every remaining step's most, at the block's highest rate.
-         const size_t f = ms.from[i];
-         const double g = ms.E[i] - ms.H[i] - ms.remHi[f];
-         if (g <= 0) key = f < c.steps.size() ? c.steps[f].t0 : c.tOpen;
-         else key = ms.rHi > 0 ? c.tOpen + g / ms.rHi : INFINITY;
-      }
-      if (key < INFINITY) ms.heap.push_back({ key, i });
-   }
-   std::make_heap(ms.heap.begin(), ms.heap.end(), HeapAfter);
-}
-
-double World::ExactAct(DyeBlock& b, uint32_t i) const
-{
-   DyeBlock::MapState& ms = *b.map;
-   if (!std::isnan(ms.tAct[i])) return ms.tAct[i];
-   const StructClock& c = map_->s[(size_t)b.structure];
-   const PackedDye& d = b.dyes[i];
-   size_t f = ms.from[i];
-   double H = ms.H[i];
-   if (f < c.steps.size()) {
-      const double t = ActivationInSteps(*map_, c, d.x, d.y, d.z, ms.E[i], f, H);
-      ms.nWalks++;
-      const size_t used = std::isnan(t) ? f : f + 1;
-      if (used > ms.chainLen) {
-         ms.chainLen = used;
-         ms.chain = c.stepFp[used - 1];
-      }
-      if (!std::isnan(t)) {
-         ms.from[i] = DyeBlock::MapState::CROSSED;
-         ms.H[i] = t;
-         return ms.tAct[i] = t;
-      }
-      ms.from[i] = (uint32_t)f;
-      ms.H[i] = H;
-   }
-   // After the steps: the open record's rate.
-   const double S = map_->Eval(c.rate, d.x, d.y, d.z, c.rateC);
-   ms.nDyes++;
-   return ms.tAct[i] = S > 0 ? c.tOpen + (ms.E[i] - H) / S : INFINITY;
-}
-
-bool World::MapNeeds(const DyeBlock& b, double, double) const
-{
-   return !b.dyes.empty();
-}
-
-bool World::MapPrep(DyeBlock& b, double t0, double t1, bool shortFirst) const
-{
-   if (b.dyes.empty()) return false;
-   const int s = b.structure;
-   const int mode = MapMode(s);
-   const StructClock& c = map_->s[(size_t)s];
-   bool built = false;
-   if (mode == CLOCK_GLOBAL) {
-      const ClockView v = MapView(s);
-      built = Schedule(b, t0, t1, v);
-      const PersistRange pr = PersistFor(s, t0, t1, v);
-      if (pr.persist && b.persistent && PersistentCover(b, pr.b0, pr.b1, t1, shortFirst, v)) built = true;
-      return built;
-   }
-   DyeBlock::MapState& ms = MapStateOf(b);
-   if (mode == CLOCK_DOSE) {
-      if (!(ms.rHi > 0)) return false;   // frozen everywhere: nothing to show
-      const double d0 = t0 - c.tOpen, d1 = t1 - c.tOpen;
-      const double lo = ms.cLo + (d0 >= 0 ? ms.rLo * d0 : ms.rHi * d0);
-      const double hi = ms.cHi + (d1 >= 0 ? ms.rHi * d1 : ms.rLo * d1);
-      // From a whole second of dose below (the bounds' rounding margin moves with them: a pose change that leaves a
-      // block's least dose alone must not rebuild its schedule).
-      return Schedule(b, std::max(0.0, std::floor(lo) - 1.0), hi, MapView(s));
-   }
-   // ACTIVATION: every dye's activation for the present (no schedule: the blinks are made per live dye).
-   ActPrep(b);
-   return false;
-}
-
-void World::EventsInMap(double x0, double y0, double x1, double y1, double zMin, double zMax, double t0, double t1,
-                        std::vector<WorldEvent>& out)
-{
-   if (!map_) {
-      EventsInWindow(x0, y0, x1, y1, zMin, zMax, t0, t1, out);
-      return;
-   }
-   PoolScope scope(pool_);
-   const MapQuery q = { x0, y0, x1, y1, zMin, zMax, t0, t1 };
-   auto visible = [&](const DyeBlock& b) { return !b.dyes.empty() && !(b.zHi < zMin || b.zLo >= zMax); };
-   // Each block's answer is made in the parallel prep (it reads and builds only its own caches), then taken in order.
-   auto emit = [&](DyeBlock& b) {
-      const bool built = MapPrep(b, t0, t1, true);
-      MapStateOf(b).nSchedules += built;
-      std::vector<WorldEvent> res;
-      const int s = b.structure;
-      const int mode = MapMode(s);
-      const StructClock& c = map_->s[(size_t)s];
-      if (mode == CLOCK_GLOBAL) {
-         // As EventsInWindow, on T.
-         const ClockView v = MapView(s);
-         auto it = std::lower_bound(b.events.begin(), b.events.end(), t0 - b.maxOn,
-                                    [](const WorldEvent& e, double t) { return e.tOn < t; });
-         for (; it != b.events.end() && it->tOn < t1; ++it)
-            if (it->tOff > t0 && q.In(it->x, it->y, it->z)) res.push_back(*it);
-         const PersistRange pr = PersistFor(s, t0, t1, v);
-         if (b.persistent && pr.persist) {
-            std::vector<const PersistentEvent*> hit;
-            auto p = std::lower_bound(b.pEvents.begin(), b.pEvents.end(), pr.b0 * PERSIST_BIN_SEC,
-                                      [](const PersistentEvent& e, double t) { return e.tOn < t; });
-            for (; p != b.pEvents.end() && p->tOn < t1; ++p) {
-               if (p->bin < (uint32_t)pr.b0 || !(p->tOff > t0)) continue;
-               const PackedDye& d = b.dyes[p->dye];
-               if (q.In(d.x, d.y, d.z)) hit.push_back(&*p);
-            }
-            std::sort(hit.begin(), hit.end(), [](const PersistentEvent* a, const PersistentEvent* e) {
-               return a->dye != e->dye ? a->dye < e->dye : a->bin != e->bin ? a->bin < e->bin : a->j < e->j;
-            });
-            for (const PersistentEvent* e : hit) {
-               const PackedDye& d = b.dyes[e->dye];
-               res.push_back({ d.x, d.y, d.z, e->tOn, e->tOff, e->brightness, 0.0, d.id, (uint8_t)s, STATE_BLINK });
-            }
-         }
-      } else {
-         DyeBlock::MapState& ms = MapStateOf(b);
-         struct Cand { double tOn, own; uint64_t key; WorldEvent e; };
-         std::vector<Cand> cand;
-         if (mode == CLOCK_DOSE && ms.rHi > 0) {
-            // The block's events on the dose clock that some dye's window can reach, each against its own window,
-            // mapped to T at its dye's rate now.
-            const double d0 = t0 - c.tOpen, d1 = t1 - c.tOpen;
-            const double lo = ms.cLo + (d0 >= 0 ? ms.rLo * d0 : ms.rHi * d0);
-            const double hi = ms.cHi + (d1 >= 0 ? ms.rHi * d1 : ms.rLo * d1);
-            auto it = std::lower_bound(b.events.begin(), b.events.end(), lo - b.maxOn,
-                                       [](const WorldEvent& e, double t) { return e.tOn < t; });
-            for (; it != b.events.end() && it->tOn < hi; ++it) {
-               const WorldEvent& e = *it;
-               if (!(e.tOff > lo) || !q.In(e.x, e.y, e.z)) continue;
-               double tau, R;
-               DoseOf(b, (uint32_t)(e.key >> 32), tau, R);
-               if (!(R > 0)) continue;
-               const double a0 = tau + R * d0, a1 = tau + R * d1;
-               if (!(e.tOn < a1 && e.tOff > a0)) continue;
-               WorldEvent o = e;
-               o.tOn = c.tOpen + (e.tOn - tau) / R;
-               o.tOff = c.tOpen + (e.tOff - tau) / R;
-               cand.push_back({ o.tOn, e.tOn, e.key, o });
-            }
-         } else if (mode == CLOCK_ACTIVATION) {
-            // The live dyes: those activated before t1 whose blinks have not all ended by t0, taken from the heap.
-            using Live = DyeBlock::MapState::Live;
-            if (t0 < ms.liveT0) {   // time went back: anew from t0
-               for (const DyeBlock::MapState::Live& L : ms.live) ms.isLive[L.dye] = 0;
-               ms.live.clear();
-               ms.arena.clear();
-               ActHeap(b, t0);
-            }
-            ms.liveT0 = t0;
-            std::vector<Blink> bl;
-            const Label& label = labels_[(size_t)s];
-            while (!ms.heap.empty() && ms.heap.front().first < t1) {
-               std::pop_heap(ms.heap.begin(), ms.heap.end(), HeapAfter);
-               const uint32_t i = ms.heap.back().second;
-               ms.heap.pop_back();
-               const double tA = ExactAct(b, i);
-               if (!(tA < t1)) {   // later: back with its exact time
-                  if (tA < INFINITY) {
-                     ms.heap.push_back({ tA, i });
-                     std::push_heap(ms.heap.begin(), ms.heap.end(), HeapAfter);
-                  }
-                  continue;
-               }
-               if (ms.endAt[i] <= t0) continue;   // every blink ended before (NaN: not known yet)
-               const PackedDye& d = b.dyes[i];
-               bl.clear();
-               LabelScheduleActivated(b.h1, d.K(), d.N(), label, &c.hist, tA, &bl, nullptr);
-               ms.endAt[i] = bl.empty() ? tA : bl.back().tOff;
-               if (ms.endAt[i] <= t0) continue;
-               ms.isLive[i] = 1;
-               ms.live.push_back({ i, (uint32_t)ms.arena.size(), (uint32_t)bl.size(), 0u });
-               ms.arena.insert(ms.arena.end(), bl.begin(), bl.end());
-            }
-            size_t kept = 0;
-            for (size_t k = 0; k < ms.live.size();) {
-               Live& L = ms.live[k];
-               const Blink* a = ms.arena.data() + L.begin;
-               while (L.next < L.count && !(a[L.next].tOff > t0)) L.next++;
-               if (L.next == L.count) {   // all ended: never again (time goes on)
-                  ms.isLive[L.dye] = 0;
-                  ms.live[k] = ms.live.back();
-                  ms.live.pop_back();
-                  continue;
-               }
-               kept += L.count;
-               const PackedDye& d = b.dyes[L.dye];
-               if (q.In(d.x, d.y, d.z))
-                  for (uint32_t j = L.next; j < L.count && a[j].tOn < t1; j++) {
-                     WorldEvent e = { d.x, d.y, d.z, a[j].tOn, a[j].tOff, a[j].brightness, 0.0, d.id, (uint8_t)s,
-                                      STATE_BLINK };
-                     e.key = (uint64_t)L.dye << 32 | j;
-                     cand.push_back({ e.tOn, e.tOn, e.key, e });
-                  }
-               k++;
-            }
-            if (ms.arena.size() > 4096 && ms.arena.size() > 4 * kept) {   // drop the dead dyes' blinks
-               std::vector<Blink> a;
-               a.reserve(kept);
-               for (Live& L : ms.live) {
-                  const uint32_t at = (uint32_t)a.size();
-                  a.insert(a.end(), ms.arena.begin() + L.begin, ms.arena.begin() + L.begin + L.count);
-                  L.begin = at;
-               }
-               ms.arena.swap(a);
-            }
-         }
-         std::sort(cand.begin(), cand.end(), [](const Cand& a, const Cand& e) {
-            return a.tOn != e.tOn ? a.tOn < e.tOn : a.own != e.own ? a.own < e.own : a.key < e.key;
-         });
-         res.reserve(cand.size());
-         for (const Cand& k : cand) res.push_back(k.e);
-      }
-      MapStateOf(b).out.swap(res);
-   };
-   ForEachDyeBlock(
-      x0, y0, x1, y1, zMin, zMax, emit, [&](const DyeBlock& b) { return visible(b); },
-      [&](DyeBlock& b) {
-         if (!visible(b) || !b.map) return;
-         DyeBlock::MapState& ms = *b.map;
-         out.insert(out.end(), ms.out.begin(), ms.out.end());
-         ms.out.clear();
-         stats_.schedulesBuilt += ms.nSchedules;
-         stats_.mapDyes += ms.nDyes;
-         stats_.mapWalks += ms.nWalks;
-         ms.nSchedules = ms.nDyes = ms.nWalks = 0;
-      });
-}
-
-void World::ContinuousInMap(double x0, double y0, double x1, double y1, double zMin, double zMax, double tMin,
-                            std::vector<MapWindow>& out, uint32_t structMask)
-{
-   if (!map_) {
-      std::vector<WorldEvent> ev;
-      ContinuousInWindow(x0, y0, x1, y1, zMin, zMax, tMin, ev);
-      for (const WorldEvent& e : ev) out.push_back({ e, 0.0, 1.0 });
-      return;
-   }
-   PoolScope scope(pool_);
-   auto visible = [&](const DyeBlock& b) {
-      return !b.dyes.empty() && ((structMask >> b.structure) & 1u) && !(b.zHi < zMin || b.zLo >= zMax) &&
-             labels_[(size_t)b.structure].mode != LabelMode::DnaPaint;
-   };
-   auto in = [&](const PackedDye& d) { return d.z >= zMin && d.z < zMax && d.x >= x0 && d.x < x1 && d.y >= y0 && d.y < y1; };
-   auto emit = [&](DyeBlock& b) {
-      const int s = b.structure;
-      const Label& label = labels_[(size_t)s];
-      const int mode = MapMode(s);
-      const StructClock& c = map_->s[(size_t)s];
-      DyeBlock::MapState& ms = MapStateOf(b);
-      std::vector<MapWindow>& res = ms.contOut;
-      res.clear();
-      std::vector<ContWindow> cont;
-      // A budgeted window (a WideField dye's, a PALM pre state's) ends at its bleach when that is earlier.
-      const bool bleach = HasBleach(c);
-      auto bleached = [&](const PackedDye& d, uint8_t state, double aux, double off) {
-         return bleach && (state == STATE_ALWAYS_ON || state == STATE_PRE)
-                   ? std::min(off, BleachEnd(*map_, c, d.x, d.y, d.z, aux)) : off;
-      };
-      if (mode == CLOCK_ACTIVATION) {
-         // The pre windows end at each dye's activation (made per query from the walk's memo).
-         ActPrep(b);
-         for (uint32_t i = 0; i < (uint32_t)b.dyes.size(); i++) {
-            const PackedDye& d = b.dyes[i];
-            if (!in(d)) continue;
-            cont.clear();
-            const double tA = ExactAct(b, i);
-            LabelScheduleActivated(b.h1, d.K(), d.N(), label, &c.hist, tA, nullptr, &cont);
-            for (const ContWindow& w : cont) {
-               const double off = bleached(d, w.state, w.aux, w.tOff);
-               if (off > tMin)
-                  res.push_back({ { d.x, d.y, d.z, w.tOn, off, 1.0, w.aux, d.id, (uint8_t)s, w.state }, tA, 1.0 });
-            }
-         }
-         return;
-      }
-      // Dose and global clocks: the windows on the dye's own clock, cached per schedule fingerprint.
-      const ClockView v = MapView(s);
-      if (!ms.haveCont || ms.contFp != v.fp) {
-         ms.cont.clear();
-         KineticsHistory own;
-         uint32_t order = 0;
-         for (uint32_t i = 0; i < (uint32_t)b.dyes.size(); i++) {
-            const PackedDye& d = b.dyes[i];
-            const KineticsHistory* h = v.hist;
-            if (v.dose) {
-               DoseHistory(*map_, *v.dose, d.x, d.y, d.z, own);
-               h = &own;
-            }
-            cont.clear();
-            LabelSchedule(b.h1, d.K(), d.N(), label, nullptr, &cont, INFINITY, h);
-            for (const ContWindow& w : cont) ms.cont.push_back({ w.tOn, w.tOff, w.aux, i, order++, w.state });
-         }
-         std::stable_sort(ms.cont.begin(), ms.cont.end(),
-                          [](const DyeBlock::MapState::Cont& a, const DyeBlock::MapState::Cont& e) { return a.off < e.off; });
-         ms.haveCont = true;
-         ms.contFp = v.fp;
-         ms.haveEnd = false;
-      }
-      // A window in T: its own times mapped at its dye's dose (DOSE; frozen: a window holding its dose lasts, the
-      // others never are: false), a budgeted one's end at its bleach.
-      using Cont = DyeBlock::MapState::Cont;
-      auto inT = [&](const Cont& w, double& on, double& off, double& clock, double& rate) {
-         on = w.on;
-         off = w.off;
-         clock = c.tOpen;
-         rate = 1.0;
-         if (mode == CLOCK_DOSE) {
-            DoseOf(b, w.dye, clock, rate);
-            if (rate > 0) {
-               on = c.tOpen + (w.on - clock) / rate;
-               off = c.tOpen + (w.off - clock) / rate;
-            } else {
-               if (w.on > clock || !(w.off > clock)) return false;
-               on = -INFINITY;
-               off = INFINITY;
-            }
-         }
-         off = bleached(b.dyes[w.dye], w.state, w.aux, off);
-         return true;
-      };
-      std::vector<uint32_t> hit;   // the windows open after tMin (their places in cont)
-      if (bleach) {
-         // Every window's answer in T once per present, the windows by its end: a query takes those still open (a
-         // bleached sample costs its live dyes, not all of them, frame after frame).
-         if (!ms.haveEnd || ms.endFp != c.fpNow) {
-            ms.end.resize(ms.cont.size());
-            ms.byEnd.clear();
-            for (uint32_t k = 0; k < (uint32_t)ms.cont.size(); k++) {
-               DyeBlock::MapState::End& e = ms.end[k];
-               if (!inT(ms.cont[k], e.on, e.off, e.clock, e.rate)) e.off = -INFINITY;
-               if (e.off > -INFINITY) ms.byEnd.push_back(k);
-            }
-            std::sort(ms.byEnd.begin(), ms.byEnd.end(), [&](uint32_t a, uint32_t e) {
-               return ms.end[a].off != ms.end[e].off ? ms.end[a].off < ms.end[e].off : a < e;
-            });
-            ms.haveEnd = true;
-            ms.endFp = c.fpNow;
-         }
-         auto it = std::upper_bound(ms.byEnd.begin(), ms.byEnd.end(), tMin,
-                                    [&](double t, uint32_t k) { return t < ms.end[k].off; });
-         for (; it != ms.byEnd.end(); ++it)
-            if (in(b.dyes[ms.cont[*it].dye])) hit.push_back(*it);
-      } else {
-         // Only windows ending after the block's least clock at tMin can still be open.
-         double lo = tMin;
-         if (mode == CLOCK_DOSE) {
-            const double d0 = tMin - c.tOpen;
-            lo = ms.cLo + (d0 >= 0 ? ms.rLo * d0 : ms.rHi * d0);
-         }
-         auto it = std::upper_bound(ms.cont.begin(), ms.cont.end(), lo, [](double t, const Cont& w) { return t < w.off; });
-         for (; it != ms.cont.end(); ++it) {
-            if (!in(b.dyes[it->dye])) continue;
-            double on, off, clock, rate;
-            if (inT(*it, on, off, clock, rate) && off > tMin) hit.push_back((uint32_t)(it - ms.cont.begin()));
-         }
-      }
-      // In dye order (each window's place in it), the rows made last (inT again: the same numbers).
-      std::sort(hit.begin(), hit.end(), [&](uint32_t a, uint32_t e) { return ms.cont[a].order < ms.cont[e].order; });
-      res.reserve(hit.size());
-      for (uint32_t k : hit) {
-         const Cont& w = ms.cont[k];
-         const PackedDye& d = b.dyes[w.dye];
-         double on, off, clock, rate;
-         if (bleach) {
-            const DyeBlock::MapState::End& e = ms.end[k];
-            on = e.on;
-            off = e.off;
-            clock = e.clock;
-            rate = e.rate;
-         } else {
-            inT(w, on, off, clock, rate);
-         }
-         res.push_back({ { d.x, d.y, d.z, on, off, 1.0, w.aux, d.id, (uint8_t)s, w.state }, clock, rate });
-      }
-   };
-   ForEachDyeBlock(
-      x0, y0, x1, y1, zMin, zMax, emit, [&](const DyeBlock& b) { return visible(b); },
-      [&](DyeBlock& b) {
-         if (!visible(b) || !b.map) return;
-         DyeBlock::MapState& ms = *b.map;
-         out.insert(out.end(), ms.contOut.begin(), ms.contOut.end());
-         std::vector<MapWindow>().swap(ms.contOut);
-         stats_.mapDyes += ms.nDyes;
-         stats_.mapWalks += ms.nWalks;
-         ms.nDyes = ms.nWalks = 0;
-      });
-}
-
-bool World::PrefetchMap(double x0, double y0, double x1, double y1, double zMin, double zMax, double t0, double t1,
-                        double budgetMs)
-{
-   if (!map_) return Prefetch(x0, y0, x1, y1, zMin, zMax, t0, t1, budgetMs);
-   PoolScope scope(pool_);
-   const auto deadline = std::chrono::steady_clock::now() +
-                         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                            std::chrono::duration<double, std::milli>(std::max(0.0, budgetMs)));
-   deadline_ = &deadline;
-   stopped_ = false;
-   ForEachDyeBlock(
-      x0, y0, x1, y1, zMin, zMax, [&](DyeBlock& b) { MapPrep(b, t0, t1, false); },
-      [&](const DyeBlock& b) { return MapNeeds(b, t0, t1); }, [](DyeBlock&) {});
-   deadline_ = nullptr;
-   const bool complete = !stopped_;
-   stopped_ = false;
-   stats_.prefetches++;
-   return complete;
 }
 
 } // namespace isc

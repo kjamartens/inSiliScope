@@ -7,7 +7,8 @@
 //   isc_parity <cases.txt> <out.txt>
 #include "structure/cell_outline.h"
 #include "structure/cell_cytoplasm.h"
-#include "structure/dyes.h"
+#include "photophysics/schedules.h"
+#include "structure/dye_sites.h"
 #include "base/jsmath.h"
 #include "structure/cell_microtubules.h"
 #include "structure/cell_pores.h"

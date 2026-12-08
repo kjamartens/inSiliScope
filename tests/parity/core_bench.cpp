@@ -9,12 +9,14 @@
 // The WASM module's phase timing from JavaScript is tools/bench_core.mjs.
 #include "structure/cell_outline.h"
 #include "structure/cell_cytoplasm.h"
-#include "structure/dyes.h"
+#include "photophysics/schedules.h"
+#include "structure/dye_sites.h"
 #include "structure/cell_microtubules.h"
 #include "structure/cell_packing.h"
 #include "base/WorldPool.h"
 #include "structure/params.h"
 #include "structure/world.h"
+#include "kinetic_world.h"
 
 #include <algorithm>
 #include <chrono>
@@ -72,7 +74,7 @@ int main(int argc, char** argv)
    }
 
    // --- Per-cell assets of the first cells near the origin.
-   World w(seed, p);
+   KineticWorld w(seed, p);
    {
       Label l0;   // the old default dye set: 10 % of the sites
       l0.mode = LabelMode::PALM;

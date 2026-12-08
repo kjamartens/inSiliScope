@@ -16,7 +16,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "structure/dyes.h"
+#include "photophysics/schedules.h"
 
 #include <cstdint>
 #include <vector>

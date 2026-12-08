@@ -6,6 +6,7 @@
 #include "structure/cell_packing.h"
 #include "structure/params.h"
 #include "base/rng.h"
+#include "photophysics/kinetics.h"
 #include "structure/world.h"
 
 #include <algorithm>
@@ -34,7 +35,14 @@ static_assert(ISC_MODE_DNA_PAINT == (int)isc::LabelMode::DnaPaint && ISC_MODE_WI
                  ISC_ORIENT_RANDOM == (int)isc::OrientationMode::Random, "modes");
 
 struct IscParams { isc::Params p; };
-struct IscWorld { isc::World w; std::vector<isc::WorldDye> scratch; std::vector<isc::WorldEvent> events; };
+// The world (structure) and its dyes' kinetics (photophysics); k works on w (the handle never moves).
+struct IscWorld {
+   isc::World w;
+   isc::Kinetics k;
+   std::vector<isc::WorldDye> scratch;
+   std::vector<isc::WorldEvent> events;
+   IscWorld(uint32_t seed, const isc::Params& p) : w(seed, p), k(&w) {}
+};
 
 // (a host's memory report, outside the ABI: World::MemoryOut)
 namespace isc {
@@ -112,7 +120,7 @@ bool ReadClockMap(const double* v, size_t n, isc::ClockMap& m)
          c.hist.tStart.push_back(r.D());
          double k[ISC_KIN_COUNT];
          for (double& x : k) x = r.D();
-         isc::Kinetics q;
+         isc::KineticRates q;
          q.activationRatePerSec = k[ISC_KIN_ACTIVATION_RATE];
          q.onSec = k[ISC_KIN_ON_SEC];
          q.offSec = k[ISC_KIN_OFF_SEC];
@@ -197,7 +205,7 @@ IscWorld* isc_world_new(uint32_t seed, const IscParams* p)
 {
    if (!p) return nullptr;
    try {
-      return new IscWorld{ isc::World(seed, p->p), {}, {} };
+      return new IscWorld(seed, p->p);
    } catch (...) {
       return nullptr;
    }
@@ -350,7 +358,7 @@ int32_t isc_world_prefetch(IscWorld* w, double x0, double y0, double x1, double 
 {
    if (!w || BadRect(x0, y0, x1, y1) || !(t1 >= t0) || !(budgetMs >= 0)) return -1;
    try {
-      return w->w.Prefetch(x0, y0, x1, y1, zMin, zMax, t0, t1, budgetMs) ? 1 : 0;
+      return w->k.Prefetch(x0, y0, x1, y1, zMin, zMax, t0, t1, budgetMs) ? 1 : 0;
    } catch (...) {
       return -1;
    }
@@ -360,13 +368,13 @@ int32_t isc_world_set_kinetics_history(IscWorld* w, const double* rows, int32_t 
 {
    if (!w || nSeg < 0 || nSeg > 1000000 || (nSeg > 0 && !rows)) return -1;
    std::vector<double> tStart((size_t)nSeg);
-   std::vector<isc::Kinetics> kin((size_t)nSeg * ISC_STRUCT_COUNT);
+   std::vector<isc::KineticRates> kin((size_t)nSeg * ISC_STRUCT_COUNT);
    for (int32_t i = 0; i < nSeg; i++) {
       const double* r = rows + (size_t)i * ISC_KIN_ROW;
       tStart[(size_t)i] = r[0];
       for (int s = 0; s < ISC_STRUCT_COUNT; s++) {
          const double* k = r + 1 + s * ISC_KIN_COUNT;
-         isc::Kinetics& q = kin[(size_t)i * ISC_STRUCT_COUNT + (size_t)s];
+         isc::KineticRates& q = kin[(size_t)i * ISC_STRUCT_COUNT + (size_t)s];
          q.activationRatePerSec = k[ISC_KIN_ACTIVATION_RATE];
          q.onSec = k[ISC_KIN_ON_SEC];
          q.offSec = k[ISC_KIN_OFF_SEC];
@@ -376,7 +384,7 @@ int32_t isc_world_set_kinetics_history(IscWorld* w, const double* rows, int32_t 
       }
    }
    try {
-      return w->w.SetKineticsHistory(tStart, kin) ? 0 : -1;
+      return w->k.SetKineticsHistory(tStart, kin) ? 0 : -1;
    } catch (...) {
       return -1;
    }
@@ -448,7 +456,7 @@ int32_t isc_world_set_label(IscWorld* w, int32_t structure, const double* v, int
    if (isc::LabelNotImplemented(l)) return -2;
    if (isc::ValidateLabel(l)) return -1;
    try {
-      return w->w.SetLabel(structure, l) ? 0 : -1;
+      return w->k.SetLabel(structure, l) ? 0 : -1;
    } catch (...) {
       return -1;
    }
@@ -485,7 +493,7 @@ int32_t isc_events_in_window(IscWorld* w, double x0, double y0, double x1, doubl
    try {
       std::vector<isc::WorldEvent>& e = w->events;
       e.clear();
-      w->w.EventsInWindow(x0, y0, x1, y1, zMin, zMax, t0, t1, e);
+      w->k.EventsInWindow(x0, y0, x1, y1, zMin, zMax, t0, t1, e);
       return EventRowsOut(w, out, cap);
    } catch (...) {
       return -1;
@@ -499,7 +507,7 @@ int32_t isc_continuous_in_window(IscWorld* w, double x0, double y0, double x1, d
    try {
       std::vector<isc::WorldEvent>& e = w->events;
       e.clear();
-      w->w.ContinuousInWindow(x0, y0, x1, y1, zMin, zMax, tMin, e);
+      w->k.ContinuousInWindow(x0, y0, x1, y1, zMin, zMax, tMin, e);
       return EventRowsOut(w, out, cap);
    } catch (...) {
       return -1;
@@ -521,11 +529,11 @@ int32_t isc_world_set_clock_map(IscWorld* w, const double* v, int32_t n)
    if (!w || n < 0 || (n > 0 && !v)) return -1;
    try {
       if (n == 0) {
-         w->w.ClearClockMap();
+         w->k.ClearClockMap();
          return 0;
       }
       isc::ClockMap m;
-      return ReadClockMap(v, (size_t)n, m) && w->w.SetClockMap(m) ? 0 : -1;
+      return ReadClockMap(v, (size_t)n, m) && w->k.SetClockMap(m) ? 0 : -1;
    } catch (...) {
       return -1;
    }
@@ -538,7 +546,7 @@ int32_t isc_events_in_map(IscWorld* w, double x0, double y0, double x1, double y
    try {
       std::vector<isc::WorldEvent>& e = w->events;
       e.clear();
-      w->w.EventsInMap(x0, y0, x1, y1, zMin, zMax, t0, t1, e);
+      w->k.EventsInMap(x0, y0, x1, y1, zMin, zMax, t0, t1, e);
       return EventRowsOut(w, out, cap);
    } catch (...) {
       return -1;
@@ -551,7 +559,7 @@ int32_t isc_continuous_in_map_masked(IscWorld* w, double x0, double y0, double x
    if (!w || BadRect(x0, y0, x1, y1) || std::isnan(tMin) || (cap > 0 && !out)) return -1;
    try {
       std::vector<isc::MapWindow> m;
-      w->w.ContinuousInMap(x0, y0, x1, y1, zMin, zMax, tMin, m, (uint32_t)structMask);
+      w->k.ContinuousInMap(x0, y0, x1, y1, zMin, zMax, tMin, m, (uint32_t)structMask);
       if (m.size() > (size_t)INT32_MAX) return -1;
       for (size_t i = 0; i < m.size() && (int32_t)i < cap; i++) WriteWindowRow(m[i], out + i * ISC_MAP_WINDOW_STRIDE);
       return (int32_t)m.size();
@@ -566,7 +574,7 @@ int32_t isc_continuous_in_map(IscWorld* w, double x0, double y0, double x1, doub
    if (!w || BadRect(x0, y0, x1, y1) || std::isnan(tMin) || (cap > 0 && !out)) return -1;
    try {
       std::vector<isc::MapWindow> m;
-      w->w.ContinuousInMap(x0, y0, x1, y1, zMin, zMax, tMin, m);
+      w->k.ContinuousInMap(x0, y0, x1, y1, zMin, zMax, tMin, m);
       if (m.size() > (size_t)INT32_MAX) return -1;
       for (size_t i = 0; i < m.size() && (int32_t)i < cap; i++) WriteWindowRow(m[i], out + i * ISC_MAP_WINDOW_STRIDE);
       return (int32_t)m.size();
@@ -580,7 +588,7 @@ int32_t isc_world_prefetch_map(IscWorld* w, double x0, double y0, double x1, dou
 {
    if (!w || BadRect(x0, y0, x1, y1) || !(t1 >= t0) || !(budgetMs >= 0)) return -1;
    try {
-      return w->w.PrefetchMap(x0, y0, x1, y1, zMin, zMax, t0, t1, budgetMs) ? 1 : 0;
+      return w->k.PrefetchMap(x0, y0, x1, y1, zMin, zMax, t0, t1, budgetMs) ? 1 : 0;
    } catch (...) {
       return -1;
    }
@@ -854,7 +862,7 @@ int32_t isc_origami_sites(IscWorld* w, int32_t tx, int32_t ty, int32_t i, double
       isc::OrigamiMolecule m;
       if (!f || !f->Find(tx, ty, i, m)) return -1;
       const isc::OrigamiShape S = f->Shape(m);
-      const isc::Label& label = w->w.GetLabel(isc::STRUCTURE_ORIGAMI);
+      const isc::Labelling& label = w->w.GetLabelling(isc::STRUCTURE_ORIGAMI);
       std::vector<isc::OrigamiSite> all, lit;
       isc::OrigamiMoleculeSites(f->Design(), f->P(), m, S, 1, 1, all, true);
       isc::OrigamiMoleculeSites(f->Design(), f->P(), m, S, label.density, label.fluorescentFraction, lit);

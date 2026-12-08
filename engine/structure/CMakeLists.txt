@@ -10,8 +10,7 @@ isc_engine_library(structure
     cell_outline.cpp
     cell_packing.cpp
     cell_pores.cpp
-    clockmap.cpp
-    dyes.cpp
+    dye_sites.cpp
     origami.cpp
     params.cpp
     testtarget.cpp

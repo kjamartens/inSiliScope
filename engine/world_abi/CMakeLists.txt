@@ -3,7 +3,7 @@
 isc_engine_library(world_abi
   WORLD_SOURCES
     capi.cpp
-  DEPS base structure
+  DEPS base structure photophysics
 )
 get_property(ISC_WORLD_SRC GLOBAL PROPERTY ISC_WORLD_SRC)
 if(NOT EMSCRIPTEN)

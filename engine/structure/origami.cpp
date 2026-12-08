@@ -1,7 +1,7 @@
 // DNA-origami nanorulers (see origami.h). BSD-3-Clause.
 #include "structure/origami.h"
 
-#include "structure/dyes.h"
+#include "structure/dye_sites.h"
 #include "base/jsmath.h"
 #include "base/rng.h"
 

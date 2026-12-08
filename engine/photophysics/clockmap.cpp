@@ -1,7 +1,7 @@
 // The clock map: see clockmap.h.
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
-#include "structure/clockmap.h"
+#include "photophysics/clockmap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,14 +30,14 @@ struct Fnv {
 
 bool Finite(double v) { return std::isfinite(v); }
 
-bool KinOk(const Kinetics& q)
+bool KinOk(const KineticRates& q)
 {
    return Finite(q.activationRatePerSec) && q.activationRatePerSec >= 0 && Finite(q.onSec) && q.onSec > 0 &&
           Finite(q.offSec) && q.offSec >= 0 && Finite(q.bleachProb) && q.bleachProb > 0 && Finite(q.photonCV) &&
           q.photonCV >= 0 && Finite(q.initialOnSec) && q.initialOnSec >= 0;
 }
 
-void MixKin(Fnv& f, const Kinetics& q)
+void MixKin(Fnv& f, const KineticRates& q)
 {
    f.D(q.activationRatePerSec); f.D(q.onSec); f.D(q.offSec);
    f.D(q.bleachProb); f.D(q.photonCV); f.D(q.initialOnSec);
@@ -209,7 +209,7 @@ const char* ClockMap::Finish()
       if (c.mode == CLOCK_DOSE && h.Size() > 1) {
          fs.Bits(0x444f5345ull);   // "DOSE"
          if (c.bound.size() != h.Size() - 1) return "a dose clock needs one bound per epoch after the first";
-         for (const Kinetics& q : h.kin) MixKin(fs, q);
+         for (const KineticRates& q : h.kin) MixKin(fs, q);
          for (const ClockField& b : c.bound)
             if (const char* e = mixField(fs, b)) return e;
       } else {
