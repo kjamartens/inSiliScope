@@ -19,8 +19,9 @@
 
 #pragma once
 
+#include "BlinkEvent.h"
 #include "Drift.h"
-#include "GpuSimD3D11.h"
+#include "SplatRecords.h"
 #include "SMLMBackground.h"
 #include "SMLMNoise.h"
 #include "PsfGeneratorBridge.h"
@@ -75,30 +76,6 @@ struct SimulationParams
       c.bitDepth = bitDepth;
       return c;
    }
-};
-
-// A single blinking event: one emitter turning on at tStart (in frame units)
-// and off at tEnd (the cell field's blink schedule, SampleSource).
-struct BlinkEvent
-{
-   double xUm = 0.0;
-   double yUm = 0.0;
-   double zNm = 0.0; // the dye's height relative to the focus reference
-   double tStart = 0.0;
-   double tEnd = 0.0;
-   // Per-blink photon-rate factor (log-normal, mean 1, CV: the dye's photon-cv).
-   // Multiplies photonsPerBlink at render time.
-   double brightness = 1.0;
-   // The cell field's structure (ISC_STRUCT_*), state (ISC_STATE_*: a blink,
-   // or a continuous window) and aux draw (issue 16, SampleSource).
-   int structure = 0;
-   int state = 0;
-   double aux = 0.0;
-   // The dye's id (the core's per-dye hash; the ground truth's).
-   uint32_t id = 0;
-   // The excitation factor at the dye's (undrifted) site (Excitation.h; 1 = uniform): multiplies its photons after
-   // the brightness (CollectFrameEmitters; JS frameEmitters' o.excite).
-   double excite = 1.0;
 };
 
 // Optional per-frame inputs to RenderPhotonImage beyond the flat background

@@ -25,7 +25,7 @@
 #include <new>
 #include <string>
 
-namespace isc { void SetWorldThreads(int n); }   // (core/src/parallel.h: the core's thread count)
+#include "insiliscope/diagnostics.h"   // (SetWorldThreads: the core's thread count)
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>

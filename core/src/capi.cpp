@@ -1,5 +1,6 @@
 // The C ABI of the world model (insiliscope.h): each exported function checks its arguments and calls the C++ behind it, no exception crossing.
 #include "insiliscope/insiliscope.h"
+#include "insiliscope/diagnostics.h"
 
 #include "cytomesh.h"
 #include "packing.h"

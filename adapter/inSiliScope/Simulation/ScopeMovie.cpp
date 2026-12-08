@@ -66,8 +66,7 @@
 #include <thread>
 #endif
 
-namespace isc { void QueryTimesOut(double* out, int n); }
-namespace isc { void WorldMemoryOut(const IscWorld* w, double* out, int n); }   // (core/src/world.h MemoryOut)   // (core/src/world.h: a diagnostic, not the ABI)
+#include "insiliscope/diagnostics.h"   // (QueryTimesOut, WorldMemoryOut: diagnostics, not the ABI)
 
 namespace sim {
 

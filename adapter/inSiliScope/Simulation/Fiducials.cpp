@@ -2,7 +2,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
 #include "Fiducials.h"
-#include "GroundTruth.h"
+#include "KernelBoxPart.h"
 #include "MemoryReport.h"
 #include "DyeLibrary.h"
 #include "Parallel.h"

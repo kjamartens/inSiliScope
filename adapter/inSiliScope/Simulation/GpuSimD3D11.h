@@ -35,6 +35,7 @@
 
 #include "PsfGeneratorBridge.h"
 #include "SMLMNoise.h"
+#include "SplatRecords.h"
 
 #include <cstdint>
 #include <memory>
@@ -42,21 +43,6 @@
 #include <vector>
 
 namespace sim {
-
-// One emitter of one frame, as the GPU reads it: SplatSetup() output plus
-// its total photons for the frame (overlap, brightness and illumination
-// already folded in), its z plane and kernel. 64 bytes, matching the HLSL
-// struct.
-struct GpuSplatEmitter
-{
-   int32_t x0, y0, bx, by;
-   int32_t plane;   // the z plane | the kernel's index (SetKernels) << 16
-   int32_t nTaps;
-   float photons;
-   int32_t cutRadius2;   // the halo cut's largest dx^2 + dy^2 at this plane (PsfHaloSpans::radius2); no cut: INT32_MAX
-   float wx[4];
-   float wy[4];
-};
 
 class GpuSimulator
 {

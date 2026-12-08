@@ -9,7 +9,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Drift.h"
+#include "ImageShift.h"
 
 #include <algorithm>
 #include <cmath>

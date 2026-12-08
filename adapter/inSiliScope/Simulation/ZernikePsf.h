@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "PsfGeneratorBridge.h"
+#include "PsfTypes.h"
 #include "SMLMZernike.h"
 
 #include <string>

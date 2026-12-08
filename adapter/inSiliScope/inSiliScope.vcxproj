@@ -229,6 +229,7 @@
     <ClInclude Include="Simulation\SplatGpu.h" />
     <ClInclude Include="Simulation\WidefieldGpuHlsl.inc" />
     <ClInclude Include="..\..\core\include\insiliscope\insiliscope.h" />
+    <ClInclude Include="..\..\core\include\insiliscope\diagnostics.h" />
     <ClInclude Include="..\..\core\src\cells.h" />
     <ClInclude Include="..\..\core\src\cytomesh.h" />
     <ClInclude Include="..\..\core\src\dyes.h" />
@@ -242,6 +243,11 @@
     <ClInclude Include="..\..\core\src\rng.h" />
     <ClInclude Include="..\..\core\src\world.h" />
     <ClInclude Include="Simulation\SMLMSimulation.h" />
+    <ClInclude Include="Simulation\BlinkEvent.h" />
+    <ClInclude Include="Simulation\PsfTypes.h" />
+    <ClInclude Include="Simulation\ImageShift.h" />
+    <ClInclude Include="Simulation\KernelBoxPart.h" />
+    <ClInclude Include="Simulation\SplatRecords.h" />
     <ClInclude Include="Simulation\SMLMNoise.h" />
     <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
     <ClInclude Include="Simulation\SMLMZernike.h" />

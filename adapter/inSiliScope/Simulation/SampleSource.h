@@ -24,7 +24,7 @@
 
 #pragma once
 
-#include "SMLMSimulation.h"
+#include "BlinkEvent.h"
 
 #include <cstdint>
 #include <cstring>

@@ -8,6 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "WidefieldRender.h"
+#include "ImageShift.h"
 
 #include "SampleSource.h"
 #include "Drift.h"

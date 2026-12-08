@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "GpuSimD3D11.h"   // GpuSplatEmitter
+#include "SplatRecords.h"   // GpuSplatEmitter
 #include "PsfGeneratorBridge.h"
 #include "SMLMNoise.h"
 #include "WidefieldGpuHost.h"   // GpuBackend
