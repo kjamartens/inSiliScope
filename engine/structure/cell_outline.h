@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 // Hash purpose channels. Must match the JS `CH` table exactly.
 // NUC_LONG (30) is retired on purpose: nucleus long axis reuses SIZE's draw.
@@ -124,4 +124,4 @@ std::vector<Pt3> NucleusRingsLocal(const Cell& c, int slices, int pts);
 double CytoSlopeRunout(const Cell& c, const Params& p);
 double CytoDomeReach(const Cell& c, const Params& p);
 
-} // namespace isc
+} // namespace isc::structure

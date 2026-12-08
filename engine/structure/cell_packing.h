@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 struct CandidateMap {
    int32_t cx0 = 0, cy0 = 0, cx1 = -1, cy1 = -1;
@@ -35,4 +35,4 @@ int PackMap(CandidateMap& map, const Params& p);   // returns number removed
 
 constexpr int PRUNE_ROUNDS = 6;
 
-} // namespace isc
+} // namespace isc::structure

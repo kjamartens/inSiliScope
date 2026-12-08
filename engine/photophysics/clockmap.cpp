@@ -8,7 +8,9 @@
 #include <cstring>
 #include <limits>
 
-namespace isc {
+namespace isc::photophysics {
+
+using namespace structure;
 
 namespace {
 
@@ -278,4 +280,4 @@ double BleachEnd(const ClockMap& m, const StructClock& c, double x, double y, do
    return aux > B ? std::numeric_limits<double>::infinity() : -std::numeric_limits<double>::infinity();
 }
 
-} // namespace isc
+} // namespace isc::photophysics

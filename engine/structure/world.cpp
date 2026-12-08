@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace isc {
+namespace isc::structure {
 
 QueryTimes& LastQueryTimes()
 {
@@ -1443,4 +1443,4 @@ void World::MemoryOut(double* out, int n) const
    for (int i = 0; i < n && i < 7; i++) out[i] = v[i];
 }
 
-} // namespace isc
+} // namespace isc::structure

@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 inline double lerp(double a, double b, double t) { return a + (b - a) * t; }
@@ -424,4 +424,4 @@ double SampleCytoMeshHeight(const Cell&, const CytoMesh& m, double x, double y)
    return SampleCytoHeightGrid(m.hg, x, y);
 }
 
-} // namespace isc
+} // namespace isc::structure

@@ -7,7 +7,7 @@
 #include <cmath>
 #include <limits>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 inline double lerp(double a, double b, double t) { return a + (b - a) * t; }
@@ -487,4 +487,4 @@ std::vector<Pt3> NucleusRingsLocal(const Cell& c, int slices, int pts)
    return out;
 }
 
-} // namespace isc
+} // namespace isc::structure

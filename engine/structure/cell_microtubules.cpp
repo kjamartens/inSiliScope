@@ -10,7 +10,7 @@
 #include <limits>
 #include <unordered_map>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 
@@ -764,4 +764,4 @@ MtFrames BuildMtFrames(const std::vector<Pt3>& pts)
    return f;
 }
 
-} // namespace isc
+} // namespace isc::structure

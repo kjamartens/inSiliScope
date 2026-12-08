@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 constexpr double NM = 1e-3;
@@ -297,4 +297,4 @@ const char* ValidateLabelling(const Labelling& l)
 
 bool LabelNotImplemented(const Labelling& l) { return l.motion != 0 || l.offTargetCount != 0; }
 
-} // namespace isc
+} // namespace isc::structure

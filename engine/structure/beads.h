@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr double FID_TILE_UM = 2.0;
 constexpr int FID_MAX_PER_TILE = 4096;
@@ -67,4 +67,4 @@ private:
    std::map<std::pair<int32_t, int32_t>, std::vector<FiducialBead>> tiles_;
 };
 
-} // namespace isc
+} // namespace isc::structure

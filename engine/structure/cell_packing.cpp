@@ -7,7 +7,7 @@
 #include <cmath>
 #include <limits>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 
@@ -283,4 +283,4 @@ int PackMap(CandidateMap& map, const Params& p)
    return removed;
 }
 
-} // namespace isc
+} // namespace isc::structure

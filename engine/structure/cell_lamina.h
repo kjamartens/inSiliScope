@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr uint32_t LAMIN_POS_SALT = 0x4C414D31u; // "LAM1"
 
@@ -31,4 +31,4 @@ struct LaminPoint {
 std::vector<LaminPoint> BuildLaminForCell(uint32_t seed, int32_t cx, int32_t cy, const Cell& c, const Params& p,
                                           const std::vector<Npc>& pores);
 
-} // namespace isc
+} // namespace isc::structure

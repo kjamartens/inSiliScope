@@ -17,7 +17,7 @@
 
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr double CYTO_RING_BIAS = 2.4;
 constexpr double CYTO_GRID_UM = 0.25;
@@ -60,4 +60,4 @@ double SampleCytoHeightGrid(const CytoHeightGrid& hg, double x, double y);   // 
 CytoMesh BuildCytoMesh(const Cell& c, const Params& p);   // outline n = max(8, round(cytoTheta))
 double SampleCytoMeshHeight(const Cell& c, const CytoMesh& mesh, double x, double y);
 
-} // namespace isc
+} // namespace isc::structure

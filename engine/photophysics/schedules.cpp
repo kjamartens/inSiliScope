@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 
-namespace isc {
+namespace isc::photophysics {
+
+using namespace structure;
 
 namespace {
 inline double Unit(uint32_t a) { return ((double)(a >> 9) + 0.5) * 1.1920928955078125e-7; }
@@ -379,4 +381,4 @@ const char* ValidateLabel(const Label& l)
    return nullptr;
 }
 
-} // namespace isc
+} // namespace isc::photophysics

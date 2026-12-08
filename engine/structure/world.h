@@ -42,7 +42,7 @@
 #include <utility>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr int PACK_BLOCK_CHUNKS = 8;
 // The structures that carry labels (issue 16; JS world.js STRUCTURES = the
@@ -530,4 +530,4 @@ private:
 // Cell-local (lx, ly) -> world, as the JS localToWorld (packRot, then x/y).
 void LocalToWorld(const Cell& c, double lx, double ly, double& wx, double& wy);
 
-} // namespace isc
+} // namespace isc::structure

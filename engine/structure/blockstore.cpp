@@ -12,7 +12,7 @@
 #include <system_error>
 #endif
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 
@@ -158,4 +158,4 @@ bool BlockStore::Flush()
 
 #endif
 
-} // namespace isc
+} // namespace isc::structure

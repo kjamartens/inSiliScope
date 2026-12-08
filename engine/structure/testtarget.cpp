@@ -9,7 +9,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 using jsm::PI;
@@ -1102,4 +1102,4 @@ const TestTarget& TestTargetFor(bool negative)
    return *t0;
 }
 
-} // namespace isc
+} // namespace isc::structure

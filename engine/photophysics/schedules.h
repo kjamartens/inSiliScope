@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::photophysics {
 
 // Blink kinetics of every dye (spec/PORT.md 6.1), simulated seconds.
 // A dark dye switches on at activationRatePerSec (per dye).
@@ -60,7 +60,7 @@ struct LabelKinetics {
 };
 
 // A structure's label: its labelling (structure) and how the dye emits (the C ABI's ISC_LABEL_* vector).
-struct Label : Labelling, LabelKinetics {};
+struct Label : structure::Labelling, LabelKinetics {};
 
 // nullptr if the label is valid, else why not (JS validateLabel; a non-Static
 // motion and off-target binding are "not implemented yet").
@@ -139,4 +139,4 @@ void PersistentBlinksInBins(uint32_t h1, int32_t k, int32_t n, const KineticRate
 // a window query.
 double PersistentMaxOn(const KineticRates& kin, const KineticsHistory* hist);
 
-} // namespace isc
+} // namespace isc::photophysics

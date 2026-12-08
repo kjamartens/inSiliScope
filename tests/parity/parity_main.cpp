@@ -29,6 +29,8 @@
 #include <string>
 
 using namespace isc;
+using namespace isc::structure;
+using namespace isc::photophysics;
 
 namespace {
 

@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr int BLOCK_STORE_STRIDE = 5;        // cx, cy, x, y, packRot per cell
 constexpr size_t BLOCK_STORE_MAX = 4096;     // blocks kept (FIFO)
@@ -61,4 +61,4 @@ private:
 // worldVersion: the C ABI's ISC_WORLD_VERSION, handed in by the caller (structure does not include the ABI header).
 uint64_t BlockStoreKey(uint32_t seed, uint64_t paramsFingerprint, const char* worldVersion);
 
-} // namespace isc
+} // namespace isc::structure

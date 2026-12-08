@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace isc {
+namespace isc::photophysics {
 
 // One blink (state STATE_BLINK, aux 0) or continuous window (EventState) of
 // one dye, in world um and simulated seconds.
@@ -54,8 +54,8 @@ struct KineticsStats {
 class Kinetics {
 public:
    // The kinetics of w's dyes (w outlives this; Rebind after w moved).
-   explicit Kinetics(World* w) : w_(w) {}
-   void Rebind(World* w) { w_ = w; }
+   explicit Kinetics(structure::World* w) : w_(w) {}
+   void Rebind(structure::World* w) { w_ = w; }
 
    // Blinks of the fluorescent dyes in the rect/z range with tOn < t1 and
    // tOff > t0 (simulated seconds, see Kinetics), state STATE_BLINK. Every
@@ -89,7 +89,7 @@ public:
    // ABI 11: the kinetics history of the following queries (EventsInWindow,
    // ContinuousInWindow, Prefetch): segment starts tStart (tStart[0] = 0,
    // increasing) and per segment the kinetics of every structure, kin[i *
-   // STRUCTURE_COUNT + s]. Empty: none (each label's kinetics from t = 0). The
+   // structure::STRUCTURE_COUNT + s]. Empty: none (each label's kinetics from t = 0). The
    // dye blocks keep a schedule per history, up to 1 + kParkedSlots (clock
    // regions sharing a block do not rebuild each other; a label change of the
    // kinetics alone keeps those made under a history). False (nothing
@@ -125,10 +125,11 @@ public:
    static constexpr size_t kParkedSlots = 15;
 
 private:
+   using World = structure::World;
    using DyeBlock = World::DyeBlock;
    using PackedDye = World::PackedDye;
    // What a dye block keeps of its dyes' kinetics (DyeBlock::side), made on first use.
-   struct BlockState : BlockSidecar {
+   struct BlockState : structure::BlockSidecar {
       bool scheduled = false;
       double tLo = 0, horizon = 0;          // the blinks kept: ending after tLo, starting before horizon
       std::vector<WorldEvent> events;       // those blinks (dSTORM, PALM), by tOn
@@ -241,15 +242,15 @@ private:
    PrefetchRegion prefetchDone_ = {};
    // The kinetics history per structure (SetKineticsHistory; empty: none),
    // its fingerprint (0: none) and a count of its changes.
-   std::array<KineticsHistory, STRUCTURE_COUNT> hist_;
-   std::array<uint64_t, STRUCTURE_COUNT> histFp_ = {};
+   std::array<KineticsHistory, structure::STRUCTURE_COUNT> hist_;
+   std::array<uint64_t, structure::STRUCTURE_COUNT> histFp_ = {};
    uint64_t histVersion_ = 0;
    std::shared_ptr<const ClockMap> map_;   // ABI 14 (SetClockMap)
    uint64_t mapVersion_ = 0;
    std::vector<const PersistentEvent*> persistentScratch_;
    World* w_;
-   std::array<LabelKinetics, STRUCTURE_COUNT> labels_;
+   std::array<LabelKinetics, structure::STRUCTURE_COUNT> labels_;
    KineticsStats stats_;
 };
 
-} // namespace isc
+} // namespace isc::photophysics

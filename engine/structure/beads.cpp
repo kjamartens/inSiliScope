@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 // Tiles kept before the cache starts afresh.
@@ -134,4 +134,4 @@ void FiducialField::InRect(double x0, double y0, double x1, double y1, std::vect
             if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) out.push_back(b);
 }
 
-} // namespace isc
+} // namespace isc::structure

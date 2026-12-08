@@ -8,7 +8,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 
@@ -237,4 +237,4 @@ double NpcSiteReachUm(const Params& p)
    return jsm::hypot(p.npcRadiusNm + p.npcCornerSpreadNm / 2, p.npcRingSepNm / 2) * 1e-3;
 }
 
-} // namespace isc
+} // namespace isc::structure

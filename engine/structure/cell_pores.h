@@ -19,7 +19,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr uint32_t NPC_POS_SALT = 0x4E504331u;   // "NPC1"
 constexpr int NPC_MESH_NT = 128;                 // angles
@@ -96,4 +96,4 @@ void NpcAttachmentPoints(const Params& p, double out[NPC_SITES * 3]);
 // The farthest an attachment point is from its pore's centre (um).
 double NpcSiteReachUm(const Params& p);
 
-} // namespace isc
+} // namespace isc::structure

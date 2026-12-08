@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 struct Field { const char* name; double Params::* num; bool Params::* flag; };
@@ -67,4 +67,4 @@ bool SetParam(Params& p, const char* name, double value)
    return false;
 }
 
-} // namespace isc
+} // namespace isc::structure

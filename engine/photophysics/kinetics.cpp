@@ -10,7 +10,9 @@
 #include <cstring>
 #include <limits>
 
-namespace isc {
+namespace isc::photophysics {
+
+using namespace structure;
 
 namespace {
 
@@ -1059,4 +1061,4 @@ bool Kinetics::PrefetchMap(double x0, double y0, double x1, double y1, double zM
    return complete;
 }
 
-} // namespace isc
+} // namespace isc::photophysics

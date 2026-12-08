@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr uint32_t MT_CH_COUNT = 500;
 constexpr uint32_t MT_STREAM_BASE = 1000;
@@ -79,4 +79,4 @@ struct MtFrames {
 };
 MtFrames BuildMtFrames(const std::vector<Pt3>& pts);
 
-} // namespace isc
+} // namespace isc::structure

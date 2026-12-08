@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr int SPECIMEN_CELLFIELD = 0;
 constexpr int SPECIMEN_NANORULERS = 1;
@@ -160,4 +160,4 @@ private:
    std::map<std::pair<int32_t, int32_t>, std::vector<OrigamiMolecule>> tiles_;
 };
 
-} // namespace isc
+} // namespace isc::structure

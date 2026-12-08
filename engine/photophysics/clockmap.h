@@ -21,7 +21,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::photophysics {
 
 enum ClockMode : int { CLOCK_GLOBAL = 0, CLOCK_DOSE = 1, CLOCK_ACTIVATION = 2 };
 
@@ -101,4 +101,4 @@ double ActivationInSteps(const ClockMap& m, const StructClock& c, double x, doub
 bool HasBleach(const StructClock& c);
 double BleachEnd(const ClockMap& m, const StructClock& c, double x, double y, double z, double aux);
 
-} // namespace isc
+} // namespace isc::photophysics

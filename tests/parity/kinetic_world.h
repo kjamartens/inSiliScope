@@ -10,13 +10,16 @@
 #include <utility>
 #include <vector>
 
-namespace isc {
+namespace isc::photophysics {
 
-struct KineticWorldStats : WorldStats, KineticsStats {};
+struct KineticWorldStats : structure::WorldStats, KineticsStats {};
 
-class KineticWorld : public World {
+class KineticWorld : public structure::World {
+   using World = structure::World;
+   using WorldStats = structure::WorldStats;
+
 public:
-   KineticWorld(uint32_t seed, const Params& p, size_t assetCacheCells = 48, size_t dyeCacheDyes = 2000000)
+   KineticWorld(uint32_t seed, const structure::Params& p, size_t assetCacheCells = 48, size_t dyeCacheDyes = 2000000)
       : World(seed, p, assetCacheCells, dyeCacheDyes), k_(this)
    {
    }
@@ -82,4 +85,4 @@ private:
    Kinetics k_;
 };
 
-} // namespace isc
+} // namespace isc::photophysics

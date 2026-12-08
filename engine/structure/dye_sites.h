@@ -19,7 +19,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr double MT_RADIUS_NM = 12.5;
 constexpr int MT_N_PROTOFILAMENTS = 13;
@@ -210,4 +210,4 @@ Pt3 DyeOrientationFixed(const Orientation& o, const Pt3& t, const Pt3& r);
 // Random orientation of dye (k, n) (uniform on the sphere); false unless the mode is Random.
 bool DyeOrientationRandom(uint32_t h1, int32_t k, int32_t n, const Orientation& o, Pt3& dir);
 
-} // namespace isc
+} // namespace isc::structure

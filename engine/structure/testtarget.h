@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace isc {
+namespace isc::structure {
 
 constexpr int TT_COVER_FLUOR = 0;
 constexpr int TT_COVER_BF = 1;
@@ -106,4 +106,4 @@ const TestTarget& TestTargetFor(bool negative);
 // polyline). Unknown characters: none.
 const std::vector<double>& TtGlyph(char c);
 
-} // namespace isc
+} // namespace isc::structure

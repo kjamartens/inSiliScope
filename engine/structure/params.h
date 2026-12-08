@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace isc {
+namespace isc::structure {
 
 struct Params {
    // Field
@@ -126,4 +126,4 @@ bool SetParam(Params& p, const char* name, double value);
 // reads, and the fiducial beads' (fid*), which move no cell. Keys the packed-block store (blockstore.h).
 uint64_t PackingFingerprint(const Params& p);
 
-} // namespace isc
+} // namespace isc::structure

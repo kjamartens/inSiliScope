@@ -7,7 +7,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace isc {
+namespace isc::structure {
 
 std::vector<LaminPoint> BuildLaminForCell(uint32_t seed, int32_t cx, int32_t cy, const Cell& c, const Params& p,
                                           const std::vector<Npc>& pores)
@@ -56,4 +56,4 @@ std::vector<LaminPoint> BuildLaminForCell(uint32_t seed, int32_t cx, int32_t cy,
    return out;
 }
 
-} // namespace isc
+} // namespace isc::structure

@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace isc {
+namespace isc::structure {
 
 namespace {
 #include "structure/origami_designs.inc"
@@ -342,4 +342,4 @@ std::vector<double> OrigamiField::OutlineWorld(const OrigamiMolecule& m, int nPe
    return o;
 }
 
-} // namespace isc
+} // namespace isc::structure
