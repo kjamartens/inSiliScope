@@ -376,6 +376,7 @@ Specimen: a field of cells with their labelled structures.
 | `MicrotubuleMinTurnRadiusUm` | Expert | 0.15 | 0 .. 2 | Tightest bend a microtubule may make (um; 0 = no limit). |
 | `MicrotubuleMinSeparationUm` | Expert | 0.05 | 0 .. 0.5 | Distance kept between microtubules (um). |
 | `MicrotubuleMaxZSlope` | Expert | 5 | 1 .. 20 | Largest height change per unit of lateral microtubule path. |
+| `MicrotubuleFootprintStartPct` | Expert | 85 | 0 .. 100 | Share of microtubules (%) starting from the nucleus's footprint (uniform by area, at any height of the cytoplasm above or below the nucleus) instead of near its surface. |
 | `PackingRotation` | Expert | On | `On`, `Off` | Packing may also turn cells (On) or only move them (Off). |
 | `Packing` | Expert | On | `On`, `Off` | Relax the cells into a packed field (Off: their seeded positions). |
 | `AbsorptionPerUm` | Expert | 0 | 0 .. 100 | Absorption of the cell material, per um (0 = unstained). |

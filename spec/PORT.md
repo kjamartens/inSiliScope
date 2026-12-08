@@ -155,7 +155,7 @@ Cytoplasm (defaults "Rounded" since 2026-10-03; were rim 0.1-0.3, mid 1-2, slope
 Packing: enabled, min gap 1.0, relax iterations 80 (slider to 150), step (damping) 0.55, rotation allowed.
 Microtubules: density 0.9 /µm², start decay `mtStartDecayPct` 1.6 % and end decay `mtEndDecayPct` 20 % of the
 equivalent diameter, direction concentration `mtDirKappa` 1.5 (these replaced start offset, start XY jitter, end offset
-and end direction jitter on 2026-10-05), wobble turn 0.8, wobble path x1.05, step length 0.05, path smoothing 1.5,
+and end direction jitter on 2026-10-05), footprint starts `mtFootprintStartPct` 85 % (2026-12-07; 0 before), wobble turn 0.8, wobble path x1.05, step length 0.05, path smoothing 1.5,
 min turn radius 0.15, min separation 0.05, max z slope 5, line width (draw only, skip).
 
 ### 4.3 The viewport-dependence trap (do not port this part as-is)
@@ -1631,6 +1631,11 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   `isc_scope_gt_files` (format, columns; an error when the kept run holds other photons); the worker's and the
   server's `gt` / `gt-run` / `gt-files` jobs carry `photons` (a text; `files.photons` for the files made as a run
   ends); a file in parts is one entry (the worker's `gtSink`, the server's `SinkFiles`, the packed buffer).
+- Time bins (2026-12-04): `bin-ms=<ms>` (`PhotonOptions::binMs`, default 0 = the list; the viewer's box 1 ms) writes
+  `photon_bins.tif` = an image stack of the photons per bin and pixel (`PhotonSink::Prepare`, deflated classic TIFF, the
+  bin size in the description); a run option (counted in `Take`: no limit on photons, `max` limits cells; `SameRun`
+  compares it, `photRunText` has it). The frames' time span comes from `NoteSpan` (ScopeMovie), the pixel size from
+  `pixelUm`. Save box `svPhotBin` + `svPhotBinMs` (format and columns off while binning).
 - Viewer (`web/live/live.js`): Save box rows `svPhot`, `svPhotFmt`, `svPhotDyes/Beads/Bg/Dark`, `svPhotSub/Src/Wl`
   (Advanced and Expert; `saveOpts().phot`), `photText` / `photRunText`, the run's key `phot`; the multi-D Save has
   Ground truth and the same rows (its settings file's recorded runs through `settings::RenderMovie`).

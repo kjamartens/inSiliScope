@@ -23,7 +23,7 @@ chose it then), so the Save box has it sooner. All photons are expected values, 
 | `gt/dyes.csv` | Dye list (WideField) | one row per dye |
 | `gt/gt_volume_<target>.tif` | continuous dyes | detected photons per voxel |
 | `gt/voxelize.html` | Dye list | makes a stack at any voxel size from `dyes.csv` |
-| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)) |
+| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)); `photon_bins.tif` (an image stack) instead when counted per time bin |
 | `open_in_napari.py` | always | opens the recording in napari ([below](#open-it-in-napari)) |
 
 Dye and blink positions lie on a 0.1 nm lattice (the simulation keeps each dye's position to 0.1 nm, at most 0.05 nm
@@ -157,8 +157,57 @@ for.
 | `sources=dyes,beads,background,dark` | `dyes,beads,background` | the light that goes in |
 | `subpixel=1` | 0 | the `x_sub`, `y_sub` columns |
 | `columns=source,id,wavelength` | none | the optional columns |
-| `max=<photons>` | 5e7 | the limit |
+| `max=<photons>` | 5e7 | the limit (with `bin-ms`: on cells, a bin and pixel with a photon, not photons) |
 | `antibunch=0` | 1 | 0: dyes are Poisson sources at the frames' rate (no cycle, no saturation) |
+| `bin-ms=<ms>` | 0 | more than 0: [an image stack of the counts per time bin](#photons-in-time-bins) instead of the list, with no limit on photons (the Save box offers 1 ms) |
+
+### Photons in time bins
+
+For a detector that counts photons per time bin (a SPAD array read out at 1 kHz, say) the list of single photons is
+more than you need. **Count per time bin** in the Save box (cli `bin-ms=<ms>`, 1 ms in the box) writes an **image
+stack** instead: one image per time bin, each pixel the photons detected in it in that bin, in `gt/photon_bins.tif`.
+The bin size is metadata of the file, so the stack is the same kind of object as the movie. For the photon by photon
+list, leave the box unticked.
+
+```bash
+insiliscope_cli --settings settings.isc.json --out movie.tif --gt-out gt --gt-photons "sources=dyes,beads bin-ms=1"
+```
+
+```python
+import tifffile
+stack = tifffile.imread("gt/photon_bins.tif")          # (bins, height, width), counts
+desc = tifffile.TiffFile("gt/photon_bins.tif").pages[0].description   # the bin size and the time of image 0
+```
+
+The file is a TIFF of 8-bit images (16 bits when a pixel counts more than 255 photons in a bin, a 32-bit float past
+65535), every image deflated; Fiji / ImageJ opens it as a time series with the bin size as the frame interval, napari
+and `tifffile` as an array. The ImageJ description (one `key=value` per line) holds:
+
+| Key | Meaning |
+|---|---|
+| `finterval` | the bin size in seconds (ImageJ's frame interval) |
+| `insiliscope.bin-ms` | the bin size in ms |
+| `insiliscope.t0-s` | the sample's time at the start of image 0 (bin *k* covers [*k* × size, (*k* + 1) × size): bins count from the sample's time 0, not from the recording's start) |
+| `insiliscope.first-bin` | the number of image 0's bin (image *i* is bin `first-bin` + *i*) |
+| `insiliscope.bins` | the number of images (also `images` and `frames`) |
+| `insiliscope.pixel-um` | the sample's pixel (also the TIFF's resolution, with `unit=micron`) |
+| `insiliscope.sources` | which light is in it (dyes, beads, background, dark): the sources are summed |
+
+The stack covers the recorded frames: the first image starts with the first frame's bin and the last ends with the last
+frame's, so a bin with no photon is an image of zeros (stored once). The same seed gives the same photons whatever the
+bin size, so a coarser bin is the sum of finer ones. A bin may cross a frame's edge (frames lie end to end). The bin
+size has no effect on the movie. The file format and the columns of the list do not apply.
+
+**Size.** The images are deflated, so empty and dim ones cost little, but they are dense: a 256 × 256 field in 1 ms
+bins is 64 KB per bin before compression, 3.7 GB a minute. The stack must fit a TIFF of 4 GB deflated, and is at most
+4 million images (1 million in the browser): past that no file is written and the README says so (larger bins, a
+smaller field or fewer frames).
+
+**No limit on photons.** The photons are counted as each frame makes them and then let go, so what is held is a cell
+per bin and pixel with a photon. `max` is then the limit on cells (default 50 million, 20 million in the browser; 24
+bytes while held), not on photons: a recording of billions of photons is fine as long as the cells stay under it. Past
+it no file is written and the README says so. Light that fills every pixel (the background, the free DNA-PAINT imager)
+makes a cell per pixel and bin: use larger bins or leave it out.
 
 Not in the list: the transmitted lamp's light, pulsed excitation (the lasers are continuous, so there is no
 micro-time relative to a pulse), afterpulsing, dead time and crosstalk of a real photon-counting sensor.

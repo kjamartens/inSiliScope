@@ -7741,6 +7741,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       {
          ps.width = S.W;
          ps.height = S.sensorH ? S.sensorH : S.H;
+         ps.pixelUm = S.p.pixelSizeNm / 1000.0;
          if (gt->window.frames)
             ps.framesOf += S.N;
       }
@@ -9383,6 +9384,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                const auto tp = TimingClock::now();
                phPixels(f, phBg[static_cast<size_t>(k)].data(), 0, 1, PhotonBackground, &m.phBgColour);
                phPixels(f, nullptr, cam.darkCurrentElectrons, 4, PhotonDark, nullptr);
+               ps->NoteSpan(S.t0Sec + f * S.expSec, S.t0Sec + (f + 1) * S.expSec);
                if (gt->window.frames)
                   ps->framesSeen = gtBase + f + 1;
                TimingLog("fl.photons-pixels", TimingSince(tp));

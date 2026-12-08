@@ -12,12 +12,14 @@
 #include "CsvNumber.h"
 #include "PsfGeneratorBridge.h"
 #include "Spectra.h"
+#include "Parallel.h"
 #include "Voxelize.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <sstream>
 
 namespace sim {
@@ -46,7 +48,7 @@ bool PhotonOptions::SameRun(const PhotonOptions& o) const
    for (int s = 0; s < PhotonSourceCount; ++s)
       if (sources[s] != o.sources[s])
          return false;
-   return antibunch == o.antibunch && maxPhotons == o.maxPhotons;
+   return antibunch == o.antibunch && maxPhotons == o.maxPhotons && binMs == o.binMs;
 }
 
 bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string& err)
@@ -92,6 +94,17 @@ bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string
             err = "photons: format is npy, npz or csv, not '" + v + "'";
             return false;
          }
+      }
+      else if (k == "bin-ms" || k == "bin")
+      {
+         char* end = nullptr;
+         const double ms = std::strtod(v.c_str(), &end);
+         if (end == v.c_str() || *end || !(ms >= 0) || !(ms <= 1e6))
+         {
+            err = "photons: " + k + " is a bin size in ms (0: no bins), not '" + v + "'";
+            return false;
+         }
+         out.binMs = ms;
       }
       else if (k == "max")
       {
@@ -140,7 +153,7 @@ bool ParsePhotonOptions(const std::string& text, PhotonOptions& out, std::string
       }
       else
       {
-         err = "photons: unknown option '" + k + "' (on, format, sources, max, subpixel, columns, antibunch)";
+         err = "photons: unknown option '" + k + "' (on, format, sources, max, subpixel, columns, antibunch, bin-ms)";
          return false;
       }
    }
@@ -467,13 +480,53 @@ bool PhotonSink::Expect(PhotonSource s, double mean)
    double all = 0;
    for (double e : expected)
       all += e;
-   if (all > static_cast<double>(opt.maxPhotons) || Total() > opt.maxPhotons)
+   // (binned: the photons are counted as they come, only the rows are limited, in Take)
+   if (opt.binMs <= 0 && (all > static_cast<double>(opt.maxPhotons) || Total() > opt.maxPhotons))
    {
-      refused = true;
-      std::vector<std::vector<Photon>>().swap(frames_);
+      Refuse();
       return false;
    }
    return true;
+}
+
+void PhotonSink::Refuse() const
+{
+   refused = true;
+   std::vector<std::vector<Photon>>().swap(frames_);
+   std::vector<BinCell>().swap(bins_);
+   std::string().swap(stack_);
+}
+
+void PhotonSink::NoteSpan(double t0, double t1)
+{
+   if (!(t1 > t0))
+      return;
+   if (!(spanT1_ > spanT0_))
+   {
+      spanT0_ = t0;
+      spanT1_ = t1;
+      return;
+   }
+   spanT0_ = std::min(spanT0_, t0);
+   spanT1_ = std::max(spanT1_, t1);
+}
+
+void PhotonSink::MergeCells(std::vector<BinCell>& cells)
+{
+   std::sort(cells.begin(), cells.end(), [](const BinCell& a, const BinCell& b) {
+      if (a.bin != b.bin) return a.bin < b.bin;
+      if (a.yx != b.yx) return a.yx < b.yx;
+      return a.src < b.src;
+   });
+   size_t w = 0;
+   for (size_t i = 0; i < cells.size(); ++i)
+   {
+      if (w && cells[w - 1].bin == cells[i].bin && cells[w - 1].yx == cells[i].yx && cells[w - 1].src == cells[i].src)
+         cells[w - 1].n += cells[i].n;
+      else
+         cells[w++] = cells[i];
+   }
+   cells.resize(w);
 }
 
 void PhotonSink::Add(std::vector<Photon>& into, double t, double x, double y, unsigned rowY0, PhotonSource s,
@@ -503,10 +556,37 @@ void PhotonSink::Take(long frame, std::vector<Photon>&& part)
       return;
    for (const Photon& p : part)
       ++count[p.source < PhotonSourceCount ? p.source : 0];
+   if (opt.binMs > 0)
+   {
+      // counted at once: the frame's photons are not kept
+      const double binS = opt.binMs * 1e-3;
+      std::vector<BinCell> cells;
+      cells.reserve(part.size());
+      for (const Photon& p : part)
+      {
+         const uint32_t px = static_cast<uint32_t>(std::floor(static_cast<double>(p.x) + 0.5));
+         const uint32_t py = static_cast<uint32_t>(std::floor(static_cast<double>(p.y) + 0.5));
+         cells.push_back({ static_cast<int64_t>(std::floor(p.t / binS)), (py << 16) | (px & 0xFFFF), 1u, p.source });
+      }
+      MergeCells(cells);
+      bins_.insert(bins_.end(), cells.begin(), cells.end());
+      if (bins_.size() > 2 * binsMerged_ + (size_t(1) << 20))
+      {
+         MergeCells(bins_);
+         binsMerged_ = bins_.size();
+      }
+      if (static_cast<int64_t>(bins_.size()) > opt.maxPhotons)
+      {
+         MergeCells(bins_);
+         binsMerged_ = bins_.size();
+         if (static_cast<int64_t>(bins_.size()) > opt.maxPhotons)
+            Refuse();
+      }
+      return;
+   }
    if (Total() > opt.maxPhotons)
    {
-      refused = true;
-      std::vector<std::vector<Photon>>().swap(frames_);
+      Refuse();
       return;
    }
    if (static_cast<size_t>(frame) >= frames_.size())
@@ -615,13 +695,199 @@ uint32_t Crc32(const unsigned char* b, size_t n, uint32_t crc = 0)
 
 std::string PhotonSink::FileName() const
 {
+   if (opt.binMs > 0)
+      return "photon_bins.tif";
    // An .npz column past 4 GB would need Zip64: the plain .npy then.
    const bool npz = opt.format == PhotonOptions::Npz && static_cast<double>(Total()) * 8 < 4.0e9;
-   return opt.format == PhotonOptions::Csv ? "photons.csv" : npz ? "photons.npz" : "photons.npy";
+   if (opt.format == PhotonOptions::Csv)
+      return "photons.csv";
+   return npz ? "photons.npz" : "photons.npy";
+}
+
+bool PhotonSink::Prepare() const
+{
+   if (!opt.on || opt.binMs <= 0 || stackBuilt_)
+      return !refused;
+   stackBuilt_ = true;
+   if (refused)
+      return false;
+   const double binS = opt.binMs * 1e-3;
+   // The counts per (bin, pixel), the sources summed.
+   std::vector<BinCell> cells = bins_;
+   for (BinCell& c : cells)
+      c.src = 0;
+   MergeCells(cells);
+   // The span: the frames', widened by any cell outside it (a photon of a bin edge).
+   int64_t first = 0, last = 0;
+   bool have = false;
+   if (spanT1_ > spanT0_)
+   {
+      first = static_cast<int64_t>(std::floor(spanT0_ / binS + 1e-9));
+      last = static_cast<int64_t>(std::ceil(spanT1_ / binS - 1e-9)) - 1;
+      last = std::max(first, last);
+      have = true;
+   }
+   if (!cells.empty())
+   {
+      first = have ? std::min(first, cells.front().bin) : cells.front().bin;
+      last = have ? std::max(last, cells.back().bin) : cells.back().bin;
+   }
+   const auto fail = [&](const std::string& why) {
+      stackNote_ = why;
+      Refuse();
+      return false;
+   };
+#if defined(__EMSCRIPTEN__)
+   const double kMaxPages = 1.0e6, kMaxRaw = 4.0e9;
+#else
+   const double kMaxPages = 4.0e6, kMaxRaw = 6.4e10;
+#endif
+   const uint64_t px = static_cast<uint64_t>(width) * height;
+   if (px == 0)
+      return fail("no sensor size");
+   const int64_t nPages = last - first + 1;
+   if (static_cast<double>(nPages) > kMaxPages)
+   {
+      char b[200];
+      std::snprintf(b, sizeof b, "%.3g bins of %g ms are more than a stack of at most %.3g images: use larger bins or record fewer frames",
+                    static_cast<double>(nPages), opt.binMs, kMaxPages);
+      return fail(b);
+   }
+   struct Item { int64_t bin; size_t a, b; };
+   std::vector<Item> items;
+   uint32_t maxN = 0;
+   for (size_t i = 0; i < cells.size();)
+   {
+      size_t j = i;
+      while (j < cells.size() && cells[j].bin == cells[i].bin)
+         maxN = std::max(maxN, cells[j].n), ++j;
+      items.push_back({ cells[i].bin, i, j });
+      i = j;
+   }
+   // pageItem[k]: the item that holds page k; the empty pages share one (the first empty page's)
+   std::vector<int64_t> pageItem(static_cast<size_t>(nPages), -1);
+   for (size_t w = 0; w < items.size(); ++w)
+      pageItem[static_cast<size_t>(items[w].bin - first)] = static_cast<int64_t>(w);
+   int64_t firstEmpty = -1;
+   for (int64_t k = 0; k < nPages; ++k)
+      if (pageItem[static_cast<size_t>(k)] < 0)
+      {
+         firstEmpty = k;
+         break;
+      }
+   if (firstEmpty >= 0)
+   {
+      pageItem[static_cast<size_t>(firstEmpty)] = static_cast<int64_t>(items.size());
+      items.push_back({ first + firstEmpty, 0, 0 });
+   }
+   const int bits = maxN <= 255 ? 8 : maxN <= 65535 ? 16 : 32;   // 32: float (counts exact to 2^24)
+   const size_t bytes = static_cast<size_t>(px) * (bits / 8);
+   if (static_cast<double>(items.size()) * static_cast<double>(bytes) > kMaxRaw)
+   {
+      char b[200];
+      std::snprintf(b, sizeof b, "the %.3g bins with photons (%u x %u px each) are more than %.3g GB of images: use larger bins, "
+                    "a smaller field or fewer frames", static_cast<double>(items.size()), width, height, kMaxRaw / 1e9);
+      return fail(b);
+   }
+   std::vector<std::string> planes(items.size());
+   ParallelFor(static_cast<unsigned>(items.size()), [&](unsigned i) {
+      thread_local std::vector<unsigned char> q;
+      q.assign(bytes, 0);
+      for (size_t j = items[i].a; j < items[i].b; ++j)
+      {
+         const size_t at = static_cast<size_t>(cells[j].yx >> 16) * width + (cells[j].yx & 0xFFFF);
+         if (at >= px)
+            continue;
+         const uint32_t n = cells[j].n;
+         if (bits == 8)
+            q[at] = static_cast<unsigned char>(n);
+         else if (bits == 16)
+         {
+            q[2 * at] = static_cast<unsigned char>(n & 255);
+            q[2 * at + 1] = static_cast<unsigned char>(n >> 8);
+         }
+         else
+         {
+            const float f = static_cast<float>(n);
+            std::memcpy(&q[4 * at], &f, 4);
+         }
+      }
+      vox::Deflate(q.data(), q.size(), planes[i]);
+   });
+   std::vector<uint64_t> sizes(static_cast<size_t>(nPages));
+   std::vector<int64_t> sameAs(static_cast<size_t>(nPages), -1);
+   for (int64_t k = 0; k < nPages; ++k)
+   {
+      int64_t& it = pageItem[static_cast<size_t>(k)];
+      if (it < 0)
+      {
+         it = pageItem[static_cast<size_t>(firstEmpty)];
+         sameAs[static_cast<size_t>(k)] = firstEmpty;
+      }
+      sizes[static_cast<size_t>(k)] = planes[static_cast<size_t>(it)].size();
+   }
+   std::string desc = "ImageJ=1.11a\nimages=" + std::to_string(nPages) + "\nframes=" + std::to_string(nPages) + "\n";
+   char b[400];
+   if (pixelUm > 0)
+      desc += "unit=micron\n";
+   std::snprintf(b, sizeof b, "finterval=%.9g\nloop=false\nmin=0\nmax=%u\n", binS, bits == 8 ? 255u : bits == 16 ? 65535u : maxN);
+   desc += b;
+   desc += "insiliscope.value=detected photons per time bin and pixel (the sources summed)\n";
+   std::snprintf(b, sizeof b, "insiliscope.bin-ms=%.9g\ninsiliscope.first-bin=%lld\ninsiliscope.t0-s=%.9g\ninsiliscope.bins=%lld\n",
+                 opt.binMs, static_cast<long long>(first), static_cast<double>(first) * binS, static_cast<long long>(nPages));
+   desc += b;
+   if (pixelUm > 0)
+   {
+      std::snprintf(b, sizeof b, "insiliscope.pixel-um=%.9g\n", pixelUm);
+      desc += b;
+   }
+   desc += "insiliscope.sources=";
+   {
+      bool any = false;
+      for (int k = 0; k < PhotonSourceCount; ++k)
+         if (opt.sources[k])
+         {
+            desc += std::string(any ? "," : "") + PhotonSourceName(k);
+            any = true;
+         }
+   }
+   desc += "\n";
+   const vox::TiffLayout lay = vox::LayoutTiff(sizes, &sameAs, width, height, bits, pixelUm > 0 ? 1.0 / pixelUm : 1.0, desc, {}, 8);
+   if (!lay.error.empty())
+   {
+      std::snprintf(b, sizeof b, "the stack of %lld images would pass a TIFF's 4 GB: use larger bins, a smaller field or fewer frames",
+                    static_cast<long long>(nPages));
+      return fail(b);
+   }
+   stack_ = lay.head;
+   for (int64_t k = 0; k < nPages; ++k)
+      if (sameAs[static_cast<size_t>(k)] < 0)
+         stack_ += planes[static_cast<size_t>(pageItem[static_cast<size_t>(k)])];
+   stack_.resize(static_cast<size_t>(lay.first), '\0');
+   stack_ += lay.ifd;
+   stackPages_ = nPages;
+   stackFirst_ = first;
+   stackBits_ = bits;
+   return true;
+}
+
+namespace {
+void WriteNpz(const std::vector<Column>& cols, int64_t rows,
+              const std::function<void(const std::string&, std::string&)>& fill,
+              const std::function<void(std::string&&)>& part);
 }
 
 void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
 {
+   if (opt.binMs > 0)
+   {
+      // the stack Prepare made, in one part (a TIFF's planes are not in rows)
+      if (!stack_.empty())
+         part(std::move(stack_));
+      std::string().swap(stack_);
+      stackBuilt_ = false;
+      return;
+   }
    Sort();
    const std::vector<Column> cols = ColumnsOf(opt);
    const int64_t rows = Total();
@@ -717,7 +983,21 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
       });
       return;
    }
-   // .npz: a zip of one .npy per column (numpy.load gives them by name), each deflated when that is smaller.
+   WriteNpz(cols, rows, [&](const std::string& cname, std::string& raw) {
+      for (const std::vector<Photon>& fr : frames_)
+         for (const Photon& p : fr)
+            PutColumn(raw, p, cname);
+   }, part);
+}
+
+namespace {
+
+// .npz: a zip of one .npy per column (numpy.load gives them by name), each deflated when that is smaller; fill appends
+// a column's rows to its raw bytes.
+void WriteNpz(const std::vector<Column>& cols, int64_t rows,
+              const std::function<void(const std::string&, std::string&)>& fill,
+              const std::function<void(std::string&&)>& part)
+{
    struct Entry { std::string name; uint32_t crc, packed, size, at; uint16_t method; };
    std::vector<Entry> entries;
    uint64_t at = 0;
@@ -726,9 +1006,7 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
       std::string raw = NpyHeader(std::string("'") + c.descr + "'", rows);
       raw.reserve(raw.size() + static_cast<size_t>(rows) * c.bytes);
       const std::string cname = c.name;
-      for (const std::vector<Photon>& fr : frames_)
-         for (const Photon& p : fr)
-            PutColumn(raw, p, cname);
+      fill(cname, raw);
       Entry e;
       e.name = cname + ".npy";
       e.crc = Crc32(reinterpret_cast<const unsigned char*>(raw.data()), raw.size());
@@ -798,6 +1076,8 @@ void PhotonSink::Write(const std::function<void(std::string&&)>& part) const
    part(std::move(cd));
 }
 
+} // namespace
+
 std::string PhotonSink::Readme() const
 {
    char b[600];
@@ -807,8 +1087,18 @@ std::string PhotonSink::Readme() const
       double all = 0;
       for (double e : expected)
          all += e;
-      std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld photons (the limit). Up to frame %ld of %ld the "
-                    "list asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons), framesSeen, framesOf, all);
+      if (opt.binMs > 0 && !stackNote_.empty())
+      {
+         s = "photons            NOT WRITTEN: " + stackNote_ + ".\n";
+         return s;
+      }
+      if (opt.binMs > 0)
+         std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld cells (bins and pixels with a photon; the limit). "
+                       "Up to frame %ld of %ld the counts asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons),
+                       framesSeen, framesOf, all);
+      else
+         std::snprintf(b, sizeof b, "photons            NOT WRITTEN: more than %lld photons (the limit). Up to frame %ld of %ld the "
+                       "list asked for ~%.3g photons:", static_cast<long long>(opt.maxPhotons), framesSeen, framesOf, all);
       s = b;
       for (int k = 0; k < PhotonSourceCount; ++k)
          if (expected[k] > 0)
@@ -816,12 +1106,19 @@ std::string PhotonSink::Readme() const
             std::snprintf(b, sizeof b, " %s %.3g", PhotonSourceName(k), expected[k]);
             s += b;
          }
-      s += ". Leave a source out, record fewer frames or a smaller field, or raise the limit.\n";
+      s += opt.binMs > 0 ? ". Use larger bins, leave a source out (the background alone fills every pixel of every bin), record fewer "
+                           "frames or a smaller field, or raise the limit.\n"
+                         : ". Leave a source out, record fewer frames or a smaller field, or raise the limit.\n";
       return s;
    }
    const std::string name = FileName();
-   std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:", name.c_str(),
-                 static_cast<long long>(Total()));
+   if (opt.binMs > 0)
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals counted in time bins of %g ms: %lld images of %u x %u px, "
+                    "%lld detected photons:", name.c_str(), opt.binMs, static_cast<long long>(stackPages_), width, height,
+                    static_cast<long long>(Total()));
+   else
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:",
+                    name.c_str(), static_cast<long long>(Total()));
    s = b;
    for (int k = 0; k < PhotonSourceCount; ++k)
       if (opt.sources[k])
@@ -829,6 +1126,19 @@ std::string PhotonSink::Readme() const
          std::snprintf(b, sizeof b, " %s %lld", PhotonSourceName(k), static_cast<long long>(count[k]));
          s += b;
       }
+   if (opt.binMs > 0)
+   {
+      char t0[220];
+      std::snprintf(t0, sizeof t0, ".\n"
+           "                   A stack, one image per bin (a pixel's value is its photons in the bin, the sources summed;\n"
+           "                   %d-bit, deflated). Image k covers the sample's time [t0 + k x %g ms, t0 + (k + 1) x %g ms), t0 = %.9g s\n"
+           "                   (bin number %lld: bins count from the sample's time 0). The bin size and t0 are in the file's\n"
+           "                   description (ImageJ's finterval, insiliscope.bin-ms, insiliscope.t0-s)",
+           stackBits_, opt.binMs, opt.binMs, static_cast<double>(stackFirst_) * opt.binMs * 1e-3, static_cast<long long>(stackFirst_));
+      s += t0;
+   }
+   else
+   {
    s += ".\n"
         "                   t: the sample's time in s (frames.csv's t; a frame lasts its exposure); x, y: the pixel\n"
         "                   (0, 0 = the image's top-left pixel)";
@@ -841,6 +1151,7 @@ std::string PhotonSink::Readme() const
    if (opt.withWavelength)
       s += "; wavelength_nm: drawn from the source's detected spectrum\n                   (emission x dichroic x "
            "emission filter x camera QE; 0: none)";
+   }
    s += ".\n"
         "                   A random draw of its own of the light the frames show (not the movie's shot noise).\n";
    if (opt.antibunch)
@@ -849,7 +1160,9 @@ std::string PhotonSink::Readme() const
            "                   are Poisson.\n";
    else
       s += "                   Every source is Poisson (the dyes' single-photon cycle is off).\n";
-   if (name == "photons.npy")
+   if (opt.binMs > 0)
+      s += "                   python: tifffile.imread('photon_bins.tif') is (bins, height, width).\n";
+   else if (name == "photons.npy")
       s += "                   numpy: a = numpy.load('photons.npy'); a['t'], a['x'], a['y'].\n";
    else if (name == "photons.npz")
       s += "                   numpy: a = numpy.load('photons.npz'); a['t'], a['x'], a['y'].\n";

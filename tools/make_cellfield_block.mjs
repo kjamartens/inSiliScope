@@ -77,7 +77,7 @@ function cellFieldFactory(SRC) {
     cytoMidHeightMin: 2, cytoMidHeightMax: 3.5, cytoMidDistanceMin: 0.1, cytoMidDistanceMax: 0.3,
     cytoMaxSlope: 2, cytoDomeSlope: 4, cytoRelaxUm: 1, cytoRings: 60, cytoTheta: 256,
     enablePacking: 1, allowPackRotation: 1, packFrac: 1.0, relaxIters: 80, relaxDamping: 0.55,
-    mtDensity: 0.9, mtStartDecayPct: 1.6, mtEndDecayPct: 20, mtDirKappa: 1.5, mtWobbleTurn: 0.8, mtWobbleFactor: 1.05,
+    mtDensity: 0.9, mtStartDecayPct: 1.6, mtFootprintStartPct: 85, mtEndDecayPct: 20, mtDirKappa: 1.5, mtWobbleTurn: 0.8, mtWobbleFactor: 1.05,
     mtStepLen: 0.05, mtSmoothLen: 1.5, mtMinTurnRadius: 0.15, mtMinSeparation: 0.05, mtMaxZSlope: 5,
     npcDensity: 0, npcMinDistNm: 180, npcRadiusNm: 53.5, npcRingSepNm: 50, npcCornerSpreadNm: 12,
     laminDensity: 0, laminNpcExclNm: 40,

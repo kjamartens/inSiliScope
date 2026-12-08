@@ -556,7 +556,11 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   at the defaults: leave `background` out). cli `--gt-photons "<1 | format=npy|npz|csv sources=dyes,beads,background,dark
   subpixel=1 columns=source,id,wavelength max=<n> antibunch=0>"`; module `isc_scope_gt_photons(text)` before
   `isc_scope_gt_run` / `_files`, the jobs' `photons` text; Save box rows `svPhot*` (Advanced, Expert;
-  `saveOpts().phot`). A `GroundTruth` is not copyable any more. **A multi-D plan's Save has Ground truth now** (its
+  `saveOpts().phot`). **Time bins (2026-12-04, `bin-ms=<ms>`, default 0 = the list, the Save box offers 1 ms):** the same
+  photons counted per bin and pixel as each frame makes them (none kept: **no limit on photons**, `max` limits cells),
+  written as an image stack `gt/photon_bins.tif` (one deflated image per bin, the frames' span, the bin size in the
+  ImageJ description / `finterval`; the user's choice over sparse rows; `PhotonSink::Prepare`, `NoteSpan`; refused with
+  a reason past 4 M images or a TIFF's 4 GB: larger bins). A `GroundTruth` is not copyable any more. **A multi-D plan's Save has Ground truth now** (its
   settings file's recorded runs rendered again; `gt/frames.csv` = the frames taken). Checks: ctest `photon_arrivals`
   (~1.2 s), `tests/web/gt_unit.mjs` (the module's list = the cli's), `viewer_save.mjs`, `viewer_mda.mjs` (a plan's).
 - `web/live/mobile.js` -- the viewer **on a phone** (2026-10-22; windows up to 700 px, `body.mobile`, CSS in
@@ -1235,6 +1239,16 @@ the nucleus top + `nucMargin` (`cellHeight*` and hash channel 6 are gone). Micro
 rejection sampling (`mtStartDecayPct`, `mtEndDecayPct`, `mtDirKappa`) and ride over/under the nucleus on a smooth
 envelope (generic obstacle interface). Core ABI 9 `isc_cell_nucleus_rings` (viewer drawing); `ISC_WORLD_VERSION`
 2026-10-05. MM: `SimType_CellFieldNuc*` and `SimType_CellFieldMicrotubule{Start,End}DecayPct`/`DirKappa` (core defaults).
+**Footprint starts (2026-12-07, branch `mt-footprint-starts`, the user's choices, spec/ALGORITHM.md "Microtubules"):**
+`mtFootprintStartPct` (85; MM `CellField.MicrotubuleFootprintStartPct`, Expert; viewer slider, Advanced) of the
+microtubules start uniform by area over the nucleus's xy footprint, at a z uniform over the free column above and below
+the nucleus (so they also run between the nucleus and the coverslip: a low plane under the nucleus was nearly empty);
+the rest near the nucleus surface as before. The choice is its own address (`pcg4d(seed ^ "MTFP", cx, cy, index)`), so
+0 = the old microtubules bit for bit: the old-field pins (golden `FIELD0`, `cli/test_field.h`, `world_tests.cpp`
+`Cheap()` / `AbiParams()`, `tools/isc_mm.py` `OLD_FIELD`, the viewer's `?defaults=2026-10`) set 0; golden `m09` and
+world_checks.microtubules' "footprint starts" check the new ones. `ISC_WORLD_VERSION` 2026-12-07.
+`adapter_pixel_hash_ref.txt` rewritten (TOTAL b49df8a5..., "TOTAL before pores" 147ae7de...; with the property at 0
+only the configs that flip under load differed: `dstorm`, `mean-field`, `dstorm-ixon`).
 
 **Nuclear pores, a second cell-field target (2026-10-12, issue 15, spec/ALGORITHM.md, spec/PORT.md 21):** core
 `core/src/npcs.*`: webSMLM's Nup96 pore (2 rings x 8 corners x 4 arc points, R

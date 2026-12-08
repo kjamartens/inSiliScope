@@ -77,7 +77,7 @@ def load_scope(core, seed=42, fov="128x128", detail="Expert", devices=ALL_DEVICE
 # stretch of microtubules), so load_scope pins it unless old_field is False.
 OLD_FIELD = (("Occupancy", 0.33), ("CellDiameterMinUm", 25), ("CellDiameterMaxUm", 35), ("PositionJitter", 0.8),
              ("CellElongationMin", 0.5), ("CellElongationMax", 1), ("CellBlobbiness", 1.75), ("CellRoughness", 0.15),
-             ("CellFractalDim", 1.35))
+             ("CellFractalDim", 1.35), ("MicrotubuleFootprintStartPct", 0))
 
 
 def set_fov(core, fov):

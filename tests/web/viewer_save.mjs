@@ -220,10 +220,15 @@ await runViewer('viewer save', { watchdogSec: 240, viewport: { width: 1200, heig
         const on = !g('svPhotFmt').disabled && !g('svPhotBg').disabled;
         g('svPhotBg').checked = false; g('svPhotBg').dispatchEvent(new Event('change'));
         g('svPhotSrc').checked = true;
-        return { off, mid, on, fmt: g('svPhotFmt').value, dyes: g('svPhotDyes').checked };
+        // the time bin: 1 ms by default, its size read only while counting, the sub-pixel and wavelength columns then off
+        const binOff = g('svPhotBinMs').disabled && !g('svPhotSub').disabled && +g('svPhotBinMs').value === 1;
+        g('svPhotBin').checked = true; g('svPhotBin').dispatchEvent(new Event('change'));
+        const binOn = !g('svPhotBinMs').disabled && g('svPhotSub').disabled && g('svPhotWl').disabled && g('svPhotSrc').disabled && g('svPhotFmt').disabled;
+        g('svPhotBin').checked = false; g('svPhotBin').dispatchEvent(new Event('change'));
+        return { off, mid, on, fmt: g('svPhotFmt').value, dyes: g('svPhotDyes').checked, bin: binOff && binOn };
       });
-      check(!basic && rows.off && rows.mid && rows.on && rows.fmt === 'npy' && rows.dyes,
-        'Photon arrivals: no row at Basic; at Advanced under Ground truth, greyed without it, its options with it (.npy, dyes on)');
+      check(!basic && rows.off && rows.mid && rows.on && rows.fmt === 'npy' && rows.dyes && rows.bin,
+        'Photon arrivals: no row at Basic; at Advanced under Ground truth, greyed without it, its options with it (.npy, dyes on; time bins 1 ms, their size read only while on)');
       const [dlP] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.evaluate(() => {
         document.getElementById('svSet').checked = true;
         document.getElementById('svGo').click();

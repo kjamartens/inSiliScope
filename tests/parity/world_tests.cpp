@@ -93,6 +93,9 @@ Params Cheap()
    p.density = 0.33; p.jitter = 0.8;
    p.cellDiamMin = 25; p.cellDiamMax = 35; p.cellElongMin = 0.5; p.cellElongMax = 1;
    p.cellBlob = 1.75; p.cellRough = 0.15; p.cellFractalDim = 1.35;
+   // ... and its microtubules, all started near the nucleus surface until 2026-12-07 (the windows the checks query lie
+   // on them; the microtubules section checks the footprint starts too).
+   p.mtFootprintStartPct = 0;
    p.npcDensity = 0;
    p.relaxIters = 10;
    p.mtDensity = 0.15;
@@ -104,7 +107,8 @@ IscParams* AbiParams(std::initializer_list<std::pair<const char*, double>> extra
    IscParams* p = isc_params_new();
    for (const auto& e : std::initializer_list<std::pair<const char*, double>>{
            { "density", 0.33 }, { "jitter", 0.8 }, { "cellDiamMin", 25 }, { "cellDiamMax", 35 }, { "cellElongMin", 0.5 },
-           { "cellElongMax", 1 }, { "cellBlob", 1.75 }, { "cellRough", 0.15 }, { "cellFractalDim", 1.35 } })
+           { "cellElongMax", 1 }, { "cellBlob", 1.75 }, { "cellRough", 0.15 }, { "cellFractalDim", 1.35 },
+           { "mtFootprintStartPct", 0 } })
       isc_params_set(p, e.first, e.second);   // (Cheap()'s field)
    isc_params_set(p, "npcDensity", 0);
    isc_params_set(p, "relaxIters", 10);
@@ -3043,7 +3047,10 @@ void MicrotubuleGeometry()
                 STEEP_MAX_SHARE = 0.01, TURN_SLACK = 0.9, TIGHT_MAX_SHARE = 0.02;
    struct Scenario { const char* name; std::vector<std::pair<const char*, double>> set; };
    const Scenario scenarios[] = {
-      { "defaults", { { "mtDensity", Params().mtDensity } } },
+      { "defaults", { { "mtDensity", Params().mtDensity }, { "mtFootprintStartPct", Params().mtFootprintStartPct } } },
+      // the starts near the nucleus surface alone (the field before 2026-12-07), and the footprint starts alone
+      { "surface starts", { { "mtDensity", Params().mtDensity } } },
+      { "footprint starts", { { "mtDensity", 0.5 }, { "mtFootprintStartPct", 100 }, { "mtMinSeparation", 0.3 } } },
       // the report that started the containment checks: a dense field from a wide start shell
       { "wide start shell", { { "mtDensity", 0.825 }, { "mtStartDecayPct", 6.5 }, { "mtEndDecayPct", 13 }, { "mtMinSeparation", 0.5 } } },
       // any end direction and a strong wobble: the paths that cross over / under the nucleus (mtObstacleEnvelope)
@@ -3699,7 +3706,7 @@ void Run()
          for (size_t i = 0; i + ISC_MAP_WINDOW_STRIDE <= o.size(); i += ISC_MAP_WINDOW_STRIDE)
             if (std::find(present.begin(), present.end(), (int)o[i + 7]) == present.end()) present.push_back((int)o[i + 7]);
          Check(!present.empty(), "C ABI: isc_continuous_in_map has windows", "none");
-         for (int32_t mask : { -1, 0, 1, 2, 3, 1 << present.front() }) {
+         for (int32_t mask : { -1, 0, 1, 2, 3, present.empty() ? 1 : 1 << present.front() }) {
             const int32_t nm = isc_continuous_in_map_masked(cw, q.x0, q.y0, q.x1, q.y1, q.zMin, q.zMax, 45, mask, nullptr, 0);
             std::vector<double> om((size_t)std::max(0, nm) * ISC_MAP_WINDOW_STRIDE);
             isc_continuous_in_map_masked(cw, q.x0, q.y0, q.x1, q.y1, q.zMin, q.zMax, 45, mask, om.data(), nm);

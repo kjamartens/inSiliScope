@@ -537,7 +537,17 @@ where they met it (a footprint blend, a nominal-step slope limiter and per-point
 
 - **Decay lengths** are a percentage of the cell's equivalent diameter `2 sqrt(area / pi)` (48-point outline), floored
   at 0.02 um, so one setting fits small and large cells (defaults 1.6 % and 20 %: ~0.5 and ~6 um).
-- **Start**: a point of the cytoplasm volume with density `exp(-d / lambda)`, `d` = an approximate distance to the
+- **Start from the nucleus footprint** (2026-12-07, `mtFootprintStartPct`, default 85, the user's choice): whether a
+  microtubule (index i, resample round r) starts so is `pcg4d(seed ^ "MTFP", cx, cy, i + r x 100000)` < pct / 100, an
+  address of its own, so 0 leaves every stream and every old output bit for bit. Then (x, y) uniform in the nucleus
+  bounding box, kept inside the nucleus footprint (`NucleusColumnLocal`), and z uniform over the free length of that
+  column: `[0, bottom - min(clearance, bottom / 2)]` under the nucleus (the room `MtObstacleBounds` leaves a path routed
+  under it) and `[top + clearance, ceiling x margin]` over it; three draws per try always, at most 128 tries, else the
+  surface start below. The path then goes under (start below `nucZ`) or over the nucleus by the obstacle envelope and
+  heads outward by `mtDirKappa` as any other. Why: every start near the nucleus surface left the space between the
+  nucleus and the coverslip nearly empty (13 % of the length below 0.5 um in the nucleus footprint; 19 % with 85 %), a
+  dark patch in a low plane.
+- **Start near the nucleus surface**: a point of the cytoplasm volume with density `exp(-d / lambda)`, `d` = an approximate distance to the
   nucleus surface (`mtNucleusGap`: in shape coordinates, the lateral gap `(s - W(zeta)) rDir` and the vertical gap to the
   column, combined as `gl gv / hypot(gl, gv)`, exact for a locally flat surface). Rejection sampling in the nucleus
   bounding box grown by `min(5 lambda, rMax)`, four draws per try always (so the stream position never depends on the
@@ -1910,6 +1920,25 @@ byte.
 number first (`PhotonSink::Expect`); past `maxPhotons` (50 M natively, 20 M in WASM) the list is let go and no more
 is made: the run goes on, the README says how far it was and what each source asked for. (The plan was a refusal
 before the first frame from an estimate; counting as it goes needs no second estimate and stops within a frame.)
+
+**Time bins** (2026-12-04, `bin-ms=<ms>`, `PhotonSink::Prepare`, `photon_bins.tif`): the photons counted per (bin,
+pixel) with bin = floor(t / (ms / 1000)) from the sample's time 0, written as an **image stack** (the user's choice: a
+dense, image-like layout with the bin size as metadata; sparse rows were written first and dropped, since the background
+fills most cells). The same draws as the list, so counts do not depend on the bin size beyond summing. **Counted in
+`Take`, no list is kept**: each frame's photons become cells (bin, y x, n, source), merged and appended to one vector
+that is merged again when it passes twice its last merged size. So there is no limit on photons (`Expect` does not
+refuse); `max` limits the merged cells (`Refuse` past it). Because the bin size is part of what is made, a binned run
+differs from a list run and from another bin size (`SameRun`). `Prepare` (called by `GroundTruth::Files` before the
+name and the bytes) sums the sources, takes the span of the movie's frames (`NoteSpan`, per frame: first bin =
+floor(first frame start / bin), last = the bin of the last frame's end; widened by any photon outside) and writes one
+image per bin: 8 bits, 16 when a count passes 255, a 32-bit float past 65535; every image deflated (`vox::Deflate`,
+on threads natively) in a classic little-endian TIFF (`vox::LayoutTiff`), the bins with no photon stored once. The
+ImageJ description has `images` = `frames`, `finterval` = the bin size in s, `unit=micron` with the pixel size, and
+`insiliscope.bin-ms`, `.first-bin`, `.t0-s`, `.bins`, `.pixel-um`, `.sources`. The stack is refused (README, no file;
+the movie is untouched) when it would pass 4 million images (1 million in the browser), 64 GB (4 GB) of raw images with
+photons, or a TIFF's 4 GB deflated; the way out is larger bins. The source column and the file format of the list do
+not apply.
+
 
 **Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
 `vox::Deflate`, kept when smaller; an `.npy` instead when a column would pass 4 GB: no Zip64), `.csv`; in parts of

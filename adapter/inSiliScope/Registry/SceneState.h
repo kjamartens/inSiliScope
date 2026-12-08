@@ -104,6 +104,8 @@ enum CellFieldNumber
    CF_MT_MIN_TURN_RADIUS,
    CF_MT_MIN_SEPARATION,
    CF_MT_MAX_Z_SLOPE,
+   // 2026-12-07: the share of microtubules starting from the nucleus's footprint (core mtFootprintStartPct).
+   CF_MT_FOOTPRINT_START_PCT,
    CF_COUNT
 };
 // The core parameter each CellField number sets as is (nullptr: handled by hand in BuildSampleSettings).

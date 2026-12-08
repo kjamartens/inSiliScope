@@ -20,7 +20,7 @@ const Field kFields[] = {
    NUM(cytoMidHeightMin), NUM(cytoMidHeightMax), NUM(cytoMidDistanceMin), NUM(cytoMidDistanceMax),
    NUM(cytoMaxSlope), NUM(cytoDomeSlope), NUM(cytoRelaxUm), NUM(cytoRings), NUM(cytoTheta),
    FLAG(enablePacking), FLAG(allowPackRotation), NUM(packFrac), NUM(relaxIters), NUM(relaxDamping),
-   NUM(mtDensity), NUM(mtStartDecayPct), NUM(mtEndDecayPct), NUM(mtDirKappa), NUM(mtWobbleTurn), NUM(mtWobbleFactor),
+   NUM(mtDensity), NUM(mtStartDecayPct), NUM(mtEndDecayPct), NUM(mtFootprintStartPct), NUM(mtDirKappa), NUM(mtWobbleTurn), NUM(mtWobbleFactor),
    NUM(mtStepLen), NUM(mtSmoothLen), NUM(mtMinTurnRadius), NUM(mtMinSeparation), NUM(mtMaxZSlope),
    NUM(npcDensity), NUM(npcMinDistNm), NUM(npcRadiusNm), NUM(npcRingSepNm), NUM(npcCornerSpreadNm),
    NUM(laminDensity), NUM(laminNpcExclNm),
