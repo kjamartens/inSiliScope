@@ -9,7 +9,8 @@
 //
 //   probes_check          exit code 0 = all checks passed (writes probes_check_* files in the working directory)
 #include "test_field.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "scope/RenderPresets.h"
 #include "ScopeResolved.h"
 #include "ScopeMovie.h"

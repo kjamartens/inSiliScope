@@ -7,7 +7,7 @@ inSiliScope's own source is BSD-3-Clause (see `LICENSE`); the distributed Micro-
 
 - **PSFGenerator** (EPFL Biomedical Imaging Group, https://github.com/Biomedical-Imaging-Group/PSFGenerator),
   GPL-3.0, optional: a DLL built with it (BUILDING.md) merges the standalone `PSFGenerator.jar` with this project's
-  bridge classes (`adapter/inSiliScope/Simulation/psfbridge-java/`) into an embedded jar (the `RichardsWolf` and
+  bridge classes (`engine/imaging/jvm/psfbridge-java/`) into an embedded jar (the `RichardsWolf` and
   `GibsonLanni` PSF models). It is not stored in this repository. Source: the PSFGenerator repository above, and this repository for the bridge.
   Cite: Kirshner, Aguet, Sage, Unser, "3-D PSF fitting for fluorescence microscopy: implementation and localization
   application", J. Microsc. 249 (2013).

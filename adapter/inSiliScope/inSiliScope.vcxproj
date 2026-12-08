@@ -170,10 +170,11 @@
     <ClCompile Include="..\..\core\src\params.cpp" />
     <ClCompile Include="..\..\core\src\clockmap.cpp" />
     <ClCompile Include="..\..\core\src\world.cpp" />
-    <ClCompile Include="Simulation\SMLMSimulation.cpp" />
+    <ClCompile Include="..\..\engine\imaging\EmitterSplat.cpp" />
     <ClCompile Include="..\..\engine\detector\Camera.cpp" />
-    <ClCompile Include="Simulation\JvmPsf.cpp" />
-    <ClCompile Include="Simulation\PsfGeneratorBridge.cpp" />
+    <ClCompile Include="..\..\engine\imaging\jvm\JvmPsf.cpp" />
+    <ClCompile Include="..\..\engine\imaging\KernelSplat.cpp" />
+    <ClCompile Include="..\..\engine\imaging\PsfKernelCache.cpp" />
     <ClCompile Include="..\..\engine\imaging\ZernikeModes.cpp" />
     <ClCompile Include="..\..\engine\imaging\ZernikePsf.cpp" />
     <ClCompile Include="..\..\engine\imaging\SplatSse2.cpp" />
@@ -245,7 +246,7 @@
     <ClInclude Include="..\..\core\src\params.h" />
     <ClInclude Include="..\..\core\src\rng.h" />
     <ClInclude Include="..\..\core\src\world.h" />
-    <ClInclude Include="Simulation\SMLMSimulation.h" />
+    <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="Simulation\Catalog.h" />
     <ClInclude Include="Simulation\ScopeLight.h" />
@@ -256,8 +257,9 @@
     <ClInclude Include="Simulation\KernelBoxPart.h" />
     <ClInclude Include="..\..\engine\imaging\SplatRecords.h" />
     <ClInclude Include="..\..\engine\detector\Camera.h" />
-    <ClInclude Include="Simulation\JvmPsf.h" />
-    <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
+    <ClInclude Include="..\..\engine\imaging\jvm\JvmPsf.h" />
+    <ClInclude Include="..\..\engine\imaging\KernelSplat.h" />
+    <ClInclude Include="..\..\engine\imaging\PsfKernelCache.h" />
     <ClInclude Include="..\..\engine\imaging\ZernikeModes.h" />
     <ClInclude Include="..\..\engine\imaging\ZernikePsf.h" />
     <ClInclude Include="..\..\engine\base\FftRadix2.h" />
@@ -265,7 +267,7 @@
     <ClInclude Include="..\..\engine\base\CounterRng.h" />
     <ClInclude Include="Simulation\GpuSimD3D11.h" />
     <ClInclude Include="..\..\engine\lightfield\LegacyField.h" />
-    <ClInclude Include="Simulation\PsfResource.h" />
+    <ClInclude Include="..\..\engine\imaging\jvm\PsfResource.h" />
     <ClInclude Include="Simulation\SharedStageState.h" />
   </ItemGroup>
   <ItemGroup>

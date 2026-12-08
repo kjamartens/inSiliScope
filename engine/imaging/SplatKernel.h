@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   The inner loop of the diffraction-PSF splat (SplatRows in
-//                PsfGeneratorBridge), compiled twice: SplatSse2.cpp with the
+//                KernelSplat.cpp), compiled twice: SplatSse2.cpp with the
 //                build's baseline instruction set and SplatAvx2.cpp with
 //                AVX2 (chosen at run time by SplatAvx2Available()). Both
 //                run the per-pixel operations of the original splat in the

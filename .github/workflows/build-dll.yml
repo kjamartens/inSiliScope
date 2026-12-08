@@ -51,11 +51,11 @@ jobs:
             } catch { Write-Host "download failed: $u ($_)" }
           }
           if ($ok) {
-            Push-Location adapter/inSiliScope/Simulation/psfbridge-java
+            Push-Location engine/imaging/jvm/psfbridge-java
             javac --release 8 -cp ../../../../third_party/PSFGenerator.jar -d out psfbridge/PsfBridge.java psfbridge/GibsonLanniZernikePSF.java
             Pop-Location
             Copy-Item third_party/PSFGenerator.jar third_party/SMLMPsfEmbedded.jar
-            Push-Location adapter/inSiliScope/Simulation/psfbridge-java/out
+            Push-Location engine/imaging/jvm/psfbridge-java/out
             jar uf ../../../../../third_party/SMLMPsfEmbedded.jar psfbridge/PsfBridge.class psfbridge/GibsonLanniZernikePSF.class 'psfbridge/GibsonLanniZernikePSF$PlaneJob.class'
             Pop-Location
             "PSFGenerator: embedded (RichardsWolf/GibsonLanni available; GibsonLanniZernike is C++)" | Out-File -Encoding utf8 psf_status.txt

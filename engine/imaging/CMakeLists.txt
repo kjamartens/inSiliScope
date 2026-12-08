@@ -1,12 +1,15 @@
-# engine/imaging: 5 image formation: PSF kernels (Zernike modes, the Gibson-Lanni + Zernike model), the splat kernel, image shifts.
+# engine/imaging: 5 image formation: PSF kernels and their cache, the splat of emitters, image shifts.
 isc_engine_library(imaging
   SOURCES
+    EmitterSplat.cpp
     ImageShift.cpp
+    KernelSplat.cpp
+    PsfKernelCache.cpp
     SplatAvx2.cpp
     SplatSse2.cpp
     ZernikeModes.cpp
     ZernikePsf.cpp
-  DEPS base
+  DEPS base lightfield structure imaging_jvm
 )
 # The splat kernel's AVX2 copy (SplatKernel.h): this one file gets the AVX2 flag on x86-64 and the dispatcher picks it
 # at run time; everything else keeps the baseline instruction set. No contraction into FMA (/fp:precise without
@@ -17,4 +20,15 @@ if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|AMD64|amd64)")
   else()
     set_source_files_properties(SplatAvx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
   endif()
+endif()
+
+# The PSFGenerator models (RichardsWolf, GibsonLanni) through an in-process JVM: a target of its own, the one that
+# calls into the GPL-3.0 jar. Windows only (elsewhere the file is empty).
+isc_engine_library(imaging_jvm
+  SOURCES
+    jvm/JvmPsf.cpp
+  DEPS base
+)
+if(WIN32 AND NOT EMSCRIPTEN)
+  target_include_directories(isc_imaging_jvm PRIVATE ${PROJECT_SOURCE_DIR}/third_party/jni ${PROJECT_SOURCE_DIR}/third_party/jni/win32)
 endif()

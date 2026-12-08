@@ -28,7 +28,8 @@
 #include "motion/Drift.h"
 #include "base/Fft2d.h"
 #include "lightfield/Illumination.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 
 #include <atomic>
 #include <cstdint>

@@ -10,7 +10,8 @@
 #include "PhotonArrivals.h"
 
 #include "base/CsvNumber.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "catalog/Spectra.h"
 #include "base/Parallel.h"
 #include "outputs/Voxelize.h"

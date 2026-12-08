@@ -2,7 +2,7 @@
 // The blink splat + camera noise on a GPU backend: SplatGpu.h.
 #include "SplatGpu.h"
 
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 
 #include <algorithm>
 #include <array>

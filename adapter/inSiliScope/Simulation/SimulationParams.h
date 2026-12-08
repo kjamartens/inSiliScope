@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the
 // frame time.
-// (Was one struct in SMLMSimulation.h; in parts since 2026-12-08, so the splat needs no camera or drift header.)
+// (Was one struct in EmitterSplat.h; in parts since 2026-12-08, so the splat needs no camera or drift header.)
 #pragma once
 
 #include "motion/Drift.h"
 #include "detector/Camera.h"
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 
 namespace sim {
 

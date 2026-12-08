@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache
 // (a z stack with its splat sums and halo-cut spans). No code that computes a kernel.
-// (Was in PsfGeneratorBridge.h; a header of its own since 2026-12-08, so a PSF model needs no kernel memo or JVM header.)
+// (Was in PsfKernelCache.h; a header of its own since 2026-12-08, so a PSF model needs no kernel memo or JVM header.)
 #pragma once
 
 #include <cstdint>
@@ -21,7 +21,7 @@ enum class PsfModelKind
    GibsonLanni = 2,
    // Additive extension (not part of EPFL BIG's PSFGenerator): a full 2D
    // pupil-plane generalization of GibsonLanni adding a Zernike pupil-phase
-   // aberration term -- see Simulation/psfbridge-java/psfbridge/
+   // aberration term -- see engine/imaging/jvm/psfbridge-java/psfbridge/
    // GibsonLanniZernikePSF.java's class Javadoc for the physics and
    // PsfGeneratorRequest::zernikeCoefficients below for the coefficient
    // format.
@@ -48,7 +48,7 @@ enum class PsfInterpMode
    Fft = 3,
 };
 
-// GibsonLanniZernike-only pupil phase mask -- see Simulation/psfbridge-java/
+// GibsonLanniZernike-only pupil phase mask -- see engine/imaging/jvm/psfbridge-java/
 // psfbridge/GibsonLanniZernikePSF.java's pupilMaskPhase(). DoubleHelix is a
 // Gauss-Laguerre superposition along l = 2p+1 (webSMLM's
 // simulation_psfMaskType='doubleHelix'), added to the Zernike pupil phase.
@@ -122,7 +122,7 @@ struct PsfGeneratorRequest
    // used only to locate the JVM to embed -- everything else (PSFGenerator
    // itself, this project's driver class) is baked into this DLL. Empty
    // means auto-detect (JAVA_HOME, then common install locations) -- see
-   // FindJavaHome() in PsfGeneratorBridge.cpp.
+   // FindJavaHome() in PsfKernelCache.cpp.
    std::string javaHome;
 
    // Sub-pixel splat sampling mode -- see PsfInterpMode's own doc comment

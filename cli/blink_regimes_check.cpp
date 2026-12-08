@@ -12,8 +12,9 @@
 #include "BinnedBlinks.h"
 #include "BlinkExpectation.h"
 #include "base/Parallel.h"
-#include "PsfGeneratorBridge.h"
-#include "SMLMSimulation.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "imaging/EmitterSplat.h"
 #include "ScopeMovie.h"
 
 #include "insiliscope/insiliscope.h"

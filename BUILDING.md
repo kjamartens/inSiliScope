@@ -48,7 +48,7 @@ in an embedded JVM; the default Gibson-Lanni + Zernike model is C++ and needs no
 2. Compile the bridge for Java 8 and merge it into a copy of that jar:
 
    ```bash
-   cd adapter/inSiliScope/Simulation/psfbridge-java
+   cd engine/imaging/jvm/psfbridge-java
    javac --release 8 -cp ../../../../third_party/PSFGenerator.jar -d out psfbridge/PsfBridge.java psfbridge/GibsonLanniZernikePSF.java
    cp ../../../../third_party/PSFGenerator.jar ../../../../third_party/SMLMPsfEmbedded.jar
    cd out && jar uf ../../../../../third_party/SMLMPsfEmbedded.jar psfbridge/*.class

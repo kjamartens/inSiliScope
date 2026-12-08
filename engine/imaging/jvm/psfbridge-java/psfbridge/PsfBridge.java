@@ -18,7 +18,7 @@ import psf.gibsonlanni.GibsonLanniPSF;
  * This class is NOT part of PSFGenerator -- it is this project's own small
  * driver, compiled together with PSFGenerator's classes into one embedded
  * jar resource baked into mmgr_dal_inSiliScope.dll (see
- * Simulation/PsfGeneratorBridge.cpp, which extracts that resource to a temp
+ * engine/imaging/jvm/JvmPsf.cpp, which extracts that resource to a temp
  * file once and loads it into an embedded JVM via the JNI Invocation API --
  * no external java.exe process, no separate bridge jar file). Because
  * PSFGenerator's (GPL-3.0) bytecode is linked into the DLL this way, that
@@ -53,7 +53,7 @@ import psf.gibsonlanni.GibsonLanniPSF;
  * BUILD: compile with a class file version no newer than the OLDEST JRE
  * this DLL might run under -- the JVM this gets loaded into at runtime is
  * whichever one the host process already has in-process (see
- * PsfGeneratorBridge.cpp's EnsureJvmCreated: classic Micro-Manager's
+ * JvmPsf.cpp's EnsureJvmCreated: classic Micro-Manager's
  * MMStudio bundles/uses its own JRE, which this class must not exceed).
  * Confirmed to break otherwise (UnsupportedClassVersionError) when a plain
  * `javac` (defaulting to the compiling JDK's own, newer target) was used
@@ -168,7 +168,7 @@ public class PsfBridge
          // (spnZPos, nm, default 2000.0) -- all now caller-supplied
          // (InSiliScopeCamera's PsfSampleIndex/PsfWorkingDistanceUm/
          // PsfSampleDepthNm properties) rather than hardcoded here, per
-         // Simulation/PsfGeneratorBridge.h's PsfGeneratorRequest, whose own
+         // engine/imaging/PsfTypes.h's PsfGeneratorRequest, whose own
          // defaults (nsSample = the immersion-index default, sampleDepthNm
          // = 0) reproduce the no-mismatch/in-focus behavior this bridge
          // used to force unconditionally -- see the comment on
@@ -336,7 +336,7 @@ public class PsfBridge
          // (if any) -- Future#get() rethrows it wrapped in
          // ExecutionException, matching how a Job exception would have
          // surfaced via Pool.execute() (as a RuntimeException out of this
-         // method, caught by PsfGeneratorBridge.cpp's
+         // method, caught by JvmPsf.cpp's
          // DescribeAndClearException).
          for (java.util.concurrent.Future<?> f : futures)
             f.get();

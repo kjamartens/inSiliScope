@@ -18,7 +18,7 @@
 //                thread) and on the always-running-producer-thread /
 //                swap-buffer pattern used for decoupling simulation from
 //                MM's Snap/Live pull cadence. The actual SMLM math lives in
-//                Simulation/SMLMSimulation.h, which has no MMDevice
+//                engine/imaging/EmitterSplat.h, which has no MMDevice
 //                dependency.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
@@ -38,7 +38,7 @@
 #include "Simulation/Excitation.h"
 #include "Simulation/LightHistory.h"
 #include "Simulation/ScopeMovie.h"
-#include "Simulation/SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "Simulation/SimulationParams.h"
 #include "Simulation/SharedStageState.h"
 #include "imaging/ZernikeModes.h"

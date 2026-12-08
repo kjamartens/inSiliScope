@@ -48,6 +48,9 @@
     <Filter Include="engine\imaging">
       <UniqueIdentifier>{c3c7cc3d-4d51-4be4-af6e-cc03a4643e7f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\imaging\jvm">
+      <UniqueIdentifier>{6d829b99-6c7a-4c94-a8f9-1da4bd48a79f}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -58,6 +61,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\jvm\JvmPsf.cpp">
+      <Filter>engine\imaging\jvm</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\SplatAvx2.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -238,8 +244,8 @@
     <ClCompile Include="InSiliScopeZStage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMSimulation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\EmitterSplat.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\detector\Camera.cpp">
       <Filter>engine\detector</Filter>
@@ -256,11 +262,17 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp">
       <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\PsfGeneratorBridge.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\KernelSplat.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PsfKernelCache.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\jvm\JvmPsf.h">
+      <Filter>engine\imaging\jvm</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\ImageShift.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
@@ -456,8 +468,8 @@
     <ClInclude Include="InSiliScopeZStage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMSimulation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\EmitterSplat.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\detector\Camera.h">
       <Filter>engine\detector</Filter>
@@ -480,11 +492,14 @@
     <ClInclude Include="..\..\engine\lightfield\LegacyField.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\PsfGeneratorBridge.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\KernelSplat.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\PsfResource.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\PsfKernelCache.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\jvm\PsfResource.h">
+      <Filter>engine\imaging\jvm</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\SharedStageState.h">
       <Filter>Simulation</Filter>

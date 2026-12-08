@@ -1,5 +1,5 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          SMLMSimulation.h
+// FILE:          EmitterSplat.h
 // PROJECT:       demoCam_SMLM_MM
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
@@ -22,7 +22,8 @@
 #include "structure/BlinkEvent.h"
 #include "imaging/SplatRecords.h"
 #include "lightfield/LegacyField.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 
 #include <cstdint>
 #include <functional>
@@ -118,7 +119,7 @@ void CollectFrameEmitters(const std::vector<BlinkEvent>& events, long frameIndex
 //
 // psfCache: when non-null and valid, each emitter is rendered by
 // downsampling+splatting the cached oversampled diffraction PSF kernel
-// (PsfGeneratorBridge.h) instead of the analytic Gaussian -- psfSigmaPx is
+// (PsfKernelCache.h) instead of the analytic Gaussian -- psfSigmaPx is
 // then unused. Defaults to nullptr so every existing call site (Gaussian
 // rendering) is unaffected.
 //

@@ -6,7 +6,7 @@
 // DESCRIPTION:   Double-precision in-place radix-2 complex FFT with tabulated
 //                twiddles, the same operations (so the same bits) as the
 //                webSMLM/Java fft1d recurrence. Used by the Fft placement
-//                (PsfGeneratorBridge.cpp) and the chirp-Z PSF (ChirpZ.h,
+//                (PsfKernelCache.cpp) and the chirp-Z PSF (ChirpZ.h,
 //                ZernikePsf.cpp). Fft1dBatched runs B interleaved transforms
 //                with the same per-transform operations (vectorised across
 //                the batch) and can skip the first stages of a transform

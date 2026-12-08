@@ -6,8 +6,8 @@
 // DESCRIPTION:   Parse/format helpers and named presets for the 28-value
 //                positional Zernike-coefficient string exposed as the
 //                PsfZernikeCoefficients MM property (GibsonLanniZernike PSF
-//                model only -- see Simulation/psfbridge-java/psfbridge/
-//                GibsonLanniZernikePSF.java and PsfGeneratorBridge.h).
+//                model only -- see engine/imaging/jvm/psfbridge-java/psfbridge/
+//                GibsonLanniZernikePSF.java and PsfKernelCache.h).
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 

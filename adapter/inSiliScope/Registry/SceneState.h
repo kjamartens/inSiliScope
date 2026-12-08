@@ -18,7 +18,8 @@
 
 #pragma once
 
-#include "../Simulation/PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "lightfield/LegacyField.h"
 #include "imaging/ZernikeModes.h"
 

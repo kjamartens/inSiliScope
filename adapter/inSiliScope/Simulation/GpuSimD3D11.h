@@ -33,7 +33,8 @@
 
 #pragma once
 
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "detector/Camera.h"
 #include "imaging/SplatRecords.h"
 

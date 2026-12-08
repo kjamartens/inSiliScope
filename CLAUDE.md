@@ -655,7 +655,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   `SplatRecords.h`, `PsfTypes.h`, `ImageShift.h`, `KernelBoxPart.h`, `ScopeSpec.h` + `ScopeLight.h` out of `ScopeMovie.h`,
   `Catalog.h` out of `DyeLibrary.h`, `SimulationParams.h` = `ImagingParams` + `CameraParams` + drift, the core's
   `insiliscope/diagnostics.h`), the JNI code in `JvmPsf.cpp`. Include the narrow header, not `ScopeMovie.h` /
-  `SMLMSimulation.h` / `DyeLibrary.h`, where it is enough.
+  `EmitterSplat.h` / `DyeLibrary.h`, where it is enough.
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip
@@ -1460,11 +1460,11 @@ claim -- it's actually index 5).
 
 ### Architecture
 
-The Gaussian PSF renderer (`Simulation/SMLMSimulation.cpp`,
+The Gaussian PSF renderer (`engine/imaging/EmitterSplat.cpp`,
 `RenderGaussianPSF`) is still there and still the default fallback. The
 diffraction renderer computes one oversampled PSF kernel per parameter change
 (cached) and downsamples+splats it at every emitter position per frame --
-"oversample once, downsample everywhere" (`Simulation/PsfGeneratorBridge.h/.cpp`,
+"oversample once, downsample everywhere" (`engine/imaging/PsfKernelCache.*` and `KernelSplat.*`,
 `SplatPsfKernel`).
 
 The PSF itself is computed by EPFL Biomedical Imaging Group's
@@ -1472,11 +1472,11 @@ The PSF itself is computed by EPFL Biomedical Imaging Group's
 (GPL-3.0, Richards-Wolf + Gibson-Lanni models), **embedded directly into
 the DLL**:
 
-- `Simulation/psfbridge-java/psfbridge/PsfBridge.java` is this project's
+- `engine/imaging/jvm/psfbridge-java/psfbridge/PsfBridge.java` is this project's
   own small driver class (NOT part of PSFGenerator) -- calls PSFGenerator's
   PSF model classes directly and returns a raw `float[]` of computed
   intensity planes.
-- `Simulation/psfbridge-java/psfbridge/GibsonLanniZernikePSF.java` is
+- `engine/imaging/jvm/psfbridge-java/psfbridge/GibsonLanniZernikePSF.java` is
   likewise this project's own class (step 5), also NOT part of
   PSFGenerator -- it just extends PSFGenerator's public `psf.PSF` base
   class the same way `PsfBridge.java` instantiates PSFGenerator's own
@@ -1487,7 +1487,7 @@ the DLL**:
   committed** -- GPL, built locally, see "Building" below).
 - That merged jar is embedded as a Win32 resource (`inSiliScope.rc`,
   `IDR_PSF_JAR`) directly into `mmgr_dal_inSiliScope.dll`.
-- At runtime, `PsfGeneratorBridge.cpp` extracts that resource to a temp
+- At runtime, `engine/imaging/jvm/JvmPsf.cpp` extracts that resource to a temp
   file once and loads it into an **in-process JVM via the JNI Invocation
   API** -- no external `java.exe` subprocess, no separate bridge-jar file
   to deploy or configure.
@@ -1529,7 +1529,7 @@ BSD-3-Clause headers. Third-party notices: `THIRD_PARTY_NOTICES.md`.
    for why this matters) -- this now compiles both of this project's own
    classes, `PsfBridge.java` and `GibsonLanniZernikePSF.java` (step 5):
    ```
-   cd adapter/inSiliScope/Simulation/psfbridge-java
+   cd engine/imaging/jvm/psfbridge-java
    javac --release 8 -cp ../../../../third_party/PSFGenerator.jar -d out psfbridge/PsfBridge.java psfbridge/GibsonLanniZernikePSF.java
    ```
 4. Merge the compiled classes into a copy of PSFGenerator.jar (note the
@@ -1537,7 +1537,7 @@ BSD-3-Clause headers. Third-party notices: `THIRD_PARTY_NOTICES.md`.
    worker):
    ```
    cp third_party/PSFGenerator.jar third_party/SMLMPsfEmbedded.jar
-   cd adapter/inSiliScope/Simulation/psfbridge-java/out
+   cd engine/imaging/jvm/psfbridge-java/out
    jar uf ../../../../../third_party/SMLMPsfEmbedded.jar psfbridge/PsfBridge.class psfbridge/GibsonLanniZernikePSF.class "psfbridge/GibsonLanniZernikePSF\$PlaneJob.class"
    ```
 5. Build the solution (MSBuild picks up `third_party/SMLMPsfEmbedded.jar`
@@ -1655,7 +1655,7 @@ in Micro-Manager.**
   (`MMStudio`) is itself a Java app already running a JVM in-process
   before our DLL loads. `JNI_CreateJavaVM` does not support a second JVM
   per process -- HotSpot can hard-crash the whole process with no
-  catchable exception. Fix: `EnsureJvmCreated` in `PsfGeneratorBridge.cpp`
+  catchable exception. Fix: `EnsureJvmCreated` in `JvmPsf.cpp`
   checks for an already-loaded `jvm.dll` via `GetModuleHandleA` and
   attaches to the existing JVM via `JNI_GetCreatedJavaVMs` instead of
   creating a new one. Since that means our jar isn't on the host's

@@ -1,4 +1,4 @@
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "base/Parallel.h"
 
 #include <algorithm>

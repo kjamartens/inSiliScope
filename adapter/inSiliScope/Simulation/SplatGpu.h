@@ -26,7 +26,8 @@
 #pragma once
 
 #include "imaging/SplatRecords.h"   // GpuSplatEmitter
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "detector/Camera.h"
 #include "WidefieldGpuHost.h"   // GpuBackend
 

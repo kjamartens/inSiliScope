@@ -2,7 +2,7 @@
 #   native     insiliscope_cli (TIFF movies)
 #   Emscripten insiliscope_scope_single.js: the viewer's module (core C ABI +
 #              isc_scope_movie), embedded by tools/embed_web_module.mjs.
-# PSF: GibsonLanniZernike in C++ (ZernikePsf.cpp) or Gaussian; on Windows the D3D11/JNI sources still compile and link
+# PSF: GibsonLanniZernike in C++ (ZernikePsf.cpp) or Gaussian; on Windows the D3D11 and JNI (engine/imaging/jvm) sources still compile and link
 # (unused), elsewhere they are stubs.
 set(ISC_SIM ${PROJECT_SOURCE_DIR}/adapter/inSiliScope/Simulation)
 # The libraries under engine/ (engine/CMakeLists.txt): their folder, sources and names.
@@ -29,9 +29,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/WidefieldGpuHost.cpp
   ${ISC_SIM}/SplatGpu.cpp
   ${ISC_SIM}/GpuSimD3D11.cpp
-  ${ISC_SIM}/JvmPsf.cpp
-  ${ISC_SIM}/PsfGeneratorBridge.cpp
-  ${ISC_SIM}/SMLMSimulation.cpp
 )
 if(EMSCRIPTEN)
   add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
@@ -131,7 +128,6 @@ add_library(insiliscope_sim STATIC ${ISC_SIM_SRC})
 target_include_directories(insiliscope_sim PUBLIC ${ISC_SIM} ${ISC_ENGINE})
 target_link_libraries(insiliscope_sim PUBLIC insiliscope_core ${ISC_ENGINE_LIBS})
 if(WIN32)
-  target_include_directories(insiliscope_sim PUBLIC ${PROJECT_SOURCE_DIR}/third_party/jni ${PROJECT_SOURCE_DIR}/third_party/jni/win32)
   target_compile_definitions(insiliscope_sim PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(insiliscope_sim PUBLIC d3d11 d3dcompiler dxgi)
 else()

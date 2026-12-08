@@ -33,10 +33,11 @@
 #include "ScanSpot.h"
 #include "lightfield/BfpField.h"
 #include "motion/Drift.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "imaging/ZernikeModes.h"
 #include "detector/Camera.h"
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "SplatGpu.h"
 #include "WidefieldRender.h"
 

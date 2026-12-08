@@ -553,7 +553,7 @@ date `spec/golden` was last re-frozen: bump it with every change that moves a ce
 viewer keeps the same five numbers per cell in the browser's `localStorage` (one entry, its pack key plus the
 module's `ISC_WORLD_VERSION`, at most 3000 blocks) and hands them to its pack job (`inject` before the query). Hosts (CellFieldSettings::cacheDir,
 `engine/base/CacheDir.h`): cli `--disk-cache` 0/1/2 (default 1; 2 adds the opt-in PSF kernel file, see
-PsfGeneratorBridge.h), MM `General_DiskCache` Off/Cells/CellsAndPsf. `world_checks` `BlockStoreTest`: a second
+PsfKernelCache.h), MM `General_DiskCache` Off/Cells/CellsAndPsf. `world_checks` `BlockStoreTest`: a second
 world of the same key takes every block from the file (same cells, nothing packed), mt*/label* changes keep the
 key, a packing parameter changes it, a damaged file is ignored and rewritten.
 
@@ -928,7 +928,7 @@ in spec/ALGORITHM.md "Blink render regimes". C++ and JS written together (no ite
   controls next to the mean-field ones (Advanced).
 - **Default output changes only where a frame has more than 12.5 ON blinks per um^2 of the FOV** (dense DNA-PAINT, e.g.
   the bench config `sr-dense-128px`); sparse movies are unchanged (ctest `blink_regimes` `DefaultsSparse`).
-- Shared per-event arithmetic: `CollectFrameEmitters` (SMLMSimulation) / `frameEmitters` (JS) feed the splat, the GPU
+- Shared per-event arithmetic: `CollectFrameEmitters` (EmitterSplat) / `frameEmitters` (JS) feed the splat, the GPU
   emitters and the binned grid (a bit-identical refactor).
 - The adapter's GPU splats only frames where `FluorescenceMovie::HostSplatsBlinks(f)`; the binned and mean-field
   frames' blinks come in the `populationsOnly` image (with the illumination field), and `SimplePlan().populations` is

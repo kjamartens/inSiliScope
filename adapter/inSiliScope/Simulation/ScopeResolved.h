@@ -20,7 +20,7 @@
 #include "motion/Drift.h"
 #include "DyeLibrary.h"
 #include "LightPath.h"
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "SimulationParams.h"
 
 #include <functional>

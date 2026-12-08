@@ -12,7 +12,8 @@
 
 #include "SampleSource.h"
 #include "motion/Drift.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 
 #include "insiliscope/insiliscope.h"
 

@@ -2,9 +2,10 @@
 // and the parallel frame paths against REFERENCE copies of the serial code
 // they replaced (verbatim below, from before the 2026-09-28 speed-up), on a
 // synthetic diffraction kernel. Every rendered pixel must be bit-identical.
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include "detector/Camera.h"
-#include "SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "imaging/SplatKernel.h"
 
 #include <algorithm>

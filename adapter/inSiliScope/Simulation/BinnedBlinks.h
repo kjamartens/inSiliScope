@@ -23,8 +23,9 @@
 
 #pragma once
 
-#include "PsfGeneratorBridge.h"
-#include "SMLMSimulation.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "imaging/EmitterSplat.h"
 
 #include <memory>
 #include <vector>

@@ -21,7 +21,7 @@
 #include "motion/Drift.h"
 #include "../Simulation/ScopeMovie.h"
 #include "lightfield/LegacyField.h"
-#include "../Simulation/SMLMSimulation.h"
+#include "imaging/EmitterSplat.h"
 #include "../Simulation/SimulationParams.h"
 
 #include <string>

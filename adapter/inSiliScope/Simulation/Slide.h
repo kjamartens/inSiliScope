@@ -29,7 +29,8 @@
 
 #include "Excitation.h"
 #include "LightPath.h"
-#include "PsfGeneratorBridge.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
 #include <complex>
 #include <map>
 

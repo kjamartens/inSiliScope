@@ -10,8 +10,9 @@
 
 #include "GroundTruth.h"
 
-#include "PsfGeneratorBridge.h"
-#include "SMLMSimulation.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "imaging/EmitterSplat.h"
 #include "base/Timing.h"
 #include "outputs/Voxelize.h"
 

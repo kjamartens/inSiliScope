@@ -15,7 +15,7 @@ import psf.PSF;
  * PSFGenerator's public API (extends {@code psf.PSF}, reuses {@code
  * bilib.commons.job.runnable.Job}/{@code Pool} from the same embedded jar)
  * and merged into the same embedded-jar resource -- see PsfBridge.java's
- * header comment and Simulation/PsfGeneratorBridge.h for the full embedding
+ * header comment and engine/imaging/PsfKernelCache.h for the full embedding
  * story. Dispatched from {@link PsfBridge#computePlanes} exactly like the
  * stock {@code RichardsWolfPSF}/{@code GibsonLanniPSF} models.
  *
@@ -30,7 +30,7 @@ import psf.PSF;
  * to the same integral GibsonLanniPSF computes (the phi integral of a
  * phi-independent integrand is exactly 2*pi*J0(...), the identity
  * GibsonLanniPSF itself exploits to stay 1D) -- module a constant scale
- * factor, which does not matter here since PsfGeneratorBridge::SplatPsfKernel
+ * factor, which does not matter here since KernelSplat.h SplatPsfKernel
  * always renormalizes the downsampled per-emitter kernel to sum to 1 before
  * scaling by photon count.
  *
@@ -64,7 +64,7 @@ import psf.PSF;
  * computePsfPupilCartesianForZPlane/computePsfIntensityPlaneFFT (see
  * PARITY.md in that project). This is a one-time cost per parameter change
  * (PsfKernelCache is cached and reused across every emitter/frame -- see
- * PsfGeneratorBridge.h).
+ * PsfKernelCache.h).
  *
  * <p>A second, "direct" evaluator (a 20 x 40 polar midpoint quadrature per
  * output pixel) used to live here, selectable via the PsfEvalMethod MM
