@@ -12,7 +12,7 @@ that finishes them.
 ## Layout
 
 - `core/` -- world model, C++17. **No MMDevice includes, no GPU/OS dependencies**, so it stays
-  extractable. Consumers use only the C ABI in `core/include/insiliscope/insiliscope.h` (`extern "C"`,
+  extractable. Consumers use only the C ABI in `engine/world_abi/include/insiliscope/insiliscope.h` (`extern "C"`,
   flat buffers, opaque handles; no exceptions or STL across it).
 - `adapter/inSiliScope/` -- the MM device adapter (MSBuild only; do not force CMake on it).
   `Simulation/` there holds the parts of the render engine not yet moved to `engine/` (the mixed files: phases 4-5).
@@ -202,7 +202,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
 - **Default field (2026-11-27, the user's choice; spec/ALGORITHM.md "Default field", spec/PORT.md 34):** occupancy
   0.70 (was 0.33), position jitter 1 (0.8), the cell the viewer's "Round, smooth" shape with blobbiness 0.6 (20-30 um,
   elongation 0.8-1, roughness 0.05, D 1.2; the old default is the list's "Blobby"), field of view 256 px in the cli and
-  viewer (128; MM's was 256); in `core/src/params.h`, the engine options, MM `cellFieldDefaults`, the viewer rows and
+  viewer (128; MM's was 256); in `engine/structure/params.h`, the engine options, MM `cellFieldDefaults`, the viewer rows and
   the block wrapper; `ISC_WORLD_VERSION` 2026-11-27. **Everything that looks at a place of the old field pins it**:
   golden cases on `FIELD0` in `make_cases.mjs` (old outputs bit for bit; `defaults` cases d00 / m08 / p05 for today's),
   `cli/test_field.h` (`testfield::Spec()` / `Set` / `Params`), `world_tests.cpp` `Cheap()`, `tools/isc_mm.py`
@@ -260,7 +260,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   `data-umami-event` link clicks (download buttons). Release download counts: `python tools/download_stats.py`.
 - **Fiducial beads (2026-10-22/23, branch `claude/fiducials`, spec/ALGORITHM.md "Fiducial beads", spec/PORT.md 24,
   docs/samples/fiducials.md):** on any specimen, off by default (`fid-density` 0). Core ABI 15
-  `isc_fiducials_in_window` (`core/src/fiducials.*`, params `fid*` outside the packing fingerprint), engine
+  `isc_fiducials_in_window` (`engine/structure/beads.*`, params `fid*` outside the packing fingerprint), engine
   `Simulation/Fiducials.*` (one bead kernel splat per bead and component, Taylor static images, gold Mie scatter,
   bleaching from the light history in MM; 2026-10-23: the bead halo, a second PSF window twice the FOV at one sample per
   pixel beyond the point kernel's, cut at 0.1 photon per pixel, splatted in row bands; defaults Gold, OnTop, the
@@ -319,7 +319,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   18 x 18 mm chrome-on-glass target after the Thorlabs R1L1S1P (grids, USAF 1951 groups 2-9, sector star, circles,
   Ronchi) with a test zone column (hollow spheres, line gratings, Argo-SIM v2 stairs / 2 x 16 gradation / ring matrix,
   flat field, point grid, wedge, nano star), every pattern labelled in a stroke font; analytic geometry in
-  `core/src/testtarget.*` (`isc_testtarget_coverage` FLUOR / BF, `isc_testtarget_place`, density bit
+  `engine/structure/testtarget.*` (`isc_testtarget_coverage` FLUOR / BF, `isc_testtarget_place`, density bit
   `ISC_DENSITY_TT_CHROME`), `tt-polarity` Positive / Negative (the fluorescence follows the chrome; the 3D items stay
   chrome). BrightField: OD 3 chrome per slice (`kChromeAmplitude`, at most `kTtMaxSlices` 24). Fluorescence: TetraSpeck
   `Mix` as equivalent dyes, one mean-field scene per component and pattern state (`TtMovie`, slots `kTtSlot0 - (c x
@@ -754,11 +754,11 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
 - **Types follow the JS:** `double` where JS uses numbers, `float` exactly where JS uses a
   `Float32Array`. Keep JS operand order in expressions (`a*b*c` is `(a*b)*c`), and never write two
   draws from one sequential stream in a single expression (C++ evaluation order is unspecified).
-- **Threads** (`core/src/parallel.*`, `ParallelFor`): only for work items that are pure functions of
+- **Threads** (`engine/base/WorldPool.*`, `ParallelFor`): only for work items that are pure functions of
   their address and write only their own slot; results are consumed in the serial order (the event
   order is the renderer's summation order). Serial in WASM.
 - **Floating-point flags:** no `-ffast-math`; `-ffp-contract=off` (GCC/Clang/Emscripten),
-  `/fp:precise` without `/fp:contract` (MSVC). Set in `core/CMakeLists.txt`.
+  `/fp:precise` without `/fp:contract` (MSVC). Set in `engine/base/CMakeLists.txt` (native) and `engine/world_abi/CMakeLists.txt` (WASM).
 - A change that moves a golden output is deliberate: update `spec/PORT.md`/`spec/ALGORITHM.md`, re-freeze `spec/golden`
   from the C++ and bump `ISC_WORLD_VERSION` in that commit. CI runs on push and PR (light jobs), but run
   `ctest` for native and WASM locally before committing core changes (`bash tools/core_check.sh` does all of it).
@@ -1288,7 +1288,7 @@ only the configs that flip under load differed: `dstorm`, `mean-field`, `dstorm-
 cell-field references were re-frozen for it on 2026-12-08 (they had been left at the old starts: bit for bit with 0).
 
 **Nuclear pores, a second cell-field target (2026-10-12, issue 15, spec/ALGORITHM.md, spec/PORT.md 21):** core
-`core/src/npcs.*`: webSMLM's Nup96 pore (2 rings x 8 corners x 4 arc points, R
+`engine/structure/cell_pores.*`: webSMLM's Nup96 pore (2 rings x 8 corners x 4 arc points, R
 53.5, sep 50, spread 12 nm) placed uniformly by area over the whole envelope (a fixed parametric surface mesh + CDF,
 centre exactly on the membrane, axis = outward normal, Duff frame), N = round(`npcDensity` (8 /um^2) x area), rejection
 below `npcMinDistNm` (180); pore dye blocks after the microtubule blocks, `BlockKey` {cx, cy, structure, element,
@@ -1352,7 +1352,7 @@ core packing block 88 -> 19 ms, cold dyes 225 -> 48 ms; WASM packing 741 -> 408 
 0.9 -> 0.7 s, level 4 3.7 -> 2.5 s.
 
 **Nuclear lamina, a third cell-field target (2026-10-27, branch `lamin_network`, spec/ALGORITHM.md "Nuclear lamina",
-spec/PORT.md 25):** random points on the nuclear envelope (`BuildLaminForCell` in `core/src/npcs.*`): the pores' surface mesh, salt "LAM1", round(`laminDensity` x area),
+spec/PORT.md 25):** random points on the nuclear envelope (`BuildLaminForCell` in `engine/structure/cell_pores.*`): the pores' surface mesh, salt "LAM1", round(`laminDensity` x area),
 none within `laminNpcExclNm` / 2 (40 nm diameter) of a geometric pore centre; one docking site per point, the linkage
 along a uniform random direction (drawn at site k = 1; inward before 2026-10-27; `LaminDyesInBlock`, salt "LAMD"), 1 um cube blocks after the pores'. A placeholder for a real
 network later: replace that one function. ABI 16: `ISC_STRUCT_LAMIN` 2 (the docking strands moved to 3,
@@ -1369,7 +1369,7 @@ ctest `world_checks.lamin`, golden `lamin` cases (`lam`/`lmd` lines); every defa
 (cli TIFFs, nanorulers included).
 
 **DNA-origami nanorulers (2026-10-12, spec/PORT.md 20, spec/ALGORITHM.md, docs/samples/nanorulers/):** a second
-specimen (`specimen` 1; registry `data/specimens.json`, target `docking`, prefix `ruler`, structure 2 since the nuclear pores took 1, 3 since the lamina, ABI 16). `core/src/origami.*`
+specimen (`specimen` 1; registry `data/specimens.json`, target `docking`, prefix `ruler`, structure 2 since the nuclear pores took 1, 3 since the lamina, ABI 16). `engine/structure/origami.*`
 (model reference `tools/origami_reference/origami_bend.py`): 2 um
 tiles, Matern-II field (`origamiDensity` 1.2 /um^2, `origamiMinSpacingNm` 0 = no thinning), designs `data/origami/designs.json`
 (3D-ready schema; spots in lattice steps of `origamiSpacingNm` (80; MM `Nanorulers.SpacingNm` 640..5, 2026-10-13), the body
@@ -1410,7 +1410,7 @@ drifting WF renders on the CPU, drifting BF on one viewer worker; in live mode W
 anchored within 1 um (moving a WF scene's pose every frame re-weighted every dye plane: 326 vs 74 ms per frame). The cli writes `<out>.drift.csv`. Checks: ctest `drift`, `widefield`, `brightfield`.
 
 **Persistent caches and PSF preload (2026-10-04), output unchanged.** Core ABI 8: `isc_world_set_cache_dir(w, dir)` keeps a
-world's packed blocks in `dir/packed_blocks.bin` (`core/src/blockstore.*`: five numbers per cell, cx, cy, x, y, packRot;
+world's packed blocks in `dir/packed_blocks.bin` (`engine/structure/blockstore.*`: five numbers per cell, cx, cy, x, y, packRot;
 one file per directory keyed by seed, the packing parameters (`PackingFingerprint`: every parameter but `mt*`/`label*`)
 and `ISC_WORLD_VERSION`; FIFO cap 4096 blocks, a few MB; rewritten whole every 16 new blocks, at
 `isc_world_flush_cache` and when the world is freed; a block read back is validated like `isc_world_set_block`, so a

@@ -77,7 +77,7 @@ pillow, tifffile, matplotlib).
 
 ## Releasing
 
-1. Set the version in `VERSION`, `core/include/insiliscope/version.h` and `CITATION.cff` (`version`, and
+1. Set the version in `VERSION`, `engine/world_abi/include/insiliscope/version.h` and `CITATION.cff` (`version`, and
    `date-released` = the release day), and turn the `CHANGELOG.md` heading "Unreleased" into the version and date.
 2. Push a tag `v<VERSION>` (or run Actions -> Release with it). The release workflow refuses a tag that differs from
    these files, then builds and publishes everything and redeploys the site.

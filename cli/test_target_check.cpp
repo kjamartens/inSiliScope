@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest test_target: the test specimen (specimen 4, core/src/testtarget.h), through the core's C ABI.
+// ctest test_target: the test specimen (specimen 4, engine/structure/testtarget.h), through the core's C ABI.
 //   - geometry: the flat field covers its square, the Ronchi rulings half their cells, the 100 um grid's lines at
 //     their pitch, a line grating's 10 lines at its pitch, the gradation's two columns opposite;
 //   - polarity: positive + negative chrome layer = the slide;

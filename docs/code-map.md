@@ -7,22 +7,25 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 
 ```mermaid
 flowchart TD
-  base["Base<br/>11 files"]
+  base["Base<br/>18 files"]
   catalog["Catalog (shared data)<br/>2 files"]
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>12 files"]
-  structure["2 Structure<br/>1 files"]
+  structure["2 Structure<br/>28 files"]
+  world_abi["World C ABI<br/>5 files"]
   imaging["5 Image formation<br/>25 files"]
   detector["6 Detector<br/>2 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  core["core/ (world model)<br/>39 files"]
   simulation["Simulation/ (render engine)<br/>45 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
   lightfield --> base
+  structure --> base
+  world_abi --> base
+  world_abi --> structure
   imaging --> base
   imaging --> lightfield
   imaging --> structure
@@ -40,29 +43,29 @@ flowchart TD
   simulation --> motion
   simulation --> lightfield
   simulation --> structure
+  simulation --> world_abi
   simulation --> imaging
   simulation --> detector
   simulation --> outputs
   simulation --> scope
-  simulation --> core
   adapter --> base
   adapter --> catalog
   adapter --> motion
   adapter --> lightfield
+  adapter --> world_abi
   adapter --> imaging
   adapter --> gpu
   adapter --> scope
-  adapter --> core
   adapter --> simulation
   cli --> base
   cli --> catalog
   cli --> motion
   cli --> lightfield
+  cli --> world_abi
   cli --> imaging
   cli --> detector
   cli --> outputs
   cli --> scope
-  cli --> core
   cli --> simulation
 ```
 
@@ -81,6 +84,11 @@ Folder: `engine/base/`. May use: nothing.
 | [`MemoryReport`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/MemoryReport.h) .h | What the engine's caches hold, bytes per owner: the PSF kernel stacks, the mean-field scenes (plane and kernel spectra, dye tiles, images, per-cell arrays), the... |
 | [`Parallel`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/Parallel.h) .h | ParallelFor(n, fn): fn(0..n-1) on up to hardware_concurrency threads (ISC_THREADS=n caps it; serial under Emscripten) |
 | [`Timing`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/Timing.h) .h | Opt-in phase timing for the movie paths (cli, viewer, the checks): set the environment variable ISC_TIMING=1 and the phases of a movie (world, PSF, query, render,... |
+| [`WorldPool`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/WorldPool.h) .cpp .h | ParallelFor for the world's independent per-item work (packing blocks and their relaxation, cell assets and microtubules, dye blocks, blink schedules) |
+| [`jsmath`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/jsmath.h) .cpp .h | Transcendentals that reproduce V8's Math.* bit for bit |
+| [`jsmath_fdlibm`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/jsmath_fdlibm.cpp) .cpp | The following is adapted from fdlibm (http://www.netlib.org/fdlibm) |
+| [`jsmath_std`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/jsmath_std.cpp) .cpp | CONTROL ONLY (ISC_STD_MATH=ON): the platform libm instead of the V8 fdlibm port, to measure how much bit-exactness depends on jsmath_fdlibm.cpp |
+| [`rng`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/rng.h) .h | Address-based RNG: pcg4d + hashUnit, bit-exact with the JS prototype (web/ cell_field_sim `pcg4d`/`hashUnit`/`hashStream`) and with demoCam's sim::Pcg4d (CounterRng.h) |
 
 ## Catalog (shared data)
 
@@ -118,10 +126,36 @@ Folder: `engine/structure/`. May use: `base`, `catalog`, `motion`.
 | File | What it is |
 |---|---|
 | [`BlinkEvent`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/BlinkEvent.h) .h | One blink or continuous window of one dye in a field of view's frame: what the sample hands the renderers |
+| [`beads`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/beads.h) .cpp .h | Fiducial markers (beads) on any sample: where they are and how big (the model: spec/ALGORITHM.md "Fiducial beads") |
+| [`blockstore`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/blockstore.h) .cpp .h | Persistent cache of packed blocks (spec/PORT.md 6.6): one small file per world key (seed, normalized parameters, ISC_WORLD_VERSION) holding the packed pose of every... |
+| [`cell_cytoplasm`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_cytoplasm.h) .cpp .h | Cytoplasm height field: the analytic profile (cytoHeightAt) relaxed on a Cartesian grid (screened Poisson, nucleus obstacle; spec/ALGORITHM.md) and sampled... |
+| [`cell_microtubules`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_microtubules.h) .cpp .h | Per-cell 3D microtubule centrelines |
+| [`cell_outline`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_outline.h) .cpp .h | Per-chunk cell candidate: jittered position, blobby elliptical outline, shaped nucleus, per-cell cytoplasm profile targets |
+| [`cell_packing`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_packing.h) .cpp .h | Packing: move cells apart (translate + rotate), never shrink; prune the lower-priority cell of any pair still overlapping |
+| [`cell_pores`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_pores.h) .cpp .h | Nuclear pore complexes (issue 15; spec/ALGORITHM.md "Nuclear pores"): pores on each cell's nuclear envelope at npcDensity per um^2 of it, uniform by area, each along... |
+| [`clockmap`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/clockmap.h) .cpp .h | The clock map (ABI 14, spec/ALGORITHM.md "Exact light history"): each dye's kinetic clock read at its own place |
+| [`dyes`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/dyes.h) .cpp .h | Fluorophore labels on microtubules (spec/PORT.md section 5) |
+| [`origami`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/origami.h) .cpp .h | DNA-origami nanorulers (specimen 1, data/specimens.json): molecules lying on a coverslip, each a design of data/origami/designs.json -- a rod (the nanoruler: a 13 nm... |
+| [`origami_designs`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/origami_designs.inc) .inc | Generated by tools/gen_origami_designs.mjs from data/origami/designs.json -- do not edit (BSD-3-Clause) |
+| [`params`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/params.h) .cpp .h | Cell-field parameters |
+| [`testtarget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/testtarget.h) .cpp .h | The test specimen (specimen 4, data/specimens.json `TestTarget`): an 18 x 18 mm chrome-on-glass target after the Thorlabs R1L1S1P (positive) / R1L1S1N (negative) --... |
+| [`world`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/world.h) .cpp .h | The queryable world: cells packed on fixed blocks, their cytoplasm mesh and microtubules, and the labelled dyes on those, by world rectangle |
+
+## World C ABI
+
+Folder: `engine/world_abi/`, `engine/world_abi/include/insiliscope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`.
+
+| File | What it is |
+|---|---|
+| [`capi`](https://github.com/kjamartens/inSiliScope/blob/main/engine/world_abi/capi.cpp) .cpp | The C ABI of the world model (insiliscope.h): each exported function checks its arguments and calls the C++ behind it, no exception crossing |
+| [`include/insiliscope/diagnostics`](https://github.com/kjamartens/inSiliScope/blob/main/engine/world_abi/include/insiliscope/diagnostics.h) .h | The world model's diagnostics for a C++ host, outside the C ABI: timings of the last block walk, a world's memory by owner, and the thread count |
+| [`include/insiliscope/insiliscope`](https://github.com/kjamartens/inSiliScope/blob/main/engine/world_abi/include/insiliscope/insiliscope.h) .h | insiliscope core -- C ABI |
+| [`include/insiliscope/version`](https://github.com/kjamartens/inSiliScope/blob/main/engine/world_abi/include/insiliscope/version.h) .h | The release version of inSiliScope: the same as the VERSION file at the repository root (CMake checks that they agree; release.yml that the tag is v<VERSION>) |
+| [`wasm_entry`](https://github.com/kjamartens/inSiliScope/blob/main/engine/world_abi/wasm_entry.cpp) .cpp | Link anchor for the WASM module: pulls in the C ABI from the static core library (EXPORTED_FUNCTIONS keeps the symbols alive) |
 
 ## 5 Image formation
 
-Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`.
+Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`.
 
 | File | What it is |
 |---|---|
@@ -144,7 +178,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 
 ## 6 Detector
 
-Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`.
+Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`.
 
 | File | What it is |
 |---|---|
@@ -152,7 +186,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 
 ## GPU backend
 
-Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `detector`.
+Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `detector`.
 
 | File | What it is |
 |---|---|
@@ -160,7 +194,7 @@ Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `stru
 
 ## Side outputs
 
-Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`.
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `gpu`.
 
 | File | What it is |
 |---|---|
@@ -170,7 +204,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 ## Orchestrator
 
-Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`.
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `gpu`, `outputs`.
 
 | File | What it is |
 |---|---|
@@ -178,40 +212,9 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`RenderPresets`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
 | [`SimulationParams`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 
-## core/ (world model)
-
-Folder: `core/include/insiliscope/`, `core/src/`. May use: nothing.
-
-| File | What it is |
-|---|---|
-| [`include/insiliscope/diagnostics`](https://github.com/kjamartens/inSiliScope/blob/main/core/include/insiliscope/diagnostics.h) .h | The world model's diagnostics for a C++ host, outside the C ABI: timings of the last block walk, a world's memory by owner, and the thread count |
-| [`include/insiliscope/insiliscope`](https://github.com/kjamartens/inSiliScope/blob/main/core/include/insiliscope/insiliscope.h) .h | insiliscope core -- C ABI |
-| [`include/insiliscope/version`](https://github.com/kjamartens/inSiliScope/blob/main/core/include/insiliscope/version.h) .h | The release version of inSiliScope: the same as the VERSION file at the repository root (CMake checks that they agree; release.yml that the tag is v<VERSION>) |
-| [`src/blockstore`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/blockstore.h) .cpp .h | Persistent cache of packed blocks (spec/PORT.md 6.6): one small file per world key (seed, normalized parameters, ISC_WORLD_VERSION) holding the packed pose of every... |
-| [`src/capi`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/capi.cpp) .cpp | The C ABI of the world model (insiliscope.h): each exported function checks its arguments and calls the C++ behind it, no exception crossing |
-| [`src/cells`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/cells.h) .cpp .h | Per-chunk cell candidate: jittered position, blobby elliptical outline, shaped nucleus, per-cell cytoplasm profile targets |
-| [`src/clockmap`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/clockmap.h) .cpp .h | The clock map (ABI 14, spec/ALGORITHM.md "Exact light history"): each dye's kinetic clock read at its own place |
-| [`src/cytomesh`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/cytomesh.h) .cpp .h | Cytoplasm height field: the analytic profile (cytoHeightAt) relaxed on a Cartesian grid (screened Poisson, nucleus obstacle; spec/ALGORITHM.md) and sampled... |
-| [`src/dyes`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/dyes.h) .cpp .h | Fluorophore labels on microtubules (spec/PORT.md section 5) |
-| [`src/fiducials`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/fiducials.h) .cpp .h | Fiducial markers (beads) on any sample: where they are and how big (the model: spec/ALGORITHM.md "Fiducial beads") |
-| [`src/jsmath`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/jsmath.h) .cpp .h | Transcendentals that reproduce V8's Math.* bit for bit |
-| [`src/jsmath_fdlibm`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/jsmath_fdlibm.cpp) .cpp | The following is adapted from fdlibm (http://www.netlib.org/fdlibm) |
-| [`src/jsmath_std`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/jsmath_std.cpp) .cpp | CONTROL ONLY (ISC_STD_MATH=ON): the platform libm instead of the V8 fdlibm port, to measure how much bit-exactness depends on jsmath_fdlibm.cpp |
-| [`src/microtubules`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/microtubules.h) .cpp .h | Per-cell 3D microtubule centrelines |
-| [`src/npcs`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/npcs.h) .cpp .h | Nuclear pore complexes (issue 15; spec/ALGORITHM.md "Nuclear pores"): pores on each cell's nuclear envelope at npcDensity per um^2 of it, uniform by area, each along... |
-| [`src/origami`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/origami.h) .cpp .h | DNA-origami nanorulers (specimen 1, data/specimens.json): molecules lying on a coverslip, each a design of data/origami/designs.json -- a rod (the nanoruler: a 13 nm... |
-| [`src/origami_designs`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/origami_designs.inc) .inc | Generated by tools/gen_origami_designs.mjs from data/origami/designs.json -- do not edit (BSD-3-Clause) |
-| [`src/packing`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/packing.h) .cpp .h | Packing: move cells apart (translate + rotate), never shrink; prune the lower-priority cell of any pair still overlapping |
-| [`src/parallel`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/parallel.h) .cpp .h | ParallelFor for the world's independent per-item work (packing blocks and their relaxation, cell assets and microtubules, dye blocks, blink schedules) |
-| [`src/params`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/params.h) .cpp .h | Cell-field parameters |
-| [`src/rng`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/rng.h) .h | Address-based RNG: pcg4d + hashUnit, bit-exact with the JS prototype (web/ cell_field_sim `pcg4d`/`hashUnit`/`hashStream`) and with demoCam's sim::Pcg4d (CounterRng.h) |
-| [`src/testtarget`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/testtarget.h) .cpp .h | The test specimen (specimen 4, data/specimens.json `TestTarget`): an 18 x 18 mm chrome-on-glass target after the Thorlabs R1L1S1P (positive) / R1L1S1N (negative) --... |
-| [`src/wasm_entry`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/wasm_entry.cpp) .cpp | Link anchor for the WASM module: pulls in the C ABI from the static core library (EXPORTED_FUNCTIONS keeps the symbols alive) |
-| [`src/world`](https://github.com/kjamartens/inSiliScope/blob/main/core/src/world.h) .cpp .h | The queryable world: cells packed on fixed blocks, their cytoplasm mesh and microtubules, and the labelled dyes on those, by world rectangle |
-
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -244,7 +247,7 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -265,7 +268,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `world_abi`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -302,7 +305,7 @@ Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lig
 | [`sr_render_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/sr_render_check.cpp) .cpp | SR render regression check (ctest sr_render): the splat, the Fft placement and the parallel frame paths against REFERENCE copies of the serial code they replaced... |
 | [`strips_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/strips_check.cpp) .cpp | ctest strips: a movie rendered in strips (ScopeMovie.h RenderScopeMovieStrips, docs/dev/LARGE_RECORDS.md part B) against the same movie rendered whole |
 | [`test_field`](https://github.com/kjamartens/inSiliScope/blob/main/cli/test_field.h) .h | The cell field the engine's checks were written on: the core's default field until 2026-11-27 (occupancy 0.33, jitter 0.8, cells of 25-35 um, elongation 0.5-1,... |
-| [`test_target_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/test_target_check.cpp) .cpp | ctest test_target: the test specimen (specimen 4, core/src/testtarget.h), through the core's C ABI |
+| [`test_target_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/test_target_check.cpp) .cpp | ctest test_target: the test specimen (specimen 4, engine/structure/testtarget.h), through the core's C ABI |
 | [`tiff_writer`](https://github.com/kjamartens/inSiliScope/blob/main/cli/tiff_writer.h) .h | Little-endian baseline TIFF, one uncompressed grey page per frame: 16-bit unsigned (the camera's ADU) or 32-bit float (the cli's diagnostic outputs, scope_probes.h) |
 | [`tiff_writer_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/tiff_writer_check.cpp) .cpp | ctest tiff_writer: cli/tiff_writer.h's classic and BigTIFF files read back by a small reader of its own (the IFD chain, each page's size, offset and pixels, the... |
 | [`voxelize_wasm`](https://github.com/kjamartens/inSiliScope/blob/main/cli/voxelize_wasm.cpp) .cpp | web/voxelize.html's module (target insiliscope_voxelize): the voxel grid, the stack made plane by plane, its description and slice labels and the TIFF's layout are... |

@@ -91,7 +91,7 @@ Tagged releases build everything in CI ([.github/workflows/release.yml](.github/
 ## Repository layout
 
 ```text
-core/                      world model, C++17, no MMDevice/GPU/OS deps; C ABI in core/include/insiliscope/
+core/                      world model, C++17, no MMDevice/GPU/OS deps; C ABI in engine/world_abi/include/insiliscope/
 engine/                    the render engine as libraries, one per folder (the map: engine/README.md); being moved here
                            from adapter/inSiliScope/Simulation/, which still holds the parts not yet split
 adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild)

@@ -7,14 +7,14 @@
 //   node isc_core_bench.js                  (the WASM build: serial)
 //
 // The WASM module's phase timing from JavaScript is tools/bench_core.mjs.
-#include "cells.h"
-#include "cytomesh.h"
-#include "dyes.h"
-#include "microtubules.h"
-#include "packing.h"
-#include "parallel.h"
-#include "params.h"
-#include "world.h"
+#include "structure/cell_outline.h"
+#include "structure/cell_cytoplasm.h"
+#include "structure/dyes.h"
+#include "structure/cell_microtubules.h"
+#include "structure/cell_packing.h"
+#include "base/WorldPool.h"
+#include "structure/params.h"
+#include "structure/world.h"
 
 #include <algorithm>
 #include <chrono>

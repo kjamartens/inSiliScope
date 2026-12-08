@@ -9,6 +9,7 @@ set(ISC_SIM ${PROJECT_SOURCE_DIR}/adapter/inSiliScope/Simulation)
 set(ISC_ENGINE ${PROJECT_SOURCE_DIR}/engine)
 get_property(ISC_ENGINE_SRC GLOBAL PROPERTY ISC_ENGINE_SRC)
 get_property(ISC_ENGINE_LIBS GLOBAL PROPERTY ISC_ENGINE_LIBS)
+get_property(ISC_EXPORTS GLOBAL PROPERTY ISC_EXPORTS)   # the C ABI's exports (engine/world_abi/CMakeLists.txt)
 set(ISC_SIM_SRC
   ${ISC_SIM}/ScopeMovie.cpp
   ${ISC_SIM}/BrightfieldRender.cpp
@@ -54,7 +55,7 @@ if(EMSCRIPTEN)
     LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/module_unsigned_pointers.js")
 
   # The threaded viewer module (2026-11-11): the same module with Emscripten pthreads, so every ParallelFor of the
-  # engine and the core runs on up to 8 threads (Parallel.h, core/src/parallel.cpp; the results do not depend on the
+  # engine and the core runs on up to 8 threads (Parallel.h, engine/base/WorldPool.cpp; the results do not depend on the
   # thread count). Shared memory needs a cross-origin isolated page (web/coi_sw.js); the viewer loads it only there
   # (web/insiliscope_module_mt.js, tools/embed_web_module.mjs) and falls back to the plain one. Its pool of workers is
   # made up front -- a thread cannot be made while the caller waits --: 8 per pool, the engine's and the core's.
@@ -75,7 +76,7 @@ if(EMSCRIPTEN)
   # (WASM_ASYNC_COMPILATION=0: the factory not a Promise; plain script, MODULARIZE=0: the Emscripten 6 factory is
   # always async), because webSMLM builds structures synchronously on the main thread. ~100 KB, far under the
   # browsers' sync compile limit. tools/make_cellfield_block.mjs wraps it into dist/cellfield_block.js.
-  add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/core/src/wasm_entry.cpp block_entry.cpp ${ISC_ENGINE}/motion/Drift.cpp)
+  add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/engine/world_abi/wasm_entry.cpp block_entry.cpp ${ISC_ENGINE}/motion/Drift.cpp)
   target_include_directories(insiliscope_block PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_libraries(insiliscope_block PRIVATE insiliscope_core)
   target_link_options(insiliscope_block PRIVATE

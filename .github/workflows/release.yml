@@ -33,7 +33,7 @@ env:
   HOTFIX: ${{ (inputs.hotfix || contains(inputs.version || github.ref_name, '-hotfix')) && 'true' || 'false' }}
 
 jobs:
-  # The tag must be v<VERSION> or v<VERSION>-rcN (the VERSION file; core/include/insiliscope/version.h repeats it, CMake checks that).
+  # The tag must be v<VERSION> or v<VERSION>-rcN (the VERSION file; engine/world_abi/include/insiliscope/version.h repeats it, CMake checks that).
   version:
     runs-on: ubuntu-latest
     steps:
@@ -43,8 +43,8 @@ jobs:
           want="v$(tr -d '[:space:]' < VERSION)"
           # a release candidate v<VERSION>-rcN is the coming VERSION
           if [ "${VERSION%-rc*}" != "$want" ]; then echo "::error::release $VERSION, but the VERSION file says $want"; exit 1; fi
-          grep -q "#define ISC_VERSION \"${want#v}\"" core/include/insiliscope/version.h \
-            || { echo "::error::core/include/insiliscope/version.h is not ${want#v}"; exit 1; }
+          grep -q "#define ISC_VERSION \"${want#v}\"" engine/world_abi/include/insiliscope/version.h \
+            || { echo "::error::engine/world_abi/include/insiliscope/version.h is not ${want#v}"; exit 1; }
           grep -q "^version: ${want#v}$" CITATION.cff || { echo "::error::CITATION.cff is not version ${want#v}"; exit 1; }
 
   tests:

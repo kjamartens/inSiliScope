@@ -2,7 +2,7 @@
 // profile: serial). Packing, per-cell assets, dyes, schedules, the density
 // and optical-volume queries, for one window.
 //
-//   node tools/bench_core.mjs [--module build/wasm/core/insiliscope.js] [--seed 42] [--size 128] [--x 0 --y 0]
+//   node tools/bench_core.mjs [--module build/wasm/engine/world_abi/insiliscope.js] [--seed 42] [--size 128] [--x 0 --y 0]
 //
 // The native equivalent (per phase, inside the library) is tests/parity/core_bench.cpp.
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
-const modulePath = path.resolve(opt('module', 'build/wasm/core/insiliscope.js'));
+const modulePath = path.resolve(opt('module', 'build/wasm/engine/world_abi/insiliscope.js'));
 const seed = +opt('seed', 42), size = +opt('size', 128), cx = +opt('x', 0), cy = +opt('y', 0);
 
 let createInsiliscope;

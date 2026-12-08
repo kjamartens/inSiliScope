@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   Fiducial beads: their light and image. Where the beads are is
-//                the core's (core/src/fiducials.*, isc_fiducials_in_window);
+//                the core's (engine/structure/beads.*, isc_fiducials_in_window);
 //                this is what a bead looks like and how bright it is.
 //
 //                A bead is one emitter with the PSF of a uniformly bright solid

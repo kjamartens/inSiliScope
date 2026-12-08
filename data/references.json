@@ -152,7 +152,7 @@
       "year": 2026,
       "title": "R1L1S1P / R1L1S1N combined resolution and distortion test targets, 18 x 18 mm (product pages)",
       "url": "https://www.thorlabs.com/item/R1L1S1P",
-      "use": "the test specimen's layout (specimen 4, core/src/testtarget.*): positive (chrome patterns on clear glass) and negative versions; grids of 100, 50 and 10 um, USAF 1951 groups 2-7, a sector star, concentric circles, Ronchi rulings; low-reflectivity chrome on soda-lime glass. Positions and line widths not given there are estimates from the product photo, rearranged as the user asked (2026-11-30)",
+      "use": "the test specimen's layout (specimen 4, engine/structure/testtarget.*): positive (chrome patterns on clear glass) and negative versions; grids of 100, 50 and 10 um, USAF 1951 groups 2-7, a sector star, concentric circles, Ronchi rulings; low-reflectivity chrome on soda-lime glass. Positions and line widths not given there are estimates from the product photo, rearranged as the user asked (2026-11-30)",
       "checked": "the product family page read 2026-11-30 (the pattern list); the CAD drawing did not load: no exact positions"
     },
     "argolight2024": {
@@ -219,7 +219,7 @@
       "volume": "9",
       "pages": "20-38",
       "url": "https://jcgt.org/published/0009/03/02/",
-      "use": "the pcg4d hash (4 uint32 in, 4 out; introduced in the paper, Table 1 'This paper'; on the quality/speed Pareto frontier) behind every address-based random draw of the world (core/src/rng.h)",
+      "use": "the pcg4d hash (4 uint32 in, 4 out; introduced in the paper, Table 1 'This paper'; on the quality/speed Pareto frontier) behind every address-based random draw of the world (engine/base/rng.h)",
       "checked": "title, volume, issue 3, pages 20-38 and the pcg4d statements read from the paper PDF at jcgt.org; the core's constants and steps match the commonly reproduced pcg4d listing, not compared against the paper's supplemental code"
     },
     "kim2015": {

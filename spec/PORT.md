@@ -18,7 +18,7 @@
 > **Changed by the insiliscope decisions (M0/M1), overriding the text below where they conflict:**
 > the geometry lives in `core/` (C++17, no MMDevice/GPU/OS dependencies), not in
 > `adapter/inSiliScope/Simulation/`; the adapter only calls core through its C ABI
-> (`core/include/insiliscope/insiliscope.h`). Every transcendental in core goes through `isc::jsm`
+> (`engine/world_abi/include/insiliscope/insiliscope.h`). Every transcendental in core goes through `isc::jsm`
 > (V8's fdlibm), not `<cmath>`, which is what makes native/WASM/JS bit-identical (see
 > [m0-feasibility.md](../docs/dev/m0-feasibility.md)). Golden vectors live in [golden/](golden/), not
 > `tools/cellfield_parity_check/`.
@@ -89,7 +89,7 @@ Design rules that make this work:
 3. **Geometry is C++ in `core/`, no MMDevice includes**, so it can be tested standalone and compiled to
    WASM for the viewer and webSMLM.
 
-Files: `core/src/rng.h`, `cells.*`, `packing.*` (M0); `cytomesh.*`, `microtubules.*`, `dyes.*` (lattice
+Files: `engine/base/rng.h`, `cells.*`, `packing.*` (M0); `cytomesh.*`, `microtubules.*`, `dyes.*` (lattice
 geometry, addressed labels), `world.*` (fixed-block packing, per-cell asset LRU, window queries) (M2);
 schedules come with M3. Adapter side: a thin `CellFieldSource` (event query over the C
 ABI) and `InSiliScopeXYStage.h/.cpp` in `adapter/inSiliScope/`; add them and core's sources to
@@ -175,7 +175,7 @@ overlaps) for a first milestone.
 
 Keep the safety caps (`CHUNK_CAP`, `PRUNE_ROUNDS`); they exist because a pathological setting hangs.
 
-**Implemented (M2, `core/src/world.*`):** blocks of `PACK_BLOCK_CHUNKS = 8`, margin
+**Implemented (M2, `engine/structure/world.*`):** blocks of `PACK_BLOCK_CHUNKS = 8`, margin
 `InteractionChunks(p) + 2`, `enablePacking = 0` = raw candidates. Measured against one big 80x80-chunk
 pack (compared on its central 48x48 chunks, 3 seeds): at the default occupancy 0.33, 88-94% of cells
 are bit-identical, the rest moved by at most 2.2 um, and 0-12 of ~730 cells exist in one version only.
@@ -220,7 +220,7 @@ A 30 µm cell at the default density holds millions of sites. A FOV of 13x13 µm
   (~1625 sites). Blocks are addressed `(cx, cy, mtIndex, blockIndex)`.
 * **Labelling efficiency** is one hash draw per site. Default the new property to something sparse
   (start at 5-10%; the webSMLM structures use 70% but their site counts are tiny).
-* **Implemented (M2, `core/src/dyes.*`):** `DYE_SALT = 0x9E3779B9`, `H1 = Pcg4d(seed ^ DYE_SALT, cx, cy,
+* **Implemented (M2, `engine/structure/dyes.*`):** `DYE_SALT = 0x9E3779B9`, `H1 = Pcg4d(seed ^ DYE_SALT, cx, cy,
   mtIndex).a`, per site `Pcg4d(H1, k, n, purpose)` with purposes `LABEL 0` (its `.a` is also the dye
   `id`), `LINK_U 1`, `LINK_PHI 2`, `LINK_R 3`; seam phase on `8000000 + mtIndex` as the JS view. Site
   `(k, n)` sits at `off_k + 8n` nm from the microtubule start and belongs to block
@@ -255,7 +255,7 @@ time, as a list of `{tOnSec, tOffSec, brightness, dyePosLocal}` sorted by `tOn`,
 block. No time windows, no replay. Schedule times are simulated seconds (`frameIndex *
 frameDurationSec`, as drift already does), not wall-clock time.
 
-**Implemented (M3, `core/src/dyes.*`, `world.*`):** `DyeSchedule(H1, k, n, Kinetics)`, draws
+**Implemented (M3, `engine/structure/dyes.*`, `world.*`):** `DyeSchedule(H1, k, n, Kinetics)`, draws
 `Unit(Pcg4d(H1, k, n, ch).a)` with `ch = ACT (4)` for the first activation and
 `SCHED0 (16) + 8*j + {ON 0, BRIGHT1 1, BRIGHT2 2, BLEACH 3, OFF 4}` for blink `j` (Box-Muller for the
 log-normal; `bleachProb` clamped to [0.01, 1] as `EmitterModel`; at most `DYE_MAX_BLINKS = 1000`). The
@@ -273,7 +273,7 @@ window do not all rebuild on the frame entering a new bin; a query's first build
 one bin ahead (a jump or a kinetics change builds what it shows now, the extensions the rest). Checked in
 `world_checks` (`KineticsStats`: Exp means, geometric blink count, log-normal mean/CV, time order).
 
-**Threads (2026-09-28, `core/src/parallel.*`):** the world's independent per-item work runs on
+**Threads (2026-09-28, `engine/base/WorldPool.*`):** the world's independent per-item work runs on
 `ParallelFor` (up to 16 threads, made per call; serial in WASM, nested, or while another world's
 `ParallelFor` runs): missing packing blocks, missing cells' assets (geometry + microtubules), and per
 cell the new dye blocks, then their schedules and persistent covers. Each item is a pure function of its
@@ -455,7 +455,7 @@ Mark each done here.
 1. [x] Hash + golden-vector tooling; port `rawCandidate`/outline/nucleus; parity test on cells.
        Done in M0/M1, plus packing (`relax`/`prune`/`packMap`), all bit-identical JS/native/WASM.
 2. [x] Cytoplasm mesh + microtubules (unpacked cells first); parity test on one microtubule set.
-       `core/src/cytomesh.*`, `microtubules.*`; golden `cells` cases m00-m04 (13 cells, 2306
+       `engine/structure/cell_cytoplasm.*`, `microtubules.*`; golden `cells` cases m00-m04 (13 cells, 2306
        microtubules incl. collision nudges/resampling) bit-identical native, near 1e-13 WASM.
 3. [x] Dyes: block generation, schedule, `EventsForFrame`; static FOV; renders through the existing
        pipeline. First visual check still open (headless only). (Block generation + window query done in M2: `dyes.*`,
@@ -468,7 +468,7 @@ Mark each done here.
        frame, simulated time advancing one frame duration per frame). Checks:
        `tools/test_cellfield_stage.py` (run by `test_insiliscope.py`), passing on the Linux test build
        (`tools/build_adapter_linux.sh`); **MSBuild not yet run** (no Windows in the M3 session).
-5. [x] Fixed-block packing (4.3). `core/src/world.*`, measured in 4.3; ctest `world_checks`.
+5. [x] Fixed-block packing (4.3). `engine/structure/world.*`, measured in 4.3; ctest `world_checks`.
 6. [ ] Properties, `CLAUDE.md` update, performance pass, docs. (Properties + `CLAUDE.md` done in
        M3; see "M3 deviations" below. Performance numbers of 10.6 only for the core so far.)
 
@@ -539,7 +539,7 @@ microtubules, dyes and events byte-identically with `blocksPacked == 0`, still a
 rows are rejected; the C ABI round trip is checked too (`isc_world_pack_block` -> `isc_world_set_block`).
 
 ### 6.6 Packed blocks across runs (ABI 8, 2026-10-04)
-`isc_world_set_cache_dir(w, dir)` gives a world a disk store of its packed blocks (`core/src/blockstore.*`):
+`isc_world_set_cache_dir(w, dir)` gives a world a disk store of its packed blocks (`engine/structure/blockstore.*`):
 `dir/packed_blocks.bin` holds, per block, five doubles per cell (cx, cy, x, y, packRot -- all that Relax and
 Prune produce; the shape is RawCandidate's), under a 64-bit key of `ISC_WORLD_VERSION`, the seed and
 `PackingFingerprint(params)` (every parameter except the `mt*` and `label*` ones, which only shape what hangs
@@ -558,7 +558,7 @@ world of the same key takes every block from the file (same cells, nothing packe
 key, a packing parameter changes it, a damaged file is ignored and rewritten.
 
 ### 6.7 Nucleus surface (ABI 9, 2026-10-05)
-The nucleus is a shaped ellipsoid (spec/ALGORITHM.md "Nucleus shape"; `core/src/cells.cpp` `NucShapeInit` and the
+The nucleus is a shaped ellipsoid (spec/ALGORITHM.md "Nucleus shape"; `engine/structure/cell_outline.cpp` `NucShapeInit` and the
 `Nuc*` functions, bit-exact with the prototype's `nucShapeInit`/`nucMapLocal`/...). `isc_cell_nucleus_rings(w, cx, cy,
 slices, pts, out, cap)` returns its drawing rings (horizontal sections, then a widened base's or top's cap as 4 more
 rings, so the surface closes in a point at both ends (2026-10-29); cell-local xyz) for the
@@ -735,7 +735,7 @@ The JS reference was `web/prototype/scope/` (`dyes.js` labels and schedules, `wo
 matched it number for number (`tests/parity/label_parity.mjs`, `tests/parity/scope_parity.mjs`). Physics: `docs/physics/dyes-and-light-path.md`
 and `photophysics.md`; the why: ALGORITHM.md "Labels, dyes and the light path".
 
-**Core, ABI 10** (`core/src/dyes.*`, `world.*`, `capi.cpp`). Replaces `isc_world_set_kinetics` and the
+**Core, ABI 10** (`engine/structure/dyes.*`, `world.*`, `capi.cpp`). Replaces `isc_world_set_kinetics` and the
 `labelEfficiency`/`labelNonBleaching` params (6.1, 6.3 are history for those).
 
 - `isc_world_set_label(w, structure, const double* v, n)`, `ISC_STRUCT_MICROTUBULE` 0. Layout `ISC_LABEL_*` (16
@@ -947,9 +947,9 @@ The model and its reasons: spec/ALGORITHM.md "DNA-origami nanorulers"; public pa
 
 - Registry: `data/specimens.json` specimen 1 `Nanorulers`, target `docking` (prefix `ruler`, structure 1);
   `data/dyes/library.json` `typicalLabels.docking` (ATTO 655 DNA-PAINT, 80 % = incorporation, *estimate*).
-- Designs: `data/origami/designs.json` -> `tools/gen_origami_designs.mjs [--check]` -> `core/src/origami_designs.inc`,
+- Designs: `data/origami/designs.json` -> `tools/gen_origami_designs.mjs [--check]` -> `engine/structure/origami_designs.inc`,
   `web/origami_designs.js` (viewer panel; and the JS reference's table until 2026-10-28).
-- Core (`core/src/origami.{h,cpp}` = `origami.js` line for line): params `specimen`, `origamiDesign`, `origamiDensity`
+- Core (`engine/structure/origami.{h,cpp}` = `origami.js` line for line): params `specimen`, `origamiDesign`, `origamiDensity`
   (1.2 /um^2; 0.3 until 2026-10-12), `origamiMinSpacingNm` (0 = none; 250 until 2026-10-12), `origamiBend` (1), `origamiLpNm` (1500), `origamiStrandsPerSpot` (5),
   `origamiAttachNm` (7), `origamiLinkerNm` (3), `origamiRoll` (0 uniform / 1 fixed), `origamiRollDeg`, `origamiHeights`
   (0); `PackingFingerprint` skips them (CellField block caches stay valid; no block store on a nanoruler world).
@@ -1002,7 +1002,7 @@ complexes" and "Label linkage".
   `docking` moved to 2); `typicalLabels.npcs` (DNA-PAINT Cy3B 60 %, dSTORM AF647 58 %, PALM mEos3.2 58 %, WideField mEGFP
   100 %, thevathasan2019 / schlichthaerle2019); `data/dyes/light_path.json` `multiTarget` (the multi-band set);
   `linkagePresets` (with `defaults` per target) -> `kLinkagePresets`.
-- Core (`core/src/npcs.{h,cpp}` = the prototype's `nucSurfaceMesh` / `buildNpcsForCell` / `npcAttachmentPoints`; dyes,
+- Core (`engine/structure/cell_pores.{h,cpp}` = the prototype's `nucSurfaceMesh` / `buildNpcsForCell` / `npcAttachmentPoints`; dyes,
   world): params `npcDensity` (8 /um^2; 12 until 2026-10-13), `npcMinDistNm` (180; was 120), `npcRadiusNm` (53.5), `npcRingSepNm` (50),
   `npcCornerSpreadNm` (12), skipped by `PackingFingerprint`; pores built lazily per cell, dye blocks per cell-local 1 um
   cube after the microtubule blocks; `BlockKey` {cx, cy, structure, element, block}. The label linkage at label indices
@@ -1142,7 +1142,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   `ISC_MAP_WINDOW_STRIDE` 12: the event row + the dye's clock and rate), `isc_world_prefetch_map`. A field is a sum of
   terms, scale x bilinear grid in sheared coordinates x depth table (`ISC_CLOCK_TERM` 8 doubles). A uniform map
   answers as the ABI 11 queries bit for bit and in order (they remain, built on the same internals: the viewer's
-  localization view, the cli probes, `blink_regimes_check`). `core/src/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
+  localization view, the cli probes, `blink_regimes_check`). `engine/structure/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
   `BleachEnd`, the fingerprints `fpSchedule` / `fpNow`), `world.cpp` `EventsInMap` / `ContinuousInMap` (per block a
   `MapState`: per-dye schedules on their own clocks keyed by `fpSchedule`, the windows' T-ends indexed per `fpNow`
   when a bleach applies, so a query costs the open windows). JS twin `web/prototype/scope/clockmap.js` and `world.js`
@@ -1198,7 +1198,7 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 4a95ac6 data, df05e91 JS), 
   `tools/gen_dye_library.mjs` emits `DYE_DATA.fiducials` (JS) and `kFiducialComponents`, `kFiducialTypes`,
   `kFiducialEquivalentDye`, `kFiducialDefaults`, `kGoldMie` (C++, `DyeLibrary.h` accessors `FiducialTypeIds`,
   `FiducialTypeAt`, `FiducialComponentAt`, `FiducialDefaults`, `FiducialEquivalentExtCoeff` / `Qy`, `GoldMie`).
-- Core (`core/src/fiducials.{h,cpp}` = `fiducials.js` line for line): params `fidDensity` (0; 0-100 /um^2),
+- Core (`engine/structure/beads.{h,cpp}` = `fiducials.js` line for line): params `fidDensity` (0; 0-100 /um^2),
   `fidDiameterNm` (200; 10-2000), `fidDiameterCvPct` (12; 0-50), `fidHeight` (0 Coverslip, 1 OnTop (default since
   2026-10-23; golden `f00` sets 0), 2 Layer),
   `fidLayerUm` (10; 0-1000), clamped in `NormalizeFiducialParams`; `PackingFingerprint` skips `fid*`.
@@ -1240,7 +1240,7 @@ Branch `lamin_network`, JS and the port together (no `PORT_PENDING.md`). The mod
 - Registry: `data/specimens.json` CellField target `lamin` (row `NuclearLamina`, prefix `lamin`, structure 2; the
   nanorulers' `docking` moved to 3), the new field `defaultDye: "None"` (`gen_dye_library.mjs` -> JS, `TargetData::
   defaultNone`); `typicalLabels.lamin`, `linkagePresets.defaults.lamin` IgG2-PAINT.
-- Core: `BuildLaminForCell` (`core/src/npcs.*`), `LaminDyesInBlock` (`dyes.*`), params `laminDensity` (0) and
+- Core: `BuildLaminForCell` (`engine/structure/cell_pores.*`), `LaminDyesInBlock` (`dyes.*`), params `laminDensity` (0) and
   `laminNpcExclNm` (40), skipped by `PackingFingerprint`; the world builds the lamina lazily per cell (after its pores),
   its blocks walked after the pores' (`ForEachDyeBlock` items carry the structure). **ABI 16:** `ISC_STRUCT_LAMIN` 2,
   `ISC_STRUCT_ORIGAMI_SITES` 3, `ISC_STRUCT_COUNT` 4 (kinetics rows 1 + 6 x 4), `isc_cell_lamin` (stride 6: point,
@@ -1602,7 +1602,7 @@ spec/ALGORITHM.md "The live events query" and "Dye positions at 0.1 nm". No ABI 
 
 ## 34. Default field and field of view (2026-11-27)
 
-spec/ALGORITHM.md "Default field". Defaults only: `core/src/params.h` (jitter 1, density 0.70, cellDiam 20-30,
+spec/ALGORITHM.md "Default field". Defaults only: `engine/structure/params.h` (jitter 1, density 0.70, cellDiam 20-30,
 cellElongMin 0.8, cellBlob 0.6, cellRough 0.05, cellFractalDim 1.2), `ScopeMovie.cpp` options `occupancy` 0.70,
 `cell-diam-min-um` 20, `cell-diam-max-um` 30, `size` 256, `Registry/SceneState.cpp` `cellFieldDefaults`, the viewer's
 rows and its Cell shape list (`Round, smooth` blob 0.6 first, `Blobby` = the old default), `tools/make_cellfield_block.mjs`.
@@ -1678,7 +1678,7 @@ quadrature (each plane's sum = the M = 1 one), `FocusedSpot::RadialProfile`; MM 
 spec/ALGORITHM.md "Test specimen". Core ABI 22: `ISC_SPECIMEN_TESTTARGET` 4, `ISC_STRUCT_TT_SITES` 4
 (`ISC_STRUCT_COUNT` 5, kinetics rows follow), `ISC_DENSITY_TT_CHROME` (bit 30 of `isc_density3d_in_window`'s mask),
 `isc_testtarget_coverage` (`ISC_TT_COVER_FLUOR` / `_BF`), `isc_testtarget_place`; params `ttPolarity`,
-`ttSiteSpacingNm` (outside the packing fingerprint); `core/src/testtarget.*`, `World::ForEachTtBlock` /
+`ttSiteSpacingNm` (outside the packing fingerprint); `engine/structure/testtarget.*`, `World::ForEachTtBlock` /
 `GenerateTtDyes`. Goldens and `ISC_WORLD_VERSION` unchanged (no other specimen moves). Engine: options `tt-polarity`
 (Positive / Negative), `tt-site-spacing-nm`, the target's `tt-*` label options; `TestTargetDensities`,
 `ScopeTestTargetDensities`, the movie's `TtMovie` (`fl.tt-setup`, `fl.tt`), the photon arrivals' salt 5;

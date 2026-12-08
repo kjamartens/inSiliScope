@@ -64,7 +64,7 @@
       <Optimization>Disabled</Optimization>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\engine\world_abi\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NOMINMAX;WIN32;_DEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
@@ -87,7 +87,7 @@
       <Optimization>MaxSpeed</Optimization>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\core\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\third_party\jni;..\..\third_party\jni\win32;..\..\engine\world_abi\include;..\..\engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NOMINMAX;WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeader>
@@ -151,26 +151,23 @@
     <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp" />
     <ClCompile Include="Simulation\WidefieldGpuHost.cpp" />
     <ClCompile Include="Simulation\SplatGpu.cpp" />
-    <ClCompile Include="..\..\core\src\blockstore.cpp" />
-    <ClCompile Include="..\..\core\src\capi.cpp" />
-    <ClCompile Include="..\..\core\src\cells.cpp" />
-    <ClCompile Include="..\..\core\src\cytomesh.cpp" />
-    <ClCompile Include="..\..\core\src\dyes.cpp" />
-    <ClCompile Include="..\..\core\src\jsmath.cpp" />
-    <ClCompile Include="..\..\core\src\jsmath_fdlibm.cpp" />
-    <ClCompile Include="..\..\core\src\microtubules.cpp" />
-    <ClCompile Include="..\..\core\src\npcs.cpp" />
-    <ClCompile Include="..\..\core\src\origami.cpp" />
-    <ClCompile Include="..\..\core\src\testtarget.cpp" />
-    <ClCompile Include="..\..\core\src\fiducials.cpp">
-      <!-- Simulation\Fiducials.cpp compiles to Fiducials.obj too (file names are case-insensitive here) -->
-      <ObjectFileName>$(IntDir)core_fiducials.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\..\core\src\packing.cpp" />
-    <ClCompile Include="..\..\core\src\parallel.cpp" />
-    <ClCompile Include="..\..\core\src\params.cpp" />
-    <ClCompile Include="..\..\core\src\clockmap.cpp" />
-    <ClCompile Include="..\..\core\src\world.cpp" />
+    <ClCompile Include="..\..\engine\structure\blockstore.cpp" />
+    <ClCompile Include="..\..\engine\world_abi\capi.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_outline.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_cytoplasm.cpp" />
+    <ClCompile Include="..\..\engine\structure\dyes.cpp" />
+    <ClCompile Include="..\..\engine\base\jsmath.cpp" />
+    <ClCompile Include="..\..\engine\base\jsmath_fdlibm.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_microtubules.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_pores.cpp" />
+    <ClCompile Include="..\..\engine\structure\origami.cpp" />
+    <ClCompile Include="..\..\engine\structure\testtarget.cpp" />
+    <ClCompile Include="..\..\engine\structure\beads.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_packing.cpp" />
+    <ClCompile Include="..\..\engine\base\WorldPool.cpp" />
+    <ClCompile Include="..\..\engine\structure\params.cpp" />
+    <ClCompile Include="..\..\engine\structure\clockmap.cpp" />
+    <ClCompile Include="..\..\engine\structure\world.cpp" />
     <ClCompile Include="..\..\engine\imaging\EmitterSplat.cpp" />
     <ClCompile Include="..\..\engine\detector\Camera.cpp" />
     <ClCompile Include="..\..\engine\imaging\jvm\JvmPsf.cpp" />
@@ -186,6 +183,12 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\structure\origami_designs.inc" />
+    <ClInclude Include="..\..\engine\structure\cell_pores.h" />
+    <ClInclude Include="..\..\engine\structure\beads.h" />
+    <ClInclude Include="..\..\engine\structure\clockmap.h" />
+    <ClInclude Include="..\..\engine\structure\blockstore.h" />
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\version.h" />
     <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h" />
     <ClInclude Include="..\..\engine\scope\RenderPresets.h" />
     <ClInclude Include="..\..\engine\base\CacheDir.h" />
@@ -234,20 +237,20 @@
     <ClInclude Include="Simulation\WidefieldGpuHost.h" />
     <ClInclude Include="Simulation\SplatGpu.h" />
     <ClInclude Include="Simulation\WidefieldGpuHlsl.inc" />
-    <ClInclude Include="..\..\core\include\insiliscope\insiliscope.h" />
-    <ClInclude Include="..\..\core\include\insiliscope\diagnostics.h" />
-    <ClInclude Include="..\..\core\src\cells.h" />
-    <ClInclude Include="..\..\core\src\cytomesh.h" />
-    <ClInclude Include="..\..\core\src\dyes.h" />
-    <ClInclude Include="..\..\core\src\jsmath.h" />
-    <ClInclude Include="..\..\core\src\microtubules.h" />
-    <ClInclude Include="..\..\core\src\origami.h" />
-    <ClInclude Include="..\..\core\src\testtarget.h" />
-    <ClInclude Include="..\..\core\src\packing.h" />
-    <ClInclude Include="..\..\core\src\parallel.h" />
-    <ClInclude Include="..\..\core\src\params.h" />
-    <ClInclude Include="..\..\core\src\rng.h" />
-    <ClInclude Include="..\..\core\src\world.h" />
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h" />
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\diagnostics.h" />
+    <ClInclude Include="..\..\engine\structure\cell_outline.h" />
+    <ClInclude Include="..\..\engine\structure\cell_cytoplasm.h" />
+    <ClInclude Include="..\..\engine\structure\dyes.h" />
+    <ClInclude Include="..\..\engine\base\jsmath.h" />
+    <ClInclude Include="..\..\engine\structure\cell_microtubules.h" />
+    <ClInclude Include="..\..\engine\structure\origami.h" />
+    <ClInclude Include="..\..\engine\structure\testtarget.h" />
+    <ClInclude Include="..\..\engine\structure\cell_packing.h" />
+    <ClInclude Include="..\..\engine\base\WorldPool.h" />
+    <ClInclude Include="..\..\engine\structure\params.h" />
+    <ClInclude Include="..\..\engine\base\rng.h" />
+    <ClInclude Include="..\..\engine\structure\world.h" />
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="Simulation\Catalog.h" />

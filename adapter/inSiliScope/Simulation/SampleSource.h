@@ -8,7 +8,7 @@
 //                blinks of the insiliscope world's dyes -- the cell field's
 //                or the DNA-origami nanorulers', by the core param
 //                'specimen' -- fetched through the core's C ABI
-//                (core/include/insiliscope/insiliscope.h) and translated
+//                (engine/world_abi/include/insiliscope/insiliscope.h) and translated
 //                into ordinary BlinkEvents in a FOV's frame, so
 //                RenderPhotonImage / CollectGpuEmitters / ApplyNoiseChain
 //                render them unchanged.

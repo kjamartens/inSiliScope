@@ -23,7 +23,7 @@ const check = process.argv.includes('--check');
 // LF line endings: Emscripten on Windows writes a few CRLFs into the glue, the Linux build (CI's --check) does not.
 const mod = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n');
 if (/[^\x09\x0a\x0d\x20-\x7e]/.test(mod)) throw new Error('module is not plain ASCII (SINGLE_FILE_BINARY_ENCODE=0?)');
-const header = fs.readFileSync(path.join(ROOT, 'core/include/insiliscope/insiliscope.h'), 'utf8');
+const header = fs.readFileSync(path.join(ROOT, 'engine/world_abi/include/insiliscope/insiliscope.h'), 'utf8');
 const abi = /#define ISC_ABI_VERSION (\d+)/.exec(header)[1];
 const worldVersion = /#define ISC_WORLD_VERSION "([^"]+)"/.exec(header)[1];
 const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();

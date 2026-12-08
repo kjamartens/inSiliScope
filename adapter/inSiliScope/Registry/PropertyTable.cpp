@@ -1674,7 +1674,7 @@ std::vector<PropDef> BuildTable()
    }
 
    // =========================== TestTarget ===========================
-   // The test specimen (specimen 4, data/specimens.json TestTarget; core/src/testtarget.*, the engine's tt-* options):
+   // The test specimen (specimen 4, data/specimens.json TestTarget; engine/structure/testtarget.*, the engine's tt-* options):
    // chrome patterns on glass, fluorescent in every channel; its one target, Chrome, carries single-molecule sites.
    {
       const char* D = "TestTarget";

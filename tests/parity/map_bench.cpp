@@ -11,11 +11,11 @@
 // labels 10 % for dSTORM (about 3x the blinks per frame).
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
-#include "clockmap.h"
-#include "dyes.h"
-#include "parallel.h"
-#include "params.h"
-#include "world.h"
+#include "structure/clockmap.h"
+#include "structure/dyes.h"
+#include "base/WorldPool.h"
+#include "structure/params.h"
+#include "structure/world.h"
 
 #include <algorithm>
 #include <chrono>

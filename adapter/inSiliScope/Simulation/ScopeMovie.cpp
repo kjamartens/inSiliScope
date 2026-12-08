@@ -386,7 +386,7 @@ const OptionTable& Options()
               return h;
            }()) },
          { "slide-conc-micromolar", 10, "FluorescentSlide.ConcentrationMicroMolar: each dye's concentration in the layer, uM (estimate)" },
-         // ---- the test specimen (specimen 4; Micro-Manager: TestTarget; core/src/testtarget.h) ----
+         // ---- the test specimen (specimen 4; Micro-Manager: TestTarget; engine/structure/testtarget.h) ----
          { "tt-polarity", 0, "TestTarget.Polarity: 0 Positive (chrome patterns on clear glass, Thorlabs R1L1S1P), 1 Negative (the chrome layer inverted, R1L1S1N; the test zone's 3D items stay chrome; names accepted)" },
          { "tt-site-spacing-nm", 20, "TestTarget.SiteSpacingNm: the chrome's single-molecule sites (its target labelled), nm apart on the chrome (a jittered lattice; along lines thinner than it; on the 3D items' surfaces)" },
          { "slide-bleach-half-sec", 900, "FluorescentSlide.BleachHalfTimeSec: the layer's fluorescence half-time at 1 kW/cm^2 at its dye's excitation peak, s (~ 1 / the excitation; 0 = no bleaching; estimate)" },

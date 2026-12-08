@@ -10,17 +10,17 @@
 // windows. What they check -- determinism, tiling, caches, threads, the C ABI, the structures' invariants -- holds for
 // any parameters; the default parameters are the golden vectors' job. A world's packed blocks are
 // packed once per process (Fresh()). The thread checks run natively only (WASM has no threads).
-#include "cells.h"
-#include "cytomesh.h"
-#include "dyes.h"
-#include "jsmath.h"
-#include "microtubules.h"
-#include "npcs.h"
-#include "origami.h"
-#include "fiducials.h"
-#include "parallel.h"
-#include "params.h"
-#include "world.h"
+#include "structure/cell_outline.h"
+#include "structure/cell_cytoplasm.h"
+#include "structure/dyes.h"
+#include "base/jsmath.h"
+#include "structure/cell_microtubules.h"
+#include "structure/cell_pores.h"
+#include "structure/origami.h"
+#include "structure/beads.h"
+#include "base/WorldPool.h"
+#include "structure/params.h"
+#include "structure/world.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -1701,14 +1701,14 @@ void BlockStoreTest()
 #if defined(__EMSCRIPTEN__)
    // No file system in the viewer's WASM: never a store (the page keeps its own in local storage).
    World w0(1249, p);
-   Check(!w0.SetCacheDir(d) && w0.Store() == nullptr, "block store: none under Emscripten (no file system)");
+   Check(!w0.SetCacheDir(d, ISC_WORLD_VERSION) && w0.Store() == nullptr, "block store: none under Emscripten (no file system)");
    return;
 #endif
    std::vector<Cell> ca, cb, cc, cd;
    long packedA = 0;
    {
       World a(1249, p);
-      Check(a.SetCacheDir(d) && a.Store() && !a.Store()->Path().empty(), "block store: cache directory made and accepted");
+      Check(a.SetCacheDir(d, ISC_WORLD_VERSION) && a.Store() && !a.Store()->Path().empty(), "block store: cache directory made and accepted");
       a.CellsInRect(-30, -30, 30, 30, ca);
       packedA = a.Stats().blocksPacked;
       const bool flushed = a.FlushCache();
@@ -1720,7 +1720,7 @@ void BlockStoreTest()
    Check(size > 20 && size < 64 * 1024, "block store: a small file (5 doubles per cell)", Fmt("%llu bytes", (unsigned long long)size));
    {
       World b(1249, p);
-      const bool okB = b.SetCacheDir(d);
+      const bool okB = b.SetCacheDir(d, ISC_WORLD_VERSION);
       Check(okB && (long)b.Store()->Size() == packedA, "block store: a new world of the same key loads the blocks",
             Fmt("ok %d, loaded %zu of %ld", (int)okB, b.Store() ? b.Store()->Size() : (size_t)0, packedA));
       b.CellsInRect(-30, -30, 30, 30, cb);
@@ -1732,13 +1732,13 @@ void BlockStoreTest()
       p2.mtDensity = 0.4;
       World b2(1249, p2);
       b2.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::dSTORM, 0.5));
-      Check(b2.SetCacheDir(d) && (long)b2.Store()->Size() == packedA, "block store: mt* parameters and labels keep the key");
+      Check(b2.SetCacheDir(d, ISC_WORLD_VERSION) && (long)b2.Store()->Size() == packedA, "block store: mt* parameters and labels keep the key");
    }
    {
       Params p3 = p;
       p3.packFrac = 0.9;   // a packing parameter: another key
       World c(1249, p3);
-      Check(c.SetCacheDir(d) && c.Store()->Size() == 0, "block store: a packing parameter changes the key (file ignored)");
+      Check(c.SetCacheDir(d, ISC_WORLD_VERSION) && c.Store()->Size() == 0, "block store: a packing parameter changes the key (file ignored)");
       c.CellsInRect(-30, -30, 30, 30, cc);
       Check(c.Stats().blocksPacked == packedA && c.Stats().blocksFromStore == 0, "block store: repacked with the other parameters",
             Fmt("packed %ld, from the store %ld", c.Stats().blocksPacked, c.Stats().blocksFromStore));
@@ -1746,7 +1746,7 @@ void BlockStoreTest()
    }   // overwrites the file with the p3 key
    {
       World e(1249, p);
-      Check(e.SetCacheDir(d) && e.Store()->Size() == 0, "block store: the file now holds the other key");
+      Check(e.SetCacheDir(d, ISC_WORLD_VERSION) && e.Store()->Size() == 0, "block store: the file now holds the other key");
    }
    {
       std::ofstream f(dir / BLOCK_STORE_FILE, std::ios::binary | std::ios::trunc);
@@ -1754,15 +1754,15 @@ void BlockStoreTest()
    }
    {
       World g(1249, p);
-      Check(g.SetCacheDir(d) && g.Store()->Size() == 0, "block store: a damaged file is ignored");
+      Check(g.SetCacheDir(d, ISC_WORLD_VERSION) && g.Store()->Size() == 0, "block store: a damaged file is ignored");
       g.CellsInRect(-30, -30, 30, 30, cd);
       Same(DiffCells(ca, cd), "block store: ... and the world packs as usual");
-      Check(g.SetCacheDir(std::string()) && g.Store() == nullptr, "block store: \"\" turns the store off");
+      Check(g.SetCacheDir(std::string(), ISC_WORLD_VERSION) && g.Store() == nullptr, "block store: \"\" turns the store off");
    }
    {
       World h(1249, p);
-      Check(h.SetCacheDir(d) && (long)h.Store()->Size() == packedA, "block store: the damaged file was rewritten with the blocks");
-      h.SetCacheDir(std::string());
+      Check(h.SetCacheDir(d, ISC_WORLD_VERSION) && (long)h.Store()->Size() == packedA, "block store: the damaged file was rewritten with the blocks");
+      h.SetCacheDir(std::string(), ISC_WORLD_VERSION);
    }
    fs::remove_all(dir, ec);
    Check(!fs::exists(dir, ec), "block store: test directory removed");

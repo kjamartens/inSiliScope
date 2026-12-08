@@ -6,7 +6,7 @@
 // DESCRIPTION:   The expected time one dye of a blinking label spends ON (in a
 //                blink of its main state) within [t0, t1) of its clock, under
 //                piecewise-constant kinetics (a rate history's segments): the
-//                mean of what the core's schedules draw (core/src/dyes.cpp),
+//                mean of what the core's schedules draw (engine/structure/dyes.cpp),
 //                for the blink mean-field regime (spec/ALGORITHM.md "Blink
 //                render regimes").
 //                  dSTORM / PALM (DyeSchedule, DyeScheduleHistory,

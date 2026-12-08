@@ -54,6 +54,9 @@
     <Filter Include="engine\gpu">
       <UniqueIdentifier>{e06503fc-c6a8-4bff-893f-be8b2d5388bf}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\world_abi">
+      <UniqueIdentifier>{7192762b-27f8-4c61-8185-2d432812fe2b}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -64,6 +67,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\structure\blockstore.cpp">
+      <Filter>engine\structure</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp">
       <Filter>engine\outputs</Filter>
     </ClCompile>
@@ -202,53 +208,53 @@
     <ClCompile Include="Simulation\SplatGpu.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\capi.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\world_abi\capi.cpp">
+      <Filter>engine\world_abi</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\cells.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_outline.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\cytomesh.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_cytoplasm.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\dyes.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\dyes.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\jsmath.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\jsmath.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\jsmath_fdlibm.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\jsmath_fdlibm.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\microtubules.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_microtubules.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\npcs.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_pores.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\origami.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\origami.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\testtarget.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\testtarget.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\fiducials.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\beads.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\packing.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_packing.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\parallel.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\WorldPool.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\params.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\params.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\clockmap.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\clockmap.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\world.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\world.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
     <ClCompile Include="InSiliScopeZStage.cpp">
       <Filter>Source Files</Filter>
@@ -279,6 +285,27 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\structure\origami_designs.inc">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\cell_pores.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\beads.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\clockmap.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\blockstore.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\version.h">
+      <Filter>engine\world_abi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\diagnostics.h">
+      <Filter>engine\world_abi</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\scope\SimulationParams.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
@@ -444,44 +471,44 @@
     <ClInclude Include="Simulation\WidefieldGpuHlsl.inc">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\include\insiliscope\insiliscope.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h">
+      <Filter>engine\world_abi</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\cells.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_outline.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\cytomesh.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_cytoplasm.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\dyes.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\dyes.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\jsmath.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\base\jsmath.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\microtubules.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_microtubules.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\origami.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\origami.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\testtarget.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\testtarget.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\packing.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_packing.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\parallel.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\base\WorldPool.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\params.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\params.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\rng.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\base\rng.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\world.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\world.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
     <ClInclude Include="InSiliScopeZStage.h">
       <Filter>Header Files</Filter>

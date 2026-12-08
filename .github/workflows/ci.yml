@@ -83,14 +83,14 @@ jobs:
         run: node tools/embed_web_module.mjs --check
       - name: WASM size
         run: |
-          ls -l build/wasm/core/insiliscope.wasm
-          gzip -9 -c build/wasm/core/insiliscope.wasm | wc -c
+          ls -l build/wasm/engine/world_abi/insiliscope.wasm
+          gzip -9 -c build/wasm/engine/world_abi/insiliscope.wasm | wc -c
       - uses: actions/upload-artifact@v4
         with:
           name: insiliscope-wasm
           path: |
-            build/wasm/core/insiliscope.wasm
-            build/wasm/core/insiliscope.js
+            build/wasm/engine/world_abi/insiliscope.wasm
+            build/wasm/engine/world_abi/insiliscope.js
 
   core-native-linux:
     runs-on: ubuntu-latest

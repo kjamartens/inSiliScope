@@ -14,7 +14,7 @@ The model behind the Nanorulers specimen, as it was explored before the port (20
   the normals from the JS reference and went with it (2026-10-28): a deliberate change of the rod model needs a
   dump of the core's normals (`isc_origami_*`) fed to `crosscheck.py` to re-freeze.
 
-The simulation's model is `core/src/origami.*` (C++): the same
+The simulation's model is `engine/structure/origami.*` (C++): the same
 geometry, with the sequential numpy stream replaced by address-based pcg4d draws (pure functions of seed, tile and
 molecule). Its defaults differ from the scripts' (`Lp` 1500 nm instead of 273.1 nm; see `data/origami/designs.json`
 and the docs' Samples / Nanorulers page).

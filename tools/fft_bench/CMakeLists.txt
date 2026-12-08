@@ -14,7 +14,7 @@ add_executable(fft_bench bench.cpp ${ENGINE}/base/Fft2d.cpp
 target_include_directories(fft_bench PRIVATE ${SIM} ${ENGINE} ${TP}/pocketfft ${TP}/pffft/include ${TP}/pffft/include/pffft ${TP}/kissfft)
 target_compile_definitions(fft_bench PRIVATE kiss_fft_scalar=float _USE_MATH_DEFINES PFFFT_STATIC_DEFINE)
 if(MSVC)
-  # The engine's flags (core/CMakeLists.txt): /fp:precise, no contraction.
+  # The engine's flags (engine/base/CMakeLists.txt): /fp:precise, no contraction.
   target_compile_options(fft_bench PRIVATE /O2 /fp:precise)
 elseif(EMSCRIPTEN)
   target_compile_options(fft_bench PRIVATE -O3 -msimd128 -ffp-contract=off)

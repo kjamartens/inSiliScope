@@ -47,7 +47,7 @@ const repo = process.env.GITHUB_REPOSITORY ? `${process.env.GITHUB_SERVER_URL ||
                                            : 'https://github.com/kjamartens/insiliscope';
 const commit = process.env.GITHUB_SHA || ((sh('git rev-parse HEAD') || 'unknown') +
   (sh('git status --porcelain -- core cli tools CMakeLists.txt CMakePresets.json') ? '+dirty' : ''));
-const header = fs.readFileSync(path.join(ROOT, 'core/include/insiliscope/insiliscope.h'), 'utf8');
+const header = fs.readFileSync(path.join(ROOT, 'engine/world_abi/include/insiliscope/insiliscope.h'), 'utf8');
 const abi = /#define ISC_ABI_VERSION (\d+)/.exec(header)[1];
 const structs = /#define ISC_STRUCT_COUNT (\d+)/.exec(header)[1];   // read, not repeated here: it stood at 4 after ABI 22 made it 5
 const cache = fs.readFileSync(path.join(ROOT, 'build/wasm/CMakeCache.txt'), 'utf8');
@@ -89,7 +89,7 @@ function cellFieldFactory(SRC) {
   const LABEL_KEYS = ['labelEfficiency', 'labelNonBleaching'];
   const PAD_UM = (12.5 + 12 + 5) / 1000;   // MT radius + binder + max linker: dye reach from the centreline
   // The specimens (insiliscope's data/specimens.json, the core param 'specimen', ABI 12): 0 the cell field, 1 the
-  // DNA-origami nanorulers (their params origami*: core/src/params.h); STRUCTURES = ISC_STRUCT_COUNT (ABI 16: 0 the
+  // DNA-origami nanorulers (their params origami*: engine/structure/params.h); STRUCTURES = ISC_STRUCT_COUNT (ABI 16: 0 the
   // microtubules, 1 the nuclear pores, 2 the nuclear lamina, 3 the docking strands).
   const SPECIMENS = ['CellField', 'Nanorulers'], STRUCTURES = __STRUCTS__, ORIGAMI_STRIDE = 10;
   let M = null, world = 0, worldKey = '';

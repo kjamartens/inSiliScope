@@ -755,7 +755,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
 ## DNA-origami nanorulers (2026-10-12)
 
 A second specimen (`specimen` 1, `data/specimens.json`): a field of DNA-origami rods on the coverslip
-(`core/src/origami.*`; designs `data/origami/designs.json` ->
+(`engine/structure/origami.*`; designs `data/origami/designs.json` ->
 `tools/gen_origami_designs.mjs`). The model reference is the user's `tools/origami_reference/origami_bend.py`; the public
 description is `docs/samples/nanorulers/index.md`.
 
@@ -802,7 +802,7 @@ description is `docs/samples/nanorulers/index.md`.
 
 ## DNA-PAINT rate changes act at once (2026-10-12)
 
-The persistent (DNA-PAINT) blinks are drawn per site and 1 s bin (`PersistentGen`, `core/src/dyes.cpp`). Under a rate history a bin used to take the kinetics of the segment holding its start, so a change of
+The persistent (DNA-PAINT) blinks are drawn per site and 1 s bin (`PersistentGen`, `engine/structure/dyes.cpp`). Under a rate history a bin used to take the kinetics of the segment holding its start, so a change of
 imager concentration showed from the next whole second (the free-imager background, computed per frame, changed at
 once: users saw the background move and not the blinks). Now a bin with a segment start inside it is cut in pieces:
 
@@ -824,7 +824,7 @@ once: users saw the background move and not the blinks). Now a bin with a segmen
 
 The cell field's second labelled structure (`ISC_STRUCT_NPC` 1; the nanorulers' docking strands moved to 2, and to 3
 with the lamina), imaged
-together with the microtubules, each with its own label. `core/src/npcs.*`
+together with the microtubules, each with its own label. `engine/structure/cell_pores.*`
 (`NucSurfaceMesh`, `BuildNpcsForCell`), frozen by the golden `npcs` lines.
 
 - **One pore = webSMLM's Nup96 model**: 2 rings at -+ sep/2 along the pore axis x 8 corners x 4 arc points (phi =
@@ -854,7 +854,7 @@ together with the microtubules, each with its own label. `core/src/npcs.*`
 
 The lamina under the nuclear envelope as a third labelled cell-field structure (`ISC_STRUCT_LAMIN` 2; the docking
 strands moved to 3, ABI 16). For now a **random stand-in** for the lamin network: points, not filaments, placed
-independently; the placement lives in one function (`BuildLaminForCell`, `core/src/npcs.*`) so a network (meshwork, filaments) can replace it later. Checks: the golden `lamin`
+independently; the placement lives in one function (`BuildLaminForCell`, `engine/structure/cell_pores.*`) so a network (meshwork, filaments) can replace it later. Checks: the golden `lamin`
 lines, `world_checks.lamin`.
 
 - **Placement: uniform by area over the whole envelope**, on the pores' surface mesh (`nucSurfaceMesh`; the sampling
@@ -882,7 +882,7 @@ lines, `world_checks.lamin`.
 
 ## Label linkage: binder, linker, dye (2026-10-12)
 
-One model of the dye-to-structure distance for every structure (`LinkageOffset`, `core/src/dyes.*`, JS `linkedDye`):
+One model of the dye-to-structure distance for every structure (`LinkageOffset`, `engine/structure/dyes.*`, JS `linkedDye`):
 
 - **Binder** (the probe: antibodies, a nanobody, SNAP/Halo, a fusion FP, a docking strand): its rigid end is the binding
   site + a (attachNm + binderNm) along the structure's axis a (microtubules: the protofilament's radial direction,
@@ -1149,7 +1149,7 @@ Off and no matrix).
 ## Exact light history (2026-10-15/16)
 
 Every dye's kinetics run at the dose at its own (x, y, z): one core query per movie (core ABI 14, the **clock map**;
-`core/src/clockmap.*`, `World::EventsInMap` / `ContinuousInMap`),
+`engine/structure/clockmap.*`, `World::EventsInMap` / `ContinuousInMap`),
 the map made by the host's light history (`Simulation/LightHistory.*`) or, for a cli/viewer
 movie, by the same builder from the movie's own past. No levels, z bands, clock regions or dark rule.
 
@@ -1235,7 +1235,7 @@ movie, by the same builder from the movie's own past. No levels, z bands, clock 
 
 ## Fiducial beads (2026-10-22/23)
 
-Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`core/src/fiducials.*` places them, `Simulation/Fiducials.*`
+Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`engine/structure/beads.*` places them, `Simulation/Fiducials.*`
 renders them; data `data/fiducials/`, spectra and brightness
 from balinovic2019). Off by default (`fidDensity` 0): every other output is unchanged.
 
@@ -1409,7 +1409,7 @@ of the targets (the labels on the grid's middle copy, the spheres' sizes and the
 label repeated took the target to 290 000 polygons, ~53 MB in each viewer worker; now ~154 000); the ring matrix's
 rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons each.
 
-- **Geometry** (`core/src/testtarget.*`): analytic and the same in every world (nothing is drawn at random; `ttPolarity`
+- **Geometry** (`engine/structure/testtarget.*`): analytic and the same in every world (nothing is drawn at random; `ttPolarity`
   and `ttSiteSpacingNm` stay out of `PackingFingerprint`). Flat convex polygons (the chrome layer at z = 0.05 um, 100
   nm thick, and flat rings at their heights) and 3D surfaces (sphere shells, tubes along x, pillars, a tilted plane),
   each with a level (the gradation's). A 50 um bucket index of the items; queries rasterize exactly: a polygon's area
@@ -1840,7 +1840,7 @@ WideField the same; dSTORM has few dyes (records 32, clock state 25, blinks 5 by
 
 ## Default field: the Round, smooth cell, occupancy 0.7, jitter 1, 256 px (2026-11-27)
 
-The user's choice. The core's compiled-in defaults (`core/src/params.h`), the engine's options, Micro-Manager's
+The user's choice. The core's compiled-in defaults (`engine/structure/params.h`), the engine's options, Micro-Manager's
 `CellField` rows, the viewer's rows and the webSMLM block's wrapper: `density` (occupancy) 0.33 -> 0.70, `jitter` 0.8
 -> 1, `cellDiamMin` / `Max` 25 / 35 -> 20 / 30, `cellElongMin` 0.5 -> 0.8, `cellBlob` 1.75 -> 0.6, `cellRough` 0.15 ->
 0.05, `cellFractalDim` 1.35 -> 1.2 (the viewer's "Round, smooth" shape with blobbiness 0.6, was 0.3; the old default

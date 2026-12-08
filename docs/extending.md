@@ -30,19 +30,19 @@ line saying what it is, and the map is regenerated in the same commit.
 7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`Simulation/ScopeMovie.cpp`, `insiliscope_cli
    --geometry-json`) and one draw function to `STRUCTURE_LAYERS` in `tools/build_overview.py`.
 8. A labelled structure is a **target**: a core structure id (`ISC_STRUCT_*`, raising `ISC_STRUCT_COUNT`), a registry
-   entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`core/src/npcs.*`, 2026-10-12) are the
+   entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`engine/structure/cell_pores.*`, 2026-10-12) are the
    worked example: per-target label options, MM rows, viewer label group and the combined light preset follow from the
    registry by themselves.
 
 ## Recipe: a new sample
 
 A sample (*specimen* in the code) is a geometry source; the photophysics, light path, PSF and camera are shared. The
-nanorulers (`core/src/origami.*`) are the worked example.
+nanorulers (`engine/structure/origami.*`) are the worked example.
 
-1. **Core:** a param `specimen` value; the world builds the sample's geometry from it (`World` in `core/src/world.cpp`
+1. **Core:** a param `specimen` value; the world builds the sample's geometry from it (`World` in `engine/structure/world.cpp`
    branches on it: an origami world holds an `OrigamiField`) and yields its sites as dye blocks with their own address
    (`BlockKey`), structure id and draws, so the event, continuous, density and site queries work unchanged. Its
-   params in `Params`/`kFields` (`core/src/params.*`), skipped by `PackingFingerprint`; queries of its own for the hosts
+   params in `Params`/`kFields` (`engine/structure/params.*`), skipped by `PackingFingerprint`; queries of its own for the hosts
    (ABI: `isc_origami_*`); `world_checks` cases (determinism under any query order, tiling, statistics); the golden
    vectors re-frozen with its lines added.
 2. **Registry:** an entry in `data/specimens.json` with its targets (option prefix, core structure id; a new structure
@@ -62,7 +62,7 @@ A design is data: add it to `data/origami/designs.json` (schema in its `about`),
 viewer's tables; `--check` in CI) and re-freeze the golden vectors if a golden case uses it. Its index is the
 `origamiDesign` param; the viewer, Micro-Manager (`Nanorulers.Design`) and the CLI list it by itself. A body, deformation
 or landing model the code does not implement yet (cuboid, 3D bending, stiffness patches, ...) is validated as "not
-implemented": add it to `core/src/origami.cpp` and the generator's validation together.
+implemented": add it to `engine/structure/origami.cpp` and the generator's validation together.
 
 Positions are in lattice steps of the site spacing (`origamiSpacingNm`, one value for all designs), so a design scales
 with it. Two kinds exist:

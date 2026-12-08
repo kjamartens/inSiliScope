@@ -1,4 +1,4 @@
-"""Regenerate core/src/jsmath_fdlibm.cpp from V8's src/base/ieee754.cc.
+"""Regenerate engine/base/jsmath_fdlibm.cpp from V8's src/base/ieee754.cc.
 
 Usage: python tools/gen_jsmath.py [V8_TAG]
 
@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'core' / 'src' / 'jsmath_fdlibm.cpp'
+OUT = ROOT / 'engine' / 'base' / 'jsmath_fdlibm.cpp'
 
 
 def v8_tag():
@@ -59,7 +59,7 @@ def main():
         '// the V8 macro/bit_cast plumbing: exactly what V8 runs for Math.sin/cos/asin/',
         '// atan/atan2/exp/log/cbrt (fdlibm; Node is not built with V8_USE_LIBM_TRIG_FUNCTIONS).',
         '',
-        '#include "jsmath.h"',
+        '#include "base/jsmath.h"',
         '',
         '#include <cmath>',
         '#include <cstdint>',

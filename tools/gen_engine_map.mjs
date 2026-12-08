@@ -39,11 +39,10 @@ const ENGINE_TITLE = {
 const ENGINE_NOT = { structure: ['lightfield'], fieldprop: ['photons'], motion: ['catalog'], detector: [] };
 
 const LEGACY = [
-  { id: 'core', title: 'core/ (world model)', dirs: ['core/src', 'core/include'], uses: [] },
-  { id: 'simulation', title: 'Simulation/ (render engine)', dirs: ['adapter/inSiliScope/Simulation'], uses: ['core', 'engine'] },
+  { id: 'simulation', title: 'Simulation/ (render engine)', dirs: ['adapter/inSiliScope/Simulation'], uses: ['engine'] },
   { id: 'adapter', title: 'adapter (Micro-Manager devices)', dirs: ['adapter/inSiliScope'], flat: ['Devices', 'Registry'],
-    uses: ['core', 'simulation', 'engine'] },
-  { id: 'cli', title: 'cli/ (program, module entry points, checks)', dirs: ['cli'], uses: ['core', 'simulation', 'engine'] },
+    uses: ['simulation', 'engine'] },
+  { id: 'cli', title: 'cli/ (program, module entry points, checks)', dirs: ['cli'], uses: ['simulation', 'engine'] },
 ];
 
 function walk(dir, recurse) {
@@ -216,7 +215,6 @@ function buildLists(list) {
   const tree = list.filter((u) => u.id !== 'cli' && u.id !== 'adapter').flatMap((u) => u.files).filter((f) => !/\.(java|wgsl)$/.test(f));
   const cmake = new Set();
   for (const m of read('cli/CMakeLists.txt').matchAll(/\$\{ISC_SIM\}\/([\w./]+\.cpp)/g)) cmake.add(`adapter/inSiliScope/Simulation/${m[1]}`);
-  for (const m of read('core/CMakeLists.txt').matchAll(/\bsrc\/([\w./]+\.cpp)/g)) cmake.add(`core/src/${m[1]}`);
   for (const dir of fs.existsSync(path.join(ROOT, 'engine')) ? fs.readdirSync(path.join(ROOT, 'engine')) : []) {
     for (const m of read(`engine/${dir}/CMakeLists.txt`).matchAll(/^\s*([\w./]+\.cpp)\s*$/gm)) cmake.add(`engine/${dir}/${m[1]}`);
   }

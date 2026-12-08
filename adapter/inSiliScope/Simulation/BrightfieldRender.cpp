@@ -275,7 +275,7 @@ bool BrightfieldScene::Update(SampleSource& src, const BrightfieldSpec& spec, ui
       atten_.assign(N * slices_, 1.0f);
    if (tt && zTop > 0.0)
    {
-      // The test specimen's chrome (core/src/testtarget.h): an opaque layer, amplitude kChromeAmplitude where it
+      // The test specimen's chrome (engine/structure/testtarget.h): an opaque layer, amplitude kChromeAmplitude where it
       // covers a cell (x its gradation level), per slice; one screen at the cover-weighted height when thin.
       std::vector<float> cov(N, 0.0f);
       for (int k = 0; k < qSlices; ++k)
