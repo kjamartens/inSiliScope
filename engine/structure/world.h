@@ -20,6 +20,7 @@
 #include "structure/dyes.h"
 #include "structure/cell_microtubules.h"
 #include "structure/cell_pores.h"
+#include "structure/cell_lamina.h"
 #include "structure/origami.h"
 #include "structure/testtarget.h"
 #include "structure/beads.h"

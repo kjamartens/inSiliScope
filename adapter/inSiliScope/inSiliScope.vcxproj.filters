@@ -229,6 +229,9 @@
     <ClCompile Include="..\..\engine\structure\cell_microtubules.cpp">
       <Filter>engine\structure</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\structure\cell_lamina.cpp">
+      <Filter>engine\structure</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\structure\cell_pores.cpp">
       <Filter>engine\structure</Filter>
     </ClCompile>
@@ -286,6 +289,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\engine\structure\origami_designs.inc">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\cell_lamina.h">
       <Filter>engine\structure</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\structure\cell_pores.h">

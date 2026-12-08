@@ -5,6 +5,7 @@ isc_engine_library(structure
     beads.cpp
     blockstore.cpp
     cell_cytoplasm.cpp
+    cell_lamina.cpp
     cell_microtubules.cpp
     cell_outline.cpp
     cell_packing.cpp

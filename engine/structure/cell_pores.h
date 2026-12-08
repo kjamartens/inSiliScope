@@ -10,15 +10,12 @@
 // a widened half (zeta = -1 / +1, s in [0, f]). Candidate i is Pcg4d(seed ^ NPC_POS_SALT, cx, cy, i): address-based;
 // a candidate closer than npcMinDistNm to an accepted pore is rejected and the next one tried (round(density x area)
 // pores, or NPC_TRIES_PER_PORE x that many candidates).
-//
-// The nuclear lamina (2026-10-27; spec/ALGORITHM.md "Nuclear lamina"): points on the same envelope at laminDensity per
-// um^2, sampled on the same mesh (LAMIN_POS_SALT), none within laminNpcExclNm / 2 of a pore centre. Port of the
-// prototype's buildLaminForCell.
 #pragma once
 
 #include "structure/cell_outline.h"
 #include "structure/params.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -33,20 +30,11 @@ constexpr int NPC_TRIES_PER_PORE = 50;
 constexpr int NPC_PIECE_SIDE = 0, NPC_PIECE_BOTTOM = 1, NPC_PIECE_TOP = 2;
 constexpr int NPC_SITES = 64;                    // attachment points per pore (2 rings x 8 corners x 4)
 constexpr double NPC_BLOCK_UM = 1.0;             // dye blocks: the pores whose centre lies in one cell-local cube
-constexpr uint32_t LAMIN_POS_SALT = 0x4C414D31u; // "LAM1"
 
 // One pore, cell-local um: centre on the membrane, outward unit normal n (the pore axis), the ring plane's e1 (corner
 // 0's direction) and e2, its candidate index and surface piece.
 struct Npc {
    Pt3 c, n, e1, e2;
-   int32_t cand;
-   int piece;
-};
-
-// One point of the nuclear lamina, cell-local um: on the membrane, the outward unit normal n, its candidate index and
-// surface piece.
-struct LaminPoint {
-   Pt3 c, n;
    int32_t cand;
    int piece;
 };
@@ -65,16 +53,39 @@ struct NucSurfaceMesh {
 };
 NucSurfaceMesh BuildNucSurfaceMesh(const Cell& c);
 
+// ---- sampling the envelope (the pores and the lamina, cell_lamina.h) ----
+// A hash word as a uniform in (0, 1).
+inline double NpcUnit(uint32_t a) { return ((double)(a >> 9) + 0.5) * 1.1920928955078125e-7; }
+// A cell of a 3D grid of points (the spacing tests).
+struct GridKey {
+   int64_t x, y, z;
+   bool operator==(const GridKey& o) const { return x == o.x && y == o.y && z == o.z; }
+};
+struct GridKeyHash {
+   size_t operator()(const GridKey& k) const
+   {
+      uint64_t h = (uint64_t)k.x * 0x9E3779B97F4A7C15ull;
+      h ^= (uint64_t)k.y * 0xBF58476D1CE4E5B9ull + (h << 6) + (h >> 2);
+      h ^= (uint64_t)k.z * 0x94D049BB133111EBull + (h << 6) + (h >> 2);
+      return (size_t)(h ^ (h >> 31));
+   }
+};
+// The surface point of uniforms (u0, u1, u2) on the mesh M: u0 picks a triangle by its area (the CDF), (u1, u2) a
+// uniform point on it (barycentric, sqrt(u1)), mapped back to the parameters (an apex triangle: the polar image of the
+// flat point) and evaluated on the true surface (JS nucSamplePoint).
+struct SurfaceSample {
+   int piece;
+   double th, w;
+   Pt3 pt;
+   const NucSurfaceMesh::Tri* tri;
+};
+SurfaceSample NucSamplePoint(const Cell& c, const NucSurfaceMesh& M, double u0, double u1, double u2);
+// The outward unit normal at a NucSamplePoint: NucSurfaceNormal, or where that degenerates the triangle's face normal
+// turned away from the nucleus centre; false if that degenerates too (JS nucPointNormal).
+bool NucPointNormal(const Cell& c, const NucSurfaceMesh& M, const SurfaceSample& s, Pt3& n);
+
 // The pores of a cell, in candidate order (= acceptance order). A pure function of (seed, cell address, params).
 std::vector<Npc> BuildNpcsForCell(uint32_t seed, int32_t cx, int32_t cy, const Cell& c, const Params& p);
-
-// The lamina points of a cell, in candidate order (= acceptance order): uniform by area at laminDensity per um^2, none
-// within laminNpcExclNm / 2 of a centre of `pores` (BuildNpcsForCell of the same cell; 3D), no spacing between points
-// (random; a patterned network replaces this function). Candidate i is Pcg4d(seed ^ LAMIN_POS_SALT, cx, cy, i) (its
-// fourth word unused); round(density x area) points or NPC_TRIES_PER_PORE x that many candidates. A pure function of
-// (seed, cell address, params).
-std::vector<LaminPoint> BuildLaminForCell(uint32_t seed, int32_t cx, int32_t cy, const Cell& c, const Params& p,
-                                          const std::vector<Npc>& pores);
 
 // The 64 attachment points of one pore in its own frame (nm): webSMLM's Nup96 model (Thevathasan et al. 2019):
 // 2 rings at -sep/2 (k 0-31, the nucleoplasmic ring, inside the nucleus) and +sep/2 (k 32-63, cytoplasmic) along the

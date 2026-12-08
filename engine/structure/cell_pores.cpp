@@ -1,4 +1,4 @@
-// Nuclear pore complexes: see npcs.h. Every expression keeps the retired JS prototype's operand order (the goldens).
+// Nuclear pore complexes and the sampling of the nuclear envelope: see cell_pores.h. Every expression keeps the retired JS prototype's operand order (the goldens).
 #include "structure/cell_pores.h"
 
 #include "base/jsmath.h"
@@ -11,7 +11,6 @@
 namespace isc {
 
 namespace {
-inline double NpcUnit(uint32_t a) { return ((double)(a >> 9) + 0.5) * 1.1920928955078125e-7; }
 
 // Outward unit normal at surface parameters (central differences, clamped to the piece's range): side dP/dth x
 // dP/dalpha, bottom cap dP/dth x dP/ds, top cap dP/ds x dP/dth. False where it degenerates.
@@ -32,30 +31,8 @@ bool NucSurfaceNormal(const Cell& c, const NucSurfaceMesh& M, int piece, double 
    n = { nx * inv, ny * inv, nz * inv };
    return true;
 }
+} // namespace
 
-struct GridKey {
-   int64_t x, y, z;
-   bool operator==(const GridKey& o) const { return x == o.x && y == o.y && z == o.z; }
-};
-struct GridKeyHash {
-   size_t operator()(const GridKey& k) const
-   {
-      uint64_t h = (uint64_t)k.x * 0x9E3779B97F4A7C15ull;
-      h ^= (uint64_t)k.y * 0xBF58476D1CE4E5B9ull + (h << 6) + (h >> 2);
-      h ^= (uint64_t)k.z * 0x94D049BB133111EBull + (h << 6) + (h >> 2);
-      return (size_t)(h ^ (h >> 31));
-   }
-};
-
-// The surface point of uniforms (u0, u1, u2) on the mesh M: u0 picks a triangle by its area (the CDF), (u1, u2) a
-// uniform point on it (barycentric, sqrt(u1)), mapped back to the parameters (an apex triangle: the polar image of the
-// flat point) and evaluated on the true surface (JS nucSamplePoint).
-struct SurfaceSample {
-   int piece;
-   double th, w;
-   Pt3 pt;
-   const NucSurfaceMesh::Tri* tri;
-};
 SurfaceSample NucSamplePoint(const Cell& c, const NucSurfaceMesh& M, double u0, double u1, double u2)
 {
    const int nT = (int)M.tris.size();
@@ -102,8 +79,6 @@ bool NucPointNormal(const Cell& c, const NucSurfaceMesh& M, const SurfaceSample&
    n = { fx, fy, fz };
    return true;
 }
-} // namespace
-
 Pt3 NucSurfaceLocal(const Cell& c, int piece, double th, double w)
 {
    const double C = jsm::cos(th), S = jsm::sin(th);
@@ -232,53 +207,6 @@ std::vector<Npc> BuildNpcsForCell(uint32_t seed, int32_t cx, int32_t cy, const C
       pore.piece = piece;
       out.push_back(pore);
       if (dMin > 0) grid[key(x, y, z)].push_back(out.size() - 1);
-   }
-   return out;
-}
-
-std::vector<LaminPoint> BuildLaminForCell(uint32_t seed, int32_t cx, int32_t cy, const Cell& c, const Params& p,
-                                          const std::vector<Npc>& pores)
-{
-   std::vector<LaminPoint> out;
-   const double density = p.laminDensity;
-   if (!(density > 0)) return out;
-   const NucSurfaceMesh M = BuildNucSurfaceMesh(c);
-   const double wantD = std::floor(density * M.area + 0.5);
-   if (!(wantD > 0)) return out;
-   const long want = (long)wantD;
-   const long tries = want * NPC_TRIES_PER_PORE;
-   const double rEx = std::max(0.0, p.laminNpcExclNm) / 2 * 1e-3, r2 = rEx * rEx;
-   // The pore centres on a grid of cells >= rEx (speed only: the answer of testing every pore).
-   const double G = rEx > 0 ? rEx : 1;
-   std::unordered_map<GridKey, std::vector<size_t>, GridKeyHash> grid;
-   auto key = [&](double x, double y, double z) {
-      return GridKey{ (int64_t)std::floor(x / G), (int64_t)std::floor(y / G), (int64_t)std::floor(z / G) };
-   };
-   if (rEx > 0)
-      for (size_t o = 0; o < pores.size(); o++) grid[key(pores[o].c.x, pores[o].c.y, pores[o].c.z)].push_back(o);
-   const uint32_t salt = seed ^ LAMIN_POS_SALT;
-   for (long i = 0; i < tries && (long)out.size() < want; i++) {
-      const Pcg4dOut q = Pcg4d(salt, (uint32_t)cx, (uint32_t)cy, (uint32_t)i);
-      const SurfaceSample s = NucSamplePoint(c, M, NpcUnit(q.a), NpcUnit(q.b), NpcUnit(q.c));
-      const double x = s.pt.x, y = s.pt.y, z = s.pt.z;
-      if (!grid.empty()) {
-         const GridKey k0 = key(x, y, z);
-         bool inPore = false;
-         for (int dx = -1; dx <= 1 && !inPore; dx++)
-            for (int dy = -1; dy <= 1 && !inPore; dy++)
-               for (int dz = -1; dz <= 1 && !inPore; dz++) {
-                  auto it = grid.find(GridKey{ k0.x + dx, k0.y + dy, k0.z + dz });
-                  if (it == grid.end()) continue;
-                  for (size_t o : it->second) {
-                     const double ex = x - pores[o].c.x, ey = y - pores[o].c.y, ez = z - pores[o].c.z;
-                     if (ex * ex + ey * ey + ez * ez < r2) { inPore = true; break; }
-                  }
-               }
-         if (inPore) continue;
-      }
-      Pt3 n;
-      if (!NucPointNormal(c, M, s, n)) continue;
-      out.push_back(LaminPoint{ { x, y, z }, n, (int32_t)i, s.piece });
    }
    return out;
 }

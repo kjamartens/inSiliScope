@@ -72,7 +72,7 @@ struct Params {
    double npcRadiusNm = 53.5;
    double npcRingSepNm = 50;
    double npcCornerSpreadNm = 12;
-   // Nuclear lamina (2026-10-27, npcs.h BuildLaminForCell; ABI 16): points per um^2 of envelope, none within
+   // Nuclear lamina (2026-10-27, cell_lamina.h BuildLaminForCell; ABI 16): points per um^2 of envelope, none within
    // laminNpcExclNm / 2 of a pore centre. 0 here: the world model has no lamina unless asked (the engine's
    // lamin-density sets 2000, an estimate, and its label is off by default).
    double laminDensity = 0;

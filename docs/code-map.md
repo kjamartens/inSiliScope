@@ -11,7 +11,7 @@ flowchart TD
   catalog["Catalog (shared data)<br/>2 files"]
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>12 files"]
-  structure["2 Structure<br/>28 files"]
+  structure["2 Structure<br/>30 files"]
   world_abi["World C ABI<br/>5 files"]
   imaging["5 Image formation<br/>25 files"]
   detector["6 Detector<br/>2 files"]
@@ -129,6 +129,7 @@ Folder: `engine/structure/`. May use: `base`, `catalog`, `motion`.
 | [`beads`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/beads.h) .cpp .h | Fiducial markers (beads) on any sample: where they are and how big (the model: spec/ALGORITHM.md "Fiducial beads") |
 | [`blockstore`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/blockstore.h) .cpp .h | Persistent cache of packed blocks (spec/PORT.md 6.6): one small file per world key (seed, normalized parameters, ISC_WORLD_VERSION) holding the packed pose of every... |
 | [`cell_cytoplasm`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_cytoplasm.h) .cpp .h | Cytoplasm height field: the analytic profile (cytoHeightAt) relaxed on a Cartesian grid (screened Poisson, nucleus obstacle; spec/ALGORITHM.md) and sampled... |
+| [`cell_lamina`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_lamina.h) .cpp .h | The nuclear lamina (spec/ALGORITHM.md "Nuclear lamina"): points on the nuclear envelope at laminDensity per um^2, sampled on the pores' mesh (cell_pores.h)... |
 | [`cell_microtubules`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_microtubules.h) .cpp .h | Per-cell 3D microtubule centrelines |
 | [`cell_outline`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_outline.h) .cpp .h | Per-chunk cell candidate: jittered position, blobby elliptical outline, shaped nucleus, per-cell cytoplasm profile targets |
 | [`cell_packing`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/cell_packing.h) .cpp .h | Packing: move cells apart (translate + rotate), never shrink; prune the lower-priority cell of any pair still overlapping |

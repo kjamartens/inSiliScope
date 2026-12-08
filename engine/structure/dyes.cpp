@@ -1,6 +1,7 @@
 #include "structure/dyes.h"
 
 #include "base/jsmath.h"
+#include "structure/cell_lamina.h"
 #include "structure/cell_pores.h"
 
 #include <algorithm>

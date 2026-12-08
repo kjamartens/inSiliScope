@@ -159,6 +159,7 @@
     <ClCompile Include="..\..\engine\base\jsmath.cpp" />
     <ClCompile Include="..\..\engine\base\jsmath_fdlibm.cpp" />
     <ClCompile Include="..\..\engine\structure\cell_microtubules.cpp" />
+    <ClCompile Include="..\..\engine\structure\cell_lamina.cpp" />
     <ClCompile Include="..\..\engine\structure\cell_pores.cpp" />
     <ClCompile Include="..\..\engine\structure\origami.cpp" />
     <ClCompile Include="..\..\engine\structure\testtarget.cpp" />
@@ -184,6 +185,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\engine\structure\origami_designs.inc" />
+    <ClInclude Include="..\..\engine\structure\cell_lamina.h" />
     <ClInclude Include="..\..\engine\structure\cell_pores.h" />
     <ClInclude Include="..\..\engine\structure\beads.h" />
     <ClInclude Include="..\..\engine\structure\clockmap.h" />
