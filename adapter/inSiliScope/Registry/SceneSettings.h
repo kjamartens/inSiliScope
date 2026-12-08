@@ -22,7 +22,7 @@
 #include "../Simulation/ScopeMovie.h"
 #include "lightfield/LegacyField.h"
 #include "imaging/EmitterSplat.h"
-#include "../Simulation/SimulationParams.h"
+#include "scope/SimulationParams.h"
 
 #include <string>
 

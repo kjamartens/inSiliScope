@@ -51,6 +51,9 @@
     <Filter Include="engine\imaging\jvm">
       <UniqueIdentifier>{6d829b99-6c7a-4c94-a8f9-1da4bd48a79f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\gpu">
+      <UniqueIdentifier>{e06503fc-c6a8-4bff-893f-be8b2d5388bf}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -61,6 +64,12 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp">
+      <Filter>engine\outputs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\jvm\JvmPsf.cpp">
       <Filter>engine\imaging\jvm</Filter>
     </ClCompile>
@@ -163,8 +172,8 @@
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
       <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\GroundTruth.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\outputs\GroundTruth.cpp">
+      <Filter>engine\outputs</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\outputs\Voxelize.cpp">
       <Filter>engine\outputs</Filter>
@@ -256,8 +265,8 @@
     <ClCompile Include="..\..\engine\imaging\ZernikePsf.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\GpuSimD3D11.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\SplatD3D11.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp">
       <Filter>engine\lightfield</Filter>
@@ -270,6 +279,15 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\SimulationParams.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h">
+      <Filter>engine\outputs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\KernelBoxPart.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\jvm\JvmPsf.h">
       <Filter>engine\imaging\jvm</Filter>
     </ClInclude>
@@ -390,8 +408,8 @@
     <ClInclude Include="..\..\engine\base\CsvNumber.h">
       <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\GroundTruth.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\outputs\GroundTruth.h">
+      <Filter>engine\outputs</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\outputs\Voxelize.h">
       <Filter>engine\outputs</Filter>
@@ -486,8 +504,8 @@
     <ClInclude Include="..\..\engine\base\CounterRng.h">
       <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\GpuSimD3D11.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\SplatD3D11.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\LegacyField.h">
       <Filter>engine\lightfield</Filter>

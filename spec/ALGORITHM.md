@@ -643,7 +643,7 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
   Exhaustive 0). Per kernel plane and splat row dy a column span [lo, hi] (camera pixels from the emitter's pixel): the
   pixels whose largest readable block sum -- block-sum rows/columns [kc - 2 + d os, kc + os + 1 + d os], every sub-pixel
   phase and tap -- is >= threshold, divided by 1.5625 for Cubic/Fft (Catmull-Rom's sum |w| <= 1.25 per axis). The CPU
-  splat (`SplatKernel.inl`), the D3D11 gather (`GpuSimD3D11`, a span buffer) and the JS clamp each row to its span.
+  splat (`SplatKernel.inl`), the D3D11 gather (`engine/gpu/SplatD3D11`, a span buffer) and the JS clamp each row to its span.
 - **Why no renormalization.** Kept pixels stay exact and every left-out one is off by < threshold x photons; a
   renormalized cut would move the halo's light into the core instead (~0.5 % of the blink at 3e-6, 1-2 % at 1e-5,
   measured 2026-10-08 with `insiliscope_cli --splat-out`; biasing every pixel).
@@ -1861,7 +1861,7 @@ shape is its "Blobby"); the engine's and the viewer's field of view `size` 128 -
 
 ## Photon arrivals (2026-11-29)
 
-An optional part of the ground truth (`Simulation/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
+An optional part of the ground truth (`engine/outputs/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
 "Photon arrivals"): a list of single detected photons (time, pixel; optionally the sub-pixel landing point, source,
 emitter id, wavelength). The frames stay what they are: the expected light per pixel and one noise chain. The list is
 a second random draw of the same expected light (the user's choice: making the frames the binned list would change

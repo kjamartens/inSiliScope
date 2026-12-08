@@ -16,7 +16,7 @@
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
 #include "Excitation.h"
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 #include "ScopeMovie.h"
 #include "scope_probes.h"
 #include "settings_file.h"

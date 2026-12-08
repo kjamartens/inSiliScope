@@ -1,4 +1,4 @@
-#include "GpuSimD3D11.h"
+#include "gpu/SplatD3D11.h"
 
 #include <algorithm>
 #include <cmath>

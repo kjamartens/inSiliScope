@@ -133,7 +133,7 @@ public:
    void Splat(std::vector<float>& img, unsigned W, unsigned H, int k, double dNm, double xPx, double yPx,
               double photons, const BeadHalo* halo = nullptr, int rowLo = 0, int rowHi = -1);
    // Of one photon so splatted, the part in the square of half side half (camera px) centred on it and on the camera
-   // (GroundTruth.h PlaneBoxPart: the bead's oversampled plane, scaled to the halo's share as Splat scales it).
+   // (imaging/KernelBoxPart.h PlaneBoxPart: the bead's oversampled plane, scaled to the halo's share as Splat scales it).
    double BoxPart(unsigned W, unsigned H, int k, double dNm, double xPx, double yPx, double half,
                   const BeadHalo* halo = nullptr);
 

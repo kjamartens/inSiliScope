@@ -3,6 +3,7 @@ isc_engine_library(imaging
   SOURCES
     EmitterSplat.cpp
     ImageShift.cpp
+    KernelBoxPart.cpp
     KernelSplat.cpp
     PsfKernelCache.cpp
     SplatAvx2.cpp

@@ -21,7 +21,7 @@
 //                a pixel whose Poisson draw sits within ~1e-7 of a boundary
 //                may land one count apart.
 //
-//                MIRRORED LINE FOR LINE in GpuSimD3D11.cpp's HLSL source --
+//                MIRRORED LINE FOR LINE in SplatD3D11.cpp's HLSL source --
 //                change one, change both.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)

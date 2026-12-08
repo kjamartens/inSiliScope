@@ -1644,7 +1644,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 const SAVE_DEF = { settings: true, gt: false, minCore: 300, dyes: true };
-// The photon arrivals (docs/ground-truth.md "Photon arrivals"; Simulation/PhotonArrivals.h): a part of the ground truth,
+// The photon arrivals (docs/ground-truth.md "Photon arrivals"; engine/outputs/PhotonArrivals.h): a part of the ground truth,
 // Advanced and Expert. on; fmt npy | npz | csv; the light that goes in (dyes, beads, bg: background, free imager and
 // slide, dark: the camera's dark counts); the optional columns (sub: the landing point, src: source and emitter id,
 // wl: wavelength); bin + binMs: counts per time bin of binMs ms (an image stack, one image per bin) instead of the list.

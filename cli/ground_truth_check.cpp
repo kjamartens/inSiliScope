@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (Simulation/GroundTruth.h,
+// ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h,
 // docs/ground-truth.md).
 //   - the frames are the same with and without it, bit for bit;
 //   - a dSTORM nanoruler movie with beads: a row per frame; every row at least the threshold on the camera and no more
@@ -13,7 +13,7 @@
 //     float32 stack holding its dyes' emitted photons (the sum).
 //
 //   ground_truth_check          exit code 0 = all checks passed
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 #include "outputs/Voxelize.h"
 #include "ScopeMovie.h"
 #include "deflate_reference.inc"

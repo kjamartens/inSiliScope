@@ -2,7 +2,7 @@
 // the same render code as the inSiliScope camera and insiliscope_cli, in
 // the viewer's module next to the core's C ABI.
 #include "lightfield/BfpMaps.h"
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 #include "LiveScope.h"
 #include "base/MemoryReport.h"
 #include "base/Parallel.h"
@@ -783,7 +783,7 @@ ISC_API int32_t isc_live_frames(const char* spec, int32_t n, int32_t countLight,
 // dyeCsv is the files' or 1 (the dyes' sites are found only for dyes.csv).
 static std::string g_gt, g_gtErr;
 static std::unique_ptr<sim::GroundTruth> g_gtRun;
-// The photon arrivals' options (Simulation/PhotonArrivals.h ParsePhotonOptions: "on=1 format=npz sources=dyes ..."; an
+// The photon arrivals' options (engine/outputs/PhotonArrivals.h ParsePhotonOptions: "on=1 format=npz sources=dyes ..."; an
 // empty text: off) of the next isc_scope_gt_run (which photons) and isc_scope_gt_files (the file's format and
 // columns). 0, or -1 with the error in isc_scope_gt_error().
 static sim::PhotonOptions g_gtPhotons;

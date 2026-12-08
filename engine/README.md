@@ -12,12 +12,13 @@ flowchart TD
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>12 files"]
   structure["2 Structure<br/>1 files"]
-  imaging["5 Image formation<br/>23 files"]
+  imaging["5 Image formation<br/>25 files"]
   detector["6 Detector<br/>2 files"]
-  outputs["Side outputs<br/>2 files"]
-  scope["Orchestrator<br/>3 files"]
+  gpu["GPU backend<br/>2 files"]
+  outputs["Side outputs<br/>6 files"]
+  scope["Orchestrator<br/>4 files"]
   core["core/ (world model)<br/>39 files"]
-  simulation["Simulation/ (render engine)<br/>53 files"]
+  simulation["Simulation/ (render engine)<br/>45 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -26,6 +27,14 @@ flowchart TD
   imaging --> lightfield
   imaging --> structure
   detector --> base
+  gpu --> imaging
+  gpu --> detector
+  outputs --> base
+  outputs --> catalog
+  outputs --> imaging
+  scope --> motion
+  scope --> imaging
+  scope --> detector
   simulation --> base
   simulation --> catalog
   simulation --> motion
@@ -41,6 +50,7 @@ flowchart TD
   adapter --> motion
   adapter --> lightfield
   adapter --> imaging
+  adapter --> gpu
   adapter --> scope
   adapter --> core
   adapter --> simulation
@@ -117,6 +127,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 |---|---|
 | [`EmitterSplat`](../engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
+| [`KernelBoxPart`](../engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`KernelSplat`](../engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
 | [`PsfKernelCache`](../engine/imaging/PsfKernelCache.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfTypes`](../engine/imaging/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
@@ -139,22 +150,33 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 |---|---|
 | [`Camera`](../engine/detector/Camera.h) .cpp .h | RNG helpers and the per-pixel camera noise chain used by the synthetic SMLM camera: quantum efficiency -> dark current -> photon shot noise -> read noise -> gain ->... |
 
-## Side outputs
+## GPU backend
 
-Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`.
+Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `detector`.
 
 | File | What it is |
 |---|---|
+| [`SplatD3D11`](../engine/gpu/SplatD3D11.h) .cpp .h | Optional GPU path for the per-frame work -- diffraction PSF splat + camera noise -- as ONE fused Direct3D 11 compute shader, the analog of webSMLM's WebGPU simulation... |
+
+## Side outputs
+
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`.
+
+| File | What it is |
+|---|---|
+| [`GroundTruth`](../engine/outputs/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
+| [`PhotonArrivals`](../engine/outputs/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
 | [`Voxelize`](../engine/outputs/Voxelize.h) .cpp .h | Voxelize: points (x, y, z in um, a weight, a channel) summed per voxel into an ImageJ TIFF stack, one z plane at a time |
 
 ## Orchestrator
 
-Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`.
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`.
 
 | File | What it is |
 |---|---|
 | [`MemoryBudget`](../engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`RenderPresets`](../engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
+| [`SimulationParams`](../engine/scope/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 
 ## core/ (world model)
 
@@ -189,7 +211,7 @@ Folder: `core/include/insiliscope/`, `core/src/`. May use: nothing.
 
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -202,13 +224,9 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `
 | [`DyeLibraryData`](../adapter/inSiliScope/Simulation/DyeLibraryData.inc) .inc | GENERATED by tools/gen_dye_library.mjs from data/dyes/*.json -- do not edit; run the generator |
 | [`Excitation`](../adapter/inSiliScope/Simulation/Excitation.h) .cpp .h | Excitation geometry: the beam's in-plane profile and where the laser spot sits in the objective's back focal plane -- epi, HILO, TIRF -- as one 3D excitation factor... |
 | [`Fiducials`](../adapter/inSiliScope/Simulation/Fiducials.h) .cpp .h | Fiducial beads: their light and image |
-| [`GpuSimD3D11`](../adapter/inSiliScope/Simulation/GpuSimD3D11.h) .cpp .h | Optional GPU path for the per-frame work -- diffraction PSF splat + camera noise -- as ONE fused Direct3D 11 compute shader, the analog of webSMLM's WebGPU simulation... |
-| [`GroundTruth`](../adapter/inSiliScope/Simulation/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
-| [`KernelBoxPart`](../adapter/inSiliScope/Simulation/KernelBoxPart.h) .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`LightHistory`](../adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
 | [`LightPath`](../adapter/inSiliScope/Simulation/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LiveScope`](../adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
-| [`PhotonArrivals`](../adapter/inSiliScope/Simulation/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
 | [`SampleSource`](../adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`ScanSpot`](../adapter/inSiliScope/Simulation/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`ScopeLight`](../adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
@@ -216,7 +234,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `
 | [`ScopeResolved`](../adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
 | [`ScopeSpec`](../adapter/inSiliScope/Simulation/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
 | [`SharedStageState`](../adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
-| [`SimulationParams`](../adapter/inSiliScope/Simulation/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 | [`Slide`](../adapter/inSiliScope/Simulation/Slide.h) .cpp .h | The fluorescent slide (specimen 3, data/specimens.json Slide; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye, slide-thickness-um thick on the... |
 | [`SplatGpu`](../adapter/inSiliScope/Simulation/SplatGpu.h) .cpp .h .wgsl | The blink splat + camera noise on a GPU backend (GpuBackend, WidefieldGpuHost.h) running SplatGpu.wgsl: the viewer module's (cli/gpu_js_backend.cpp), on the same... |
 | [`WidefieldGpu`](../adapter/inSiliScope/Simulation/WidefieldGpu.wgsl) .wgsl | the WideField GPU kernels (spec/PORT.md 13), ONE source for both GPU paths: WebGPU in the viewer (web/wf_gpu.js) and Direct3D 11 in the adapter... |
@@ -227,7 +244,7 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `core`, `base`, `catalog`, `
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -248,7 +265,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `outputs`, `scope`.
+Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -263,14 +280,14 @@ Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lig
 | [`excitation_check`](../cli/excitation_check.cpp) .cpp | ctest excitation: the excitation geometry (Simulation/Excitation.h) |
 | [`fiducials_check`](../cli/fiducials_check.cpp) .cpp | ctest fiducials: the fiducial beads' light and image (Simulation/Fiducials.h) |
 | [`gpu_js_backend`](../cli/gpu_js_backend.cpp) .cpp | The viewer module's GPU for the blink splat + camera noise: a sim::GpuBackend whose calls go to the worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so... |
-| [`ground_truth_check`](../cli/ground_truth_check.cpp) .cpp | ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (Simulation/GroundTruth.h, docs/ground-truth.md) |
+| [`ground_truth_check`](../cli/ground_truth_check.cpp) .cpp | ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h, docs/ground-truth.md) |
 | [`history_check`](../cli/history_check.cpp) .cpp | ctest history_check: the exact light history (Simulation/LightHistory.h) and the clock map it gives the core (ABI 14) |
 | [`insiliscope_cli`](../cli/insiliscope_cli.cpp) .cpp | headless cell-field movies: window/seed -> dye blinks (core) -> frames (the adapter's Simulation/ render code via sim::RenderScopeMovie, the same pipeline as the... |
 | [`json_lite`](../cli/json_lite.h) .h | A small JSON reader (RFC 8259; numbers as doubles, strings with their escapes, \u as UTF-8): the settings files' (settings_file.cpp) and the remote server's messages... |
 | [`live_bench`](../cli/live_bench.cpp) .cpp | live_bench: live frames of one spec through sim::LiveScope (the viewer's isc_live_frame, one frame per call), timed one by one -- the live speed of a scene... |
 | [`live_scope_check`](../cli/live_scope_check.cpp) .cpp | ctest live_scope: live imaging of one sample (Simulation/LiveScope.h, the viewer's isc_live_*): - the FOV centre's dose (LightHistory::DoseAt) grows by the same step... |
 | [`module_hooks`](../cli/module_hooks.h) .h | The viewer module's callbacks to its host (scope_wasm.cpp) in a native build: in the browser they are the page's Module.onMovieProgress / onGtFile / onMovieFrame /... |
-| [`photon_arrivals_check`](../cli/photon_arrivals_check.cpp) .cpp | ctest photon_arrivals: the ground truth's single photon arrivals (Simulation/PhotonArrivals.h, spec/ALGORITHM.md "Photon arrivals") |
+| [`photon_arrivals_check`](../cli/photon_arrivals_check.cpp) .cpp | ctest photon_arrivals: the ground truth's single photon arrivals (engine/outputs/PhotonArrivals.h, spec/ALGORITHM.md "Photon arrivals") |
 | [`probes_check`](../cli/probes_check.cpp) .cpp | ctest cli_probes: the cli's diagnostic outputs (scope_probes.h, ScopeResolved.h) show what a movie renders |
 | [`remote_server`](../cli/remote_server.cpp) .cpp | insiliscope_server: the viewer's engine on a remote Linux machine (docs/remote.md) |
 | [`scope_panels`](../cli/scope_panels.h) .cpp .h | the viewer's Microscope view: the panels its left view shows instead of the sample (the light path drawn in the middle, tiles beside it), each described here as typed... |

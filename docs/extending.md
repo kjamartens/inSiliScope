@@ -8,7 +8,7 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 | Layer | Directory | Rule |
 |---|---|---|
 | World model (samples: the cell field, the nanorulers; dyes, schedules) | `core/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
-| Rendering (PSF, noise, widefield) | `adapter/inSiliScope/Simulation/` | no MM includes; also built by the CLI and the viewer's WASM target |
+| Rendering (PSF, noise, widefield) | `engine/` (one library per folder, the [code map](code-map.md)) and, for the parts not yet moved there, `adapter/inSiliScope/Simulation/` | no MM includes; also built by the CLI and the viewer's WASM target |
 | Device adapter | `adapter/inSiliScope/` | MSBuild, MM properties |
 | Viewer | `web/` | generated module + UI |
 | webSMLM block | `tools/make_cellfield_block.mjs` | generated |
@@ -89,7 +89,7 @@ group sets it, the shipped configurations (`tools/gen_mm_configs.py`).
 
 ## Recipe: a new modality
 
-Follow WideField or BrightField: a render path in `Simulation/`, a light source (a shutter device in Micro-Manager, an engine
+Follow WideField or BrightField: a render path in the engine (`engine/`, `adapter/inSiliScope/Simulation/`), a light source (a shutter device in Micro-Manager, an engine
 option `light-<name>`; `spec/MM_DEVICES.md`), a CLI/viewer option, an entry in `gallery/manifest.json`, a CI check, and a section in the physics docs. A modality that
 needs new geometry gets it from a core query (BrightField: `isc_optical_volume_in_window`, pure geometry; the optics
 live in the renderer). A new structure should also say what it does to brightfield (its refractive index) and be added

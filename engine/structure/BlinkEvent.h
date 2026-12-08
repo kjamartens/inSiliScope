@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One blink or continuous window of one dye in a field of view's frame: what the sample hands the renderers.
-// (Was in EmitterSplat.h; a header of its own since 2026-12-08, so the sample queries need no render code.)
+// (Was in SMLMSimulation.h; a header of its own since 2026-12-08, so the sample queries need no render code.)
 #pragma once
 
 #include <cstdint>

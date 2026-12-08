@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache
 // (a z stack with its splat sums and halo-cut spans). No code that computes a kernel.
-// (Was in PsfKernelCache.h; a header of its own since 2026-12-08, so a PSF model needs no kernel memo or JVM header.)
+// (Was in PsfGeneratorBridge.h; a header of its own since 2026-12-08, so a PSF model needs no kernel memo or JVM header.)
 #pragma once
 
 #include <cstdint>

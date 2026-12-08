@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp" />
     <ClCompile Include="InSiliScopeCamera.cpp" />
     <ClCompile Include="SMLMImageGeneration.cpp" />
     <ClCompile Include="LiveAhead.cpp" />
@@ -139,8 +140,8 @@
     <ClCompile Include="Simulation\Fiducials.cpp" />
     <ClCompile Include="Simulation\Slide.cpp" />
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp" />
-    <ClCompile Include="Simulation\GroundTruth.cpp" />
-    <ClCompile Include="Simulation\PhotonArrivals.cpp" />
+    <ClCompile Include="..\..\engine\outputs\GroundTruth.cpp" />
+    <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp" />
     <ClCompile Include="..\..\engine\outputs\Voxelize.cpp" />
     <ClCompile Include="Simulation\BlinkExpectation.cpp" />
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp" />
@@ -181,10 +182,11 @@
     <ClCompile Include="..\..\engine\imaging\SplatAvx2.cpp">
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
     </ClCompile>
-    <ClCompile Include="Simulation\GpuSimD3D11.cpp" />
+    <ClCompile Include="..\..\engine\gpu\SplatD3D11.cpp" />
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h" />
     <ClInclude Include="..\..\engine\scope\RenderPresets.h" />
     <ClInclude Include="..\..\engine\base\CacheDir.h" />
     <ClInclude Include="InSiliScopeCamera.h" />
@@ -217,7 +219,7 @@
     <ClInclude Include="Simulation\Fiducials.h" />
     <ClInclude Include="Simulation\Slide.h" />
     <ClInclude Include="..\..\engine\base\CsvNumber.h" />
-    <ClInclude Include="Simulation\GroundTruth.h" />
+    <ClInclude Include="..\..\engine\outputs\GroundTruth.h" />
     <ClInclude Include="..\..\engine\outputs\Voxelize.h" />
     <ClInclude Include="Simulation\BlinkExpectation.h" />
     <ClInclude Include="..\..\engine\base\Parallel.h" />
@@ -251,10 +253,10 @@
     <ClInclude Include="Simulation\Catalog.h" />
     <ClInclude Include="Simulation\ScopeLight.h" />
     <ClInclude Include="Simulation\ScopeSpec.h" />
-    <ClInclude Include="Simulation\SimulationParams.h" />
+    <ClInclude Include="..\..\engine\scope\SimulationParams.h" />
     <ClInclude Include="..\..\engine\imaging\PsfTypes.h" />
     <ClInclude Include="..\..\engine\imaging\ImageShift.h" />
-    <ClInclude Include="Simulation\KernelBoxPart.h" />
+    <ClInclude Include="..\..\engine\imaging\KernelBoxPart.h" />
     <ClInclude Include="..\..\engine\imaging\SplatRecords.h" />
     <ClInclude Include="..\..\engine\detector\Camera.h" />
     <ClInclude Include="..\..\engine\imaging\jvm\JvmPsf.h" />
@@ -265,7 +267,7 @@
     <ClInclude Include="..\..\engine\base\FftRadix2.h" />
     <ClInclude Include="..\..\engine\base\ChirpZ.h" />
     <ClInclude Include="..\..\engine\base\CounterRng.h" />
-    <ClInclude Include="Simulation\GpuSimD3D11.h" />
+    <ClInclude Include="..\..\engine\gpu\SplatD3D11.h" />
     <ClInclude Include="..\..\engine\lightfield\LegacyField.h" />
     <ClInclude Include="..\..\engine\imaging\jvm\PsfResource.h" />
     <ClInclude Include="Simulation\SharedStageState.h" />

@@ -9,7 +9,7 @@
 
 #include "ScopeMovie.h"
 #include "Fiducials.h"
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 #include "Slide.h"
 #include "ScopeResolved.h"
 

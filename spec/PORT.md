@@ -1404,7 +1404,7 @@ C++ only; docs/ground-truth.md has the files.
   cell's `packRot`; NaN for Free). `World::DyeSiteOf` repeats `DyesInBlock` / `NpcDyesInBlock` / `LaminDyesInBlock`'s
   site arithmetic per dye (with no linkage the dye equals its site exactly: `world_checks.lamin`). Goldens and
   `ISC_WORLD_VERSION` unchanged. The viewer's ABI check reads 19.
-- Engine: `Simulation/GroundTruth.*`, a thread-local sink (`GroundTruthScope`) that `FluorescenceMovie::Begin` /
+- Engine: `engine/outputs/GroundTruth.*`, a thread-local sink (`GroundTruthScope`) that `FluorescenceMovie::Begin` /
   `Render` fill when one is in scope (frames bit for bit the same): the frames, the drawn blinks and beads with their
   photons on the camera and the PSF-weighted light under them, the continuous dyes with their photons over the movie;
   at a movie's end one details query over the new rows' dyes (`fl.ground-truth-details`). cli `--gt-out`, `--gt-min`.
@@ -1619,7 +1619,7 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   fields `lifetime-ns`, `pre-lifetime-ns` (`<prefix>-dye.lifetime-ns`, `dye<N>.lifetime-ns`); MM
   `<Target>_DyeLifetimeNs`, `Fluorophores.Dye<N>_LifetimeNs` / `_PreLifetimeNs` (Expert, the dye field rows); the
   viewer's dye field rows. No image changes: goldens, `adapter_pixel_hash` and the cli TIFFs unchanged.
-- Engine: `Simulation/PhotonArrivals.h/.cpp` (in `ISC_SIM_SRC` and the vcxproj). `GroundTruth::photons`
+- Engine: `engine/outputs/PhotonArrivals.h/.cpp` (in `ISC_SIM_SRC` and the vcxproj). `GroundTruth::photons`
   (`PhotonSink`; its options `PhotonOptions`, text form `ParsePhotonOptions`). `ScopeMovie.cpp`: `Group::
   excitationPerSec / lifetimeSec / colour`; `Begin`: the continuous dyes (`dyePhotons` in the dye list's loop; the
   windows fetched, and the PSF kernels made, when the photons want the dyes, also in a run that reads no image);

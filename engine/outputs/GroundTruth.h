@@ -22,8 +22,8 @@
 #pragma once
 
 #include "base/CsvNumber.h"
-#include "KernelBoxPart.h"
-#include "PhotonArrivals.h"
+#include "imaging/KernelBoxPart.h"
+#include "outputs/PhotonArrivals.h"
 
 #include <cstdint>
 #include <functional>

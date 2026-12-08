@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The JVM backend of the PSF kernels: RichardsWolf and GibsonLanni by EPFL's PSFGenerator (GPL-3.0), its jar embedded
 // as a resource and run in an in-process JVM through the JNI Invocation API. Windows only; this file is the GPL boundary.
-// (Was in PsfKernelCache.cpp; a file of its own since 2026-12-08.)
+// (Was in PsfGeneratorBridge.cpp; a file of its own since 2026-12-08.)
 #include "imaging/jvm/JvmPsf.h"
 
 #ifdef _WIN32

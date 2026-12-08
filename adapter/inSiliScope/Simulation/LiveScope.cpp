@@ -10,7 +10,7 @@
 #include "LiveScope.h"
 #include "base/Timing.h"
 
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 
 #include "ScopeResolved.h"
 

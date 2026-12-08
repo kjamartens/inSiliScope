@@ -408,7 +408,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   the WideField scenes and the blink splat + noise gave movies 0-16 % on a 32-core A40 server (WideField, SIM slower),
   nothing live, and frames no longer the browser's byte for byte; the server is CPU only. Kept from it: `WidefieldGpuHost`
   (the WideField algorithm over a `GpuBackend`; D3D11 in the adapter), `SplatGpuHost` (`Simulation/SplatGpu.*`, the WGSL
-  twin of the adapter's GpuSimD3D11 HLSL: the same `GpuSplatEmitter` records, block sums, halo spans, pcg4d noise;
+  twin of the adapter's D3D11 splat's HLSL (`engine/gpu/SplatD3D11.*`): the same `GpuSplatEmitter` records, block sums, halo spans, pcg4d noise;
   each frame's emitters binned per 16 x 16 tile, the frame's order kept: the same sums as the whole list) as
   `SetDefaultBlinkSplatGpu` (in `FluorescenceMovie::Render`, a movie that applies its own noise and has no ground truth
   sends each frame's splatted blinks (groups with a diffraction kernel, <= 4) as records and the rest of its light as an
@@ -465,7 +465,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
 - **Ground truth (2026-11-04, branch `gt-export`, [docs/ground-truth.md](docs/ground-truth.md), spec/PORT.md 29):** a
   Record's **Save** box (`openSave` in `web/live/live.js`): the movie alone (.tif) or a .zip (`web/live/zip.js`,
   deflate-raw, Zip64) with `settings.isc.json` (`recordFile`, reproduces the movie) and `gt/`. The engine fills a
-  thread-local sink (`Simulation/GroundTruth.*`, `GroundTruthScope`; frames bit for bit with and without): frame rows,
+  thread-local sink (`engine/outputs/GroundTruth.*`, `GroundTruthScope`; frames bit for bit with and without): frame rows,
   drawn blinks and beads with photons on the camera (the splat's 1-photon footprint) and the PSF-weighted non-blink
   light, continuous dyes with their photons over the frames (the mean field's windows fetched for the list in 2 um
   strips along x, each let go); at Render's end `EndMovie` merges dyes a later movie saw again (sorted in place) and
@@ -541,7 +541,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   arrivals", spec/ALGORITHM.md "Photon arrivals", spec/PORT.md 35):** an optional file of the ground truth,
   `gt/photons.npy` (`.npz`, `.csv`): one row per detected photon in time order (`t` s of the sample's time, pixel `x`
   `y`; optional `x_sub` `y_sub`, `source`, `id`, `wavelength_nm`). A **second random draw** of the frames' expected
-  light (the user's choice; frames bit for bit with and without). `Simulation/PhotonArrivals.*`: a dye is a
+  light (the user's choice; frames bit for bit with and without). `engine/outputs/PhotonArrivals.*`: a dye is a
   single-photon emitter, gap between detected photons = Gamma(n) / k + Gamma(n) tau with n ~ Geometric(p) (k
   `StatePhysics::excitationPerSec` x the light, p detected / excitation, tau `StateData::lifetimeNs`: FPbase's, the
   dye's own or the library's 2.5 ns *estimate*; dye fields `lifetime-ns` / `pre-lifetime-ns`; Cy5, Cy3B, mEGFP
@@ -2015,7 +2015,7 @@ repo's `PARITY.md`, refreshed on both sides in this round). Verified via:
   - Camera noise uses counter-based pcg4d draws (`CounterRng.h`), so
     frames are independent.
   - The precomputed stack renders on all CPU cores or on the GPU
-    (`Simulation/GpuSimD3D11.*`: one fused D3D11 compute shader, HLSL
+    (`engine/gpu/SplatD3D11.*`: one fused D3D11 compute shader, HLSL
     compiled at runtime by D3DCompile, frames batched per dispatch,
     WARP/software adapters rejected).
   - Measured, 128x128 x 1000 frames, default GibsonLanniZernike, 12-thread

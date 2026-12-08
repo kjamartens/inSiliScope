@@ -175,7 +175,7 @@ const bfOnly = file({
 const e = gt(bfOnly);
 check(rows(e.get('frames.csv')).length === 4, `a BrightField Record: frames.csv, a row per frame (${rows(e.get('frames.csv')).length - 1})`);
 
-// ---- the photon arrivals (Simulation/PhotonArrivals.h; isc_scope_gt_photons before the run and the files) ----
+// ---- the photon arrivals (engine/outputs/PhotonArrivals.h; isc_scope_gt_photons before the run and the files) ----
 const photons = t => { const s = str(t), rc = M._isc_scope_gt_photons(s); M._free(s); return rc; };
 check(photons('format=hdf5') < 0 && /format/.test(M.UTF8ToString(M._isc_scope_gt_error())) && photons('') === 0,
   'isc_scope_gt_photons: an unknown format refused, an empty text off');

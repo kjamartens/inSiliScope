@@ -20,15 +20,12 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/Fiducials.cpp
-  ${ISC_SIM}/GroundTruth.cpp
-  ${ISC_SIM}/PhotonArrivals.cpp
   ${ISC_SIM}/Slide.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
   ${ISC_SIM}/WidefieldRender.cpp
   ${ISC_SIM}/WidefieldGpuHost.cpp
   ${ISC_SIM}/SplatGpu.cpp
-  ${ISC_SIM}/GpuSimD3D11.cpp
 )
 if(EMSCRIPTEN)
   add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
@@ -247,13 +244,13 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   target_link_libraries(strips_check PRIVATE insiliscope_sim)
   add_test(NAME strips COMMAND strips_check)
 
-  # The ground truth (Simulation/GroundTruth.h): the frames unchanged, the photons on the camera, beads, volumes
+  # The ground truth (engine/outputs/GroundTruth.h): the frames unchanged, the photons on the camera, beads, volumes
   # (its tables' numbers: ctest csv_numbers, natively and in WASM).
   add_executable(ground_truth_check ground_truth_check.cpp)
   target_link_libraries(ground_truth_check PRIVATE insiliscope_sim)
   add_test(NAME ground_truth COMMAND ground_truth_check)
 
-  # The ground truth's single photon arrivals (Simulation/PhotonArrivals.h): a dye's cycle, the per-pixel light, the
+  # The ground truth's single photon arrivals (engine/outputs/PhotonArrivals.h): a dye's cycle, the per-pixel light, the
   # movies' lists against their localizations, strips, the files.
   add_executable(photon_arrivals_check photon_arrivals_check.cpp)
   target_link_libraries(photon_arrivals_check PRIVATE insiliscope_sim)

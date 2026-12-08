@@ -1,6 +1,8 @@
-# engine/outputs: side outputs: the voxelizer (ground truth and photon arrivals follow).
+# engine/outputs: side outputs: ground truth, photon arrivals, the voxelizer.
 isc_engine_library(outputs
   SOURCES
+    GroundTruth.cpp
+    PhotonArrivals.cpp
     Voxelize.cpp
-  DEPS base
+  DEPS base catalog imaging
 )

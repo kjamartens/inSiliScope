@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest photon_arrivals: the ground truth's single photon arrivals (Simulation/PhotonArrivals.h, spec/ALGORITHM.md
+// ctest photon_arrivals: the ground truth's single photon arrivals (engine/outputs/PhotonArrivals.h, spec/ALGORITHM.md
 // "Photon arrivals").
 //   - a dye's train: the cycle's rate p k / (1 + k tau) at low and at saturating power, fewer short gaps than a
 //     Poisson source's (antibunching), a Poisson source with the cycle off;
@@ -12,8 +12,8 @@
 //   - the files: .npy's header and rows, .npz's entries, .csv's rows.
 //
 //   photon_arrivals_check          exit code 0 = all checks passed
-#include "GroundTruth.h"
-#include "PhotonArrivals.h"
+#include "outputs/GroundTruth.h"
+#include "outputs/PhotonArrivals.h"
 #include "ScopeMovie.h"
 #include "catalog/Spectra.h"
 

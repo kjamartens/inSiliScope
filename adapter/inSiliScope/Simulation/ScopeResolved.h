@@ -21,7 +21,7 @@
 #include "DyeLibrary.h"
 #include "LightPath.h"
 #include "imaging/EmitterSplat.h"
-#include "SimulationParams.h"
+#include "scope/SimulationParams.h"
 
 #include <functional>
 #include <string>

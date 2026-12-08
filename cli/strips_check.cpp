@@ -10,7 +10,7 @@
 //   - the strip height: the whole sensor when it fits, less under a small budget; a side past 4096 px needs strips.
 //
 //   strips_check          exit code 0 = all checks passed
-#include "GroundTruth.h"
+#include "outputs/GroundTruth.h"
 #include "ScopeMovie.h"
 
 #include <algorithm>

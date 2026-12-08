@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "PhotonArrivals.h"
+#include "outputs/PhotonArrivals.h"
 
 #include "base/CsvNumber.h"
 #include "imaging/PsfKernelCache.h"

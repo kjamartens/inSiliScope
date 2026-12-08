@@ -92,7 +92,9 @@ Tagged releases build everything in CI ([.github/workflows/release.yml](.github/
 
 ```text
 core/                      world model, C++17, no MMDevice/GPU/OS deps; C ABI in core/include/insiliscope/
-adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild) and Simulation/, the render engine
+engine/                    the render engine as libraries, one per folder (the map: engine/README.md); being moved here
+                           from adapter/inSiliScope/Simulation/, which still holds the parts not yet split
+adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild)
 cli/                       insiliscope_cli (headless TIFF movies) and the viewer's WASM target
 web/                       the viewer (the WASM core and engine)
 spec/                      algorithm notes, port spec, frozen golden vectors

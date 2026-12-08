@@ -141,7 +141,7 @@ struct PixelGainMap
 // counter-based stream (noiseSeed, frame, pixel) -- CounterRng.h -- so a
 // frame's noise does not depend on which thread or device made it, or on
 // any other frame (webSMLM build 2026-09-21b). The GPU kernel
-// (GpuSimD3D11.cpp) applies the identical chain. sCMOS path (cam.emccd ==
+// (SplatD3D11.cpp) applies the identical chain. sCMOS path (cam.emccd ==
 // false), in order:
 //   1. Quantum efficiency: incident photons -> mean detected photoelectrons.
 //   2. Dark current: a constant electron count added on top (already in

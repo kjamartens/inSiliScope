@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian.
 // (Was in GroundTruth.h; a header of its own since 2026-12-08, so the bead code needs no ground-truth header.
-// Code: GroundTruth.cpp.)
+// Code: KernelBoxPart.cpp.)
 #pragma once
 
 namespace sim {
