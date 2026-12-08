@@ -327,4 +327,4 @@ Upcoming ideas:
   the plan, the file map and the phase checklist): one folder `engine/` with a library per component (light field,
   structure, photophysics, photon generation, field propagation, image formation, detector; base, catalog, motion,
   gpu, outputs, scope), the core split into structure + photophysics, `ScopeMovie` split, then shot noise in image
-  formation and the QE as a draw in the detector, then a C ABI per library. [ ] phase 0 (baseline, the code map).
+  formation and the QE as a draw in the detector, then a C ABI per library. [x] phase 0 (baseline, the code map; 2026-12-08).

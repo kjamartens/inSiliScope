@@ -2,7 +2,7 @@
 
 Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in the commit that finishes each:
 
-- [ ] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
+- [x] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
 - [ ] 1 Untangle headers in place
 - [ ] 2 `engine/` created, the clean libraries moved
 - [ ] 3 Core -> structure + photophysics + world_abi
@@ -18,7 +18,8 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
   `embed_web_module.mjs --check` up to date (the added export leaves the module's bytes as they were).
 - Golden scenes (`python tests/golden_scenes/run.py`, 162 s): 40 pass, **59 fail: every cell-field case**. The
   references were not re-frozen when the footprint starts (PR 57) moved the microtubules: with
-  `p.mtFootprintStartPct 0` all 49 cell-field movie cases are bit for bit. Open: re-freeze, or pin 0 in the cases.
+  `p.mtFootprintStartPct 0` all 49 cell-field movie cases are bit for bit. Re-frozen the same day (the user's choice): the 59 cell-field
+  references rewritten, the other 40 byte for byte as they were; 99 / 99 bit for bit after (138 s).
 - Speed (`run.py --bench build/golden_bench_baseline.json`, kept locally; cold s / warm s / warm frame ms):
 
 | Case | Cold | Warm | Frame |

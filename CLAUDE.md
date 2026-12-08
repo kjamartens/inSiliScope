@@ -1258,7 +1258,8 @@ the rest near the nucleus surface as before. The choice is its own address (`pcg
 `Cheap()` / `AbiParams()`, `tools/isc_mm.py` `OLD_FIELD`, the viewer's `?defaults=2026-10`) set 0; golden `m09` and
 world_checks.microtubules' "footprint starts" check the new ones. `ISC_WORLD_VERSION` 2026-12-07.
 `adapter_pixel_hash_ref.txt` rewritten (TOTAL b49df8a5..., "TOTAL before pores" 147ae7de...; with the property at 0
-only the configs that flip under load differed: `dstorm`, `mean-field`, `dstorm-ixon`).
+only the configs that flip under load differed: `dstorm`, `mean-field`, `dstorm-ixon`). The golden scenes' 59
+cell-field references were re-frozen for it on 2026-12-08 (they had been left at the old starts: bit for bit with 0).
 
 **Nuclear pores, a second cell-field target (2026-10-12, issue 15, spec/ALGORITHM.md, spec/PORT.md 21):** core
 `core/src/npcs.*`: webSMLM's Nup96 pore (2 rings x 8 corners x 4 arc points, R
