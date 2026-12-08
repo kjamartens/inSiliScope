@@ -229,7 +229,7 @@ function cellFieldFactory(SRC) {
       M._isc_cells_in_window(wd, win.x0 - 0.5, win.y0 - 0.5, win.x1 + 0.5, win.y1 + 0.5, ptr, cap));
     return { sites, nCells, nMt: countMts(wd, cells, win), removed: null, packed: !!p.enablePacking };
   }
-  // The sample drift (insiliscope's Simulation/Drift.h DriftTrajectory, isc_drift_trajectory): per frame
+  // The sample drift (insiliscope's engine/motion/Drift.h DriftTrajectory, isc_drift_trajectory): per frame
   // f = 0 .. frames-1, the sample's displacement {x, y, z} in nm, 0 at frame 0. A random walk (every frame a normal
   // step per axis of variance sigma^2 x frameSec, sigma = RMS nm after 1 s: xyNmPerSqrtSec for x and y each,
   // zNmPerSqrtSec) plus, in opts, a directed part: xySpeedNmPerSec, zSpeedNmPerSec, xyAngleDeg (-1 = random per

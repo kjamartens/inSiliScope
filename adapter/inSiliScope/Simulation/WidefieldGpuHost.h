@@ -26,7 +26,7 @@
 
 #pragma once
 
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "WidefieldRender.h"
 
 #include <cstdint>

@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <string>
 #include <vector>

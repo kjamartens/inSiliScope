@@ -4,8 +4,8 @@
 // (Was one struct in SMLMSimulation.h; in parts since 2026-12-08, so the splat needs no camera or drift header.)
 #pragma once
 
-#include "Drift.h"
-#include "SMLMNoise.h"
+#include "motion/Drift.h"
+#include "detector/Camera.h"
 #include "SMLMSimulation.h"
 
 namespace sim {

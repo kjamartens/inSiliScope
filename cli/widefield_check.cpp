@@ -4,7 +4,7 @@
 //   widefield_check          exit code 0 = all checks passed
 #include "SampleSource.h"
 #include "base/Fft2d.h"
-#include "Illumination.h"
+#include "lightfield/Illumination.h"
 #include "ScopeMovie.h"
 #include "WidefieldRender.h"
 

@@ -12,7 +12,7 @@
 
 #include "../Simulation/DyeLibrary.h"
 #include "../Simulation/ScopeMovie.h"
-#include "../Simulation/SimPattern.h"
+#include "lightfield/SimPattern.h"
 #include "SceneSettings.h"
 
 #include <algorithm>

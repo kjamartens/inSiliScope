@@ -14,7 +14,7 @@
 //
 //   ground_truth_check          exit code 0 = all checks passed
 #include "GroundTruth.h"
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 #include "ScopeMovie.h"
 #include "deflate_reference.inc"
 

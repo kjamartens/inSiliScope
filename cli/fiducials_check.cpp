@@ -14,7 +14,7 @@
 #include "PsfGeneratorBridge.h"
 #include "ScopeMovie.h"
 #include "ScopeResolved.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <chrono>

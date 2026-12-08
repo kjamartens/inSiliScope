@@ -13,36 +13,25 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/ScopeMovie.cpp
   ${ISC_SIM}/BrightfieldRender.cpp
   ${ISC_SIM}/SampleSource.cpp
-  ${ISC_SIM}/Drift.cpp
   ${ISC_SIM}/DriftShift.cpp
   ${ISC_SIM}/DyeLibrary.cpp
   ${ISC_SIM}/LightPath.cpp
   ${ISC_SIM}/Excitation.cpp
-  ${ISC_SIM}/SimPattern.cpp
-  ${ISC_SIM}/BfpExpr.cpp
-  ${ISC_SIM}/BfpMaps.cpp
-  ${ISC_SIM}/BfpField.cpp
   ${ISC_SIM}/ScanSpot.cpp
   ${ISC_SIM}/LightHistory.cpp
-  ${ISC_SIM}/Spectra.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/Fiducials.cpp
   ${ISC_SIM}/GroundTruth.cpp
   ${ISC_SIM}/PhotonArrivals.cpp
-  ${ISC_SIM}/Voxelize.cpp
   ${ISC_SIM}/Slide.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
-  ${ISC_SIM}/Illumination.cpp
   ${ISC_SIM}/LiveScope.cpp
-  ${ISC_SIM}/MemoryBudget.cpp
   ${ISC_SIM}/WidefieldRender.cpp
   ${ISC_SIM}/WidefieldGpuHost.cpp
   ${ISC_SIM}/SplatGpu.cpp
   ${ISC_SIM}/GpuSimD3D11.cpp
   ${ISC_SIM}/JvmPsf.cpp
   ${ISC_SIM}/PsfGeneratorBridge.cpp
-  ${ISC_SIM}/SMLMBackground.cpp
-  ${ISC_SIM}/SMLMNoise.cpp
   ${ISC_SIM}/SMLMSimulation.cpp
   ${ISC_SIM}/SMLMZernike.cpp
   ${ISC_SIM}/ZernikePsf.cpp
@@ -106,11 +95,11 @@ if(EMSCRIPTEN)
     LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/module_unsigned_pointers.js")
 
   # The webSMLM block's module (M4): the core's C ABI plus the engine's sample drift (block_entry.cpp:
-  # isc_drift_trajectory, Simulation/Drift.cpp), self-contained, compiled and instantiated synchronously
+  # isc_drift_trajectory, engine/motion/Drift.cpp), self-contained, compiled and instantiated synchronously
   # (WASM_ASYNC_COMPILATION=0: the factory not a Promise; plain script, MODULARIZE=0: the Emscripten 6 factory is
   # always async), because webSMLM builds structures synchronously on the main thread. ~100 KB, far under the
   # browsers' sync compile limit. tools/make_cellfield_block.mjs wraps it into dist/cellfield_block.js.
-  add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/core/src/wasm_entry.cpp block_entry.cpp ${ISC_SIM}/Drift.cpp)
+  add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/core/src/wasm_entry.cpp block_entry.cpp ${ISC_ENGINE}/motion/Drift.cpp)
   target_include_directories(insiliscope_block PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_libraries(insiliscope_block PRIVATE insiliscope_core)
   target_link_options(insiliscope_block PRIVATE
@@ -126,9 +115,9 @@ if(EMSCRIPTEN)
   )
   set_target_properties(insiliscope_block PROPERTIES OUTPUT_NAME insiliscope_block SUFFIX ".js")
 
-  # web/voxelize.html's module: Simulation/Voxelize.cpp (the ground truth's density stacks' code) behind a small C
+  # web/voxelize.html's module: engine/outputs/Voxelize.cpp (the ground truth's density stacks' code) behind a small C
   # API (voxelize_wasm.cpp), self-contained; tools/embed_web_module.mjs puts it into the page.
-  add_executable(insiliscope_voxelize voxelize_wasm.cpp ${ISC_SIM}/Voxelize.cpp)
+  add_executable(insiliscope_voxelize voxelize_wasm.cpp ${ISC_ENGINE}/outputs/Voxelize.cpp)
   target_include_directories(insiliscope_voxelize PRIVATE ${ISC_SIM} ${ISC_ENGINE})
   target_link_options(insiliscope_voxelize PRIVATE
     -O3

@@ -10,8 +10,8 @@
 
 #include "ScanSpot.h"
 
-#include "BfpField.h"
-#include "BfpMaps.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
 #include "base/Parallel.h"
 #include "base/Timing.h"
 

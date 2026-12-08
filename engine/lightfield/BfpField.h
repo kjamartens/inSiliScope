@@ -55,7 +55,7 @@
 
 #pragma once
 
-#include "BfpExpr.h"
+#include "lightfield/BfpExpr.h"
 
 #include <cstdint>
 #include <memory>

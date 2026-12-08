@@ -11,7 +11,7 @@
 #include "ImageShift.h"
 
 #include "SampleSource.h"
-#include "Drift.h"
+#include "motion/Drift.h"
 #include "PsfGeneratorBridge.h"
 
 #include "insiliscope/insiliscope.h"

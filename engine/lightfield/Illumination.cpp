@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Illumination.h"
+#include "lightfield/Illumination.h"
 
 #include <cstddef>
 

@@ -4,7 +4,7 @@
 // density stacks -- so the page and the ground truth make their stacks one way. The page keeps reading the CSV,
 // choosing the rows and storing the planes; they are compressed here (vox::Deflate). Embedded in the page by
 // tools/embed_web_module.mjs; ~180 KB.
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 
 #include <emscripten/emscripten.h>
 

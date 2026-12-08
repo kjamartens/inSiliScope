@@ -11,9 +11,9 @@
 
 #include "base/CsvNumber.h"
 #include "PsfGeneratorBridge.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 #include "base/Parallel.h"
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 
 #include <algorithm>
 #include <cmath>

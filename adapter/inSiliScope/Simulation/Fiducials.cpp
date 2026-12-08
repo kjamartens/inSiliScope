@@ -6,7 +6,7 @@
 #include "base/MemoryReport.h"
 #include "DyeLibrary.h"
 #include "base/Parallel.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 #include "ZernikePsf.h"
 
 #include <algorithm>

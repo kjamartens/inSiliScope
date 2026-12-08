@@ -22,7 +22,7 @@ namespace sim {
 
 namespace {
 constexpr double kUGap = 1e-3;
-constexpr double kFlatTopEdge = 0.15;   // the logistic edge width, x the disc radius (SMLMBackground.cpp)
+constexpr double kFlatTopEdge = 0.15;   // the logistic edge width, x the disc radius (LegacyField.cpp)
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kFwhmOverSigma = 2.3548;
 } // namespace

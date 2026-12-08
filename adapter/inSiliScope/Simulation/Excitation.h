@@ -36,9 +36,9 @@
 
 #pragma once
 
-#include "BfpField.h"
+#include "lightfield/BfpField.h"
 #include "ScanSpot.h"
-#include "SimPattern.h"
+#include "lightfield/SimPattern.h"
 
 #include <cmath>
 #include <complex>
@@ -49,7 +49,7 @@
 
 namespace sim {
 
-enum ExcitationProfile { ILLUM_FLAT = 0, ILLUM_GAUSSIAN = 1, ILLUM_FLATTOP = 2 };   // = SMLMBackground.h IllumProfile
+enum ExcitationProfile { ILLUM_FLAT = 0, ILLUM_GAUSSIAN = 1, ILLUM_FLATTOP = 2 };   // = LegacyField.h IllumProfile
 const std::vector<std::string>& IlluminationProfileNames();   // Flat, Gaussian, FlatTop
 const std::vector<std::string>& IlluminationRegimeNames();    // Epi, HILO, TIRF, Clipped
 enum IllumRegime { REGIME_EPI = 0, REGIME_HILO = 1, REGIME_TIRF = 2, REGIME_CLIPPED = 3 };

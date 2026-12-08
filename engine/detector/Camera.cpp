@@ -1,4 +1,4 @@
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "base/CounterRng.h"
 #include "base/Parallel.h"
 

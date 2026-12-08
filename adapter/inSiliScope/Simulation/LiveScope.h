@@ -24,9 +24,9 @@
 
 #pragma once
 
-#include "Drift.h"
+#include "motion/Drift.h"
 #include "LightHistory.h"
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "SampleSource.h"
 #include "ScopeMovie.h"
 

@@ -122,18 +122,18 @@
     <ClCompile Include="InSiliScopeZStage.cpp" />
     <ClCompile Include="InSiliScopeXYStage.cpp" />
     <ClCompile Include="Simulation\SampleSource.cpp" />
-    <ClCompile Include="Simulation\Drift.cpp" />
+    <ClCompile Include="..\..\engine\motion\Drift.cpp" />
     <ClCompile Include="Simulation\DriftShift.cpp" />
     <ClCompile Include="Simulation\DyeLibrary.cpp" />
     <ClCompile Include="Simulation\LightPath.cpp" />
     <ClCompile Include="Simulation\Excitation.cpp" />
-    <ClCompile Include="Simulation\MemoryBudget.cpp" />
-    <ClCompile Include="Simulation\SimPattern.cpp" />
-    <ClCompile Include="Simulation\BfpExpr.cpp" />
-    <ClCompile Include="Simulation\BfpMaps.cpp" />
-    <ClCompile Include="Simulation\BfpField.cpp" />
+    <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\SimPattern.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\BfpExpr.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\BfpMaps.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\BfpField.cpp" />
     <ClCompile Include="Simulation\ScanSpot.cpp" />
-    <ClCompile Include="Simulation\Spectra.cpp" />
+    <ClCompile Include="..\..\engine\catalog\Spectra.cpp" />
     <ClCompile Include="..\..\engine\base\Fft2d.cpp" />
     <ClCompile Include="Simulation\BinnedBlinks.cpp" />
     <ClCompile Include="Simulation\Fiducials.cpp" />
@@ -141,9 +141,9 @@
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp" />
     <ClCompile Include="Simulation\GroundTruth.cpp" />
     <ClCompile Include="Simulation\PhotonArrivals.cpp" />
-    <ClCompile Include="Simulation\Voxelize.cpp" />
+    <ClCompile Include="..\..\engine\outputs\Voxelize.cpp" />
     <ClCompile Include="Simulation\BlinkExpectation.cpp" />
-    <ClCompile Include="Simulation\Illumination.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\Illumination.cpp" />
     <ClCompile Include="Simulation\BrightfieldRender.cpp" />
     <ClCompile Include="Simulation\BrightfieldLive.cpp" />
     <ClCompile Include="Simulation\WidefieldRender.cpp" />
@@ -171,7 +171,7 @@
     <ClCompile Include="..\..\core\src\clockmap.cpp" />
     <ClCompile Include="..\..\core\src\world.cpp" />
     <ClCompile Include="Simulation\SMLMSimulation.cpp" />
-    <ClCompile Include="Simulation\SMLMNoise.cpp" />
+    <ClCompile Include="..\..\engine\detector\Camera.cpp" />
     <ClCompile Include="Simulation\JvmPsf.cpp" />
     <ClCompile Include="Simulation\PsfGeneratorBridge.cpp" />
     <ClCompile Include="Simulation\SMLMZernike.cpp" />
@@ -181,9 +181,10 @@
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
     </ClCompile>
     <ClCompile Include="Simulation\GpuSimD3D11.cpp" />
-    <ClCompile Include="Simulation\SMLMBackground.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\RenderPresets.h" />
     <ClInclude Include="..\..\engine\base\CacheDir.h" />
     <ClInclude Include="InSiliScopeCamera.h" />
     <ClInclude Include="InSiliScopeHub.h" />
@@ -195,18 +196,18 @@
     <ClInclude Include="InSiliScopeZStage.h" />
     <ClInclude Include="InSiliScopeXYStage.h" />
     <ClInclude Include="Simulation\SampleSource.h" />
-    <ClInclude Include="Simulation\Drift.h" />
+    <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="Simulation\DyeLibrary.h" />
     <ClInclude Include="Simulation\LightPath.h" />
     <ClInclude Include="Simulation\Excitation.h" />
-    <ClInclude Include="Simulation\SimPattern.h" />
-    <ClInclude Include="Simulation\BfpExpr.h" />
-    <ClInclude Include="Simulation\BfpMaps.h" />
-    <ClInclude Include="Simulation\BfpField.h" />
+    <ClInclude Include="..\..\engine\lightfield\SimPattern.h" />
+    <ClInclude Include="..\..\engine\lightfield\BfpExpr.h" />
+    <ClInclude Include="..\..\engine\lightfield\BfpMaps.h" />
+    <ClInclude Include="..\..\engine\lightfield\BfpField.h" />
     <ClInclude Include="Simulation\ScanSpot.h" />
     <ClInclude Include="..\..\engine\base\MemoryReport.h" />
-    <ClInclude Include="Simulation\MemoryBudget.h" />
-    <ClInclude Include="Simulation\Spectra.h" />
+    <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
+    <ClInclude Include="..\..\engine\catalog\Spectra.h" />
     <ClInclude Include="Simulation\ScopeMovie.h" />
     <ClInclude Include="Simulation\LightHistory.h" />
     <ClInclude Include="Simulation\DyeLibraryData.inc" />
@@ -216,13 +217,13 @@
     <ClInclude Include="Simulation\Slide.h" />
     <ClInclude Include="..\..\engine\base\CsvNumber.h" />
     <ClInclude Include="Simulation\GroundTruth.h" />
-    <ClInclude Include="Simulation\Voxelize.h" />
+    <ClInclude Include="..\..\engine\outputs\Voxelize.h" />
     <ClInclude Include="Simulation\BlinkExpectation.h" />
     <ClInclude Include="..\..\engine\base\Parallel.h" />
     <ClInclude Include="..\..\engine\base\Timing.h" />
     <ClInclude Include="Simulation\SplatKernel.h" />
     <ClInclude Include="Simulation\SplatKernel.inl" />
-    <ClInclude Include="Simulation\Illumination.h" />
+    <ClInclude Include="..\..\engine\lightfield\Illumination.h" />
     <ClInclude Include="Simulation\BrightfieldRender.h" />
     <ClInclude Include="Simulation\BrightfieldLive.h" />
     <ClInclude Include="Simulation\WidefieldRender.h" />
@@ -245,7 +246,7 @@
     <ClInclude Include="..\..\core\src\rng.h" />
     <ClInclude Include="..\..\core\src\world.h" />
     <ClInclude Include="Simulation\SMLMSimulation.h" />
-    <ClInclude Include="Simulation\BlinkEvent.h" />
+    <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="Simulation\Catalog.h" />
     <ClInclude Include="Simulation\ScopeLight.h" />
     <ClInclude Include="Simulation\ScopeSpec.h" />
@@ -254,7 +255,7 @@
     <ClInclude Include="Simulation\ImageShift.h" />
     <ClInclude Include="Simulation\KernelBoxPart.h" />
     <ClInclude Include="Simulation\SplatRecords.h" />
-    <ClInclude Include="Simulation\SMLMNoise.h" />
+    <ClInclude Include="..\..\engine\detector\Camera.h" />
     <ClInclude Include="Simulation\JvmPsf.h" />
     <ClInclude Include="Simulation\PsfGeneratorBridge.h" />
     <ClInclude Include="Simulation\SMLMZernike.h" />
@@ -263,7 +264,7 @@
     <ClInclude Include="..\..\engine\base\ChirpZ.h" />
     <ClInclude Include="..\..\engine\base\CounterRng.h" />
     <ClInclude Include="Simulation\GpuSimD3D11.h" />
-    <ClInclude Include="Simulation\SMLMBackground.h" />
+    <ClInclude Include="..\..\engine\lightfield\LegacyField.h" />
     <ClInclude Include="Simulation\PsfResource.h" />
     <ClInclude Include="Simulation\SharedStageState.h" />
   </ItemGroup>

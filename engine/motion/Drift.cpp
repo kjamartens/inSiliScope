@@ -8,7 +8,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Drift.h"
+#include "motion/Drift.h"
 
 #include "base/CounterRng.h"
 

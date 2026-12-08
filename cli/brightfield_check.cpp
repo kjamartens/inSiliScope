@@ -6,7 +6,7 @@
 
 #include "test_field.h"
 #include "BrightfieldRender.h"
-#include "Drift.h"
+#include "motion/Drift.h"
 #include "SampleSource.h"
 #include "base/Parallel.h"
 

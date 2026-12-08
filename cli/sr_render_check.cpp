@@ -3,7 +3,7 @@
 // they replaced (verbatim below, from before the 2026-09-28 speed-up), on a
 // synthetic diffraction kernel. Every rendered pixel must be bit-identical.
 #include "PsfGeneratorBridge.h"
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "SMLMSimulation.h"
 #include "SplatKernel.h"
 

@@ -8,7 +8,7 @@
 //                emitter-arrival process, exponential ON-lifetime blinking
 //                (single-blink by default, or a three-state ON <-> dark ->
 //                bleached multi-blink model with log-normal per-blink
-//                brightness), additive PSF rendering, and (via SMLMNoise.h) a
+//                brightness), additive PSF rendering, and (via Camera.h) a
 //                realistic camera noise chain.
 //
 //                This header has no MMDevice includes at all -- it is
@@ -19,9 +19,9 @@
 
 #pragma once
 
-#include "BlinkEvent.h"
+#include "structure/BlinkEvent.h"
 #include "SplatRecords.h"
-#include "SMLMBackground.h"
+#include "lightfield/LegacyField.h"
 #include "PsfGeneratorBridge.h"
 
 #include <cstdint>
@@ -45,7 +45,7 @@ struct ImagingParams
 // -- all "off" by default, which keeps the original output byte-identical.
 struct RenderExtras
 {
-   // Illumination field (SMLMBackground.h BuildIlluminationField, peak 1),
+   // Illumination field (LegacyField.h BuildIlluminationField, peak 1),
    // width*height, or nullptr/empty for flat. Multiplies both the background
    // and each emitter's photons (read at the emitter's undrifted site, as
    // webSMLM does).

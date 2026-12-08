@@ -8,16 +8,43 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 ```mermaid
 flowchart TD
   base["Base<br/>11 files"]
+  catalog["Catalog (shared data)<br/>2 files"]
+  motion["Sample motion<br/>2 files"]
+  lightfield["1 Light field<br/>12 files"]
+  structure["2 Structure<br/>1 files"]
+  detector["6 Detector<br/>2 files"]
+  outputs["Side outputs<br/>2 files"]
+  scope["Orchestrator<br/>3 files"]
   core["core/ (world model)<br/>39 files"]
-  simulation["Simulation/ (render engine)<br/>98 files"]
+  simulation["Simulation/ (render engine)<br/>74 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
+  motion --> base
+  lightfield --> base
+  detector --> base
   simulation --> base
+  simulation --> catalog
+  simulation --> motion
+  simulation --> lightfield
+  simulation --> structure
+  simulation --> detector
+  simulation --> outputs
+  simulation --> scope
   simulation --> core
   adapter --> base
+  adapter --> catalog
+  adapter --> motion
+  adapter --> lightfield
+  adapter --> scope
   adapter --> core
   adapter --> simulation
   cli --> base
+  cli --> catalog
+  cli --> motion
+  cli --> lightfield
+  cli --> detector
+  cli --> outputs
+  cli --> scope
   cli --> core
   cli --> simulation
 ```
@@ -37,6 +64,68 @@ Folder: `engine/base/`. May use: nothing.
 | [`MemoryReport`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/MemoryReport.h) .h | What the engine's caches hold, bytes per owner: the PSF kernel stacks, the mean-field scenes (plane and kernel spectra, dye tiles, images, per-cell arrays), the... |
 | [`Parallel`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/Parallel.h) .h | ParallelFor(n, fn): fn(0..n-1) on up to hardware_concurrency threads (ISC_THREADS=n caps it; serial under Emscripten) |
 | [`Timing`](https://github.com/kjamartens/inSiliScope/blob/main/engine/base/Timing.h) .h | Opt-in phase timing for the movie paths (cli, viewer, the checks): set the environment variable ISC_TIMING=1 and the phases of a movie (world, PSF, query, render,... |
+
+## Catalog (shared data)
+
+Folder: `engine/catalog/`. May use: `base`.
+
+| File | What it is |
+|---|---|
+| [`Spectra`](https://github.com/kjamartens/inSiliScope/blob/main/engine/catalog/Spectra.h) .cpp .h | Spectra and the light path's physics (issue 16): sampled spectra on one grid, ideal filters, absorption cross section, laser photon flux, detected fraction and... |
+
+## Sample motion
+
+Folder: `engine/motion/`. May use: `base`.
+
+| File | What it is |
+|---|---|
+| [`Drift`](https://github.com/kjamartens/inSiliScope/blob/main/engine/motion/Drift.h) .cpp .h | Sample drift, xy and z set separately: a directed part (a mean velocity whose xy direction and xy/z strength wander slowly, below) plus a random walk |
+
+## 1 Light field
+
+Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
+
+| File | What it is |
+|---|---|
+| [`BfpExpr`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/BfpExpr.h) .cpp .h | The BFP light maps' equations (spec/ALGORITHM.md "BFP light maps"): statements "name = expression", separated by ';' or newlines ('#' to the line's end is a comment),... |
+| [`BfpField`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/BfpField.h) .cpp .h | BFP light maps (spec/ALGORITHM.md "BFP light maps"): the light in the objective's back focal plane given as maps over the pupil (BfpExpr.h: intensity, phase,... |
+| [`BfpMaps`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/BfpMaps.h) .cpp .h | The BFP light maps' images (spec/ALGORITHM.md "BFP light maps"): img("name.tif") in the equations (BfpExpr.h) reads a TIFF -- uncompressed, 8 / 16 / 32-bit integers... |
+| [`Illumination`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
+| [`LegacyField`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
+| [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
+
+## 2 Structure
+
+Folder: `engine/structure/`. May use: `base`, `catalog`, `motion`.
+
+| File | What it is |
+|---|---|
+| [`BlinkEvent`](https://github.com/kjamartens/inSiliScope/blob/main/engine/structure/BlinkEvent.h) .h | One blink or continuous window of one dye in a field of view's frame: what the sample hands the renderers |
+
+## 6 Detector
+
+Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`.
+
+| File | What it is |
+|---|---|
+| [`Camera`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/Camera.h) .cpp .h | RNG helpers and the per-pixel camera noise chain used by the synthetic SMLM camera: quantum efficiency -> dark current -> photon shot noise -> read noise -> gain ->... |
+
+## Side outputs
+
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`.
+
+| File | What it is |
+|---|---|
+| [`Voxelize`](https://github.com/kjamartens/inSiliScope/blob/main/engine/outputs/Voxelize.h) .cpp .h | Voxelize: points (x, y, z in um, a weight, a channel) summed per voxel into an ImageJ TIFF stack, one z plane at a time |
+
+## Orchestrator
+
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`.
+
+| File | What it is |
+|---|---|
+| [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
+| [`RenderPresets`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
 
 ## core/ (world model)
 
@@ -71,20 +160,15 @@ Folder: `core/include/insiliscope/`, `core/src/`. May use: nothing.
 
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/`. May use: `core`, `base`.
+Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbridge-java/psfbridge/`. May use: `core`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
-| [`BfpExpr`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BfpExpr.h) .cpp .h | The BFP light maps' equations (spec/ALGORITHM.md "BFP light maps"): statements "name = expression", separated by ';' or newlines ('#' to the line's end is a comment),... |
-| [`BfpField`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BfpField.h) .cpp .h | BFP light maps (spec/ALGORITHM.md "BFP light maps"): the light in the objective's back focal plane given as maps over the pupil (BfpExpr.h: intensity, phase,... |
-| [`BfpMaps`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BfpMaps.h) .cpp .h | The BFP light maps' images (spec/ALGORITHM.md "BFP light maps"): img("name.tif") in the equations (BfpExpr.h) reads a TIFF -- uncompressed, 8 / 16 / 32-bit integers... |
 | [`BinnedBlinks`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
-| [`BlinkEvent`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BlinkEvent.h) .h | One blink or continuous window of one dye in a field of view's frame: what the sample hands the renderers |
 | [`BlinkExpectation`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BlinkExpectation.h) .cpp .h | The expected time one dye of a blinking label spends ON (in a blink of its main state) within [t0, t1) of its clock, under piecewise-constant kinetics (a rate... |
 | [`BrightfieldLive`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`Catalog`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Catalog.h) .h | The catalog: the data generated from data/ (dyes and their states and modes, filters, light presets, cameras, specimens and targets, linkage presets, fiducial beads)... |
-| [`Drift`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Drift.h) .cpp .h | Sample drift, xy and z set separately: a directed part (a mean velocity whose xy direction and xy/z strength wander slowly, below) plus a random walk |
 | [`DriftShift`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/DriftShift.cpp) .cpp | See Drift.h: the WideField/BrightField image shifts (the spectrum's phase ramp, the shifted camera frame); apart from Drift.cpp so the drift path needs no FFT |
 | [`DyeLibrary`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/DyeLibrary.h) .cpp .h | Dyes and their photophysics in a light path (issue 16) |
 | [`DyeLibraryData`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/DyeLibraryData.inc) .inc | GENERATED by tools/gen_dye_library.mjs from data/dyes/*.json -- do not edit; run the generator |
@@ -92,21 +176,16 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`Fiducials`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Fiducials.h) .cpp .h | Fiducial beads: their light and image |
 | [`GpuSimD3D11`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/GpuSimD3D11.h) .cpp .h | Optional GPU path for the per-frame work -- diffraction PSF splat + camera noise -- as ONE fused Direct3D 11 compute shader, the analog of webSMLM's WebGPU simulation... |
 | [`GroundTruth`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
-| [`Illumination`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`ImageShift`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ImageShift.h) .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`JvmPsf`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |
 | [`KernelBoxPart`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/KernelBoxPart.h) .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`LightHistory`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
 | [`LightPath`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
-| [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`PhotonArrivals`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
 | [`PsfGeneratorBridge`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/PsfGeneratorBridge.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfResource`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/PsfResource.h) .h | Resource ID for the embedded PSFGenerator+bridge jar (inSiliScope.rc) |
 | [`PsfTypes`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
-| [`RenderPresets`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
-| [`SMLMBackground`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SMLMBackground.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
-| [`SMLMNoise`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SMLMNoise.h) .cpp .h | RNG helpers and the per-pixel camera noise chain used by the synthetic SMLM camera: quantum efficiency -> dark current -> photon shot noise -> read noise -> gain ->... |
 | [`SMLMSimulation`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SMLMSimulation.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`SMLMZernike`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SMLMZernike.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`SampleSource`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
@@ -116,16 +195,13 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`ScopeResolved`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
 | [`ScopeSpec`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
 | [`SharedStageState`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
-| [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
 | [`SimulationParams`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 | [`Slide`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Slide.h) .cpp .h | The fluorescent slide (specimen 3, data/specimens.json Slide; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye, slide-thickness-um thick on the... |
-| [`Spectra`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Spectra.h) .cpp .h | Spectra and the light path's physics (issue 16): sampled spectra on one grid, ideal filters, absorption cross section, laser photon flux, detected fraction and... |
 | [`SplatAvx2`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: cli/CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |
 | [`SplatGpu`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatGpu.h) .cpp .h .wgsl | The blink splat + camera noise on a GPU backend (GpuBackend, WidefieldGpuHost.h) running SplatGpu.wgsl: the viewer module's (cli/gpu_js_backend.cpp), on the same... |
 | [`SplatKernel`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatKernel.h) .h .inl | The inner loop of the diffraction-PSF splat (SplatRows in PsfGeneratorBridge), compiled twice: SplatSse2.cpp with the build's baseline instruction set and... |
 | [`SplatRecords`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatRecords.h) .h | One emitter of one frame as a GPU splat reads it (the record the D3D11 and WGSL splat shaders share) |
 | [`SplatSse2`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatSse2.cpp) .cpp | The splat row kernel with the build's baseline instruction set (x64 SSE2, WASM SIMD where the target has it) |
-| [`Voxelize`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Voxelize.h) .cpp .h | Voxelize: points (x, y, z in um, a weight, a channel) summed per voxel into an ImageJ TIFF stack, one z plane at a time |
 | [`WidefieldGpu`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/WidefieldGpu.wgsl) .wgsl | the WideField GPU kernels (spec/PORT.md 13), ONE source for both GPU paths: WebGPU in the viewer (web/wf_gpu.js) and Direct3D 11 in the adapter... |
 | [`WidefieldGpuD3D11`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/WidefieldGpuD3D11.h) .cpp .h | The WideField GPU host of the adapter: WidefieldGpuHost (the algorithm over a GpuBackend) on a Direct3D 11 backend that runs the kernels of WidefieldGpu.wgsl as HLSL... |
 | [`WidefieldGpuHlsl`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/WidefieldGpuHlsl.inc) .inc | GENERATED by tools/gen_wf_gpu.mjs from WidefieldGpu.wgsl (naga, Shader Model 5.0) -- do not edit |
@@ -137,7 +213,7 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -158,7 +234,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `core`, `simulation`, `base`.
+Folder: `cli/`. May use: `core`, `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `detector`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -169,7 +245,7 @@ Folder: `cli/`. May use: `core`, `simulation`, `base`.
 | [`cslm_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/cslm_check.cpp) .cpp | ctest `cslm`: confocal laser scanning excitation (ScanSpot.h; spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation") |
 | [`csv_number_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/csv_number_check.cpp) .cpp | ctest csv_numbers (native and WASM): the ground truth tables' numbers (GroundTruth.cpp AppendCsvNumber, by std::to_chars) = snprintf's into 48 bytes, for every format... |
 | [`deflate_reference`](https://github.com/kjamartens/inSiliScope/blob/main/cli/deflate_reference.inc) .inc | A verbatim copy of vox::Deflate as of 2026-11-04 (before the 8-byte run scan, the pre-reversed codes and the zero-word Adler-32), kept so ground_truth_check can... |
-| [`drift_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/drift_check.cpp) .cpp | ctest drift: the sample drift (Simulation/Drift.h): random walk and directed part |
+| [`drift_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/drift_check.cpp) .cpp | ctest drift: the sample drift (engine/motion/Drift.h): random walk and directed part |
 | [`excitation_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/excitation_check.cpp) .cpp | ctest excitation: the excitation geometry (Simulation/Excitation.h) |
 | [`fiducials_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/fiducials_check.cpp) .cpp | ctest fiducials: the fiducial beads' light and image (Simulation/Fiducials.h) |
 | [`gpu_js_backend`](https://github.com/kjamartens/inSiliScope/blob/main/cli/gpu_js_backend.cpp) .cpp | The viewer module's GPU for the blink splat + camera noise: a sim::GpuBackend whose calls go to the worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so... |

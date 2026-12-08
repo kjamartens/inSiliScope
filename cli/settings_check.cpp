@@ -10,7 +10,7 @@
 //
 //   settings_check     exit code 0 = all checks passed
 #include "settings_file.h"
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 
 #include "insiliscope/version.h"
 

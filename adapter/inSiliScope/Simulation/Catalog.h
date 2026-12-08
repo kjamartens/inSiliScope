@@ -5,7 +5,7 @@
 // physics. Code: DyeLibrary.cpp, DyeLibraryData.inc.)
 #pragma once
 
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <cmath>

@@ -15,7 +15,7 @@
 #include "GroundTruth.h"
 #include "PhotonArrivals.h"
 #include "ScopeMovie.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <chrono>

@@ -11,9 +11,9 @@
 #include "Excitation.h"
 #include "Fiducials.h"
 #include "PsfGeneratorBridge.h"
-#include "RenderPresets.h"
+#include "scope/RenderPresets.h"
 #include "SMLMZernike.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 #include "ZernikePsf.h"
 
 #include "insiliscope/insiliscope.h"

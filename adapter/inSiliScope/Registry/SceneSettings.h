@@ -18,9 +18,9 @@
 
 #include "../Simulation/BrightfieldRender.h"
 #include "../Simulation/SampleSource.h"
-#include "../Simulation/Drift.h"
+#include "motion/Drift.h"
 #include "../Simulation/ScopeMovie.h"
-#include "../Simulation/SMLMBackground.h"
+#include "lightfield/LegacyField.h"
 #include "../Simulation/SMLMSimulation.h"
 #include "../Simulation/SimulationParams.h"
 

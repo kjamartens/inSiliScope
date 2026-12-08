@@ -9,7 +9,7 @@
 
 #include "WidefieldGpuHost.h"
 
-#include "Illumination.h"
+#include "lightfield/Illumination.h"
 
 #include <algorithm>
 #include <cmath>

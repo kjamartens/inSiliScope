@@ -1,7 +1,7 @@
 // WASM exports of the scope movie (sim::RenderScopeMovie) for the viewer:
 // the same render code as the inSiliScope camera and insiliscope_cli, in
 // the viewer's module next to the core's C ABI.
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 #include "GroundTruth.h"
 #include "LiveScope.h"
 #include "base/MemoryReport.h"

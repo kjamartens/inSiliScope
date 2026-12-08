@@ -11,7 +11,7 @@
 
 #include "base/CacheDir.h"
 #include "../Simulation/DyeLibrary.h"
-#include "../Simulation/Spectra.h"
+#include "catalog/Spectra.h"
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>

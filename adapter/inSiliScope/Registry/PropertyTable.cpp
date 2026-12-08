@@ -20,13 +20,13 @@
 #include "PropertyTable.h"
 
 #include "../InSiliScopeHub.h"
-#include "../Simulation/BfpExpr.h"
-#include "../Simulation/BfpField.h"
-#include "../Simulation/BfpMaps.h"
+#include "lightfield/BfpExpr.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
 #include "base/CacheDir.h"
 #include "../Simulation/DyeLibrary.h"
 #include "../Simulation/Excitation.h"
-#include "../Simulation/RenderPresets.h"
+#include "scope/RenderPresets.h"
 #include "../Simulation/ScopeMovie.h"
 #include "../Simulation/SMLMZernike.h"
 #include "../Simulation/Slide.h"
@@ -1103,7 +1103,7 @@ std::vector<PropDef> BuildTable()
          add(d);
       }
       {
-         // The BFP light maps (spec/ALGORITHM.md "BFP light maps", Simulation/BfpField.h): the equations; the type's
+         // The BFP light maps (spec/ALGORITHM.md "BFP light maps", engine/lightfield/BfpField.h): the equations; the type's
          // own shown under LightSheet and RingTIRF, an edit makes the type Maps.
          PropDef d = Row(L, "BfpMaps", Tier::Expert, "bfp-maps",
                          "The back focal plane's light as maps over the pupil, statements separated by ';': I "
@@ -1720,7 +1720,7 @@ std::vector<PropDef> BuildTable()
                       "Speed vs fidelity: Fast, Realistic (the reference settings) or Exhaustive. Custom: set by hand.");
       d.kind = PropKind::Text;
       // (BrightField quality level, PSF oversampling, mean-field upscaling, blink halo cut) per quality:
-      // Simulation/RenderPresets.h (the cli's --presets-json prints the same table).
+      // engine/scope/RenderPresets.h (the cli's --presets-json prints the same table).
       using Q = sim::QualityPreset;
       static const auto& qs = sim::kQualityPresets;
       d.getText = [](H& h) {

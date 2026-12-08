@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "MemoryBudget.h"
+#include "scope/MemoryBudget.h"
 
 #include <cstdlib>
 

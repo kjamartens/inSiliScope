@@ -34,7 +34,7 @@
 #pragma once
 
 #include "PsfGeneratorBridge.h"
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "SplatRecords.h"
 
 #include <cstdint>

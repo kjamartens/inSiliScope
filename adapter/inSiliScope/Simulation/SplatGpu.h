@@ -27,7 +27,7 @@
 
 #include "SplatRecords.h"   // GpuSplatEmitter
 #include "PsfGeneratorBridge.h"
-#include "SMLMNoise.h"
+#include "detector/Camera.h"
 #include "WidefieldGpuHost.h"   // GpuBackend
 
 #include <cstdint>

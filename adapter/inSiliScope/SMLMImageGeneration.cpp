@@ -412,7 +412,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                           : Stg().zPositionUm.load();
    };
    // The sample drift of every frame (zero at frame 0): one path per seed,
-   // the cli's for the same settings (Simulation/Drift.h).
+   // the cli's for the same settings (engine/motion/Drift.h).
    const std::vector<sim::DriftNm> stackDrift =
       sim::DriftTrajectory(seed, stackLength, params.frameDurationSec, params.drift);
    auto startTime = std::chrono::steady_clock::now();
@@ -1131,7 +1131,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
       const bool acquiring = seqFrame || snapFrame;
       snapFrame = false;
       const bool timeRuns = acquiring || St().timeWhileIdle.load() == 0;
-      // The sample drift (Simulation/Drift.h): the session's walker, from 0 on
+      // The sample drift (engine/motion/Drift.h): the session's walker, from 0 on
       // a fresh world. A frame shows where the sample is when it starts; the
       // sample then moves on by one step if its time runs: the exposure in an
       // acquisition (a sequence's frames then follow the stack's path for the

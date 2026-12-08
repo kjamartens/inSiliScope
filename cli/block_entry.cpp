@@ -2,7 +2,7 @@
 // engine's sim::DriftTrajectory: the path an insiliscope movie, the MM adapter and the viewer take for that seed.
 // Linked into the block's module next to the core's C ABI (core/src/wasm_entry.cpp).
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
-#include "Drift.h"
+#include "motion/Drift.h"
 
 #include "insiliscope/insiliscope.h"
 

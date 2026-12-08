@@ -4,7 +4,7 @@
 
 #include "json_lite.h"
 
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 
 #include "insiliscope/version.h"
 

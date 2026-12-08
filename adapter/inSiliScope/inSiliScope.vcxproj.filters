@@ -24,6 +24,27 @@
     <Filter Include="engine\base">
       <UniqueIdentifier>{5428abb2-de20-4937-9a30-adf61f9ac358}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\catalog">
+      <UniqueIdentifier>{d092ab1f-7767-4b12-b997-128634910ba8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\motion">
+      <UniqueIdentifier>{350f569f-c7d5-40e9-af1a-e16723e17649}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\detector">
+      <UniqueIdentifier>{18000bcc-9645-4b86-a34b-24ed157fd111}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\outputs">
+      <UniqueIdentifier>{94dfeb28-0d3f-46dd-abb4-91634a4712fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\scope">
+      <UniqueIdentifier>{0f5882b1-c8dd-4c6a-812a-5807926db2c5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\lightfield">
+      <UniqueIdentifier>{8aef04c4-dadc-4feb-be15-51c7e2d71acf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\structure">
+      <UniqueIdentifier>{02122d33-2205-4749-a77a-09c1fdd0ede8}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -52,8 +73,8 @@
     <ClCompile Include="Simulation\SampleSource.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Drift.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\motion\Drift.cpp">
+      <Filter>engine\motion</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\DriftShift.cpp">
       <Filter>Simulation</Filter>
@@ -91,26 +112,26 @@
     <ClCompile Include="Simulation\Excitation.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\MemoryBudget.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SimPattern.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\SimPattern.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpExpr.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpExpr.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpMaps.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpMaps.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpField.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpField.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\ScanSpot.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Spectra.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\catalog\Spectra.cpp">
+      <Filter>engine\catalog</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\base\Fft2d.cpp">
       <Filter>engine\base</Filter>
@@ -130,14 +151,14 @@
     <ClCompile Include="Simulation\GroundTruth.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Voxelize.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\outputs\Voxelize.cpp">
+      <Filter>engine\outputs</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\BlinkExpectation.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Illumination.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\Illumination.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\BrightfieldRender.cpp">
       <Filter>Simulation</Filter>
@@ -211,8 +232,8 @@
     <ClCompile Include="Simulation\SMLMSimulation.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMNoise.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\detector\Camera.cpp">
+      <Filter>engine\detector</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\SMLMZernike.cpp">
       <Filter>Simulation</Filter>
@@ -223,14 +244,20 @@
     <ClCompile Include="Simulation\GpuSimD3D11.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMBackground.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\PsfGeneratorBridge.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\structure\BlinkEvent.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\RenderPresets.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\base\ChirpZ.h">
       <Filter>engine\base</Filter>
     </ClInclude>
@@ -267,8 +294,8 @@
     <ClInclude Include="Simulation\SampleSource.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Drift.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\motion\Drift.h">
+      <Filter>engine\motion</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\LightHistory.h">
       <Filter>Simulation</Filter>
@@ -285,17 +312,17 @@
     <ClInclude Include="Simulation\LightPath.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SimPattern.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\SimPattern.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpExpr.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpExpr.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpMaps.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpMaps.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpField.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpField.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\ScanSpot.h">
       <Filter>Simulation</Filter>
@@ -303,14 +330,14 @@
     <ClInclude Include="..\..\engine\base\MemoryReport.h">
       <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\MemoryBudget.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\MemoryBudget.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\Excitation.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Spectra.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\catalog\Spectra.h">
+      <Filter>engine\catalog</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\Fft2d.h">
       <Filter>engine\base</Filter>
@@ -330,8 +357,8 @@
     <ClInclude Include="Simulation\GroundTruth.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Voxelize.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\outputs\Voxelize.h">
+      <Filter>engine\outputs</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\BlinkExpectation.h">
       <Filter>Simulation</Filter>
@@ -339,8 +366,8 @@
     <ClInclude Include="..\..\engine\base\Parallel.h">
       <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Illumination.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\Illumination.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\BrightfieldRender.h">
       <Filter>Simulation</Filter>
@@ -408,8 +435,8 @@
     <ClInclude Include="Simulation\SMLMSimulation.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMNoise.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\detector\Camera.h">
+      <Filter>engine\detector</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\SMLMZernike.h">
       <Filter>Simulation</Filter>
@@ -426,8 +453,8 @@
     <ClInclude Include="Simulation\GpuSimD3D11.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMBackground.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\LegacyField.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\PsfGeneratorBridge.h">
       <Filter>Simulation</Filter>

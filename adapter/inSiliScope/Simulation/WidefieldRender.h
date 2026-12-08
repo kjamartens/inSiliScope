@@ -25,9 +25,9 @@
 
 #pragma once
 
-#include "Drift.h"
+#include "motion/Drift.h"
 #include "base/Fft2d.h"
-#include "Illumination.h"
+#include "lightfield/Illumination.h"
 #include "PsfGeneratorBridge.h"
 
 #include <atomic>

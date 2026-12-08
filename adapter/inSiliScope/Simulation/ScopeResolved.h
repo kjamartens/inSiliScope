@@ -17,7 +17,7 @@
 #include "ScopeMovie.h"
 
 #include "SampleSource.h"
-#include "Drift.h"
+#include "motion/Drift.h"
 #include "DyeLibrary.h"
 #include "LightPath.h"
 #include "SMLMSimulation.h"

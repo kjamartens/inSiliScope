@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 
 #include <algorithm>
 #include <cmath>

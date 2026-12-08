@@ -13,7 +13,7 @@
 // read-only views of the same movie for the docs' physics figures. --serve
 // runs many commands in one process (one per stdin line).
 #include "LiveScope.h"
-#include "MemoryBudget.h"
+#include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
 #include "Excitation.h"
 #include "GroundTruth.h"

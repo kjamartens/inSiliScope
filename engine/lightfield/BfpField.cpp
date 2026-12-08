@@ -7,11 +7,11 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BfpField.h"
-#include "BfpMaps.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
 #include "base/ChirpZ.h"
 #include "base/Parallel.h"
-#include "SimPattern.h"
+#include "lightfield/SimPattern.h"
 #include "base/Timing.h"
 
 #include <algorithm>

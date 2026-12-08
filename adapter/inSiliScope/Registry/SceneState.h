@@ -19,7 +19,7 @@
 #pragma once
 
 #include "../Simulation/PsfGeneratorBridge.h"
-#include "../Simulation/SMLMBackground.h"
+#include "lightfield/LegacyField.h"
 #include "../Simulation/SMLMZernike.h"
 
 #include <atomic>

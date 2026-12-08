@@ -1,4 +1,4 @@
-#include "SMLMBackground.h"
+#include "lightfield/LegacyField.h"
 
 #include <algorithm>
 #include <cmath>

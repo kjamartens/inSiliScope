@@ -33,7 +33,7 @@
 #include "ImgBuffer.h"
 #include "Simulation/BrightfieldRender.h"
 #include "Simulation/SampleSource.h"
-#include "Simulation/Drift.h"
+#include "motion/Drift.h"
 #include "Simulation/GpuSimD3D11.h"
 #include "Simulation/Excitation.h"
 #include "Simulation/LightHistory.h"
@@ -369,7 +369,7 @@ private:
    // change or a shutter switch skips frames rendered with the old settings.
    long liveFrameConfig_ = 0;
    long liveFrameLight_ = 0;
-   // The sample's drift (Simulation/Drift.h): one walker for the session,
+   // The sample's drift (engine/motion/Drift.h): one walker for the session,
    // stepped by the producer -- every frame while SampleHolder.TimeWhileIdle
    // is Running, else only the frames of an acquisition -- so it continues
    // across Live stop/start; reset with the world (SyncHistoryWorld). The

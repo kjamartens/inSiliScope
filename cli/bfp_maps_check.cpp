@@ -25,11 +25,11 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BfpExpr.h"
-#include "BfpField.h"
-#include "BfpMaps.h"
+#include "lightfield/BfpExpr.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
 #include "Excitation.h"
-#include "SimPattern.h"
+#include "lightfield/SimPattern.h"
 
 #include <chrono>
 #include <cmath>

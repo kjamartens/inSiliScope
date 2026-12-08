@@ -13,7 +13,7 @@
 #include "PsfGeneratorBridge.h"
 #include "SMLMSimulation.h"
 #include "base/Timing.h"
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 
 #include "base/Parallel.h"
 

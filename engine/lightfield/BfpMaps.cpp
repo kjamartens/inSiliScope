@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 
 #include <algorithm>
 #include <cmath>

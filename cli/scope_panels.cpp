@@ -7,8 +7,8 @@
 #include "Excitation.h"
 #include "LightPath.h"
 #include "ScopeResolved.h"
-#include "SimPattern.h"
-#include "Spectra.h"
+#include "lightfield/SimPattern.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <cmath>

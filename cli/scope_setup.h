@@ -5,7 +5,7 @@
 
 #include "DyeLibrary.h"
 #include "ScopeMovie.h"
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <cmath>
 #include <cstdio>

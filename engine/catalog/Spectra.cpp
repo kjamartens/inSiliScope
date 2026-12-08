@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Spectra.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <cmath>

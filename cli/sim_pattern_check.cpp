@@ -30,7 +30,7 @@
 #include "Excitation.h"
 #include "ScopeMovie.h"
 #include "ScopeResolved.h"
-#include "SimPattern.h"
+#include "lightfield/SimPattern.h"
 
 #include <chrono>
 #include <cmath>

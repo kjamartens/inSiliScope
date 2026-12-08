@@ -24,7 +24,7 @@
 
 #pragma once
 
-#include "BlinkEvent.h"
+#include "structure/BlinkEvent.h"
 
 #include <cstdint>
 #include <cstring>
