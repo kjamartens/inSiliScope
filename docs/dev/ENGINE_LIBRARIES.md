@@ -4,7 +4,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 
 - [x] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
 - [x] 1 Untangle headers in place (2026-12-08; results below)
-- [ ] 2 `engine/` created, the clean libraries moved
+- [x] 2 `engine/` created, the clean libraries moved (2026-12-08; results below)
 - [ ] 3 Core -> structure + photophysics + world_abi
 - [ ] 4 Mixed files split along the component lines
 - [ ] 5 `ScopeMovie` split
@@ -74,6 +74,59 @@ Declarations moved verbatim into headers of their own; definitions stay where th
 - Speed (`run.py --bench`, sum of 36 walls): baseline 71.9 s, after phase 1 73.9 s and 72.3 s (two runs of one binary:
   the sum moves 2 %, single cases up to 50 %). No change within the noise; the 3 % rule needs a quieter measure than
   one run of this bench (median of three from phase 2 on).
+
+## Phase 2 results (2026-12-08)
+
+`engine/` exists; 10 of its 14 folders hold files (photophysics, world_abi, photons, fieldprop come with phases 3-5).
+
+| Library | Files (new name = old name) |
+|---|---|
+| base | Parallel.h, Timing.h, MemoryReport.h, CacheDir.h, CsvNumber, Fft2d, FftRadix2.h, ChirpZ.h, CounterRng.h = SMLMCounterRng.h |
+| catalog | Spectra |
+| motion | Drift |
+| lightfield | SimPattern, BfpExpr, BfpField, BfpMaps, Illumination, LegacyField = SMLMBackground |
+| structure | BlinkEvent.h |
+| imaging | PsfTypes.h, ZernikePsf, ZernikeModes = SMLMZernike, PsfKernelCache + KernelSplat = PsfGeneratorBridge, EmitterSplat = SMLMSimulation, SplatKernel.h/.inl, SplatSse2, SplatAvx2, SplatRecords.h, ImageShift.h + ImageShift.cpp = DriftShift.cpp, KernelBoxPart.h + KernelBoxPart.cpp (cut out of GroundTruth.cpp) |
+| imaging/jvm | JvmPsf, PsfResource.h, `psfbridge-java/` |
+| detector | Camera = SMLMNoise |
+| gpu | SplatD3D11 = GpuSimD3D11 |
+| outputs | GroundTruth, PhotonArrivals, Voxelize |
+| scope | SimulationParams.h, MemoryBudget, RenderPresets.h |
+
+- **The build.** `engine/CMakeLists.txt` `isc_engine_library(<name> SOURCES ... DEPS ...)`: natively a static library
+  `isc_<name>` (an INTERFACE library when it has no source) with `engine/` as its PUBLIC include folder and the
+  libraries it uses linked PUBLIC; `isc_base` carries the fp flags (`/fp:precise`, `-ffp-contract=off -fno-fast-math`)
+  for all. `insiliscope_sim` is the umbrella: the rest of `Simulation/` plus every engine library. **Under Emscripten
+  there is no library per folder** (differs from the plan's "one CMake static library per folder"): the modules are
+  built twice, without and with pthreads, so they compile the sources (`ISC_ENGINE_SRC`) themselves, as before.
+  `isc_imaging_jvm` (JvmPsf.cpp) is the only target with the JNI include folders. The SplatAvx2.cpp AVX2 flag is set in
+  `engine/imaging/CMakeLists.txt`.
+- **The split of `PsfGeneratorBridge.*`**, functions unchanged: `PsfKernelCache.*` (the memo, the disk store, the
+  compute, half width, sample cap, memory, the Cramer-Rao line) and `KernelSplat.*` (block sums, the type's members, the
+  halo cut, the splat). Every former includer takes both headers.
+- **Differs from the plan, asked first (the user's choices):** `PsfResource.h` moved with `JvmPsf.cpp` to
+  `engine/imaging/jvm/` (the plan kept it in the adapter; `inSiliScope.rc` includes it from there);
+  `psfbridge-java/` moved in this phase (build-dll.yml, BUILDING.md, CLAUDE.md, .gitignore follow).
+- **Not moved yet**, each blocked by a mixed file that phases 4-5 split: the gpu hosts (`WidefieldGpuHost`, `SplatGpu`,
+  `WidefieldGpuD3D11`, the `.wgsl` files, `WidefieldGpuHlsl.inc`: they include `WidefieldRender.h`), `BinnedBlinks`
+  (the same), `BlinkExpectation` and `Catalog.h` (`DyeLibrary`), `ScopeSpec.h` / `ScopeLight.h` (their code is in
+  `ScopeMovie.cpp`), and the mixed files themselves. The two `.wgsl` files' comments still name `GpuSimD3D11.cpp` /
+  `SMLMCounterRng.h` (naga is not installed on this machine, so `gen_wf_gpu.mjs` could not be re-run).
+- **The lists.** `cli/CMakeLists.txt` `ISC_SIM_SRC` is down to the 16 files left in `Simulation/`; the vcxproj and its
+  filters list every moved file (several were missing from one of them before); `tools/build_adapter_linux.sh` globs
+  `engine/*/*.cpp`; `tools/wine_wf_gpu_check.sh` names the new paths (**not run here**);
+  `tools/fft_bench`, `pages.yml` (`engine/**`), `build-dll.yml`. The map's list check still reports the files of
+  `core/` and `Simulation/` that the vcxproj or its filters lack (enforced once those move).
+- Gate, after each of the five batches (commits 9cb420a, e2ecdce, 8a14bc9, 061c3df, 6958548): native ctest 45 / 45
+  (78-97 s), golden scenes 99 / 99 bit for bit (115-129 s), the MSBuild DLL, the adapter pixel hash equal to the
+  reference (within two runs in every batch), WASM ctest 20 / 20 (10-15 s), the map check, and
+  with the module re-embedded `settings_unit`, `gt_unit`, `strips_unit`, `bf_split_check` (the module's output = the
+  cli's). The viewer module's bytes change with the order of the sources, so it was regenerated once, at the end.
+- Speed (`run.py --bench`, three runs, median per case, sum of 36 walls): 58.9 s against the baseline's 71.9 s and
+  phase 1's 72-74 s. **Not a gain to claim**: single cases differ by 20-40 % between sittings on this laptop in both
+  directions (wf.512 cold 7.6 / 9.9 / 6.0 s over the three sittings; sim.128 warm 1.0 / 1.2 / 0.7 s). The bench shows
+  no slowdown, and cannot check a 3 % rule; that needs both builds run alternately in one sitting.
+
 ## Context
 
 The render engine sits inside the Micro-Manager adapter (`adapter/inSiliScope/Simulation/`, 98 files, flat, three
@@ -130,7 +183,7 @@ engine/
   them. The per-file AVX2 block moves into `engine/imaging/CMakeLists.txt` (source-file properties are per directory).
 - The MSBuild project keeps listing sources (now `..\..\engine\...`), with include dir `..\..\engine`, and object files
   per source folder (two `Fiducials.cpp` and one flat `IntDir` collide today; one file has a manual object name).
-- Adapter-only files stay in the adapter: `SharedStageState.h`, `PsfResource.h`.
+- Adapter-only files stay in the adapter: `SharedStageState.h`. (`PsfResource.h` went to `engine/imaging/jvm/` in phase 2: `JvmPsf.cpp` reads it.)
 
 ## A map of the code that stays up to date
 
