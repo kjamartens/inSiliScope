@@ -244,6 +244,10 @@
     <ClInclude Include="..\..\core\src\world.h" />
     <ClInclude Include="Simulation\SMLMSimulation.h" />
     <ClInclude Include="Simulation\BlinkEvent.h" />
+    <ClInclude Include="Simulation\Catalog.h" />
+    <ClInclude Include="Simulation\ScopeLight.h" />
+    <ClInclude Include="Simulation\ScopeSpec.h" />
+    <ClInclude Include="Simulation\SimulationParams.h" />
     <ClInclude Include="Simulation\PsfTypes.h" />
     <ClInclude Include="Simulation\ImageShift.h" />
     <ClInclude Include="Simulation\KernelBoxPart.h" />

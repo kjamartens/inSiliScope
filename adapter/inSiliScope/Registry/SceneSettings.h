@@ -22,6 +22,7 @@
 #include "../Simulation/ScopeMovie.h"
 #include "../Simulation/SMLMBackground.h"
 #include "../Simulation/SMLMSimulation.h"
+#include "../Simulation/SimulationParams.h"
 
 #include <string>
 

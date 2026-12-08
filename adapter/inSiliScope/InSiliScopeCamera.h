@@ -39,6 +39,7 @@
 #include "Simulation/LightHistory.h"
 #include "Simulation/ScopeMovie.h"
 #include "Simulation/SMLMSimulation.h"
+#include "Simulation/SimulationParams.h"
 #include "Simulation/SharedStageState.h"
 #include "Simulation/SMLMZernike.h"
 #include "Simulation/WidefieldGpuD3D11.h"

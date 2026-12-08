@@ -49,6 +49,43 @@ struct CameraNoiseParams
    int bitDepth = 16;                     // EMCCD ADU are clipped to [0, 2^bitDepth-1]
 };
 
+// The camera part of a frame's parameters (the whole: SimulationParams.h): the scalar sensor model, and the
+// spreads the per-pixel maps are made from.
+struct CameraParams
+{
+   double quantumEfficiency = 0.85;     // incident photons -> detected electrons
+   double darkCurrentElectronsPerFrame = 0.0; // thermal dark counts this frame
+   double gainPhotonsPerAdu = 1.0;
+   double offsetAdu = 100.0;
+   double offsetStdAdu = 2.0;           // per-pixel fixed-pattern offset std
+   double readNoiseElectrons = 1.5;
+   // Pixel-to-pixel relative std of gain/read noise (sCMOS-style per-pixel
+   // maps), as a fraction of the nominal gain/readNoiseElectrons above.
+   // 0 = every pixel identical (old scalar behavior).
+   double pixelGainStdFraction = 0.0;
+   double pixelReadNoiseStdFraction = 0.0;
+   // Sensor model beyond the scalars above: EMCCD path switch and its
+   // parameters -- see CameraNoiseParams.
+   bool emccd = false;
+   double emGain = 300.0;
+   double cicElectrons = 0.002;
+   int bitDepth = 16;
+
+   CameraNoiseParams Camera() const
+   {
+      CameraNoiseParams c;
+      c.quantumEfficiency = quantumEfficiency;
+      c.darkCurrentElectrons = darkCurrentElectronsPerFrame;
+      c.gainPhotonsPerAdu = gainPhotonsPerAdu;
+      c.readNoiseElectrons = readNoiseElectrons;
+      c.emccd = emccd;
+      c.emGain = emGain;
+      c.cicElectrons = cicElectrons;
+      c.bitDepth = bitDepth;
+      return c;
+   }
+};
+
 // A static per-pixel fixed-pattern offset map (offset + offsetStd*Gaussian()
 // per pixel), generated once per RandomSeed/size/binning and reused across
 // every frame -- matches real sensor fixed-pattern offset noise, which does

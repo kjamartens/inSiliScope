@@ -38,7 +38,8 @@ sim::SimulationParams SnapshotParams(const SceneState& s)
 
    sim::SimulationParams p;
    p.pixelSizeNm = s.PixelSizeNm();
-   p.backgroundPhotons = s.backgroundPhotonsPerSec.load() * expSec;
+   // (No flat background here: the engine's plan gives it, with the QE, to the only reader, PrepareGpu.)
+   p.backgroundPhotons = 0.0;
    // Fluorescence: the movie's photon images are already detected photons
    // (the camera's QE curve at each dye's emission is in the light path), so
    // the noise chain runs at QE 1, as the cli/viewer's. BrightField: the

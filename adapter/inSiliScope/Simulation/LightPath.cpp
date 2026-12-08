@@ -9,7 +9,7 @@
 
 #include "LightPath.h"
 
-#include "DyeLibrary.h"
+#include "Catalog.h"
 
 #include <cmath>
 #include <cstring>

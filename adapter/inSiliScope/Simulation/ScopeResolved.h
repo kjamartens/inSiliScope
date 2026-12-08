@@ -21,6 +21,7 @@
 #include "DyeLibrary.h"
 #include "LightPath.h"
 #include "SMLMSimulation.h"
+#include "SimulationParams.h"
 
 #include <functional>
 #include <string>

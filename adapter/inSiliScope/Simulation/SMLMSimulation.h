@@ -20,10 +20,8 @@
 #pragma once
 
 #include "BlinkEvent.h"
-#include "Drift.h"
 #include "SplatRecords.h"
 #include "SMLMBackground.h"
-#include "SMLMNoise.h"
 #include "PsfGeneratorBridge.h"
 
 #include <cstdint>
@@ -34,48 +32,13 @@
 
 namespace sim {
 
-struct SimulationParams
+// The imaging part of a frame's parameters (the whole: SimulationParams.h).
+struct ImagingParams
 {
    double pixelSizeNm = 100.0;          // simulation pixel size, nm
    double photonsPerBlink = 2000.0;     // photons emitted per full ON frame
    double psfSigmaPx = 1.3;             // Gaussian PSF sigma, pixels
    double backgroundPhotons = 20.0;     // additive background, photons/pixel
-   double quantumEfficiency = 0.85;     // incident photons -> detected electrons
-   double darkCurrentElectronsPerFrame = 0.0; // thermal dark counts this frame
-   double gainPhotonsPerAdu = 1.0;
-   double offsetAdu = 100.0;
-   double offsetStdAdu = 2.0;           // per-pixel fixed-pattern offset std
-   double readNoiseElectrons = 1.5;
-   // Pixel-to-pixel relative std of gain/read noise (sCMOS-style per-pixel
-   // maps), as a fraction of the nominal gain/readNoiseElectrons above.
-   // 0 = every pixel identical (old scalar behavior).
-   double pixelGainStdFraction = 0.0;
-   double pixelReadNoiseStdFraction = 0.0;
-   // Sample drift (Drift.h): directed part and random walk, xy and z.
-   DriftSettings drift;
-   // Sensor model beyond the scalars above: EMCCD path switch and its
-   // parameters -- see CameraNoiseParams in SMLMNoise.h.
-   bool emccd = false;
-   double emGain = 300.0;
-   double cicElectrons = 0.002;
-   int bitDepth = 16;
-   // Wall-clock duration of one frame, seconds (derived from the camera's
-   // current Exposure): the drift's step time, the background fade's clock.
-   double frameDurationSec = 0.001;
-
-   CameraNoiseParams Camera() const
-   {
-      CameraNoiseParams c;
-      c.quantumEfficiency = quantumEfficiency;
-      c.darkCurrentElectrons = darkCurrentElectronsPerFrame;
-      c.gainPhotonsPerAdu = gainPhotonsPerAdu;
-      c.readNoiseElectrons = readNoiseElectrons;
-      c.emccd = emccd;
-      c.emGain = emGain;
-      c.cicElectrons = cicElectrons;
-      c.bitDepth = bitDepth;
-      return c;
-   }
 };
 
 // Optional per-frame inputs to RenderPhotonImage beyond the flat background

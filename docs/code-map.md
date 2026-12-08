@@ -8,7 +8,7 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 ```mermaid
 flowchart TD
   core["core/ (world model)<br/>39 files"]
-  simulation["Simulation/ (render engine)<br/>103 files"]
+  simulation["Simulation/ (render engine)<br/>107 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   simulation --> core
@@ -64,6 +64,7 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`BrightfieldLive`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`CacheDir`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/CacheDir.h) .h | The per-user cache directory the cli and the adapter hand the core (packed cell blocks, isc_world_set_cache_dir) and the PSF kernel store: $ISC_CACHE_DIR when set,... |
+| [`Catalog`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Catalog.h) .h | The catalog: the data generated from data/ (dyes and their states and modes, filters, light presets, cameras, specimens and targets, linkage presets, fiducial beads)... |
 | [`ChirpZ`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ChirpZ.h) .h | Bluestein chirp-Z transform, out[p] = sum_m in[m] exp(i k_m x_p), k_m = k0 + m dk, x_p = x0 + p dx, m < M, p < P (webSMLM's psfCzt1d; the GibsonLanniZernike PSF's... |
 | [`CsvNumber`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/CsvNumber.h) .cpp .h | The ground truth tables' numbers (GroundTruth.h): no other engine code, so ctest csv_numbers also runs in WASM |
 | [`Drift`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Drift.h) .cpp .h | Sample drift, xy and z set separately: a directed part (a mean velocity whose xy direction and xy/z strength wander slowly, below) plus a random walk |
@@ -97,10 +98,13 @@ Folder: `adapter/inSiliScope/Simulation/`, `adapter/inSiliScope/Simulation/psfbr
 | [`SMLMZernike`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SMLMZernike.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`SampleSource`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`ScanSpot`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
+| [`ScopeLight`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
 | [`ScopeMovie`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
 | [`ScopeResolved`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
+| [`ScopeSpec`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
 | [`SharedStageState`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
 | [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
+| [`SimulationParams`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 | [`Slide`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Slide.h) .cpp .h | The fluorescent slide (specimen 3, data/specimens.json Slide; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye, slide-thickness-um thick on the... |
 | [`Spectra`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Spectra.h) .cpp .h | Spectra and the light path's physics (issue 16): sampled spectra on one grid, ideal filters, absorption cross section, laser photon flux, detected fraction and... |
 | [`SplatAvx2`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: cli/CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |

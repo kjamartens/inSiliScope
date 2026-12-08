@@ -63,7 +63,7 @@
 #include "DyeLibrary.h"
 #include "Excitation.h"
 #include "LightPath.h"
-#include "ScopeMovie.h"
+#include "ScopeLight.h"
 
 #include "insiliscope/insiliscope.h"
 
