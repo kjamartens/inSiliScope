@@ -11,6 +11,7 @@
 #include "SceneState.h"
 
 #include "../Simulation/DyeLibrary.h"
+#include "detector/CameraPresets.h"
 #include "../Simulation/ScopeMovie.h"
 #include "lightfield/SimPattern.h"
 #include "SceneSettings.h"

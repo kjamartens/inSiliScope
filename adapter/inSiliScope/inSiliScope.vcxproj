@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\catalog\Catalog.cpp" />
     <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp" />
     <ClCompile Include="..\..\engine\imaging\Pinhole.cpp" />
     <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp" />
@@ -188,6 +189,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\detector\CameraPresets.h" />
     <ClInclude Include="..\..\engine\structure\origami_designs.inc" />
     <ClInclude Include="..\..\engine\structure\cell_lamina.h" />
     <ClInclude Include="..\..\engine\structure\cell_pores.h" />
@@ -222,7 +224,7 @@
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />
     <ClInclude Include="Simulation\ScopeMovie.h" />
     <ClInclude Include="Simulation\LightHistory.h" />
-    <ClInclude Include="Simulation\DyeLibraryData.inc" />
+    <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
     <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="Simulation\BinnedBlinks.h" />
     <ClInclude Include="Simulation\Fiducials.h" />
@@ -261,7 +263,7 @@
     <ClInclude Include="..\..\engine\structure\world.h" />
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
-    <ClInclude Include="Simulation\Catalog.h" />
+    <ClInclude Include="..\..\engine\catalog\Catalog.h" />
     <ClInclude Include="Simulation\ScopeLight.h" />
     <ClInclude Include="Simulation\ScopeSpec.h" />
     <ClInclude Include="..\..\engine\scope\SimulationParams.h" />

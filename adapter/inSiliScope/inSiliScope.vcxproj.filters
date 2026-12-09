@@ -70,6 +70,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\catalog\Catalog.cpp">
+      <Filter>engine\catalog</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -303,6 +306,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\detector\CameraPresets.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\catalog\Catalog.h">
+      <Filter>engine\catalog</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\structure\origami_designs.inc">
       <Filter>engine\structure</Filter>
     </ClInclude>
@@ -405,8 +414,8 @@
     <ClInclude Include="Simulation\ScopeMovie.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\DyeLibraryData.inc">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc">
+      <Filter>engine\catalog</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\DyeLibrary.h">
       <Filter>Simulation</Filter>

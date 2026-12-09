@@ -645,7 +645,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   says was fixed on purpose), [BRIGHTFIELD.md](spec/BRIGHTFIELD.md) (BF model, quality levels, missing structures), [PORT.md](spec/PORT.md) (port + adapter-integration spec; keep it up to
   date and tick its section 11 while it exists), `golden/` (outputs frozen from the retired JS reference), reports.
 - `data/` -- [dyes/](data/dyes/README.md) (dye library, light-path presets, cameras; FPbase spectra under CC BY-SA 4.0,
-  fetched by `tools/fetch_fpbase.mjs`, built into `Simulation/DyeLibraryData.inc` and `web/dye_library.js` by `tools/gen_dye_library.mjs
+  fetched by `tools/fetch_fpbase.mjs`, built into `engine/catalog/DyeLibraryData.inc` and `web/dye_library.js` by `tools/gen_dye_library.mjs
   [--check]`), `references.json` (the project reference list, rendered to `docs/references.md`), `specimens.json` (the
   samples and their targets) and `origami/designs.json` (DNA-origami designs, `tools/gen_origami_designs.mjs [--check]`).
 - **The engine as libraries (2026-12-08, branch `engine-libraries`, plan and status
@@ -1172,7 +1172,7 @@ FilamentsRing; `SimType_Pattern`, `General_EmitterDensityPerSec`, `General_Label
 `Simulation/SMLMPatterns.*`/`SMLMStructures.*`/`EmitterModel` are gone; the cell field is the only specimen.
 
 **Labels, dyes and light path (issue 16, phase 3, 2026-10-05; spec/PORT.md 16):** each structure (the microtubules
-for now) carries one label: a dye of the library (`data/dyes/`, generated into `Simulation/DyeLibraryData.inc` by
+for now) carries one label: a dye of the library (`data/dyes/`, generated into `engine/catalog/DyeLibraryData.inc` by
 `tools/gen_dye_library.mjs`) in a mode -- dSTORM, PALM (optional pre state), DNA-PAINT (persistent sites, imager
 binding at kon x c, free-imager background) or WideField (every dye emits, bleaching by its photon budget). Core ABI 10:
 `isc_world_set_label` (16-double `ISC_LABEL_*` vector), events stride 10 (+ structure, state, aux),

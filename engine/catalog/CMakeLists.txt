@@ -1,6 +1,7 @@
-# engine/catalog: shared data: spectra (the dyes, filters, cameras and light presets follow).
+# engine/catalog: shared data: spectra, and the generated catalog of dyes, filters, light presets, cameras, specimens and beads.
 isc_engine_library(catalog
   SOURCES
+    Catalog.cpp
     Spectra.cpp
   DEPS base
 )

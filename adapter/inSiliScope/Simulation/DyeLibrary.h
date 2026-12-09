@@ -23,7 +23,7 @@
 
 #pragma once
 
-#include "Catalog.h"
+#include "catalog/Catalog.h"
 #include "LightPath.h"
 #include "catalog/Spectra.h"
 

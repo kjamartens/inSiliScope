@@ -8,6 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "ScopeMovie.h"
+#include "detector/CameraPresets.h"
 #include "Fiducials.h"
 #include "outputs/GroundTruth.h"
 #include "Slide.h"

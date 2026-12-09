@@ -9,7 +9,7 @@
 
 #include "LightPath.h"
 
-#include "Catalog.h"
+#include "catalog/Catalog.h"
 
 #include <cmath>
 #include <cstring>
