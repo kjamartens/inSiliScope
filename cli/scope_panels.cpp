@@ -5,7 +5,7 @@
 
 #include "DyeLibrary.h"
 #include "lightfield/Excitation.h"
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 #include "ScopeResolved.h"
 #include "lightfield/SimPattern.h"
 #include "catalog/Spectra.h"

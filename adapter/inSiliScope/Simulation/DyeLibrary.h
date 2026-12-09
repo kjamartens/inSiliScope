@@ -24,7 +24,7 @@
 #pragma once
 
 #include "catalog/Catalog.h"
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 #include "catalog/Spectra.h"
 
 #include <algorithm>

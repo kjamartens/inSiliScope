@@ -19,7 +19,7 @@
 #include "SampleSource.h"
 #include "motion/Drift.h"
 #include "DyeLibrary.h"
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 #include "imaging/EmitterSplat.h"
 #include "scope/SimulationParams.h"
 

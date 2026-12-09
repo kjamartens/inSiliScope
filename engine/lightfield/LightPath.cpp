@@ -7,7 +7,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 
 #include "catalog/Catalog.h"
 

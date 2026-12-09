@@ -148,8 +148,8 @@
     <ClCompile Include="Simulation\DyeLibrary.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\LightPath.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\LightPath.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\lightfield\Excitation.cpp">
       <Filter>engine\lightfield</Filter>
@@ -420,8 +420,8 @@
     <ClInclude Include="Simulation\DyeLibrary.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\LightPath.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\LightPath.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\SimPattern.h">
       <Filter>engine\lightfield</Filter>

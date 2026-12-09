@@ -10,7 +10,7 @@ flowchart TD
   base["Base<br/>18 files"]
   catalog["Catalog (shared data)<br/>5 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>16 files"]
+  lightfield["1 Light field<br/>18 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>6 files"]
   world_abi["World C ABI<br/>5 files"]
@@ -19,11 +19,12 @@ flowchart TD
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>39 files"]
+  simulation["Simulation/ (render engine)<br/>37 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
   lightfield --> base
+  lightfield --> catalog
   structure --> base
   photophysics --> base
   photophysics --> structure
@@ -126,6 +127,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`Excitation`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/Excitation.h) .cpp .h | Excitation geometry: the beam's in-plane profile and where the laser spot sits in the objective's back focal plane -- epi, HILO, TIRF -- as one 3D excitation factor... |
 | [`Illumination`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`LegacyField`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
+| [`LightPath`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`ScanSpot`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
 
@@ -248,7 +250,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`DyeLibrary`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/DyeLibrary.h) .cpp .h | Dyes and their photophysics in a light path (issue 16) |
 | [`Fiducials`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/Fiducials.h) .cpp .h | Fiducial beads: their light and image |
 | [`LightHistory`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
-| [`LightPath`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`SampleSource`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`ScopeLight`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |

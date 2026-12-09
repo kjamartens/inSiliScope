@@ -28,7 +28,7 @@
 #pragma once
 
 #include "lightfield/Excitation.h"
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include <complex>

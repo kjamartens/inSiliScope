@@ -23,7 +23,7 @@
 #include "lightfield/Excitation.h"
 #include "lightfield/Illumination.h"
 #include "LightHistory.h"
-#include "LightPath.h"
+#include "lightfield/LightPath.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
 #include "base/Parallel.h"
