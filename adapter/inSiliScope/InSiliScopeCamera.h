@@ -36,7 +36,8 @@
 #include "motion/Drift.h"
 #include "gpu/SplatD3D11.h"
 #include "lightfield/Excitation.h"
-#include "Simulation/LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "Simulation/ScopeMovie.h"
 #include "imaging/EmitterSplat.h"
 #include "scope/SimulationParams.h"
@@ -142,7 +143,7 @@ private:
    unsigned FullHeight() const { return static_cast<unsigned>(cameraCCDYSize_ / binSize_); }
    // The illumination field of a w x h frame (empty when flat), logged.
    sim::StackShapingFields ShapingFields(unsigned w, unsigned h) const;
-   // ---- the sample's light history (Simulation/LightHistory.h) ----
+   // ---- the sample's light history (lightfield/LightRecords.h) ----
    // The light a frame of spec gives the sample (sim::MakeLightState: its pose, the HILO pivot at its focus; lightOn
    // false: dark, with its env). A bad spec: dark (err set).
    static sim::LightState LightStateOf(const sim::ScopeSpec& spec, bool lightOn, std::string& err);

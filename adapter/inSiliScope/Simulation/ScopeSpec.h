@@ -5,6 +5,8 @@
 // Code: ScopeMovie.cpp.)
 #pragma once
 
+#include "base/SpecValues.h"
+
 #include <map>
 #include <string>
 #include <utility>
@@ -21,21 +23,6 @@ struct ScopeOption
 
 // Every named option with its default (the adapter's property defaults).
 const std::vector<ScopeOption>& ScopeMovieOptions();
-
-// Option values by name; missing ones take their default. Besides the named
-// options, "p.<name>" passes a core world parameter through (the prototype's
-// names, e.g. p.mtWobbleTurn); unknown p.* names are ignored. "zern.<j>"
-// (j = 0..27) sets Zernike coefficient j in waves, replacing the preset's.
-// "<prefix>-dye.<field>" (prefix mt) and "dye<N>.<field>" override a field
-// of a structure's dye or of slot N (DyeFieldNames()).
-// The text options (2026-11-19, ScopeTextOptions: bfp-maps, the BFP light maps' equations) ride beside the numbers in
-// `text`: a copy of a spec keeps them; a spec's text is "name=\"...\"" (ParseScopeSpec, ScopeSpecText).
-struct ScopeSpec : std::map<std::string, double>
-{
-   using std::map<std::string, double>::map;
-   ScopeSpec() = default;
-   std::map<std::string, std::string> text;
-};
 
 // False for a name that is neither a named option nor p.* / zern.*.
 bool ScopeSpecSet(ScopeSpec& spec, const std::string& name, double value);

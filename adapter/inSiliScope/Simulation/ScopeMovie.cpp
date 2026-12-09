@@ -23,7 +23,8 @@
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/Illumination.h"
-#include "LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "lightfield/LightPath.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
@@ -4281,7 +4282,7 @@ double PopulationLambda(int state, const LabelPhysics& L)
    return L.kActPerSec + (L.prePhotonBudget > 0 ? L.pre.emissionPerSec / L.prePhotonBudget : 0);
 }
 
-// ---- a host's clock map (LightHistory.h; spec/ALGORITHM.md "Exact light history") ----
+// ---- a host's clock map (photons/ClockMapView.h; spec/ALGORITHM.md "Exact light history") ----
 // A dye's clock there is a pair (a, b) at its place (ClockPairAt): its clock, or hazard, at T = tOpen and its rate
 // per second after. Per mode:
 //   GLOBAL (DNA-PAINT; a structure no light excites): the sample's time T itself;

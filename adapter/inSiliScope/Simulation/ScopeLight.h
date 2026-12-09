@@ -12,17 +12,13 @@
 
 namespace sim {
 
-// The inputs a dye's rates depend on (ScopeKineticEnv): the options of the
-// lasers, excitation filter, dichroic, the imager concentrations, and the
-// dyes with their modes and overrides. An epoch of the adapter's
-// illumination history.
-using KineticEnv = ScopeSpec;
+// The kinetic env of a spec (base/SpecValues.h KineticEnv).
 KineticEnv ScopeKineticEnv(const ScopeSpec& spec);
 // The excitation a spec's light path brings to the sample (every laser line
 // through the excitation filter and the dichroic), kW/cm^2; 0 (or a bad
 // spec): it lights nothing.
 double ScopeSampleIntensityKwCm2(const ScopeSpec& spec);
-// The light history's inputs (LightHistory.h). The laser lines reaching the sample: each line's kW/cm^2 through the
+// The light history's inputs (lightfield/LightRecords.h). The laser lines reaching the sample: each line's kW/cm^2 through the
 // excitation filter x the dichroic's reflectance at it, lines at 0 left out; false (err) on a bad spec.
 struct LaserLine;
 bool ScopeSampleLines(const ScopeSpec& spec, std::vector<LaserLine>& lines, std::string& err);

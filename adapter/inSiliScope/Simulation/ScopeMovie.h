@@ -304,7 +304,7 @@ public:
    ~FluorescenceMovie();
    // accel (optional): a synchronous GPU host for the mean-field scenes (the
    // adapter's Direct3D 11 one); their images are then made at once on it.
-   // history and light (optional, LightHistory.h): a host's light history and
+   // history and light (optional, lightfield/LightRecords.h): a host's light history and
    // this movie's light; every dye then reads its clock from the history's map
    // (LightHistory::BuildMap, over the query; the spec's start-sec is the
    // sample's time the movie starts at, the history's T or later) instead of

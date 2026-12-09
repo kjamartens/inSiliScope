@@ -107,6 +107,8 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photons\ClockMapView.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\LightRecords.cpp" />
     <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp" />
     <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp" />
     <ClCompile Include="..\..\engine\imaging\BeadKernel.cpp" />
@@ -130,7 +132,7 @@
     <ClCompile Include="Registry\Couplings.cpp" />
     <ClCompile Include="Devices\Peripherals.cpp" />
     <ClCompile Include="Simulation\ScopeMovie.cpp" />
-    <ClCompile Include="Simulation\LightHistory.cpp" />
+    <ClCompile Include="Simulation\LightHistoryBuild.cpp" />
     <ClCompile Include="InSiliScopeModule.cpp" />
     <ClCompile Include="InSiliScopeZStage.cpp" />
     <ClCompile Include="InSiliScopeXYStage.cpp" />
@@ -196,6 +198,8 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photons\ClockMapView.h" />
+    <ClInclude Include="..\..\engine\lightfield\LightRecords.h" />
     <ClInclude Include="..\..\engine\imaging\BeadMovie.h" />
     <ClInclude Include="..\..\engine\imaging\BeadKernel.h" />
     <ClInclude Include="..\..\engine\photons\BeadEmission.h" />
@@ -238,7 +242,6 @@
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />
     <ClInclude Include="Simulation\ScopeMovie.h" />
-    <ClInclude Include="Simulation\LightHistory.h" />
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
     <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="Simulation\BinnedBlinks.h" />
@@ -247,6 +250,7 @@
     <ClInclude Include="..\..\engine\outputs\Voxelize.h" />
     <ClInclude Include="Simulation\BlinkExpectation.h" />
     <ClInclude Include="..\..\engine\base\Parallel.h" />
+    <ClInclude Include="..\..\engine\base\SpecValues.h" />
     <ClInclude Include="..\..\engine\base\Timing.h" />
     <ClInclude Include="..\..\engine\imaging\SplatKernel.h" />
     <ClInclude Include="..\..\engine\imaging\SplatKernel.inl" />

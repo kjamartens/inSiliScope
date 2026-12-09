@@ -1,4 +1,4 @@
-// ctest history_check: the exact light history (Simulation/LightHistory.h) and the clock map it gives the core (ABI 14).
+// ctest history_check: the exact light history (lightfield/LightRecords.h) and the clock map it gives the core (ABI 14).
 //   - a fresh session's map is the uniform one: one epoch with the movie's own rows, the dose = T bit for bit, the same
 //     buffer after frames at the same light;
 //   - a dose (dSTORM) and a hazard (PALM) at the lattice's nodes = an independent sum over the frames (each frame's
@@ -18,7 +18,8 @@
 #include "test_field.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
-#include "LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "ScopeMovie.h"
 
 #include "insiliscope/insiliscope.h"

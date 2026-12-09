@@ -10,7 +10,8 @@
 //   fiducials_check          exit code 0 = all checks passed
 #include "catalog/Catalog.h"
 #include "imaging/BeadMovie.h"
-#include "LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "ScopeMovie.h"

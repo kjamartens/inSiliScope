@@ -7,21 +7,21 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 
 ```mermaid
 flowchart TD
-  base["Base<br/>18 files"]
+  base["Base<br/>19 files"]
   catalog["Catalog (shared data)<br/>7 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>18 files"]
+  lightfield["1 Light field<br/>20 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>8 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>3 files"]
-  photons["4a Photon generation<br/>8 files"]
+  photons["4a Photon generation<br/>10 files"]
   imaging["5 Image formation<br/>33 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>29 files"]
+  simulation["Simulation/ (render engine)<br/>28 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -70,6 +70,7 @@ flowchart TD
   adapter --> lightfield
   adapter --> world_abi
   adapter --> sample
+  adapter --> photons
   adapter --> imaging
   adapter --> detector
   adapter --> gpu
@@ -103,6 +104,7 @@ Folder: `engine/base/`. May use: nothing.
 | [`FftRadix2`](../engine/base/FftRadix2.h) .h | Double-precision in-place radix-2 complex FFT with tabulated twiddles, the same operations (so the same bits) as the webSMLM/Java fft1d recurrence |
 | [`MemoryReport`](../engine/base/MemoryReport.h) .h | What the engine's caches hold, bytes per owner: the PSF kernel stacks, the mean-field scenes (plane and kernel spectra, dye tiles, images, per-cell arrays), the... |
 | [`Parallel`](../engine/base/Parallel.h) .h | ParallelFor(n, fn): fn(0..n-1) on up to hardware_concurrency threads (ISC_THREADS=n caps it; serial under Emscripten) |
+| [`SpecValues`](../engine/base/SpecValues.h) .h | A spec's values: the named options of one microscope, sample and measurement, numbers by name with the text options beside them |
 | [`Timing`](../engine/base/Timing.h) .h | Opt-in phase timing for the movie paths (cli, viewer, the checks): set the environment variable ISC_TIMING=1 and the phases of a movie (world, PSF, query, render,... |
 | [`WorldPool`](../engine/base/WorldPool.h) .cpp .h | ParallelFor for the world's independent per-item work (packing blocks and their relaxation, cell assets and microtubules, dye blocks, blink schedules) |
 | [`jsmath`](../engine/base/jsmath.h) .cpp .h | Transcendentals that reproduce V8's Math.* bit for bit |
@@ -142,6 +144,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`Illumination`](../engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`LegacyField`](../engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
 | [`LightPath`](../engine/lightfield/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
+| [`LightRecords`](../engine/lightfield/LightRecords.h) .cpp .h | The sample's light history as records: what light every place of the sample has had (class LightHistory), and a frame's light (LightState) |
 | [`ScanSpot`](../engine/lightfield/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`SimPattern`](../engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
 
@@ -206,6 +209,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 | File | What it is |
 |---|---|
 | [`BeadEmission`](../engine/photons/BeadEmission.h) .cpp .h | A fiducial bead's light: each component of a bead type through a light path, per equivalent dye and at excitation 1 |
+| [`ClockMapView`](../engine/photons/ClockMapView.h) .cpp .h | The host's copy of a clock map (core ABI 14, isc_world_set_clock_map; structure-side arithmetic: photophysics/clockmap.h): per structure the dyes' clocks as fields... |
 | [`LabelPhysics`](../engine/photons/LabelPhysics.h) .cpp .h | A structure's label in a light path: its dye in a mode, as the world label's kinetics vector (isc_world_set_label: dSTORM times scaled by the excitation relative to... |
 | [`SlideEmission`](../engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](../engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
@@ -285,7 +289,7 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`BlinkExpectation`](../adapter/inSiliScope/Simulation/BlinkExpectation.h) .cpp .h | The expected time one dye of a blinking label spends ON (in a blink of its main state) within [t0, t1) of its clock, under piecewise-constant kinetics (a rate... |
 | [`BrightfieldLive`](../adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
-| [`LightHistory`](../adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
+| [`LightHistoryBuild`](../adapter/inSiliScope/Simulation/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
 | [`LiveScope`](../adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`ScopeLight`](../adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
 | [`ScopeMovie`](../adapter/inSiliScope/Simulation/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
@@ -338,7 +342,7 @@ Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`
 | [`fiducials_check`](../cli/fiducials_check.cpp) .cpp | ctest fiducials: the fiducial beads' light and image (photons/BeadEmission.h, imaging/BeadKernel.h, imaging/BeadMovie.h) |
 | [`gpu_js_backend`](../cli/gpu_js_backend.cpp) .cpp | The viewer module's GPU for the blink splat + camera noise: a sim::GpuBackend whose calls go to the worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so... |
 | [`ground_truth_check`](../cli/ground_truth_check.cpp) .cpp | ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h, docs/ground-truth.md) |
-| [`history_check`](../cli/history_check.cpp) .cpp | ctest history_check: the exact light history (Simulation/LightHistory.h) and the clock map it gives the core (ABI 14) |
+| [`history_check`](../cli/history_check.cpp) .cpp | ctest history_check: the exact light history (lightfield/LightRecords.h) and the clock map it gives the core (ABI 14) |
 | [`insiliscope_cli`](../cli/insiliscope_cli.cpp) .cpp | headless cell-field movies: window/seed -> dye blinks (core) -> frames (the adapter's Simulation/ render code via sim::RenderScopeMovie, the same pipeline as the... |
 | [`json_lite`](../cli/json_lite.h) .h | A small JSON reader (RFC 8259; numbers as doubles, strings with their escapes, \u as UTF-8): the settings files' (settings_file.cpp) and the remote server's messages... |
 | [`live_bench`](../cli/live_bench.cpp) .cpp | live_bench: live frames of one spec through sim::LiveScope (the viewer's isc_live_frame, one frame per call), timed one by one -- the live speed of a scene... |

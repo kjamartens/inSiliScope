@@ -48,7 +48,7 @@ constexpr double kSigRel = 1e-4;      // ... and for the geometry (reach, spans,
 // them took a full-pupil spot to a 1227^2 pupil, minutes; their light, wrapped round, lands spread thin in the window).
 constexpr double kReachPower = 1e-3;
 constexpr int kTanBins = 1000;        // the steepness histogram for it: tan 0..50 in steps of 0.05
-constexpr double kZSnap = 0.005;      // planes on the light history's depth step (LightHistory.h kLightDepthStepUm)
+constexpr double kZSnap = 0.005;      // planes on the light history's depth step (LightRecords.h kLightDepthStepUm)
 constexpr double kMaxDxUm = 1.0;
 constexpr int kIncoherentBins = 256;
 constexpr double kUEdge = 1e-3;       // |u| kept this far from 1 (BeamFieldOf's kUGap)

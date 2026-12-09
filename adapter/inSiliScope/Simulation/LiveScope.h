@@ -7,7 +7,7 @@
 //                specs: the Micro-Manager camera's live mode
 //                (SMLMImageGeneration.cpp LiveProducerLoop) without the
 //                device. The sample keeps its history: the light history
-//                (LightHistory.h: what light every place has had, exactly;
+//                (lightfield/LightRecords.h: what light every place has had, exactly;
 //                each dye reads its clock at its own place from its map), so
 //                dyes bleach, convert and shelve where the light has been, at
 //                the beam's own shape, and stay fresh elsewhere; the drift
@@ -25,7 +25,8 @@
 #pragma once
 
 #include "motion/Drift.h"
-#include "LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "detector/Camera.h"
 #include "sample/Sample.h"
 #include "ScopeMovie.h"

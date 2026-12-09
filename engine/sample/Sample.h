@@ -157,7 +157,7 @@ public:
    // one sets it before every query (the world is shared). False on bad rows.
    bool SetKineticsHistory(const double* rows, int nSeg);
 
-   // ABI 14, the clock map (isc_world_set_clock_map; LightHistory.h ClockMapView::buffer) of the following map
+   // ABI 14, the clock map (isc_world_set_clock_map; photons/ClockMapView.h ClockMapView::buffer) of the following map
    // queries; nullptr or empty removes it (they are then the ABI 11 ones). A host that sets one sets it before its
    // queries and removes it after (the world is shared). False on a bad map (nothing changes then).
    bool SetClockMap(const std::vector<double>* buffer);

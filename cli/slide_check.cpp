@@ -11,7 +11,8 @@
 //
 //   slide_check          exit code 0 = all checks passed
 #include "photons/LabelPhysics.h"
-#include "LightHistory.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
 #include "ScopeMovie.h"
 #include "ScopeResolved.h"
 #include "imaging/SlideImage.h"

@@ -137,7 +137,7 @@ false)`), and a mount leaves it too: only `BfpPosition`, `Lasers.Preset`, the gr
 pick move it. The shipped configs' group `Illumination` (Epi / HILO / TIRF) is its dropdown and `BfpPosition` its field
 (Advanced and Expert configs only); neither is in the Startup group (a fresh hub starts at the default labels' Auto
 preset's: HILO).
-The light history keeps the exact dose at every place and height (`LightHistory.h`, 2026-10-16, spec/PORT.md 23), so
+The light history keeps the exact dose at every place and height (`engine/lightfield/LightRecords.h`, 2026-10-16, spec/PORT.md 23), so
 light that reached only the bottom of a cell leaves the dyes above it fresh, and the bleached area has the beam's soft
 edge.
 

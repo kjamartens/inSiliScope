@@ -76,6 +76,12 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photons\ClockMapView.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\lightfield\LightRecords.cpp">
+      <Filter>engine\lightfield</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp">
       <Filter>engine\sample</Filter>
     </ClCompile>
@@ -175,7 +181,7 @@
     <ClCompile Include="Devices\Peripherals.cpp">
       <Filter>Devices</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\LightHistory.cpp">
+    <ClCompile Include="Simulation\LightHistoryBuild.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\ScopeMovie.cpp">
@@ -333,6 +339,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photons\ClockMapView.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\LightRecords.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\BeadMovie.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
@@ -429,6 +441,9 @@
     <ClInclude Include="..\..\engine\base\CacheDir.h">
       <Filter>engine\base</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\base\SpecValues.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\base\Timing.h">
       <Filter>engine\base</Filter>
     </ClInclude>
@@ -461,9 +476,6 @@
     </ClInclude>
     <ClInclude Include="..\..\engine\motion\Drift.h">
       <Filter>engine\motion</Filter>
-    </ClInclude>
-    <ClInclude Include="Simulation\LightHistory.h">
-      <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\ScopeMovie.h">
       <Filter>Simulation</Filter>
