@@ -1,6 +1,7 @@
-# engine/photons: 4a photon generation: a dye state's rates under the light path, a label's physics, the slide's emission.
+# engine/photons: 4a photon generation: a dye state's rates under the light path, a label's physics, the slide's and the beads' emission.
 isc_engine_library(photons
   SOURCES
+    BeadEmission.cpp
     LabelPhysics.cpp
     SlideEmission.cpp
     StatePhysics.cpp

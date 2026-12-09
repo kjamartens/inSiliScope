@@ -9,7 +9,7 @@
 
 #include "ScopeMovie.h"
 #include "detector/CameraPresets.h"
-#include "Fiducials.h"
+#include "imaging/BeadMovie.h"
 #include "outputs/GroundTruth.h"
 #include "imaging/SlideImage.h"
 #include "photophysics/LightPast.h"
@@ -357,7 +357,7 @@ const OptionTable& Options()
          { "origami-roll", 0, "Nanorulers.Roll: 0 Uniform (each rod landed at a random roll about its axis), 1 Fixed (origami-roll-deg; names accepted)" },
          { "origami-roll-deg", 0, "Nanorulers.RollDeg: the fixed roll, deg" },
          { "origami-heights", 0, "Nanorulers.KeepHeights: 0 = 2D (every strand at the rod axis height), 1 = the ring's heights (3D)" },
-         // ---- fiducial beads on any sample (Micro-Manager: Fiducials; core params fid*, Fiducials.h; data/fiducials) ----
+         // ---- fiducial beads on any sample (Micro-Manager: Fiducials; core params fid*, imaging/BeadMovie.h; data/fiducials) ----
          { "fid-type", idx(FiducialTypeIds(), FiducialDefaults().type), keep([] {
               std::string h = "Fiducials.Type: the bead (data/fiducials/types.json; names accepted): ";
               for (size_t i = 0; i < FiducialTypeIds().size(); ++i)
@@ -7352,7 +7352,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          return false;
       }
       // Every bead, at any depth (the dyes' cut, z-range-um, is the CellField's): beyond its PSF stack a bead is a
-      // growing blur or not drawn (fid-far-defocus; Fiducials.h kBeadFarFadeUm).
+      // growing blur or not drawn (fid-far-defocus; imaging/BeadMovie.h kBeadFarFadeUm).
       std::unique_ptr<FiducialMovie> FM(new FiducialMovie());
       FM->type = S.fidType;
       FM->expSec = S.expSec;
@@ -7500,7 +7500,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                return false;
             }
             TimingLog("fl.fiducials-halo", TimingSince(tHalo));
-            // Beyond the span: a Gaussian growing with |dz| from the edge planes' spread (Fiducials.h kBeadFarFadeUm).
+            // Beyond the span: a Gaussian growing with |dz| from the edge planes' spread (imaging/BeadMovie.h kBeadFarFadeUm).
             const double edgeUm = (F.kernel.nz - 1) / 2.0 * F.kernel.zStepNm / 1000.0;
             if (ScopeSpecGet(spec, "fid-far-defocus") != 0 && F.kernel.nz > 1 && edgeUm > 0)
                for (int s = 0; s < 2; ++s)

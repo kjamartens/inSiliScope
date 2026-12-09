@@ -107,6 +107,9 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp" />
+    <ClCompile Include="..\..\engine\imaging\BeadKernel.cpp" />
+    <ClCompile Include="..\..\engine\photons\BeadEmission.cpp" />
     <ClCompile Include="..\..\engine\imaging\SlideImage.cpp" />
     <ClCompile Include="..\..\engine\photophysics\LightPast.cpp" />
     <ClCompile Include="..\..\engine\photons\SlideEmission.cpp" />
@@ -145,7 +148,6 @@
     <ClCompile Include="..\..\engine\catalog\Spectra.cpp" />
     <ClCompile Include="..\..\engine\base\Fft2d.cpp" />
     <ClCompile Include="Simulation\BinnedBlinks.cpp" />
-    <ClCompile Include="Simulation\Fiducials.cpp" />
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp" />
     <ClCompile Include="..\..\engine\outputs\GroundTruth.cpp" />
     <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp" />
@@ -193,6 +195,9 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\BeadMovie.h" />
+    <ClInclude Include="..\..\engine\imaging\BeadKernel.h" />
+    <ClInclude Include="..\..\engine\photons\BeadEmission.h" />
     <ClInclude Include="..\..\engine\imaging\SlideImage.h" />
     <ClInclude Include="..\..\engine\photophysics\LightPast.h" />
     <ClInclude Include="..\..\engine\photons\SlideEmission.h" />
@@ -236,7 +241,6 @@
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
     <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="Simulation\BinnedBlinks.h" />
-    <ClInclude Include="Simulation\Fiducials.h" />
     <ClInclude Include="..\..\engine\base\CsvNumber.h" />
     <ClInclude Include="..\..\engine\outputs\GroundTruth.h" />
     <ClInclude Include="..\..\engine\outputs\Voxelize.h" />

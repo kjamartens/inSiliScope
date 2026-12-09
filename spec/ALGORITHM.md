@@ -1235,8 +1235,8 @@ movie, by the same builder from the movie's own past. No levels, z bands, clock 
 
 ## Fiducial beads (2026-10-22/23)
 
-Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`engine/structure/beads.*` places them, `Simulation/Fiducials.*`
-renders them; data `data/fiducials/`, spectra and brightness
+Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`engine/structure/beads.*` places them, `engine/photons/BeadEmission.*` gives their light, `engine/imaging/BeadKernel.*` and `BeadMovie.*`
+render them; data `data/fiducials/`, spectra and brightness
 from balinovic2019). Off by default (`fidDensity` 0): every other output is unchanged.
 
 - **Not a labelled structure.** A bead holds 1e4-1e6 dyes that bleach as their mean, so it needs no dye list, label,
@@ -1329,7 +1329,7 @@ from balinovic2019). Off by default (`fidDensity` 0): every other output is unch
   preset, which needs a labelled target, is the specimen's `lightPreset`, `Beads-561`: 561 nm at 0.1 kW/cm^2, the
   others off (the user's choice). The cli's default z: the beads' mean radius (Layer: the layer's middle).
 - **Bead size** (2026-10-30): a type's pick sets `fid-diameter-nm` to its product size in MM and the viewer (the cli's
-  -1); another size keeps the spectra, the emitters x (d / d_ref)^3 (`Fiducials.cpp`; 20 nm beads, the user's choice:
+  -1); another size keeps the spectra, the emitters x (d / d_ref)^3 (`photons/BeadEmission.cpp`; 20 nm beads, the user's choice:
   volume).
 - **The beads' PSF z stack** (2026-10-30): `fid-psf-z-range-um` (14 um; the dyes' `psf-z-range-um` 7 um): beads on top
   of the cells or in a gel layer sit microns off focus. The beads drawn are those within half of it of the focus (+ the

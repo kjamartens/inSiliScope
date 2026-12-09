@@ -1,6 +1,8 @@
-# engine/imaging: 5 image formation: PSF kernels and their cache, the splat of emitters, a layer's collected light, the slide's image, the confocal pinhole, image shifts.
+# engine/imaging: 5 image formation: PSF kernels and their cache, the splat of emitters, a layer's collected light, the slide's and the beads' images, the confocal pinhole, image shifts.
 isc_engine_library(imaging
   SOURCES
+    BeadKernel.cpp
+    BeadMovie.cpp
     EmitterSplat.cpp
     ImageShift.cpp
     KernelBoxPart.cpp

@@ -14,13 +14,13 @@ flowchart TD
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>8 files"]
   world_abi["World C ABI<br/>5 files"]
-  photons["4a Photon generation<br/>6 files"]
-  imaging["5 Image formation<br/>29 files"]
+  photons["4a Photon generation<br/>8 files"]
+  imaging["5 Image formation<br/>33 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>33 files"]
+  simulation["Simulation/ (render engine)<br/>31 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -191,6 +191,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 | File | What it is |
 |---|---|
+| [`BeadEmission`](../engine/photons/BeadEmission.h) .cpp .h | A fiducial bead's light: each component of a bead type through a light path, per equivalent dye and at excitation 1 |
 | [`LabelPhysics`](../engine/photons/LabelPhysics.h) .cpp .h | A structure's label in a light path: its dye in a mode, as the world label's kinetics vector (isc_world_set_label: dSTORM times scaled by the excitation relative to... |
 | [`SlideEmission`](../engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](../engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
@@ -201,6 +202,8 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 
 | File | What it is |
 |---|---|
+| [`BeadKernel`](../engine/imaging/BeadKernel.h) .cpp .h | What a fiducial bead looks like: the bead kernel (the point PSF averaged over the sphere) and its halo |
+| [`BeadMovie`](../engine/imaging/BeadMovie.h) .cpp .h | The fiducial beads of a movie: per component its beads with their rates and kernels, and their photons of a frame (one splat per bead and component, or Taylor images... |
 | [`EmitterSplat`](../engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`KernelBoxPart`](../engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
@@ -268,7 +271,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`BlinkExpectation`](../adapter/inSiliScope/Simulation/BlinkExpectation.h) .cpp .h | The expected time one dye of a blinking label spends ON (in a blink of its main state) within [t0, t1) of its clock, under piecewise-constant kinetics (a rate... |
 | [`BrightfieldLive`](../adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
-| [`Fiducials`](../adapter/inSiliScope/Simulation/Fiducials.h) .cpp .h | Fiducial beads: their light and image |
 | [`LightHistory`](../adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
 | [`LiveScope`](../adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`SampleSource`](../adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
@@ -320,7 +322,7 @@ Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`
 | [`deflate_reference`](../cli/deflate_reference.inc) .inc | A verbatim copy of vox::Deflate as of 2026-11-04 (before the 8-byte run scan, the pre-reversed codes and the zero-word Adler-32), kept so ground_truth_check can... |
 | [`drift_check`](../cli/drift_check.cpp) .cpp | ctest drift: the sample drift (engine/motion/Drift.h): random walk and directed part |
 | [`excitation_check`](../cli/excitation_check.cpp) .cpp | ctest excitation: the excitation geometry (engine/lightfield/Excitation.h) |
-| [`fiducials_check`](../cli/fiducials_check.cpp) .cpp | ctest fiducials: the fiducial beads' light and image (Simulation/Fiducials.h) |
+| [`fiducials_check`](../cli/fiducials_check.cpp) .cpp | ctest fiducials: the fiducial beads' light and image (photons/BeadEmission.h, imaging/BeadKernel.h, imaging/BeadMovie.h) |
 | [`gpu_js_backend`](../cli/gpu_js_backend.cpp) .cpp | The viewer module's GPU for the blink splat + camera noise: a sim::GpuBackend whose calls go to the worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so... |
 | [`ground_truth_check`](../cli/ground_truth_check.cpp) .cpp | ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h, docs/ground-truth.md) |
 | [`history_check`](../cli/history_check.cpp) .cpp | ctest history_check: the exact light history (Simulation/LightHistory.h) and the clock map it gives the core (ABI 14) |

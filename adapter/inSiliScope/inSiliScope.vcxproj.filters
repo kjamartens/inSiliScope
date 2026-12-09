@@ -73,6 +73,15 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\BeadKernel.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\BeadEmission.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\SlideImage.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -199,9 +208,6 @@
     <ClCompile Include="Simulation\BinnedBlinks.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Fiducials.cpp">
-      <Filter>Simulation</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
       <Filter>engine\base</Filter>
     </ClCompile>
@@ -321,6 +327,15 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\BeadMovie.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\BeadKernel.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\BeadEmission.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\SlideImage.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
@@ -484,9 +499,6 @@
       <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\BinnedBlinks.h">
-      <Filter>Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="Simulation\Fiducials.h">
       <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\CsvNumber.h">

@@ -9,7 +9,7 @@
 #include "BrightfieldRender.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
-#include "Fiducials.h"
+#include "imaging/BeadMovie.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "scope/RenderPresets.h"
@@ -306,7 +306,7 @@ bool SetupJson(const sim::ScopeSpec& spec, const std::string& path, std::string&
    }
    j.Close(']');
 
-   // The fiducial beads' light under this light path (Fiducials.h FiducialPhotophysics; whatever fid-density is): per
+   // The fiducial beads' light under this light path (photons/BeadEmission.h FiducialPhotophysics; whatever fid-density is): per
    // component its PSF wavelength, detected photons per second from one bead of the type's diameter at excitation 1
    // (BeadRatePerSec), the detected fraction, the bleach hazard at excitation 1 and the half-time it gives; the dye
    // components' spectra (gold's scatter, one per laser line, after them).

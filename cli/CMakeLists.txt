@@ -16,7 +16,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/SampleSource.cpp
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
-  ${ISC_SIM}/Fiducials.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
   ${ISC_SIM}/WidefieldRender.cpp

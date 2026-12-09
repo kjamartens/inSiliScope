@@ -1205,7 +1205,7 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 4a95ac6 data, df05e91 JS), 
   `World::SurfaceHeightAt` (= `world.js surfaceHeightAt`), `World::FiducialsInRect`; beads on both specimens.
   **ABI 15:** `isc_fiducials_in_window(w, x0, y0, x1, y1, out, cap)`, `ISC_FIDUCIAL_STRIDE` 7 (tx, ty, i, x, y, z um, d
   nm; tile x outer, tile y inner, candidate order). `ISC_WORLD_VERSION` unchanged.
-- Engine (`Simulation/Fiducials.{h,cpp}`): `FiducialPhotophysics`, `BeadRatePerSec`, `GoldScatteringUm2`,
+- Engine (`engine/photons/BeadEmission.*`, `engine/imaging/BeadKernel.*`, `engine/imaging/BeadMovie.*`): `FiducialPhotophysics`, `BeadRatePerSec`, `GoldScatteringUm2`,
   `BeadKernel` (`BeadKernelFor` memo of 8 (kernel serial, interpolation, pixel) entries; cores per (plane, diameter
   bin)), `RenderFiducials` (Taylor images or per-frame splats; at one focus only: a host's z sequence splats per
   frame); `SampleSource::Fiducials`. `FluorescenceMovie::Begin`: after the groups' kernels, the beads in the query rect
