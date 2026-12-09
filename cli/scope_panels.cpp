@@ -4,7 +4,7 @@
 #include "scope_setup.h"
 
 #include "DyeLibrary.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "LightPath.h"
 #include "ScopeResolved.h"
 #include "lightfield/SimPattern.h"

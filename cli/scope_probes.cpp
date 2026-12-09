@@ -8,7 +8,7 @@
 
 #include "BrightfieldRender.h"
 #include "DyeLibrary.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "Fiducials.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"

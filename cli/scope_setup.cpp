@@ -3,7 +3,7 @@
 
 #include "ScopeResolved.h"
 
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 
 #include "insiliscope/insiliscope.h"
 

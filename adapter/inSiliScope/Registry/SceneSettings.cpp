@@ -119,7 +119,7 @@ sim::PsfGeneratorRequest BuildPsfGeneratorRequest(const SceneState& s)
 
 sim::StackShapingFields BuildShapingFields(const SceneState& s, unsigned w, unsigned h, double* meanFactor)
 {
-   // The excitation is the engine's (illum-profile, illum-fwhm, illum-bfp: Simulation/Excitation.h); the fields
+   // The excitation is the engine's (illum-profile, illum-fwhm, illum-bfp: engine/lightfield/Excitation.h); the fields
    // left are the background's (none).
    (void)s;
    (void)w;

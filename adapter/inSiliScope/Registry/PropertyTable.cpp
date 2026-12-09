@@ -25,7 +25,7 @@
 #include "lightfield/BfpMaps.h"
 #include "base/CacheDir.h"
 #include "../Simulation/DyeLibrary.h"
-#include "../Simulation/Excitation.h"
+#include "lightfield/Excitation.h"
 #include "scope/RenderPresets.h"
 #include "../Simulation/ScopeMovie.h"
 #include "imaging/ZernikeModes.h"

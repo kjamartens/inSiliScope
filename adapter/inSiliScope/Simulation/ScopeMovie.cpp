@@ -19,7 +19,7 @@
 #include "BlinkExpectation.h"
 #include "BrightfieldRender.h"
 #include "DyeLibrary.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "lightfield/Illumination.h"
 #include "LightHistory.h"
 #include "LightPath.h"

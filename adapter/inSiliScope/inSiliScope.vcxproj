@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp" />
     <ClCompile Include="..\..\engine\imaging\Pinhole.cpp" />
     <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp" />
     <ClCompile Include="InSiliScopeCamera.cpp" />
@@ -128,7 +129,7 @@
     <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
     <ClCompile Include="Simulation\DyeLibrary.cpp" />
     <ClCompile Include="Simulation\LightPath.cpp" />
-    <ClCompile Include="Simulation\Excitation.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\Excitation.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp" />
     <ClCompile Include="..\..\engine\lightfield\SimPattern.cpp" />
     <ClCompile Include="..\..\engine\lightfield\BfpExpr.cpp" />
@@ -210,7 +211,7 @@
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="Simulation\DyeLibrary.h" />
     <ClInclude Include="Simulation\LightPath.h" />
-    <ClInclude Include="Simulation\Excitation.h" />
+    <ClInclude Include="..\..\engine\lightfield\Excitation.h" />
     <ClInclude Include="..\..\engine\lightfield\SimPattern.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpExpr.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpMaps.h" />

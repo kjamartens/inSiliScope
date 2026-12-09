@@ -16,7 +16,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/SampleSource.cpp
   ${ISC_SIM}/DyeLibrary.cpp
   ${ISC_SIM}/LightPath.cpp
-  ${ISC_SIM}/Excitation.cpp
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/Fiducials.cpp

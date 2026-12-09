@@ -17,7 +17,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #include "test_field.h"
 #include "DyeLibrary.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "LightHistory.h"
 #include "ScopeMovie.h"
 

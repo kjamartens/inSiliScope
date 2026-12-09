@@ -15,7 +15,7 @@
 #include "LiveScope.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "outputs/GroundTruth.h"
 #include "ScopeMovie.h"
 #include "scope_probes.h"

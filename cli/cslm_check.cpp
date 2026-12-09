@@ -27,7 +27,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "lightfield/BfpField.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "lightfield/ScanSpot.h"
 #include "ScopeMovie.h"
 

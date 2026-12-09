@@ -35,7 +35,7 @@
 #include "Simulation/SampleSource.h"
 #include "motion/Drift.h"
 #include "gpu/SplatD3D11.h"
-#include "Simulation/Excitation.h"
+#include "lightfield/Excitation.h"
 #include "Simulation/LightHistory.h"
 #include "Simulation/ScopeMovie.h"
 #include "imaging/EmitterSplat.h"

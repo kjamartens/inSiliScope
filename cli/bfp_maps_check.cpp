@@ -28,7 +28,7 @@
 #include "lightfield/BfpExpr.h"
 #include "lightfield/BfpField.h"
 #include "lightfield/BfpMaps.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "lightfield/SimPattern.h"
 
 #include <chrono>

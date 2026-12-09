@@ -1,4 +1,4 @@
-// ctest excitation: the excitation geometry (Simulation/Excitation.h).
+// ctest excitation: the excitation geometry (engine/lightfield/Excitation.h).
 //   - epi = the in-plane profile; FlatTop's half maximum at FWHM / 2; Flat epi is uniform;
 //   - the field factor continuous at the critical angle (both sides approach (4 + 4 / n^2) / 2 / t(0)^2);
 //   - the decay depth against Axelrod 1981's example (120 nm; axelrod1981);
@@ -10,7 +10,7 @@
 //     free-imager background.
 //
 //   excitation_check          exit code 0 = all checks passed
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "ScopeMovie.h"
 
 #include <chrono>

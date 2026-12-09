@@ -61,7 +61,7 @@
 #pragma once
 
 #include "DyeLibrary.h"
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 #include "LightPath.h"
 #include "ScopeLight.h"
 

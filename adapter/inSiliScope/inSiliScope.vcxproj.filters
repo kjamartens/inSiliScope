@@ -70,6 +70,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\Pinhole.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -145,8 +148,8 @@
     <ClCompile Include="Simulation\LightPath.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Excitation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\Excitation.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp">
       <Filter>engine\scope</Filter>
@@ -432,8 +435,8 @@
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Excitation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\Excitation.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\catalog\Spectra.h">
       <Filter>engine\catalog</Filter>
