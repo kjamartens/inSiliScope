@@ -30,7 +30,7 @@
 #include "base/Timing.h"
 
 #include "SampleSource.h"
-#include "ScanSpot.h"
+#include "lightfield/ScanSpot.h"
 #include "lightfield/BfpField.h"
 #include "motion/Drift.h"
 #include "imaging/PsfKernelCache.h"

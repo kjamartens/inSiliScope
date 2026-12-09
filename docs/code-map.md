@@ -10,16 +10,16 @@ flowchart TD
   base["Base<br/>18 files"]
   catalog["Catalog (shared data)<br/>2 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>12 files"]
+  lightfield["1 Light field<br/>14 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>6 files"]
   world_abi["World C ABI<br/>5 files"]
-  imaging["5 Image formation<br/>25 files"]
+  imaging["5 Image formation<br/>26 files"]
   detector["6 Detector<br/>2 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>45 files"]
+  simulation["Simulation/ (render engine)<br/>43 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -121,6 +121,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`BfpMaps`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/BfpMaps.h) .cpp .h | The BFP light maps' images (spec/ALGORITHM.md "BFP light maps"): img("name.tif") in the equations (BfpExpr.h) reads a TIFF -- uncompressed, 8 / 16 / 32-bit integers... |
 | [`Illumination`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`LegacyField`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
+| [`ScanSpot`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
 
 ## 2 Structure
@@ -177,6 +178,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`ImageShift`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`KernelBoxPart`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`KernelSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
+| [`Pinhole`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/Pinhole.cpp) .cpp | The confocal pinhole on the scanned spot: the light a pinhole disk passes off the spot's axis (FocusedSpot::PassOf, PinholePassProfile) and a frame's sweep of a... |
 | [`PsfKernelCache`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PsfKernelCache.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfTypes`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
 | [`SplatAvx2`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: its CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |
@@ -245,7 +247,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`LightPath`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`SampleSource`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
-| [`ScanSpot`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`ScopeLight`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
 | [`ScopeMovie`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
 | [`ScopeResolved`](https://github.com/kjamartens/inSiliScope/blob/main/adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |

@@ -70,6 +70,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\Pinhole.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\structure\blockstore.cpp">
       <Filter>engine\structure</Filter>
     </ClCompile>
@@ -160,8 +163,8 @@
     <ClCompile Include="..\..\engine\lightfield\BfpField.cpp">
       <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ScanSpot.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\ScanSpot.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\catalog\Spectra.cpp">
       <Filter>engine\catalog</Filter>
@@ -420,8 +423,8 @@
     <ClInclude Include="..\..\engine\lightfield\BfpField.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ScanSpot.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\ScanSpot.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\MemoryReport.h">
       <Filter>engine\base</Filter>

@@ -28,7 +28,7 @@
 
 #include "lightfield/BfpField.h"
 #include "Excitation.h"
-#include "ScanSpot.h"
+#include "lightfield/ScanSpot.h"
 #include "ScopeMovie.h"
 
 #include <algorithm>

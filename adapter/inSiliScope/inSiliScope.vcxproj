@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\Pinhole.cpp" />
     <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp" />
     <ClCompile Include="InSiliScopeCamera.cpp" />
     <ClCompile Include="SMLMImageGeneration.cpp" />
@@ -133,7 +134,7 @@
     <ClCompile Include="..\..\engine\lightfield\BfpExpr.cpp" />
     <ClCompile Include="..\..\engine\lightfield\BfpMaps.cpp" />
     <ClCompile Include="..\..\engine\lightfield\BfpField.cpp" />
-    <ClCompile Include="Simulation\ScanSpot.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\ScanSpot.cpp" />
     <ClCompile Include="..\..\engine\catalog\Spectra.cpp" />
     <ClCompile Include="..\..\engine\base\Fft2d.cpp" />
     <ClCompile Include="Simulation\BinnedBlinks.cpp" />
@@ -214,7 +215,7 @@
     <ClInclude Include="..\..\engine\lightfield\BfpExpr.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpMaps.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpField.h" />
-    <ClInclude Include="Simulation\ScanSpot.h" />
+    <ClInclude Include="..\..\engine\lightfield\ScanSpot.h" />
     <ClInclude Include="..\..\engine\base\MemoryReport.h" />
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />

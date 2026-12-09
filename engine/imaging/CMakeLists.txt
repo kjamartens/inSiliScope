@@ -1,10 +1,11 @@
-# engine/imaging: 5 image formation: PSF kernels and their cache, the splat of emitters, image shifts.
+# engine/imaging: 5 image formation: PSF kernels and their cache, the splat of emitters, the confocal pinhole, image shifts.
 isc_engine_library(imaging
   SOURCES
     EmitterSplat.cpp
     ImageShift.cpp
     KernelBoxPart.cpp
     KernelSplat.cpp
+    Pinhole.cpp
     PsfKernelCache.cpp
     SplatAvx2.cpp
     SplatSse2.cpp

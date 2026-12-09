@@ -37,7 +37,7 @@
 #pragma once
 
 #include "lightfield/BfpField.h"
-#include "ScanSpot.h"
+#include "lightfield/ScanSpot.h"
 #include "lightfield/SimPattern.h"
 
 #include <cmath>
