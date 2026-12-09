@@ -3,7 +3,7 @@
 
 #include "scope_setup.h"
 
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/LightPath.h"
 #include "ScopeResolved.h"

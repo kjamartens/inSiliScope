@@ -1196,7 +1196,7 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 4a95ac6 data, df05e91 JS), 
 
 - Data: `data/fiducials/{types,paper_spectra,gold_johnson_christy,gold_mie}.json`, tools `tools/fiducial_spectra/`;
   `tools/gen_dye_library.mjs` emits `DYE_DATA.fiducials` (JS) and `kFiducialComponents`, `kFiducialTypes`,
-  `kFiducialEquivalentDye`, `kFiducialDefaults`, `kGoldMie` (C++, `DyeLibrary.h` accessors `FiducialTypeIds`,
+  `kFiducialEquivalentDye`, `kFiducialDefaults`, `kGoldMie` (C++, `catalog/Catalog.h` accessors `FiducialTypeIds`,
   `FiducialTypeAt`, `FiducialComponentAt`, `FiducialDefaults`, `FiducialEquivalentExtCoeff` / `Qy`, `GoldMie`).
 - Core (`engine/structure/beads.{h,cpp}` = `fiducials.js` line for line): params `fidDensity` (0; 0-100 /um^2),
   `fidDiameterNm` (200; 10-2000), `fidDiameterCvPct` (12; 0-50), `fidHeight` (0 Coverslip, 1 OnTop (default since

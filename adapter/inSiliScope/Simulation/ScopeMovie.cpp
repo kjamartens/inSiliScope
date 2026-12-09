@@ -19,7 +19,7 @@
 #include "BinnedBlinks.h"
 #include "BlinkExpectation.h"
 #include "BrightfieldRender.h"
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/Illumination.h"
 #include "LightHistory.h"

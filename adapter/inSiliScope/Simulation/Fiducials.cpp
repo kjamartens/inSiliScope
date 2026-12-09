@@ -4,7 +4,7 @@
 #include "Fiducials.h"
 #include "imaging/KernelBoxPart.h"
 #include "base/MemoryReport.h"
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "base/Parallel.h"
 #include "catalog/Spectra.h"
 #include "imaging/ZernikePsf.h"

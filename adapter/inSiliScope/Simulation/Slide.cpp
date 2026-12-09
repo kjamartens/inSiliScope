@@ -8,7 +8,7 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "Slide.h"
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "base/Parallel.h"
 #include "catalog/Spectra.h"
 

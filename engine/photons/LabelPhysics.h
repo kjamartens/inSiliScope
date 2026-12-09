@@ -1,57 +1,17 @@
-///////////////////////////////////////////////////////////////////////////////
-// FILE:          DyeLibrary.h
-// PROJECT:       insiliscope
-// SUBSYSTEM:     Simulation engine (no MMDevice dependency)
-//-----------------------------------------------------------------------------
-// DESCRIPTION:   Dyes and their photophysics in a light path (issue 16).
-//                From a dye
-//                (library entry or one of three slots, with overrides), a
-//                mode and the light path (LightPath.h) it gives, per
-//                emitting state (main, pre): the excitation rate per dye
-//                (sum over laser lines of cross section x photon flux x the
-//                dichroic's reflectance), the emission rate (x QY), the
-//                detected fraction (emission x dichroic T x emission filter
-//                T x camera QE), the effective wavelength (the PSF's) and
-//                the detected photons per second; and the world label's
-//                kinetics (dSTORM times scaled by the excitation relative
-//                to Dempsey et al. 2011's measurement conditions, the 405 nm
-//                and primed activation, the DNA-PAINT binding rate).
-//                Data: DyeLibraryData.inc, generated from data/dyes by
-//                tools/gen_dye_library.mjs (never edit it by hand).
-//
-// LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
-
+// SPDX-License-Identifier: BSD-3-Clause
+// A structure's label in a light path: its dye in a mode, as the world label's kinetics vector
+// (isc_world_set_label: dSTORM times scaled by the excitation relative to Dempsey et al. 2011's measurement
+// conditions, the 405 nm and primed activation, the DNA-PAINT binding rate) and the photophysics of its states
+// (photons/StatePhysics.h), with the free DNA-PAINT imager's light. (Was DyeLibrary.h until 2026-12-09; the data:
+// catalog/Catalog.h.)
 #pragma once
 
-#include "catalog/Catalog.h"
-#include "lightfield/LightPath.h"
-#include "catalog/Spectra.h"
+#include "photons/StatePhysics.h"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <map>
 #include <string>
 #include <vector>
 
 namespace sim {
-
-// Emission and detection of one state at illumination 1.
-struct StatePhysics
-{
-   bool emits = false;   // false: a dark state (nothing else is set)
-   double excitationPerSec = 0, emissionPerSec = 0, detectedFraction = 0, lambdaNm = 0, detectedPerSec = 0;
-   const char* color = nullptr;
-   double lifetimeSec = 0;   // the state's fluorescence lifetime (StateData::lifetimeNs)
-   // Each laser line's share of the excitation (lines with none left out; Excitation.h: TIRF's depth depends on the
-   // wavelength).
-   struct LineShare { double nm, share; };
-   std::vector<LineShare> lineShares;
-};
-bool StatePhotophysics(const StateData& st, const LightPath& lp, StatePhysics& out, std::string& err);
-// A state's excitation and emission spectra on the spectra grid (the data's
-// FPbase curves, or the parametric ones); false (with err) for a dark state.
-bool StateSpectra(const StateData& st, Spectrum& ex, Spectrum& em, std::string& err);
 
 struct LabelPhysicsOptions
 {

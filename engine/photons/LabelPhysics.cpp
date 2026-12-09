@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The dye physics under a light path (DyeLibrary.h): a state's spectra, its excitation, emission and detected rates,
-// and a label's physics with its kinetics vector. (The data and its accessors: catalog/Catalog.cpp.)
-#include "DyeLibrary.h"
+// A label's physics (LabelPhysics.h): the world label's kinetics vector from the dye, its mode and the light, and
+// the free DNA-PAINT imager's detected light. (Was in DyeLibrary.cpp until 2026-12-09.)
+#include "photons/LabelPhysics.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -15,65 +15,10 @@ namespace sim {
 namespace {
 // JS `v ?? d` for a NaN-sentinel value.
 inline double Or(double v, double d) { return std::isnan(v) ? d : v; }
-inline bool Given(double v) { return !std::isnan(v); }
 
 // AVOGADRO x 1e-9 x 1e-15: molecules per um^3 at 1 nM (JS AVOGADRO_PER_NM_UM3, same operand order).
 const double kAvogadroPerNmUm3 = 6.02214076e23 * 1e-9 * 1e-15;
 } // namespace
-
-bool StateSpectra(const StateData& st, Spectrum& ex, Spectrum& em, std::string& err)
-{
-   if (st.parametric)
-   {
-      ex = ParametricExcitation(st.exPeakNm, st.exWidthNm);
-      em = ParametricEmission(st.emPeakNm, st.emWidthNm);
-      return true;
-   }
-   const Spectrum* a = SpectrumByKey(st.ex);
-   const Spectrum* b = SpectrumByKey(st.em);
-   if (!a || !b)
-   {
-      err = "state without spectra";
-      return false;
-   }
-   ex = *a;
-   em = *b;
-   return true;
-}
-
-bool StatePhotophysics(const StateData& st, const LightPath& lp, StatePhysics& out, std::string& err)
-{
-   out = StatePhysics();
-   if (st.isDark)
-      return true;
-   Spectrum ex, em;
-   if (!StateSpectra(st, ex, em, err))
-      return false;
-   double kExc = 0;
-   std::vector<StatePhysics::LineShare> perLine;
-   for (const LaserLine& l : lp.lasers)
-   {
-      const double k = CrossSectionUm2(st.extCoeff, ex, l.nm) *
-                       PhotonFluxPerUm2(l.kWPerCm2 * (1 - SampleAt(lp.dichroicT, l.nm)), l.nm);
-      kExc += k;
-      perLine.push_back({ l.nm, k });
-   }
-   const double kEm = st.qy * kExc;
-   if (kExc > 0)
-      for (const StatePhysics::LineShare& l : perLine)
-         if (l.share > 0)
-            out.lineShares.push_back({ l.nm, l.share / kExc });
-   const Detection det = Detect(em, { &lp.dichroicT, &lp.emissionT, &lp.qe });
-   out.emits = true;
-   out.excitationPerSec = kExc;
-   out.emissionPerSec = kEm;
-   out.detectedFraction = det.fraction;
-   out.lambdaNm = std::isfinite(det.lambdaNm) ? det.lambdaNm : st.emMaxNm;
-   out.detectedPerSec = kEm * lp.eta * det.fraction;
-   out.color = st.emHex;
-   out.lifetimeSec = Given(st.lifetimeNs) ? st.lifetimeNs * 1e-9 : 0.0;
-   return true;
-}
 
 double LabelPhysics::ImagerPerPxPerUmPerSec(double pixelUm) const
 {

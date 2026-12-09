@@ -8,7 +8,7 @@
 //     half-time later has half the light.
 //
 //   fiducials_check          exit code 0 = all checks passed
-#include "DyeLibrary.h"
+#include "catalog/Catalog.h"
 #include "Fiducials.h"
 #include "LightHistory.h"
 #include "imaging/PsfKernelCache.h"

@@ -10,7 +10,7 @@
 //   - a host's light history: a movie after t seconds of the same light = a movie at start-sec t (flat and Gaussian).
 //
 //   slide_check          exit code 0 = all checks passed
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "LightHistory.h"
 #include "ScopeMovie.h"
 #include "ScopeResolved.h"

@@ -7,7 +7,7 @@
 #include "ScopeResolved.h"
 
 #include "BrightfieldRender.h"
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "Fiducials.h"
 #include "imaging/PsfKernelCache.h"

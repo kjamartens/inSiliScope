@@ -10,7 +10,7 @@
 
 #include "Peripherals.h"
 
-#include "../Simulation/DyeLibrary.h"
+#include "catalog/Catalog.h"
 
 #include <cmath>
 

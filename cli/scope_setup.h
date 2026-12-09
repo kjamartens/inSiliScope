@@ -3,7 +3,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "ScopeMovie.h"
 #include "catalog/Spectra.h"
 

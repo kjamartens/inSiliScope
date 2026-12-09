@@ -7,7 +7,7 @@
 //                the cli's and the viewer's engine (issue 16). Fluorescence
 //                (modality 0): every structure's label in its mode
 //                (dSTORM, PALM, DNA-PAINT, WideField) through the light path
-//                (DyeLibrary.h, LightPath.h): blinks per (structure, state)
+//                (photons/LabelPhysics.h, lightfield/LightPath.h): blinks per (structure, state)
 //                group with that group's PSF kernel (one per detected
 //                wavelength, rounded to 2 nm), continuous populations
 //                (WideField dyes, PALM pre states, the dSTORM initial ON)

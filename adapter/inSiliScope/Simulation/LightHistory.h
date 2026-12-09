@@ -60,7 +60,7 @@
 
 #pragma once
 
-#include "DyeLibrary.h"
+#include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/LightPath.h"
 #include "ScopeLight.h"

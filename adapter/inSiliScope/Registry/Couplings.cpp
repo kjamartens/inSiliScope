@@ -14,7 +14,7 @@
 
 #include "../InSiliScopeHub.h"
 
-#include "../Simulation/DyeLibrary.h"
+#include "catalog/Catalog.h"
 #include "detector/CameraPresets.h"
 #include "scope/RenderPresets.h"
 #include "imaging/ZernikeModes.h"

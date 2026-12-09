@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photons\StatePhysics.cpp" />
     <ClCompile Include="..\..\engine\catalog\Catalog.cpp" />
     <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp" />
     <ClCompile Include="..\..\engine\imaging\Pinhole.cpp" />
@@ -128,7 +129,7 @@
     <ClCompile Include="Simulation\SampleSource.cpp" />
     <ClCompile Include="..\..\engine\motion\Drift.cpp" />
     <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
-    <ClCompile Include="Simulation\DyeLibrary.cpp" />
+    <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp" />
     <ClCompile Include="..\..\engine\lightfield\LightPath.cpp" />
     <ClCompile Include="..\..\engine\lightfield\Excitation.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp" />
@@ -189,6 +190,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photons\StatePhysics.h" />
     <ClInclude Include="..\..\engine\detector\CameraPresets.h" />
     <ClInclude Include="..\..\engine\structure\origami_designs.inc" />
     <ClInclude Include="..\..\engine\structure\cell_lamina.h" />
@@ -211,7 +213,7 @@
     <ClInclude Include="InSiliScopeXYStage.h" />
     <ClInclude Include="Simulation\SampleSource.h" />
     <ClInclude Include="..\..\engine\motion\Drift.h" />
-    <ClInclude Include="Simulation\DyeLibrary.h" />
+    <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />
     <ClInclude Include="..\..\engine\lightfield\Excitation.h" />
     <ClInclude Include="..\..\engine\lightfield\SimPattern.h" />

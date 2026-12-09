@@ -10,7 +10,7 @@
 
 #include "SceneState.h"
 
-#include "../Simulation/DyeLibrary.h"
+#include "catalog/Catalog.h"
 #include "detector/CameraPresets.h"
 #include "../Simulation/ScopeMovie.h"
 #include "lightfield/SimPattern.h"

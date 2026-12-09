@@ -15,7 +15,7 @@
 #include "LiveClock.h"
 #include "base/CacheDir.h"
 #include "base/Parallel.h"
-#include "Simulation/DyeLibrary.h"
+#include "catalog/Catalog.h"
 #include "Simulation/SharedStageState.h"
 #include "Simulation/BrightfieldLive.h"
 #include "base/Timing.h"
