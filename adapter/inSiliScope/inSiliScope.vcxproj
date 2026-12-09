@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp" />
     <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp" />
     <ClCompile Include="..\..\engine\imaging\BeadKernel.cpp" />
     <ClCompile Include="..\..\engine\photons\BeadEmission.cpp" />
@@ -133,7 +134,7 @@
     <ClCompile Include="InSiliScopeModule.cpp" />
     <ClCompile Include="InSiliScopeZStage.cpp" />
     <ClCompile Include="InSiliScopeXYStage.cpp" />
-    <ClCompile Include="Simulation\SampleSource.cpp" />
+    <ClCompile Include="..\..\engine\sample\Sample.cpp" />
     <ClCompile Include="..\..\engine\motion\Drift.cpp" />
     <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
     <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp" />
@@ -223,7 +224,7 @@
     <ClInclude Include="Devices\Peripherals.h" />
     <ClInclude Include="InSiliScopeZStage.h" />
     <ClInclude Include="InSiliScopeXYStage.h" />
-    <ClInclude Include="Simulation\SampleSource.h" />
+    <ClInclude Include="..\..\engine\sample\Sample.h" />
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />

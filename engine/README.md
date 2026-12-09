@@ -14,13 +14,14 @@ flowchart TD
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>8 files"]
   world_abi["World C ABI<br/>5 files"]
+  sample["Sample (the world's queries)<br/>3 files"]
   photons["4a Photon generation<br/>8 files"]
   imaging["5 Image formation<br/>33 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>31 files"]
+  simulation["Simulation/ (render engine)<br/>29 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -32,6 +33,8 @@ flowchart TD
   world_abi --> base
   world_abi --> structure
   world_abi --> photophysics
+  sample --> structure
+  sample --> world_abi
   photons --> catalog
   photons --> lightfield
   photons --> world_abi
@@ -53,9 +56,9 @@ flowchart TD
   simulation --> catalog
   simulation --> motion
   simulation --> lightfield
-  simulation --> structure
   simulation --> photophysics
   simulation --> world_abi
+  simulation --> sample
   simulation --> photons
   simulation --> imaging
   simulation --> detector
@@ -66,6 +69,7 @@ flowchart TD
   adapter --> motion
   adapter --> lightfield
   adapter --> world_abi
+  adapter --> sample
   adapter --> imaging
   adapter --> detector
   adapter --> gpu
@@ -76,6 +80,7 @@ flowchart TD
   cli --> motion
   cli --> lightfield
   cli --> world_abi
+  cli --> sample
   cli --> photons
   cli --> imaging
   cli --> detector
@@ -185,9 +190,18 @@ Folder: `engine/world_abi/`, `engine/world_abi/include/insiliscope/`. May use: `
 | [`include/insiliscope/version`](../engine/world_abi/include/insiliscope/version.h) .h | The release version of inSiliScope: the same as the VERSION file at the repository root (CMake checks that they agree; release.yml that the tag is v<VERSION>) |
 | [`wasm_entry`](../engine/world_abi/wasm_entry.cpp) .cpp | Link anchor for the WASM module: pulls in the C ABI from the static core library (EXPORTED_FUNCTIONS keeps the symbols alive) |
 
+## Sample (the world's queries)
+
+Folder: `engine/sample/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`.
+
+| File | What it is |
+|---|---|
+| [`Sample`](../engine/sample/Sample.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
+| [`SampleKinetics`](../engine/sample/SampleKinetics.cpp) .cpp | The mounted sample's photophysics queries (sample/Sample.h): the labels' kinetics vectors, the blinks and the continuous windows of a window in time, the kinetics... |
+
 ## 4a Photon generation
 
-Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`.
+Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`.
 
 | File | What it is |
 |---|---|
@@ -198,7 +212,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 ## 5 Image formation
 
-Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`.
+Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`.
 
 | File | What it is |
 |---|---|
@@ -226,7 +240,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 
 ## 6 Detector
 
-Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`.
+Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`.
 
 | File | What it is |
 |---|---|
@@ -235,7 +249,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 
 ## GPU backend
 
-Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `detector`.
+Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `detector`.
 
 | File | What it is |
 |---|---|
@@ -243,7 +257,7 @@ Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `stru
 
 ## Side outputs
 
-Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `gpu`.
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`.
 
 | File | What it is |
 |---|---|
@@ -253,7 +267,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 ## Orchestrator
 
-Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `gpu`, `outputs`.
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`.
 
 | File | What it is |
 |---|---|
@@ -263,7 +277,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -273,7 +287,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`LightHistory`](../adapter/inSiliScope/Simulation/LightHistory.h) .cpp .h | The sample's light history, exact (spec/ALGORITHM.md "Exact light history"): what light every place of the sample has had, as the clock map of core ABI 14 reads it... |
 | [`LiveScope`](../adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
-| [`SampleSource`](../adapter/inSiliScope/Simulation/SampleSource.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`ScopeLight`](../adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
 | [`ScopeMovie`](../adapter/inSiliScope/Simulation/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
 | [`ScopeResolved`](../adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
@@ -288,7 +301,7 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -309,7 +322,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|

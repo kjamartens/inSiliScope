@@ -7,7 +7,7 @@
 //            Direct3D 11 device).
 //   Linux:   tools/wine_wf_gpu_check.sh (mingw-w64 + Wine + Mesa lavapipe).
 #include "WidefieldGpuD3D11.h"
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "insiliscope/insiliscope.h"
 #include <chrono>
 #include <cmath>

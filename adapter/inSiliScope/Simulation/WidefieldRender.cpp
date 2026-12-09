@@ -10,7 +10,7 @@
 #include "WidefieldRender.h"
 #include "imaging/ImageShift.h"
 
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "motion/Drift.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"

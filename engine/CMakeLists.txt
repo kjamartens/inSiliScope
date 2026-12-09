@@ -41,7 +41,7 @@ function(isc_engine_library name)
 endfunction()
 
 # In dependency order (tools/gen_engine_map.mjs checks the includes against it).
-foreach(lib base catalog motion lightfield structure photophysics world_abi photons fieldprop imaging detector gpu outputs scope)
+foreach(lib base catalog motion lightfield structure photophysics world_abi sample photons fieldprop imaging detector gpu outputs scope)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${lib}/CMakeLists.txt)
     add_subdirectory(${lib})
   endif()

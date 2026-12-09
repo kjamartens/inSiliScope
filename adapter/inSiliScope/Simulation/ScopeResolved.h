@@ -16,7 +16,7 @@
 
 #include "ScopeMovie.h"
 
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "motion/Drift.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/LightPath.h"

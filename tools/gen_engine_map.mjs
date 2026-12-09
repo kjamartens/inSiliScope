@@ -26,11 +26,11 @@ const SKIP_DIRS = new Set(['out', 'build', 'config', 'x64']);
 // ---- the units ------------------------------------------------------------------------------------------------
 // `uses`: the units this one may include from. The libraries under engine/ are found by their folder; ENGINE_ORDER
 // gives their place in the chain (a library may use every library before it; `beside` adds the exceptions).
-const ENGINE_ORDER = ['base', 'catalog', 'motion', 'lightfield', 'structure', 'photophysics', 'world_abi', 'photons',
+const ENGINE_ORDER = ['base', 'catalog', 'motion', 'lightfield', 'structure', 'photophysics', 'world_abi', 'sample', 'photons',
   'fieldprop', 'imaging', 'detector', 'gpu', 'outputs', 'scope'];
 const ENGINE_TITLE = {
   base: 'Base', catalog: 'Catalog (shared data)', motion: 'Sample motion', lightfield: '1 Light field',
-  structure: '2 Structure', photophysics: '3 Photophysics', world_abi: 'World C ABI', photons: '4a Photon generation',
+  structure: '2 Structure', photophysics: '3 Photophysics', world_abi: 'World C ABI', sample: 'Sample (the world\'s queries)', photons: '4a Photon generation',
   fieldprop: '4b Field propagation', imaging: '5 Image formation', detector: '6 Detector', gpu: 'GPU backend',
   outputs: 'Side outputs', scope: 'Orchestrator',
 };

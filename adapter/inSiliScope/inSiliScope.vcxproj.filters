@@ -63,6 +63,9 @@
     <Filter Include="engine\photons">
       <UniqueIdentifier>{b86fd4a6-f670-4c10-8d13-acd3f817bede}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\sample">
+      <UniqueIdentifier>{3f3dad73-6334-4be3-979a-71861fa2ec29}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -73,6 +76,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -142,8 +148,8 @@
     <ClCompile Include="InSiliScopeXYStage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SampleSource.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\sample\Sample.cpp">
+      <Filter>engine\sample</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\motion\Drift.cpp">
       <Filter>engine\motion</Filter>
@@ -450,8 +456,8 @@
     <ClInclude Include="InSiliScopeXYStage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SampleSource.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\sample\Sample.h">
+      <Filter>engine\sample</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\motion\Drift.h">
       <Filter>engine\motion</Filter>

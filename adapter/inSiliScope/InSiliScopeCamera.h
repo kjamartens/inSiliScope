@@ -32,7 +32,7 @@
 #include "DeviceThreads.h"
 #include "ImgBuffer.h"
 #include "Simulation/BrightfieldRender.h"
-#include "Simulation/SampleSource.h"
+#include "sample/Sample.h"
 #include "motion/Drift.h"
 #include "gpu/SplatD3D11.h"
 #include "lightfield/Excitation.h"

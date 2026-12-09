@@ -13,7 +13,6 @@ get_property(ISC_EXPORTS GLOBAL PROPERTY ISC_EXPORTS)   # the C ABI's exports (e
 set(ISC_SIM_SRC
   ${ISC_SIM}/ScopeMovie.cpp
   ${ISC_SIM}/BrightfieldRender.cpp
-  ${ISC_SIM}/SampleSource.cpp
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/BlinkExpectation.cpp

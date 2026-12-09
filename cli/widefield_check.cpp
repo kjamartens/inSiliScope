@@ -2,7 +2,7 @@
 // Fft2d.h, Illumination.h) against direct references.
 //
 //   widefield_check          exit code 0 = all checks passed
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "base/Fft2d.h"
 #include "lightfield/Illumination.h"
 #include "ScopeMovie.h"

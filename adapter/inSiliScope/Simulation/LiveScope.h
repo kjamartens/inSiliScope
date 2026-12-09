@@ -27,7 +27,7 @@
 #include "motion/Drift.h"
 #include "LightHistory.h"
 #include "detector/Camera.h"
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "ScopeMovie.h"
 
 #include <cstdint>

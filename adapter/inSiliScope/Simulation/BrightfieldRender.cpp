@@ -10,7 +10,7 @@
 #include "BrightfieldRender.h"
 #include "imaging/ImageShift.h"
 
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "base/Parallel.h"
 #include "base/Timing.h"
 #include "imaging/ZernikePsf.h"

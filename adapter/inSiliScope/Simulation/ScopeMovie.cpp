@@ -31,7 +31,7 @@
 #include "catalog/Spectra.h"
 #include "base/Timing.h"
 
-#include "SampleSource.h"
+#include "sample/Sample.h"
 #include "lightfield/ScanSpot.h"
 #include "lightfield/BfpField.h"
 #include "motion/Drift.h"

@@ -17,7 +17,7 @@
 #include "SceneState.h"
 
 #include "../Simulation/BrightfieldRender.h"
-#include "../Simulation/SampleSource.h"
+#include "sample/Sample.h"
 #include "motion/Drift.h"
 #include "../Simulation/ScopeMovie.h"
 #include "lightfield/LegacyField.h"
