@@ -58,5 +58,5 @@ move the bleached pattern.
 device's; a bead "on top of the sample" sits on the glass here). In BrightField the slide gives no contrast (the core
 has no geometry for it): the frames hold the lamp and the camera noise only.
 
-Code: `adapter/inSiliScope/Simulation/Slide.*` (the dyes, the bleaching), the map in `ScopeMovie.cpp`
+Code: `engine/photons/SlideEmission.*` (the dyes), `engine/imaging/SlideImage.*` (the bleaching), the map in `ScopeMovie.cpp`
 (`FluorescenceMovie::Begin`); check: ctest `slide` (`cli/slide_check.cpp`).

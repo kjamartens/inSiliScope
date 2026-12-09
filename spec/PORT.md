@@ -1303,14 +1303,14 @@ C++ only. The model: spec/ALGORITHM.md "Fluorescent slide".
   `ISC_WORLD_VERSION` unchanged. Consumers: the viewer's ABI check and the block read 18.
 - Registry: `data/specimens.json` `Slide` (`targets: []`, `lightPreset` `Slide-561`), presets `Slide-405/488/561/640`
   in `data/dyes/light_path.json` (one line at 0.02 kW/cm^2, the WF presets' filters).
-- Engine: `Simulation/Slide.*` (`SlideDyeNames` Mix + `DyeIds()`, `SlidePhotophysics`, `SlideLightPresetId`,
+- Engine: `engine/photons/SlideEmission.*`, `engine/imaging/SlideImage.*`, `engine/catalog/SlideDyes.*` (`SlideDyeNames` Mix + `DyeIds()`, `SlidePhotophysics`, `SlideLightPresetId`,
   `SlideMovie`, `RenderSlide`); options `slide-thickness-um` 5, `slide-dye` 0 (Mix; names accepted),
   `slide-conc-micromolar` 10, `slide-bleach-half-sec` 900 (part sample); `ScopeSetup::slideComps`;
   `FluorescenceMovie::Begin` builds the slide after the background map (`BlendedBgSlice`, factored out of it, the
   background's arithmetic unchanged; `BgJob::nodesPerScale`, `Excitation::ImagerMap(..., nodesPerScale)` default 3 =
   before), `Render` adds it after the beads (`SimplePlan::populations`: a GPU host gets it in the populations image);
   `AutoLightPreset` with no target: the slide's dye's preset. `LightHistory::DosesAt` (DoseAt split into the light now's chapter
-  and the others, DoseRate at many points, one footprint, and the rate at the beam's peak), `LightPastAt` (Slide.h: the
+  and the others, DoseRate at many points, one footprint, and the rate at the beam's peak), `LightPastAt` (photophysics/LightPast.h: the
   past as seconds of the light now + excitation; the beads use it too). Timing phases `fl.slide-setup`, `fl.slide`.
 - MM: device `FluorescentSlide` (Basic; rows `ThicknessUm`, `Dye`, `ConcentrationMicroMolar`, `BleachHalfTimeSec`,
   all Basic; a `Dye` pick with the slide mounted applies `Lasers.Preset` `Auto`), `SampleHolder` position `Slide`; its

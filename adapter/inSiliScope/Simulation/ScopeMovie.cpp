@@ -11,7 +11,8 @@
 #include "detector/CameraPresets.h"
 #include "Fiducials.h"
 #include "outputs/GroundTruth.h"
-#include "Slide.h"
+#include "imaging/SlideImage.h"
+#include "photophysics/LightPast.h"
 #include "ScopeResolved.h"
 
 #include "base/CacheDir.h"
@@ -376,7 +377,7 @@ const OptionTable& Options()
          { "fid-bleach-ref-kwcm2", FiducialDefaults().bleachRefKWcm2, "Fiducials.BleachRefKWcm2: the intensity the half-time is given at, kW/cm^2" },
          { "fid-dyes", -1, "Fiducials.DyeCount: equivalent dyes (eps 1e5, QY 0.5) per bead of the type's reference diameter, every component (-1 = the type's, fitted to balinovic2019)" },
          { "fid-blocking-od", 8, "Fiducials.BlockingOD: the emission path (dichroic ~OD 2 x emission filter ~OD 6 at the laser line; estimate) blocks a laser line by at least this optical density: gold's scattered laser light (ideal filters would block it fully)" },
-         // ---- the fluorescent slide (specimen 3; Micro-Manager: FluorescentSlide; Slide.h) ----
+         // ---- the fluorescent slide (specimen 3; Micro-Manager: FluorescentSlide; photons/SlideEmission.h) ----
          { "slide-thickness-um", 5, "FluorescentSlide.ThicknessUm: the dye layer's thickness on the coverslip, um" },
          { "slide-dye", 0, keep([] {
               std::string h = "FluorescentSlide.Dye: the layer's dye (names accepted): 0 Mix (TetraSpeck's four components, "
@@ -8077,7 +8078,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       }
       TimingLog("fl.bg-blend", TimingSince(tBg));
    }
-   // The fluorescent slide (Slide.h): per excitation geometry (a set of line shares) the layer's collected light, the
+   // The fluorescent slide (imaging/SlideImage.h): per excitation geometry (a set of line shares) the layer's collected light, the
    // background's imager model over the layer's thickness (a slice of its focus grid at rate 1, BlendedBgSlice), and
    // each pixel's excitation at kSlideNodes heights (one in epi: the same at every height); per dye its unbleached
    // photons; under a light history each pixel's past light (LightPastAt: seconds of the light now where it reaches,

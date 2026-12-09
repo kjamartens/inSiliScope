@@ -17,7 +17,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/LightHistory.cpp
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/Fiducials.cpp
-  ${ISC_SIM}/Slide.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
   ${ISC_SIM}/WidefieldRender.cpp
@@ -228,7 +227,7 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   target_link_libraries(fiducials_check PRIVATE insiliscope_sim)
   add_test(NAME fiducials COMMAND fiducials_check)
 
-  # The fluorescent slide's light, bleaching and light history (Simulation/Slide.h).
+  # The fluorescent slide's light, bleaching and light history (photons/SlideEmission.h, imaging/SlideImage.h).
   add_executable(slide_check slide_check.cpp)
   target_link_libraries(slide_check PRIVATE insiliscope_sim)
   add_test(NAME slide COMMAND slide_check)

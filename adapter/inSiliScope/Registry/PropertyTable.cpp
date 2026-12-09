@@ -29,7 +29,7 @@
 #include "scope/RenderPresets.h"
 #include "../Simulation/ScopeMovie.h"
 #include "imaging/ZernikeModes.h"
-#include "../Simulation/Slide.h"
+#include "catalog/SlideDyes.h"
 #include "SceneSettings.h"
 
 #include "insiliscope/insiliscope.h"
@@ -1646,7 +1646,7 @@ std::vector<PropDef> BuildTable()
    }
 
    // =========================== FluorescentSlide ===========================
-   // The fluorescent slide (specimen 3, data/specimens.json Slide; the engine's slide-* options, Simulation/Slide.h): a
+   // The fluorescent slide (specimen 3, data/specimens.json Slide; the engine's slide-* options, photons/SlideEmission.h): a
    // uniform dye layer on the coverslip. Its settings change no world (the light history stays).
    {
       const char* D = "FluorescentSlide";

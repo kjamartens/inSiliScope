@@ -1354,7 +1354,7 @@ from balinovic2019). Off by default (`fidDensity` 0): every other output is unch
 A fourth specimen, `Slide` (`specimen` 3, ABI 18 `ISC_SPECIMEN_SLIDE`; `data/specimens.json`; the user's request,
 2026-10-30): a uniform layer of dye on the coverslip, `slide-thickness-um` thick (5 um), at `slide-conc-micromolar`
 (10 uM, *estimate*) of each of its dyes. The core has no geometry for it (`World::NoCells`: no cells, no dye blocks;
-fiducial beads as on any specimen); its light is the engine's (`Simulation/Slide.*`, `FluorescenceMovie::Begin`).
+fiducial beads as on any specimen); its light is the engine's (`engine/photons/SlideEmission.*`, `engine/imaging/SlideImage.*`, `FluorescenceMovie::Begin`).
 
 - **Dyes** (`slide-dye`): `Mix` (default; the user's choice: a mix across the range, like TetraSpeck) = TetraSpeck's
   four components of `data/fiducials/types.json` (their spectra, as equivalent dyes: eps 1e5, QY 0.5), each at the

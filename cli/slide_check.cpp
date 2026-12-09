@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest slide: the fluorescent slide (specimen 3, Simulation/Slide.h).
+// ctest slide: the fluorescent slide (specimen 3: photons/SlideEmission.h, imaging/SlideImage.h).
 //   - the light: the bleach half-time at 1 kW/cm^2 at the dye's excitation peak = the option (a library dye and the
 //     Mix's TetraSpeck components); the photons per pixel = concentration x N_A x pixel area x the dye's detected rate;
 //   - movies under a flat epi beam: the photons per pixel = that x thickness x exposure, linear in the thickness;
@@ -14,7 +14,7 @@
 #include "LightHistory.h"
 #include "ScopeMovie.h"
 #include "ScopeResolved.h"
-#include "Slide.h"
+#include "imaging/SlideImage.h"
 #include "catalog/Spectra.h"
 
 #include <algorithm>

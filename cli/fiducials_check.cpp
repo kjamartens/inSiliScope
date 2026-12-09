@@ -267,7 +267,7 @@ void Movies()
                  "fid-far-defocus 0", s5, sIn, sDyeCut, sInside, sOutside, sFar, sOff);
    Check(ok3 && ok4 && ok5 && ok6 && ok7 && ok8 && ok9 && s5 > 0.01 * sIn && sDyeCut == sIn &&
          std::fabs(sOutside / sInside - 1) < 0.15 && sFar > 0.01 * sIn && sOff == 0, b);
-   // The past under another light (Slide.h LightPastAt; the slide's step, the user's report, 2026-10-30): 1 s of epi
+   // The past under another light (photophysics/LightPast.h LightPastAt; the slide's step, the user's report, 2026-10-30): 1 s of epi
    // under a Gaussian beam, then HILO near the critical angle focused at 1.5 um, its sheet ~15 um aside at the
    // coverslip, the field on its flank (~3 % of its peak). A bead keeps the epi's bleaching, its column alike (dose /
    // the local rate gave the epi's past the HILO's heights: the bead 0.1 um up, where the tilted sheet is several times

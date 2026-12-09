@@ -73,6 +73,18 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\SlideImage.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\LightPast.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\SlideEmission.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\catalog\SlideDyes.cpp">
+      <Filter>engine\catalog</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp">
       <Filter>engine\photons</Filter>
     </ClCompile>
@@ -188,9 +200,6 @@
       <Filter>Simulation</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\Fiducials.cpp">
-      <Filter>Simulation</Filter>
-    </ClCompile>
-    <ClCompile Include="Simulation\Slide.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
@@ -312,6 +321,18 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\SlideImage.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\LightPast.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\SlideEmission.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\catalog\SlideDyes.h">
+      <Filter>engine\catalog</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h">
       <Filter>engine\photons</Filter>
     </ClInclude>
@@ -466,9 +487,6 @@
       <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\Fiducials.h">
-      <Filter>Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="Simulation\Slide.h">
       <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\CsvNumber.h">

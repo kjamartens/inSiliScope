@@ -2,6 +2,7 @@
 isc_engine_library(catalog
   SOURCES
     Catalog.cpp
+    SlideDyes.cpp
     Spectra.cpp
   DEPS base
 )
