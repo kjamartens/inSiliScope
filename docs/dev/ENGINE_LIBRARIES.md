@@ -5,7 +5,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 0 Baseline: speed numbers, every check green, `tools/gen_engine_map.mjs` + first map, the small fixes
 - [x] 1 Untangle headers in place (2026-12-08; results below)
 - [x] 2 `engine/` created, the clean libraries moved (2026-12-08; results below)
-- [ ] 3 Core -> structure + photophysics + world_abi
+- [x] 3 Core -> structure + photophysics + world_abi (2026-12-09; results below)
 - [ ] 4 Mixed files split along the component lines
 - [ ] 5 `ScopeMovie` split
 - [ ] 6 GPU as a backend
@@ -126,6 +126,54 @@ Declarations moved verbatim into headers of their own; definitions stay where th
   phase 1's 72-74 s. **Not a gain to claim**: single cases differ by 20-40 % between sittings on this laptop in both
   directions (wf.512 cold 7.6 / 9.9 / 6.0 s over the three sittings; sim.128 warm 1.0 / 1.2 / 0.7 s). The bench shows
   no slowdown, and cannot check a 3 % rule; that needs both builds run alternately in one sitting.
+
+## Phase 3 results (2026-12-09)
+
+`core/` is gone; `engine/` has 15 units (222 files, 49 dependencies in the map). `ISC_ABI_VERSION` and
+`ISC_WORLD_VERSION` unchanged, every output bit for bit.
+
+- **Step A (cbbe929), the move.** `core/src` -> `engine/structure/` with the plan's names (`cell_outline`,
+  `cell_packing`, `cell_cytoplasm`, `cell_microtubules`, `cell_pores`, `origami*`, `testtarget`, `beads`,
+  `blockstore`, `params`, `world`), `capi.cpp` / `wasm_entry.cpp` / `include/insiliscope/` -> `engine/world_abi/`,
+  `rng.h`, `jsmath*`, `parallel` (-> `WorldPool`) -> `engine/base/`. The block store's key takes the world version
+  as an argument (`World::SetCacheDir(dir, version)`), so structure does not include the ABI header.
+- **Step B (d3c86c2).** The nuclear lamina cut out of `cell_pores.*` into `cell_lamina.*`, functions unchanged.
+- **Step C (e9f4571), the split of `World` and `dyes`.** `structure::World` keeps geometry, dye generation, the
+  block walk and its caches; a dye block carries a slot for one sidecar (`World::BlockSidecar`, `DyeBlock::side`), so
+  the LRU and eviction stay the world's. `photophysics::Kinetics` (over a `World*`) holds the labels' kinetics, the
+  kinetics history, the clock map and the event / continuous / prefetch queries; its per-block state is that sidecar
+  and it enters the walk through `World::WalkDyeBlocks`' prep / needs callbacks. `dyes.*` became
+  `structure/dye_sites.*` (sites, linkage, orientation, `Labelling`) and `photophysics/schedules.*` (the rate row
+  `KineticRates`, `KineticsHistory`, `LabelKinetics`, blink schedules, persistent blinks); `clockmap.*` moved to
+  photophysics. The ABI's handle is a `World` plus its `Kinetics`; `isc_world_set_label` keeps its vector and feeds
+  both, refusing in the old order.
+- **Namespaces (e5d0ba5).** `isc::structure`, `isc::photophysics`; base stays `isc`. `isc::QueryTimesOut` (the
+  hosts' `diagnostics.h`) is a forwarder in `capi.cpp`.
+- **The user's choices (asked first):** the ABI header keeps its include line (`insiliscope/insiliscope.h`); the two
+  namespaces; `rng.h` / `jsmath*` keep their names, `parallel` -> `WorldPool`; the world version handed in; the rate
+  row renamed `KineticRates` and the new class named `Kinetics`; `Label` = `structure::Labelling` +
+  `photophysics::LabelKinetics` (the reserved `motion` and `offTargetCount` in structure's half).
+- **The build.** `isc_engine_library(... WORLD_SOURCES ...)` names the world model's sources: under Emscripten they
+  are the library `insiliscope_core` / `_mt` (`engine/world_abi/CMakeLists.txt`), natively `insiliscope_core` is an
+  INTERFACE target over `isc_world_abi`. The vcxproj and its filters list the new files (filter
+  `enginephotophysics`); `tools/wine_wf_gpu_check.sh` globs the new folders (**not run here**).
+- **Tests.** The white-box tests use `tests/parity/kinetic_world.h` (`KineticWorld`: a `World` with its
+  `Kinetics` behind the old calls, the two stats merged).
+- **Diagnostic only:** `World::MemoryOut`'s per-block row counts the smaller block plus the sidecar where a block
+  has kinetic state.
+- Gate after step C and after the namespaces: native ctest 45 / 45 (91 / 55 s), golden scenes 99 / 99 bit for bit
+  (106 / 147 s), the MSBuild DLL and the adapter pixel hash equal to the reference on the first run, WASM ctest
+  20 / 20 (9 / 14 s), the map check; with the module re-embedded `settings_unit`, `gt_unit`, `strips_unit`,
+  `bf_split_check` (3-16 s each).
+- Phase-end checks: `tests/web/viewer_save.mjs` 88.5 s, `viewer_remote.mjs` 23.3 s and
+  `tests/remote/server_check.mjs` 8.8 s (the Linux server rebuilt in WSL), `test_insiliscope.py` 232 s,
+  `test_cellfield_stage.py` 98 s, `test_history.py` 50 s, `test_sim.py` 28 s: all pass.
+- **Speed, measured as an A/B in one sitting** (the commit before the split, d3c86c2, built beside the current one;
+  `run.py --bench` three times each, alternately; median per case): cold sum 61.8 -> 58.8 s (-4.8 %), warm sum
+  16.9 -> 16.7 s (-1.4 %). Live DNA-PAINT 512 px (`live_bench`, 60 frames, four alternating runs): 96.5 -> 97.9 ms a
+  frame, runs of one build 92-101 ms. No slowdown to see; the spread of a sitting is ~5 %, so this cannot show a
+  3 % change either way. Against the stored baseline file the same build read warm +36 %: sittings are not
+  comparable, later phases use the A/B.
 
 ## Context
 

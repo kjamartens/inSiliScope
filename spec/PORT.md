@@ -16,7 +16,7 @@
 > [ALGORITHM.md](ALGORITHM.md) plus `CLAUDE.md` carry everything that is still true.
 >
 > **Changed by the insiliscope decisions (M0/M1), overriding the text below where they conflict:**
-> the geometry lives in `core/` (C++17, no MMDevice/GPU/OS dependencies), not in
+> the geometry lives in `engine/structure/` (`core/` until 2026-12-08; C++17, no MMDevice/GPU/OS dependencies), not in
 > `adapter/inSiliScope/Simulation/`; the adapter only calls core through its C ABI
 > (`engine/world_abi/include/insiliscope/insiliscope.h`). Every transcendental in core goes through `isc::jsm`
 > (V8's fdlibm), not `<cmath>`, which is what makes native/WASM/JS bit-identical (see
@@ -86,7 +86,7 @@ Design rules that make this work:
 2. **The renderer stays untouched.** The new source emits ordinary `BlinkEvent`s already translated
    into FOV-relative coordinates. `RenderPhotonImage`, the GPU path, camera noise, drift, illumination
    all keep working.
-3. **Geometry is C++ in `core/`, no MMDevice includes**, so it can be tested standalone and compiled to
+3. **Geometry is C++ in `engine/structure/` (was `core/`), no MMDevice includes**, so it can be tested standalone and compiled to
    WASM for the viewer and webSMLM.
 
 Files: `engine/base/rng.h`, `cells.*`, `packing.*` (M0); `cytomesh.*`, `microtubules.*`, `dyes.*` (lattice
@@ -792,7 +792,7 @@ mode, else the current dye under the past light) and sends them with `isc_world_
 (row = tStart + `ISC_KIN_COUNT` per structure: activation rate, ON, OFF, bleach probability, photon CV, initial ON;
 nSeg 0 = none) before the region's queries; populations use survival exp(-sum lambda_i Delta_i), the mean-field
 weight rate S (1 - e^{-lambda exp}) / lambda and a walked photon-budget end (`HistBleachEnd`). The core walks the
-hazards per segment with the same draws (`dyes.cpp` `HazardWalk`; one segment = the old code bit for bit), keeps up to
+hazards per segment with the same draws (`engine/photophysics/schedules.cpp` `HazardWalk`; one segment = the old code bit for bit), keeps up to
 16 schedules per dye block keyed by the history's fingerprint, and DNA-PAINT bins take the segment of their start. JS
 twin: `world.js setKineticsHistory`, `dyes.js`; checks `label_parity.mjs` (HCASES), ctest
 `world_checks.kinetics_history`, `tools/test_history.py`. Light counts at the producer when a frame is published if it
@@ -1142,7 +1142,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   `ISC_MAP_WINDOW_STRIDE` 12: the event row + the dye's clock and rate), `isc_world_prefetch_map`. A field is a sum of
   terms, scale x bilinear grid in sheared coordinates x depth table (`ISC_CLOCK_TERM` 8 doubles). A uniform map
   answers as the ABI 11 queries bit for bit and in order (they remain, built on the same internals: the viewer's
-  localization view, the cli probes, `blink_regimes_check`). `engine/structure/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
+  localization view, the cli probes, `blink_regimes_check`). `engine/photophysics/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
   `BleachEnd`, the fingerprints `fpSchedule` / `fpNow`), `world.cpp` `EventsInMap` / `ContinuousInMap` (per block a
   `MapState`: per-dye schedules on their own clocks keyed by `fpSchedule`, the windows' T-ends indexed per `fpNow`
   when a bleach applies, so a query costs the open windows). JS twin `web/prototype/scope/clockmap.js` and `world.js`

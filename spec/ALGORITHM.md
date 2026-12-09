@@ -1,7 +1,7 @@
 # Cell field simulation -- algorithm notes
 
 The *why* behind every non-obvious decision in the cell-field generator. First written against the JS
-prototype, the reference implementation the C++ core (`core/`) was ported from bit for bit (retired on 2026-10-28;
+prototype, the reference implementation the C++ core (`engine/structure/` and `engine/photophysics/`; `core/` until 2026-12-08) was ported from bit for bit (retired on 2026-10-28;
 the golden vectors in `spec/golden` were frozen from it). Function names below are often the JS ones (the C++ uses the
 same names in PascalCase). Read the relevant section before touching an algorithm, and do not "simplify" what it says
 was fixed on purpose.

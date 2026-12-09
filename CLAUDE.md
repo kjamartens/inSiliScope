@@ -11,9 +11,13 @@ that finishes them.
 
 ## Layout
 
-- `core/` -- world model, C++17. **No MMDevice includes, no GPU/OS dependencies**, so it stays
-  extractable. Consumers use only the C ABI in `engine/world_abi/include/insiliscope/insiliscope.h` (`extern "C"`,
-  flat buffers, opaque handles; no exceptions or STL across it).
+- The world model ("the core"; `core/` until 2026-12-08) -- `engine/structure/` (where things are: cells, microtubules,
+  pores, lamina, nanorulers, test specimen, beads, the dye sites, `World` = the block walk and its caches),
+  `engine/photophysics/` (when the dyes emit: schedules, the kinetics history, the clock map, `Kinetics` over the
+  world's dye blocks) and `engine/world_abi/` (the C ABI over both), with `rng`, `jsmath*`, `WorldPool` in
+  `engine/base/`; C++17. **No MMDevice includes, no GPU/OS dependencies**, so it stays extractable. Consumers use
+  only the C ABI in `engine/world_abi/include/insiliscope/insiliscope.h` (`extern "C"`, flat buffers, opaque handles;
+  no exceptions or STL across it). "Rules for core" below hold for these folders.
 - `adapter/inSiliScope/` -- the MM device adapter (MSBuild only; do not force CMake on it).
   `Simulation/` there holds the parts of the render engine not yet moved to `engine/` (the mixed files: phases 4-5).
 - `engine/` -- the render engine as libraries, one per folder, each a CMake static library `isc_<name>` (2026-12-08,
@@ -677,6 +681,23 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   Slide, WidefieldRender, BinnedBlinks, BlinkExpectation, the WideField / WGSL GPU hosts (WidefieldGpuHost, SplatGpu,
   WidefieldGpuD3D11, the `.wgsl` files and `WidefieldGpuHlsl.inc`), ScopeMovie, ScopeSpec.h, ScopeLight.h,
   ScopeResolved.h, LiveScope, BrightfieldLive; the older sections of this file name files by their old place.
+  Phase 3 (done 2026-12-09, every output bit for bit; `ISC_ABI_VERSION` and `ISC_WORLD_VERSION` unchanged): `core/` is
+  gone. **structure** (namespace `isc::structure`): `cell_outline` (was `cells`), `cell_packing`, `cell_cytoplasm` (was
+  `cytomesh`), `cell_microtubules`, `cell_pores` (was `npcs`) and `cell_lamina` (cut out of it), `origami*`,
+  `testtarget`, `beads` (was `fiducials`), `blockstore`, `params`, `dye_sites` (the geometry half of `dyes`: sites,
+  linkage, orientation, `Labelling`), `world` (geometry, dye generation, the block walk and caches). **photophysics**
+  (`isc::photophysics`): `schedules` (the kinetics half of `dyes`: the rate row `KineticRates` (was `Kinetics`),
+  `KineticsHistory`, `LabelKinetics`, `Label` = `Labelling` + `LabelKinetics`, blink schedules, persistent blinks),
+  `clockmap`, `kinetics` (class `Kinetics`: the labels' kinetics, the history, the clock map, the event / continuous /
+  prefetch queries of the old `World`; its per-block state is a sidecar on the world's dye block,
+  `World::DyeBlock::side`, so LRU and eviction stay the world's; it enters the walk through `World::WalkDyeBlocks`'
+  prep / needs callbacks). **world_abi**: `capi.cpp` (the handle = a `World` + its `Kinetics`; `isc_world_set_label`
+  feeds both), `wasm_entry.cpp`, `include/insiliscope/`. **base** gains `rng.h`, `jsmath*`, `WorldPool` (was
+  `parallel`). The block store's key takes the world version as an argument (`World::SetCacheDir(dir, version)`).
+  CMake: `isc_engine_library(... WORLD_SOURCES ...)` = the world model's sources (under Emscripten the library
+  `insiliscope_core` / `_mt`, defined in `engine/world_abi/CMakeLists.txt`); natively `insiliscope_core` is an
+  INTERFACE target over `isc_world_abi`. The white-box tests (`tests/parity`) use `kinetic_world.h` (`KineticWorld`:
+  a `World` with its `Kinetics` behind the old calls).
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip

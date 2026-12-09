@@ -3,7 +3,7 @@
 Pan/zoom/tilt/turn viewer for the infinite cell field. Open `index.html` directly in a browser -- no build
 step, no server.
 
-The generator is the **insiliscope core** (`core/`, C++) compiled to WASM: `insiliscope_module.js` holds
+The generator is the **insiliscope core** (the world model: `engine/structure/`, `engine/photophysics/`, `engine/world_abi/`; C++) compiled to WASM: `insiliscope_module.js` holds
 the Emscripten module as source text (WASM inlined as base64; generated, do not edit). The same module
 carries the adapter's render code (`isc_scope_movie`): the "blink movie" panel renders a few camera
 frames of the dyes under the view centre with the fluorophore/camera settings given there, plays them,

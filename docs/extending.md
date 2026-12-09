@@ -7,7 +7,7 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 
 | Layer | Directory | Rule |
 |---|---|---|
-| World model (samples: the cell field, the nanorulers; dyes, schedules) | `core/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
+| World model (samples: the cell field, the nanorulers; dyes, schedules) | `engine/structure/`, `engine/photophysics/`, `engine/world_abi/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
 | Rendering (PSF, noise, widefield) | `engine/` (one library per folder, the [code map](code-map.md)) and, for the parts not yet moved there, `adapter/inSiliScope/Simulation/` | no MM includes; also built by the CLI and the viewer's WASM target |
 | Device adapter | `adapter/inSiliScope/` | MSBuild, MM properties |
 | Viewer | `web/` | generated module + UI |

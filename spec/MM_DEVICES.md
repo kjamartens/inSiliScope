@@ -117,7 +117,7 @@ of an existing component. A new device needs, in one commit: its class (`Devices
   `Lasers.Preset` `Auto` (the default) combines the light presets of the mounted specimen's labelled targets (each
   laser at its largest power among them; where their filters differ, the multi-band cube
   `ChromaZT405-488-561-640rpc+ChromaZET405-488-561-640m`), recomputed on every label or mode change.
-- The geometry of a new specimen or target lives in `core/` behind the C ABI, so the viewer, the cli and webSMLM get
+- The geometry of a new specimen or target lives in `engine/structure/` behind the C ABI, so the viewer, the cli and webSMLM get
   it too. The adapter never generates geometry of its own.
 
 ## 5. Light sources
