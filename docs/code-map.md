@@ -15,7 +15,7 @@ flowchart TD
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>9 files"]
-  photons["4a Photon generation<br/>10 files"]
+  photons["4a Photon generation<br/>12 files"]
   fieldprop["4b Field propagation<br/>2 files"]
   imaging["5 Image formation<br/>51 files"]
   detector["6 Detector<br/>5 files"]
@@ -39,6 +39,7 @@ flowchart TD
   sample --> world_abi
   photons --> catalog
   photons --> lightfield
+  photons --> photophysics
   photons --> world_abi
   fieldprop --> base
   fieldprop --> lightfield
@@ -230,6 +231,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 | [`BeadEmission`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/BeadEmission.h) .cpp .h | A fiducial bead's light: each component of a bead type through a light path, per equivalent dye and at excitation 1 |
 | [`ClockMapView`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/ClockMapView.h) .cpp .h | The host's copy of a clock map (core ABI 14, isc_world_set_clock_map; structure-side arithmetic: photophysics/clockmap.h): per structure the dyes' clocks as fields... |
 | [`LabelPhysics`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/LabelPhysics.h) .cpp .h | A structure's label in a light path: its dye in a mode, as the world label's kinetics vector (isc_world_set_label: dSTORM times scaled by the excitation relative to... |
+| [`PopulationClock`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/PopulationClock.h) .cpp .h | A continuous population's and a blink population's clocks on a host's clock map: the clock pair at a place, the epochs' decay rates, survival, and the mean photons... |
 | [`SlideEmission`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
 

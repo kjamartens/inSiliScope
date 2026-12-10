@@ -4,7 +4,8 @@ isc_engine_library(photons
     BeadEmission.cpp
     ClockMapView.cpp
     LabelPhysics.cpp
+    PopulationClock.cpp
     SlideEmission.cpp
     StatePhysics.cpp
-  DEPS base catalog lightfield world_abi
+  DEPS base catalog lightfield world_abi photophysics
 )

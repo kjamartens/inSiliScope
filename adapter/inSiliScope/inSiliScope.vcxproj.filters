@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photons\PopulationClock.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\sample\DyeIndex.cpp">
       <Filter>engine\sample</Filter>
     </ClCompile>
@@ -396,6 +399,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photons\PopulationClock.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\sample\DyeIndex.h">
       <Filter>engine\sample</Filter>
     </ClInclude>
