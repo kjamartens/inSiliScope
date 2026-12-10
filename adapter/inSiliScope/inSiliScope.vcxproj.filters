@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\SpecLabels.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\SpecTestTarget.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>

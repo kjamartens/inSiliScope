@@ -9,6 +9,7 @@
 #include "lightfield/Excitation.h"
 #include <vector>
 #include "photons/SlideEmission.h"
+#include "photons/LabelPhysics.h"
 #include <string>
 
 namespace sim {
@@ -65,5 +66,9 @@ void AppendBeamKey(std::vector<double>& key, const ExcitationSpec& e);
 
 // ---- SpecTestTarget.cpp ----
 bool TestTargetPhotophysics(const LightPath& lp, std::vector<SlideComponent>& out, std::string& err);
+
+// ---- SpecLabels.cpp ----
+bool MakeScopeLabels(const ScopeSpec& spec, const LightPath& lp, std::vector<LabelPhysics>& labels,
+                            std::string& err);
 
 } // namespace sim
