@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\BackgroundMap.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\UnitSplat.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -390,6 +393,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\BackgroundMap.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\UnitSplat.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>

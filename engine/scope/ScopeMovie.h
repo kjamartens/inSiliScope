@@ -226,7 +226,7 @@ struct FluorescenceFrameOptions
 // between the two around the focus, the grid's maps kept in a small cache. A host that moves the focus a lot (the MM
 // adapter's live mode) turns the prefetch on: a worker thread then also makes the grid's neighbouring maps (native
 // builds; the WASM viewer has no threads). Hosts that unload call BackgroundMapPrefetchShutdown (it joins the worker).
-constexpr double kBackgroundFocusStepUm = 0.25;
+// (The grid's step kBackgroundFocusStepUm: imaging/BackgroundMap.h.)
 // FluorescenceMovie::AnchorMeanField: how far the FOV may move from a mean-field scene's anchor (um; the scene's
 // margin is 2 um).
 constexpr double kMeanFieldAnchorUm = 1.0;

@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
-  imaging["5 Image formation<br/>49 files"]
+  imaging["5 Image formation<br/>51 files"]
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
@@ -246,6 +246,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 
 | File | What it is |
 |---|---|
+| [`BackgroundMap`](../engine/imaging/BackgroundMap.h) .cpp .h | The shaped background maps: the flat background under the beam and the free imagers' collected light per pixel, made at foci on a grid, kept in a small cache (a... |
 | [`BeadKernel`](../engine/imaging/BeadKernel.h) .cpp .h | What a fiducial bead looks like: the bead kernel (the point PSF averaged over the sphere) and its halo |
 | [`BeadMovie`](../engine/imaging/BeadMovie.h) .cpp .h | The fiducial beads of a movie: per component its beads with their rates and kernels, and their photons of a frame (one splat per bead and component, or Taylor images... |
 | [`BinnedBlinks`](../engine/imaging/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
