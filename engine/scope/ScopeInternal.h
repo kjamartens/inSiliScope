@@ -5,6 +5,9 @@
 
 #include "catalog/Catalog.h"
 
+#include "lightfield/LightPath.h"
+#include "lightfield/Excitation.h"
+#include <vector>
 #include <string>
 
 namespace sim {
@@ -54,5 +57,9 @@ struct ScopeCamera
 };
 
 bool MakeScopeCamera(const ScopeSpec& spec, ScopeCamera& c, std::string& err);
+
+// ---- SpecLight.cpp ----
+bool MakeScopeLightPath(const ScopeSpec& specIn, const ScopeCamera& camera, LightPath& lp, std::string& err);
+void AppendBeamKey(std::vector<double>& key, const ExcitationSpec& e);
 
 } // namespace sim
