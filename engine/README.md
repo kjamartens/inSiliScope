@@ -12,7 +12,7 @@ flowchart TD
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>23 files"]
   structure["2 Structure<br/>28 files"]
-  photophysics["3 Photophysics<br/>11 files"]
+  photophysics["3 Photophysics<br/>13 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
@@ -190,6 +190,7 @@ Folder: `engine/photophysics/`. May use: `base`, `catalog`, `motion`, `lightfiel
 
 | File | What it is |
 |---|---|
+| [`BleachBasis`](../engine/photophysics/BleachBasis.h) .cpp .h | The bleach basis: a frame's bleaching weights (one per grid cell or weight-map entry) as a few basis maps, so a frame is a weighted sum of a few images |
 | [`BleachWeightMap`](../engine/photophysics/BleachWeightMap.h) .h | Bleaching weights on a lattice of entries: how a grid cell reads its weight between a host clock map's nodes |
 | [`LightPast`](../engine/photophysics/LightPast.h) .cpp .h | A place's past light as a column of dye sees it (the slide, the fiducial beads): the light history's doses there as seconds of the light now plus seconds at excitation 1 |
 | [`WidefieldBleach`](../engine/photophysics/WidefieldBleach.h) .cpp .h | The WideField label mode's photophysics in physical units: emission rate, bleaching by an emitted-photon budget, the photons of a frame |

@@ -773,7 +773,7 @@ void FocusReuse()
 
 // Bleach basis with a non-uniform illumination: frames stay on the fast
 // path and match a scene anchored at that very frame.
-void BleachBasis()
+void BleachBasisCheck()
 {
    for (int kind = 0; kind < 2; kind++) {
       PlaneConvolutionSpec s = BaseSpec(32, 1);
@@ -1095,7 +1095,7 @@ int main()
    Illumination();
    FastEqualsFull();
    FocusReuse();
-   BleachBasis();
+   BleachBasisCheck();
    GpuJobs();
    RealWorld();
    std::printf(g_failures ? "\n%d check(s) FAILED\n" : "\nall widefield checks passed\n", g_failures);

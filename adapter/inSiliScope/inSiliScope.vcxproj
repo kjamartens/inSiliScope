@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp" />
     <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp" />
     <ClCompile Include="..\..\engine\imaging\PlaneConvolutionSpectra.cpp" />
     <ClCompile Include="..\..\engine\imaging\PlaneConvolution.cpp" />
@@ -209,6 +210,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photophysics\BleachBasis.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneImages.h" />
     <ClInclude Include="..\..\engine\imaging\PlanePsf.h" />

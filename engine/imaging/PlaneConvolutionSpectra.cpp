@@ -173,9 +173,9 @@ void PlaneConvolution::AddMemory(MemoryReport& r) const
          planes += VectorBytes(kv.second.cell[pop]) + VectorBytes(kv.second.count[pop]) + 64.0;
    r.Add("mf.dye-planes", planes);
    double cells = VectorBytes(illum_) + VectorBytes(dD_) + VectorBytes(wp_) + VectorBytes(dDLevel_) +
-                  VectorBytes(cellChannel_) + VectorBytes(wbRef_) + VectorBytes(lwRef_) +
+                  VectorBytes(basis_.cellChannel) + VectorBytes(basis_.wbRef) + VectorBytes(basis_.lwRef) +
                   VectorBytes(persistent_.weight) + VectorBytes(persistent_.logw);
-   for (const Channel& c : bleach_)
+   for (const Channel& c : basis_.bleach)
       cells += VectorBytes(c.weight) + VectorBytes(c.logw);
    if (weightMap_ && r.Once(weightMap_.get()))
       cells += VectorBytes(weightMap_->tile) + VectorBytes(weightMap_->corner) + VectorBytes(weightMap_->fx) +
@@ -400,13 +400,13 @@ void PlaneConvolution::ImagesFor(const FocusPlan& plan, PlaneImages& out) const
    out.fft.reset();
    if (dyes_.nPersistent > 0)
       ChannelImage(persistent_, plan, out.persistent, keepSpectra_ ? &out.specPersistent : nullptr);
-   if (bleachValid_)
+   if (basis_.valid)
    {
-      out.bleach.resize(bleach_.size());
+      out.bleach.resize(basis_.bleach.size());
       if (keepSpectra_)
-         out.specBleach.resize(bleach_.size());
-      for (size_t j = 0; j < bleach_.size(); ++j)
-         ChannelImage(bleach_[j], plan, out.bleach[j], keepSpectra_ ? &out.specBleach[j] : nullptr);
+         out.specBleach.resize(basis_.bleach.size());
+      for (size_t j = 0; j < basis_.bleach.size(); ++j)
+         ChannelImage(basis_.bleach[j], plan, out.bleach[j], keepSpectra_ ? &out.specBleach[j] : nullptr);
    }
    if (keepSpectra_)
    {
@@ -423,8 +423,8 @@ std::vector<const PlaneConvolution::Channel*> PlaneConvolution::ActiveChannels()
    std::vector<const Channel*> chans;
    if (dyes_.nPersistent > 0)
       chans.push_back(&persistent_);
-   if (bleachValid_)
-      for (const Channel& c : bleach_)
+   if (basis_.valid)
+      for (const Channel& c : basis_.bleach)
          chans.push_back(&c);
    return chans;
 }

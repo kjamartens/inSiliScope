@@ -220,8 +220,8 @@ float PlaneConvolution::MappedWeight(const Channel& c, uint32_t cell, size_t ban
    if (c0 == BleachWeightMap::kNone)
       return w;
    const size_t i0 = band + c0, idx[4] = { i0, i0 + 1, i0 + m.nx, i0 + m.nx + 1 };
-   const std::vector<float>& ref = c.cheb >= 0 ? wbRef_ : c.weight;
-   const std::vector<float>& lw = c.cheb >= 0 ? lwRef_ : c.logw;
+   const std::vector<float>& ref = c.cheb >= 0 ? basis_.wbRef : c.weight;
+   const std::vector<float>& lw = c.cheb >= 0 ? basis_.lwRef : c.logw;
    if (ref[idx[0]] == ref[idx[1]] && ref[idx[0]] == ref[idx[2]] && ref[idx[0]] == ref[idx[3]] &&
        (c.cheb < 0 || (RateOf(idx[0]) == RateOf(idx[1]) && RateOf(idx[0]) == RateOf(idx[2]) &&
                        RateOf(idx[0]) == RateOf(idx[3]))))
@@ -243,7 +243,7 @@ float PlaneConvolution::MappedWeight(const Channel& c, uint32_t cell, size_t ban
    if (c.cheb < 0)
       return static_cast<float>(std::exp(l));
    // Chebyshev term j at the cell's rate (BuildBleachChannels' recurrence).
-   const double y = 2.0 * r / doseMax_ - 1.0;
+   const double y = 2.0 * r / basis_.doseMax - 1.0;
    double t0 = 1.0, t1 = y, v = 1.0;
    for (int j = 0; j <= c.cheb; ++j)
    {
@@ -256,14 +256,6 @@ float PlaneConvolution::MappedWeight(const Channel& c, uint32_t cell, size_t ban
       }
    }
    return static_cast<float>(std::exp(l) * v);
-}
-
-void PlaneConvolution::LogWeights(Channel& c) const
-{
-   c.logw.resize(c.weight.size());
-   for (size_t i = 0; i < c.weight.size(); ++i)
-      c.logw[i] = c.weight[i] > 0.0f ? static_cast<float>(std::log(static_cast<double>(c.weight[i])))
-                                     : -std::numeric_limits<float>::infinity();
 }
 
 float PlaneConvolution::CellValue(const Channel& c, long k, uint32_t cell, float count) const
@@ -473,9 +465,9 @@ bool PlaneConvolution::Finish(const PlaneConvolutionSpec& spec, const Illuminati
       persistent_.weight = wp_;
       DropChannel(persistent_);
       persistent_.version = NextSerial();
-      for (Channel& c : bleach_)
+      for (Channel& c : basis_.bleach)
          DropChannel(c);
-      bleach_.clear();
+      basis_.bleach.clear();
       InvalidateBleach();
    }
    haveSpec_ = true;

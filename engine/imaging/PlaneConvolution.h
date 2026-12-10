@@ -16,6 +16,7 @@
 #include "sample/DensityPlanes.h"
 #include "photophysics/WidefieldBleach.h"
 #include "photophysics/BleachWeightMap.h"
+#include "photophysics/BleachBasis.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "imaging/PlanePsf.h"
@@ -231,7 +232,7 @@ public:
    // at most this; a frame is taken from the basis when every weight is within twice it): kBasisTolerance 1e-6 by
    // default (then the check is the 1e-5 of before, bit for bit). A live stepping pattern's states take 1e-4
    // (2026-11-29, the user's choice: 5 images per state and window instead of 7).
-   static constexpr double kBasisTolerance = 1e-6;
+   static constexpr double kBasisTolerance = BleachBasis::kBasisTolerance;
    void SetBasisTolerance(double rel) { basisTol_ = rel > kBasisTolerance ? rel : kBasisTolerance; }
    void SetWindowed(bool on) { windowed_ = on; }
    // windowSec: the window's start (the host's time): a basis is taken only when its window has begun (2026-11-11:
@@ -325,8 +326,8 @@ public:
    // Tests only: a looser band criterion, to exercise the coarse levels with
    // a PSF that (rightly) never meets kBandEpsilon.
    void SetBandEpsilonForTesting(double e) { bandEpsilon_ = e; }
-   static constexpr unsigned kMaxGroups = 8;
-   static constexpr unsigned kChebTerms = 12;
+   static constexpr unsigned kMaxGroups = BleachBasis::kMaxGroups;
+   static constexpr unsigned kChebTerms = BleachBasis::kChebTerms;
    static constexpr int kLevels = 3;
 
 private:
@@ -340,17 +341,7 @@ private:
       int level = 0; // coarsest usable level
       std::vector<cfloat> spec[kLevels];
    };
-   struct Channel
-   {
-      int pop = 1;                // 0 bleaching, 1 persistent
-      std::vector<float> weight;  // per grid cell (mapped: per weight map entry)
-      unsigned long long version = 0;
-      bool mapped = false;
-      // Mapped: a Chebyshev term's index (its cells read wbRef_ and the rates between the entries), else -1 and the
-      // log of each weight (-infinity: none) for the cells between the entries.
-      int cheb = -1;
-      std::vector<float> logw;
-   };
+   using Channel = BleachChannel;   // (photophysics/BleachBasis.h)
    struct FocusPlan
    {
       struct Dep { long k; int p0; float w0, w1; int level; };
@@ -377,7 +368,6 @@ private:
                    std::vector<float>& vals) const;
    // A mapped channel's weight at grid cell `cell` between its entries (band: the band's first entry; w: its tile's).
    float MappedWeight(const Channel& c, uint32_t cell, size_t band, float w) const;
-   void LogWeights(Channel& c) const;
    // Full-resolution spectrum of a channel at a plan, then its image; the
    // spectrum before the sub-cell shift into keep (if given; empty when the
    // channel has no light).
@@ -421,10 +411,6 @@ private:
    std::shared_ptr<const BleachWeightMap> weightMap_;         // SetWeightMap
    std::shared_ptr<const std::vector<float>> weightRates_;       // SetWeightRates
    double rateTau_ = 0.0;
-   // A dose-group basis (not cheb_): each weight's channel (-1: none; the
-   // channels' supports are disjoint) and each channel's largest weight.
-   std::vector<int32_t> cellChannel_;
-   std::vector<size_t> channelMax_;
    PlaneConvolutionSpec spec_;
    bool haveSpec_ = false;
    DensityGridSpec rect_;
@@ -463,24 +449,14 @@ private:
       return it == kernels_->map.end() ? nullptr : &it->second;
    }
    long kernelsVersion_ = -1;
-   // Channels: [0] persistent (may be unused), [1..] bleach basis maps.
+   // Channels: the persistent dyes' (may be unused), and the bleach basis' maps (basis_.bleach).
    Channel persistent_;
-   std::vector<Channel> bleach_;
-   // Bleach basis: groups (distinct frame dose values) or Chebyshev in dD (with SetWeightRates: in the rate).
-   bool bleachValid_ = false, cheb_ = false;
-   std::vector<float> groupDose_;
-   float doseMax_ = 0.0f;   // the largest dose (rate) of a weight
-   std::vector<float> wbRef_, lwRef_;   // lwRef_: log wbRef_ (-infinity: 0), a mapped Chebyshev basis's cells
-   // A Chebyshev basis: its serial, the entry its coefficients read the decay from, its largest weight and each rate
-   // bin's (RenderDecayed).
+   // The bleach basis in use (photophysics/BleachBasis.h): groups (distinct frame dose values) or Chebyshev in dD
+   // (with SetWeightRates: in the rate). Its images are images_.bleach.
+   BleachBasis basis_;
+   // Bumped whenever the basis in use is another one (a DecayAnchor of the one before is stale).
    unsigned long long basisSerial_ = 0;
-   size_t chebRef_ = 0;
-   double wbRefMax_ = 0.0;
-   std::vector<double> rateBinMax_;
-   static constexpr size_t kRateBins = 64;
-   // The basis's rates: SetWeightRates' at the build (else empty: dD).
-   std::shared_ptr<const std::vector<float>> basisRates_;
-   float RateOf(size_t i) const { return basisRates_ ? (*basisRates_)[i] : dD_[i % dD_.size()]; }
+   float RateOf(size_t i) const { return basis_.RateOf(i, dD_); }
    // Plane spectra cache: (channel version, plane k, level) -> spectrum.
    struct CacheEntry
    {
@@ -528,23 +504,11 @@ private:
    // BleachCoefficients with the async basis (taken when made; waited for when wb is beyond the basis in use; the
    // next one started late in its span).
    bool FitBasis(const std::vector<float>& wb, std::vector<double>& a);
-   // A Chebyshev basis with host rates: the decay (rate x time, at the largest rate) it was made to hold; else 0.
-   double spanTau_ = 0.0;
    // RenderFrameProgressive: a basis (its channels, their parameters and images) apart from the scene's, swapped in
    // to build or to draw it (BuildBleachChannels, ChannelImage and MappedWeight read the scene's members).
    struct BasisParts
    {
-      std::vector<Channel> bleach;
-      std::vector<float> groupDose;
-      std::vector<int32_t> cellChannel;
-      std::vector<size_t> channelMax;
-      bool valid = false, cheb = false;
-      float doseMax = 0.0f;
-      std::vector<float> wbRef, lwRef;
-      size_t chebRef = 0;
-      double wbRefMax = 0.0, spanTau = 0.0;
-      std::vector<double> rateBinMax;
-      std::shared_ptr<const std::vector<float>> basisRates;
+      BleachBasis basis;
       std::vector<std::vector<float>> images;
    };
    void SwapBasis(BasisParts& b);   // the scene's basis <-> b (images_.bleach <-> b.images)

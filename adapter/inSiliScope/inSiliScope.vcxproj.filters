@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -375,6 +378,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\photophysics\BleachBasis.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
