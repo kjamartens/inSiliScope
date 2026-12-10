@@ -9,6 +9,7 @@ isc_engine_library(scope
     LightHistoryBuild.cpp
     LiveScope.cpp
     MemoryBudget.cpp
+    MemoryEstimate.cpp
     Options.cpp
     ScopeMovie.cpp
     Setup.cpp

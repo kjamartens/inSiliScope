@@ -76,4 +76,9 @@ bool MakeScopeLabels(const ScopeSpec& spec, const LightPath& lp, std::vector<Lab
 bool FiducialPsfRequest(const ScopeSpec& spec, double wavelengthNm, PsfGeneratorRequest& req, std::string& err);
 double GaussianSigmaPx(double lambdaNm, double na, double pixelNm);
 
+// ---- MemoryEstimate.cpp ----
+// A dye of a blink mode (DNA-PAINT, dSTORM, PALM) in the core, bytes (55 less the 16 the dye record lost, 2026-11-27:
+// 32 -> 16 bytes): the memory estimate's, and the strips' dye cap.
+constexpr double kEstBlinkDyeBytes = 39;
+
 } // namespace sim
