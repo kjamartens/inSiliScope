@@ -10,6 +10,7 @@ isc_engine_library(imaging
     KernelSplat.cpp
     LayerCollection.cpp
     Pinhole.cpp
+    PinholeKernel.cpp
     PlaneConvolution.cpp
     PlaneConvolutionFrames.cpp
     PlaneConvolutionSpectra.cpp

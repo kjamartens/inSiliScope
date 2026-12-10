@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
-  imaging["5 Image formation<br/>45 files"]
+  imaging["5 Image formation<br/>47 files"]
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
@@ -255,6 +255,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`KernelSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
 | [`LayerCollection`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/LayerCollection.cpp) .cpp | The light collected from a fluorescent layer above the coverslip (the free DNA-PAINT imager, the slide): the collection rings of the objective, the depth intervals... |
 | [`Pinhole`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/Pinhole.cpp) .cpp | The confocal pinhole on the scanned spot: the light a pinhole disk passes off the spot's axis (FocusedSpot::PassOf, PinholePassProfile) and a frame's sweep of a... |
+| [`PinholeKernel`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PinholeKernel.h) .cpp .h | A PSF kernel stack seen through the confocal pinhole (PinholeKernel: each plane x the pass of the scanned spot and the pinhole disk, with a re-scan magnification) and... |
 | [`PlaneConvolution`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PlaneConvolution.h) .cpp .h | Plane convolution: the image of continuous dyes (every labelled dye emits at once) as their density planes convolved with the emission PSF at each plane's defocus |
 | [`PlaneConvolutionFrames`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PlaneConvolutionFrames.cpp) .cpp | The plane convolution's frames (PlaneConvolution.h): the bleach basis (in use, pending, made ahead on a thread), a frame from it, focus series and drift frames |
 | [`PlaneConvolutionSpectra`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/PlaneConvolutionSpectra.cpp) .cpp | The plane convolution's focus work (PlaneConvolution.h): plane spectra and their cache, the channel images, the GPU job |

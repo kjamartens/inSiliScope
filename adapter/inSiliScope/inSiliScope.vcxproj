@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\PinholeKernel.cpp" />
     <ClCompile Include="..\..\engine\detector\NoiseMaps.cpp" />
     <ClCompile Include="..\..\engine\scope\LiveScope.cpp" />
     <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp" />
@@ -212,6 +213,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\PinholeKernel.h" />
     <ClInclude Include="..\..\engine\detector\NoiseMaps.h" />
     <ClInclude Include="..\..\engine\scope\LiveScope.h" />
     <ClInclude Include="..\..\engine\scope\ScopeResolved.h" />
