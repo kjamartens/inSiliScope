@@ -3616,55 +3616,6 @@ bool ConfigureShared(MovieCache& c, const SampleSettings& cf, std::string& err)
 
 constexpr double kMinDetectedFraction = 1e-4;   // a (structure, state) detected less than this is skipped (no kernel)
 
-namespace {
-// The PSF's OTF at lateral frequency (qx, qy) (rad/um) per z plane of a kernel: the sum over the plane of
-// K e^{-i q . r} (the planes are sum 1, r from the plane's centre). Cached per kernel and q (rounded to 1e-6 rad/um),
-// 64 entries (the slide's fringes, SlideFringesFor: a live frame re-begins its movie).
-std::mutex g_slideOtfMutex;
-std::map<std::tuple<unsigned long long, long, long>, std::shared_ptr<const std::vector<std::complex<double>>>> g_slideOtf;
-std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(const PsfKernelCache& K, double qx, double qy,
-                                                                  double pixelNm)
-{
-   const auto key = std::make_tuple(K.data ? K.data->serial : 0ull, std::lround(qx * 1e6), std::lround(qy * 1e6));
-   {
-      std::lock_guard<std::mutex> lk(g_slideOtfMutex);
-      auto it = g_slideOtf.find(key);
-      if (it != g_slideOtf.end())
-         return it->second;
-   }
-   const int n = K.sizeOversampled, nz = std::max(1, K.nz);
-   const double pitch = pixelNm / 1000.0 / std::max(1, K.oversampling), c0 = (n - 1) / 2.0;
-   std::vector<std::complex<double>> ex(static_cast<size_t>(n)), ey(static_cast<size_t>(n));
-   for (int i = 0; i < n; ++i)
-   {
-      ex[static_cast<size_t>(i)] = std::polar(1.0, -qx * (i - c0) * pitch);
-      ey[static_cast<size_t>(i)] = std::polar(1.0, -qy * (i - c0) * pitch);
-   }
-   auto out = std::make_shared<std::vector<std::complex<double>>>(static_cast<size_t>(nz), std::complex<double>(1.0, 0.0));
-   const std::vector<std::vector<float>>& planes = K.Planes();
-   ParallelFor(static_cast<unsigned>(std::min<size_t>(planes.size(), static_cast<size_t>(nz))), [&](unsigned z) {
-      const std::vector<float>& P = planes[z];
-      if (P.size() < static_cast<size_t>(n) * n)
-         return;
-      std::complex<double> s = 0.0;
-      for (int j = 0; j < n; ++j)
-      {
-         const float* row = P.data() + static_cast<size_t>(j) * n;
-         std::complex<double> r = 0.0;
-         for (int i = 0; i < n; ++i)
-            r += static_cast<double>(row[i]) * ex[static_cast<size_t>(i)];
-         s += r * ey[static_cast<size_t>(j)];
-      }
-      (*out)[z] = s;
-   });
-   std::lock_guard<std::mutex> lk(g_slideOtfMutex);
-   if (g_slideOtf.size() >= 64)
-      g_slideOtf.clear();
-   g_slideOtf[key] = out;
-   return out;
-}
-} // namespace
-
 double GaussianSigmaPx(double lambdaNm, double na, double pixelNm)
 {
    return std::min(std::max(0.21 * lambdaNm / std::max(0.01, na) / pixelNm, 0.3), 20.0);

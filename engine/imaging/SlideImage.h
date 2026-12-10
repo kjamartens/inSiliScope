@@ -79,4 +79,10 @@ struct SlideMovie
 // The slide's photons of frame f into img: each pixel's base x the mean survival of its column over the frame.
 void RenderSlide(std::vector<float>& img, const SlideMovie& M, long f, const SlideFringes* fringes = nullptr);
 
+// The PSF's OTF at lateral frequency (qx, qy) (rad/um) per z plane of a kernel: the sum over the plane of
+// K e^{-i q . r} (the planes are sum 1, r from the plane's centre). Cached per kernel and q (rounded to 1e-6 rad/um),
+// 64 entries (the slide's fringes, SlideFringesFor: a live frame re-begins its movie).
+std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(const PsfKernelCache& K, double qx, double qy,
+                                                                  double pixelNm);
+
 } // namespace sim
