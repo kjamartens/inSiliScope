@@ -256,8 +256,8 @@
     <ClCompile Include="..\..\engine\base\Fft2d.cpp">
       <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BinnedBlinks.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\BinnedBlinks.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\base\AsyncTrash.cpp">
       <Filter>engine\base</Filter>
@@ -271,8 +271,8 @@
     <ClCompile Include="..\..\engine\outputs\Voxelize.cpp">
       <Filter>engine\outputs</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BlinkExpectation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\photophysics\BlinkExpectation.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp">
       <Filter>engine\lightfield</Filter>
@@ -594,8 +594,8 @@
     <ClInclude Include="..\..\engine\base\Fft2d.h">
       <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BinnedBlinks.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\BinnedBlinks.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\CsvNumber.h">
       <Filter>engine\base</Filter>
@@ -606,8 +606,8 @@
     <ClInclude Include="..\..\engine\outputs\Voxelize.h">
       <Filter>engine\outputs</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BlinkExpectation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\photophysics\BlinkExpectation.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\base\Parallel.h">
       <Filter>engine\base</Filter>

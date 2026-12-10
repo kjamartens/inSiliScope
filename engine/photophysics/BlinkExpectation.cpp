@@ -1,7 +1,7 @@
 // BlinkExpectation.cpp -- see BlinkExpectation.h.
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BlinkExpectation.h"
+#include "photophysics/BlinkExpectation.h"
 #include "catalog/Catalog.h"
 
 #include <algorithm>

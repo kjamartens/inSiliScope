@@ -12,17 +12,17 @@ flowchart TD
   motion["Sample motion<br/>2 files"]
   lightfield["1 Light field<br/>23 files"]
   structure["2 Structure<br/>28 files"]
-  photophysics["3 Photophysics<br/>13 files"]
+  photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
-  imaging["5 Image formation<br/>43 files"]
+  imaging["5 Image formation<br/>45 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>17 files"]
+  simulation["Simulation/ (render engine)<br/>13 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -30,6 +30,7 @@ flowchart TD
   lightfield --> catalog
   structure --> base
   photophysics --> base
+  photophysics --> catalog
   photophysics --> structure
   world_abi --> base
   world_abi --> structure
@@ -93,6 +94,7 @@ flowchart TD
   cli --> catalog
   cli --> motion
   cli --> lightfield
+  cli --> photophysics
   cli --> world_abi
   cli --> sample
   cli --> photons
@@ -195,6 +197,7 @@ Folder: `engine/photophysics/`. May use: `base`, `catalog`, `motion`, `lightfiel
 |---|---|
 | [`BleachBasis`](../engine/photophysics/BleachBasis.h) .cpp .h | The bleach basis: a frame's bleaching weights (one per grid cell or weight-map entry) as a few basis maps, so a frame is a weighted sum of a few images |
 | [`BleachWeightMap`](../engine/photophysics/BleachWeightMap.h) .h | Bleaching weights on a lattice of entries: how a grid cell reads its weight between a host clock map's nodes |
+| [`BlinkExpectation`](../engine/photophysics/BlinkExpectation.h) .cpp .h | The expected time one dye of a blinking label spends ON (in a blink of its main state) within [t0, t1) of its clock, under piecewise-constant kinetics (a rate... |
 | [`LightPast`](../engine/photophysics/LightPast.h) .cpp .h | A place's past light as a column of dye sees it (the slide, the fiducial beads): the light history's doses there as seconds of the light now plus seconds at excitation 1 |
 | [`WidefieldBleach`](../engine/photophysics/WidefieldBleach.h) .cpp .h | The WideField label mode's photophysics in physical units: emission rate, bleaching by an emitted-photon budget, the photons of a frame |
 | [`clockmap`](../engine/photophysics/clockmap.h) .cpp .h | The clock map (ABI 14, spec/ALGORITHM.md "Exact light history"): each dye's kinetic clock read at its own place |
@@ -252,6 +255,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 |---|---|
 | [`BeadKernel`](../engine/imaging/BeadKernel.h) .cpp .h | What a fiducial bead looks like: the bead kernel (the point PSF averaged over the sphere) and its halo |
 | [`BeadMovie`](../engine/imaging/BeadMovie.h) .cpp .h | The fiducial beads of a movie: per component its beads with their rates and kernels, and their photons of a frame (one splat per bead and component, or Taylor images... |
+| [`BinnedBlinks`](../engine/imaging/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
 | [`EmitterSplat`](../engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`KernelBoxPart`](../engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
@@ -326,8 +330,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 
 | File | What it is |
 |---|---|
-| [`BinnedBlinks`](../adapter/inSiliScope/Simulation/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
-| [`BlinkExpectation`](../adapter/inSiliScope/Simulation/BlinkExpectation.h) .cpp .h | The expected time one dye of a blinking label spends ON (in a blink of its main state) within [t0, t1) of its clock, under piecewise-constant kinetics (a rate... |
 | [`BrightfieldLive`](../adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`LightHistoryBuild`](../adapter/inSiliScope/Simulation/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |

@@ -2,11 +2,12 @@
 isc_engine_library(photophysics
   SOURCES
     BleachBasis.cpp
+    BlinkExpectation.cpp
     LightPast.cpp
     WidefieldBleach.cpp
   WORLD_SOURCES
     clockmap.cpp
     kinetics.cpp
     schedules.cpp
-  DEPS base structure
+  DEPS base structure catalog
 )

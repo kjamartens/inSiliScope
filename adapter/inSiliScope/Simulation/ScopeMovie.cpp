@@ -17,8 +17,8 @@
 
 #include "base/CacheDir.h"
 
-#include "BinnedBlinks.h"
-#include "BlinkExpectation.h"
+#include "imaging/BinnedBlinks.h"
+#include "photophysics/BlinkExpectation.h"
 #include "BrightfieldRender.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"

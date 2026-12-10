@@ -9,8 +9,8 @@
 //   blink_regimes_check          exit code 0 = all checks passed
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #include "test_field.h"
-#include "BinnedBlinks.h"
-#include "BlinkExpectation.h"
+#include "imaging/BinnedBlinks.h"
+#include "photophysics/BlinkExpectation.h"
 #include "base/Parallel.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"

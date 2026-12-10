@@ -1,7 +1,7 @@
 // BinnedBlinks.cpp -- see BinnedBlinks.h.
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BinnedBlinks.h"
+#include "imaging/BinnedBlinks.h"
 #include "base/Fft2d.h"
 #include "imaging/PlaneConvolution.h"
 

@@ -3,6 +3,7 @@ isc_engine_library(imaging
   SOURCES
     BeadKernel.cpp
     BeadMovie.cpp
+    BinnedBlinks.cpp
     EmitterSplat.cpp
     ImageShift.cpp
     KernelBoxPart.cpp

@@ -14,8 +14,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/ScopeMovie.cpp
   ${ISC_SIM}/BrightfieldRender.cpp
   ${ISC_SIM}/LightHistoryBuild.cpp
-  ${ISC_SIM}/BinnedBlinks.cpp
-  ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
 )
 if(EMSCRIPTEN)
