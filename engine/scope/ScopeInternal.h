@@ -10,6 +10,7 @@
 #include <vector>
 #include "photons/SlideEmission.h"
 #include "photons/LabelPhysics.h"
+#include "imaging/PsfTypes.h"
 #include <string>
 
 namespace sim {
@@ -70,5 +71,9 @@ bool TestTargetPhotophysics(const LightPath& lp, std::vector<SlideComponent>& ou
 // ---- SpecLabels.cpp ----
 bool MakeScopeLabels(const ScopeSpec& spec, const LightPath& lp, std::vector<LabelPhysics>& labels,
                             std::string& err);
+
+// ---- SpecPsf.cpp ----
+bool FiducialPsfRequest(const ScopeSpec& spec, double wavelengthNm, PsfGeneratorRequest& req, std::string& err);
+double GaussianSigmaPx(double lambdaNm, double na, double pixelNm);
 
 } // namespace sim

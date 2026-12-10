@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\SpecPsf.cpp" />
     <ClCompile Include="..\..\engine\scope\Setup.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecLabels.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecTestTarget.cpp" />

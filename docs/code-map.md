@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>24 files"]
+  scope["Orchestrator<br/>25 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -337,6 +337,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`SpecCamera`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecCamera.cpp) .cpp | The camera a spec asks for (the preset's values where the spec sets none) and which lights are on |
 | [`SpecLabels`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecLabels.cpp) .cpp | The labels a spec asks for: each target's dye, mode, linkage and photophysics under the light path, and the kinetic inputs of a spec (the light and dye keys) with the... |
 | [`SpecLight`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecLight.cpp) .cpp | The light a spec asks for: its light preset (a library one or the labelled targets' combined), the light path, the spot's place in the back focal plane, the beam set... |
+| [`SpecPsf`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecPsf.cpp) .cpp | The PSF a spec asks for: the kernel requests (the molecules', the beads'), the Zernike coefficients, the hosts' request hook, the CSLM pinhole's radius and re-scan, a... |
 | [`SpecTestTarget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecTestTarget.cpp) .cpp | The test specimen's chrome as equivalent dyes: the densities that saturate the default camera under each slide light preset (solved once, from the default spec), and... |
 
 ## adapter (Micro-Manager devices)

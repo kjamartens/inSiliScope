@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\SpecPsf.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\Setup.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
