@@ -9,7 +9,7 @@
 //                viewer's web/wf_gpu.js runs the
 //                same steps in the browser; keep them in step.
 //
-//                As a WidefieldAccelerator it takes a scene's focus work: plane
+//                As a PlaneAccelerator it takes a scene's focus work: plane
 //                spectra (resident as fp16 pairs, keyed across jobs), the
 //                re-pairing with the kernel spectra, the images. RenderFrames
 //                then makes whole stack batches on the GPU: dyes from the
@@ -27,7 +27,7 @@
 #pragma once
 
 #include "detector/Camera.h"
-#include "WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 
 #include <cstdint>
 #include <memory>
@@ -76,14 +76,14 @@ public:
    std::string name;   // the adapter and API, for messages
 };
 
-class WidefieldGpuHost : public WidefieldAccelerator
+class WidefieldGpuHost : public PlaneAccelerator
 {
 public:
    explicit WidefieldGpuHost(std::shared_ptr<GpuBackend> backend);
    ~WidefieldGpuHost() override;
 
    bool HasPlane(unsigned long long geometry, unsigned long long key) const override;
-   bool Images(const WidefieldGpuJob& job, std::vector<std::vector<float>>& out, std::string& err) override;
+   bool Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err) override;
    bool Fits(unsigned long long geometry, unsigned NX, unsigned NY, size_t planes) override;
 
    // Per-pixel frame inputs (width x height; empty maps = the scalar from
@@ -96,7 +96,7 @@ public:
    // Frames k = 0..n-1: images (the scene's, for its focus) with bleach
    // coefficients coef[k], background x bgScale[k], noise keyed by
    // (seed, frames[k]); outs[k] receives width x height ADU.
-   bool RenderFrames(const WidefieldImages& images, const std::vector<std::vector<double>>& coef,
+   bool RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
                      const std::vector<uint32_t>& frames, const std::vector<double>& bgScale,
                      const CameraNoiseParams& cam, uint32_t seed, const std::vector<std::vector<uint16_t>*>& outs,
                      std::string& err);
@@ -107,7 +107,7 @@ public:
    GpuBackend& Backend() { return *backend_; }
 
 private:
-   bool ImagesImpl(const WidefieldGpuJob& job, std::vector<std::vector<float>>& out, std::string& err);
+   bool ImagesImpl(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err);
    struct State;
    std::shared_ptr<GpuBackend> backend_;   // (shared with the blink splat, SplatGpuHost: its mutex serializes both)
    std::unique_ptr<State> s_;

@@ -14,7 +14,7 @@
 #include <cstdio>
 using namespace sim;
 static double now(){return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-static double rms(const WidefieldImages& a, const WidefieldImages& b) {
+static double rms(const PlaneImages& a, const PlaneImages& b) {
   double e=0,s=0; auto acc=[&](const std::vector<float>& x,const std::vector<float>& y){ for(size_t i=0;i<x.size()&&i<y.size();i++){double d=x[i]-y[i]; e+=d*d; s+=y[i]*(double)y[i];} };
   acc(a.persistent,b.persistent); for(size_t j=0;j<a.bleach.size()&&j<b.bleach.size();j++) acc(a.bleach[j],b.bleach[j]); return s>0?std::sqrt(e/s):-1; }
 int main() {
@@ -24,10 +24,10 @@ int main() {
   SampleSource src; SampleSettings cf; cf.seed = 42 ^ 0x43454C4Cu; std::string err;
   cf.labels = { MakeLabelVector(ISC_MODE_PALM, 0.6, 1, 0.01, 0.05, 1, 1, 0.5) };
   src.Configure(cf, err);
-  WidefieldSceneSpec s; s.width=s.height=64; s.pixelUm=0.1; s.originXUm=-3.2+0.0123; s.originYUm=-3.2-0.031;
+  PlaneConvolutionSpec s; s.width=s.height=64; s.pixelUm=0.1; s.originXUm=-3.2+0.0123; s.originYUm=-3.2-0.031;
   s.focusWorldUm=s.slabCentreUm=1.0; s.slabHalfUm=3.5; s.eta=0.3; s.exposureSec=0.05;
-  SquareIllumination ill(6.4,6.4); GaussianWidefieldPsf psf(0.1,660,1.4,1.518);
-  WidefieldScene g, c; g.SetGpuMode(true); c.SetGpuMode(true); g.SetAccelerator(gpu.get());
+  SquareIllumination ill(6.4,6.4); GaussianPlanePsf psf(0.1,660,1.4,1.518);
+  PlaneConvolution g, c; g.SetGpuMode(true); c.SetGpuMode(true); g.SetAccelerator(gpu.get());
   bool okAll = true;
   for (double f : {1.0, 1.3, 0.4}) {
     s.focusWorldUm = s.slabCentreUm = f;

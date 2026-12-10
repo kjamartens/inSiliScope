@@ -197,7 +197,7 @@ ISC_API int32_t isc_gpu_wf_live(int32_t on)
    if (g_wfState == 0)
    {
       g_wfState = 1;
-      sim::SetDefaultLiveWidefieldAccel([](std::string& info) -> std::unique_ptr<sim::WidefieldAccelerator> {
+      sim::SetDefaultLiveWidefieldAccel([](std::string& info) -> std::unique_ptr<sim::PlaneAccelerator> {
          if (!isc_js_gpu_present())
          {
             info = "no WebGPU device";

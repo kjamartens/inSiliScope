@@ -77,9 +77,9 @@ that finishes them.
   ~2.5 s), `tests/web/viewer_scope_view.mjs`.
 - **Live SIM + WideField speed and the threaded viewer (2026-11-11, `claude_notes/2026-11-11_sim-widefield-live-speed.md`):**
   a pattern's per-cell light is made per plane once (`Excitation::PreparePlaneMean` / `PlaneMeanAt`,
-  `WidefieldPlaneFactor::AtCells`, `WidefieldScene::CellValues`; bit for bit; LatticeSIM3D's cells were 2/3 of a
+  `PlaneLightFactor::AtCells`, `PlaneConvolution::CellValues`; bit for bit; LatticeSIM3D's cells were 2/3 of a
   frame). A live frame of a stepping pattern's state (`MeanFieldNode::progressive`: one frame, no drift, not
-  `fresh-basis`) keeps its state's bleach basis across the cycles (`WidefieldScene::RenderFrameProgressive`; it was
+  `fresh-basis`) keeps its state's bleach basis across the cycles (`PlaneConvolution::RenderFrameProgressive`; it was
   dropped every frame: one image of ~149 plane FFTs per frame) and makes the next one a part per frame, never a pause:
   late in its span, or, under a map that changes with height (bands per window), ahead of the window for that window's
   entries (`PrepareNext`, `AdoptPrepared` at the change; `MovieCache::sharedEntries`: the states share them), window
@@ -117,7 +117,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   - **The bleach basis after a step, over several frames (the user's choice, 2026-11-30):** a plain live WideField scene
     after another pose / focus / weights anchors a basis there (its first image the frame's), renders the next frames
     from the images made so far while those hold the weights to the basis' tolerance (`coefTerms_`), and makes
-    `kStepPlanesPerFrame` planes of the rest per frame (`WidefieldScene::RenderFrameProgressive`, `SetStepBasis`): the
+    `kStepPlanesPerFrame` planes of the rest per frame (`PlaneConvolution::RenderFrameProgressive`, `SetStepBasis`): the
     viewer's worst frame after a focus step 781-865 -> 133-180 ms. Live frames then depend on the frames drawn since
     the step (within 1e-5 of the weights); `fresh-basis` movies, Records and the goldens do not. `ChannelImageStep`'s
     budget sum is guarded: never pass "all" to finish an image begun in parts without it.
@@ -169,7 +169,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
 - **Memory report (2026-10-31, `engine/base/MemoryReport.h`):** bytes per owner of the engine's caches
   (`ScopeMemoryReport`: the PSF kernel stacks of the memo, the mean-field slots and the beads, each stack once; the
   mean-field scenes' plane / kernel spectra, dye tiles and planes, per-cell arrays, images; the background maps; a
-  scene's own share `WidefieldScene::AddMemory`); the cli prints `ISC_MEMORY` lines after a movie with `ISC_TIMING=1`;
+  scene's own share `PlaneConvolution::AddMemory`); the cli prints `ISC_MEMORY` lines after a movie with `ISC_TIMING=1`;
   the module's `isc_memory_json()` adds the live light history and the WebGPU sessions, with the heap's size; the
   viewer's Expert performance box shows the worker heap and the largest owners (`#lv_memOut`, under the times). The
   viewer module's heap never shrinks; an out-of-memory there is an `Aborted()` (cap 4 GB since 2026-10-31, was 2 GB).
@@ -943,14 +943,14 @@ counts (`MovieCache::CountSlab` / `SlabQuantiles`) come natively from a `DyeInde
 `Density3d`), in live also made ahead 4 um around the FOV by `DyeIndexPrefetch` (native: a thread and a world of its
 own, no packed-block store, joined by `DyeIndexPrefetchShutdown` in the camera's `Shutdown`); a scene that shifts
 (drift, anchor) takes the CPU's FFT sizes (= GPU off); a scene whose planes do not fit the D3D11 pool beside the
-scenes served in the last 8 jobs (`WidefieldAccelerator::Fits`, dSTORM's initial-ON scenes: 1380 + 990 planes on 1020
+scenes served in the last 8 jobs (`PlaneAccelerator::Fits`, dSTORM's initial-ON scenes: 1380 + 990 planes on 1020
 slots at 512 px) renders on the CPU (`AccelTooBig`, sticky per population in `MeanFieldSlot`), and a job that cannot fit
 evicts nothing. Drift stays on the CPU (measured: a GPU path is not faster). MM live (`SetLiveAsyncBasis`, off for
 LiveScope: the viewer's and cli's frames stay a function of their requests) makes the next bleach basis ahead
-(`WidefieldScene::SetAsyncBasis`): past `kPrebuildAt` (0.4) of a Chebyshev basis' span, a copy of the scene builds it
+(`PlaneConvolution::SetAsyncBasis`): past `kPrebuildAt` (0.4) of a Chebyshev basis' span, a copy of the scene builds it
 on a thread and half the cores below normal priority, the first frame after takes it (a frame beyond the basis in use
 waits for it); a new pose's or new weights' basis is still made at once (the next frame needs it; its plane spectra skip empty rows, `RealFft2d::Forward` `skipZeroRows`, bit for bit since 2026-10-29). Spectra a live scene drops and a taken copy are
-freed on a thread too (`Trash`: 1480 spectra took 0.23 s); `WidefieldAsyncBasisShutdown` joins both in the camera's
+freed on a thread too (`Trash`: 1480 spectra took 0.23 s); `AsyncBasisShutdown` joins both in the camera's
 `Shutdown`. Phases `wf.basis-async-start`, `wf.basis-async-take`, `wf.plane-spectra-async`.
 Phases `fl.dye-index`, `fl.dye-index-ahead`, `fl.dye-index-wait`, `wf.kernels`, `wf.plane-spectra`, `wf.accel-images`.
 `adapter_pixel_hash` reference: `tools/adapter_pixel_hash_ref.txt` (stored 2026-11-11 on `sim-live-speed`: TOTAL
@@ -1004,11 +1004,11 @@ per state), the background's flat part per state, the beads' `FiducialMovie::fra
 off under a varying pattern; the beads at the pattern averaged over their volume (`Pattern::BallMean`,
 `Excitation::AtBall` / `DcAtBall`, 2026-10-31), the slide with the frame's fringes through the PSF's OTF per height
 (`SlideFringes`, `Impl::SlideFringesFor`, the OTF cache `SlideOtf`); a mean-field state scene keeps its images and
-not its spectra (`WidefieldScene::ReleaseSpectra`), the states share the dye tiles and the kernel spectra
+not its spectra (`PlaneConvolution::ReleaseSpectra`), the states share the dye tiles and the kernel spectra
 (`ShareKernels`, a `KernelStore` under a mutex; 13 scenes at a 40 nm pixel aborted the viewer); 2026-10-31: a state's
 scene is a CPU scene in GPU mode too (the WebGPU host's resident spectra are per geometry, not per plane factor) and
 streams its plane spectra (`SetStreamSpectra`), the slide's fringes are made per batch (`kSlideFringeStates` 32 kept),
-the slots of states the pattern no longer takes are freed; a state a movie draws in fewer than 12 frames (`kStateBasisImages`) makes no bleach basis, each of its frames one image at its exact weights (`MeanFieldNode::perFrame`, `WidefieldScene::RenderExact`; 2026-11-03: a 20-frame SIM2D Record of a WideField label 20.5 -> 3.1 s in the viewer's worker, frames within 6e-5 of the basis'). Live speed (2026-10-31, bit for bit): `frame0` is in the excitation key (`Impl::exciteKey`) only under a phase drift (a state's light is its program index's), so a live frame finds the background map, plane factors and state scenes (DNA-PAINT SIM2D 256 px 320 -> 105 ms, Off 90); the survey keys its first frame's state, a state scene at another `frame0` drops its bleach basis (`MeanFieldSlot::frame0`, `ForgetBleachBasis`: the other states lit its dyes since; a single basis, as before). The
+the slots of states the pattern no longer takes are freed; a state a movie draws in fewer than 12 frames (`kStateBasisImages`) makes no bleach basis, each of its frames one image at its exact weights (`MeanFieldNode::perFrame`, `PlaneConvolution::RenderExact`; 2026-11-03: a 20-frame SIM2D Record of a WideField label 20.5 -> 3.1 s in the viewer's worker, frames within 6e-5 of the basis'). Live speed (2026-10-31, bit for bit): `frame0` is in the excitation key (`Impl::exciteKey`) only under a phase drift (a state's light is its program index's), so a live frame finds the background map, plane factors and state scenes (DNA-PAINT SIM2D 256 px 320 -> 105 ms, Off 90); the survey keys its first frame's state, a state scene at another `frame0` drops its bleach basis (`MeanFieldSlot::frame0`, `ForgetBleachBasis`: the other states lit its dyes since; a single basis, as before). The
 blink modes' continuous dyes (dSTORM initial ON, PALM pre state) glow under the cycle mean (`Population::meanLight`,
 one node, state -1; the user's choice 2026-10-31) unless `sim-frame-pattern-continuous` 1 (`Renderer.
 PatternOnContinuousDyes`, Expert; Quality Exhaustive). cli `<out>.pattern.csv`; setup JSON `excitation.beams[]` / `pattern`, probes
@@ -1154,7 +1154,7 @@ whole beam to 1e-4 of its peak; a stack is one record over its drift path (`Merg
 `test_history.py` Edge (no step at the half contour, mean field and dye by dye), ctest `live_scope`. P5 (2026-10-16,
 the merge of main): `LiveScope` (viewer live) on the light history too, so it gains the shaped beam's history as MM has;
 found on the way: a sub-cell drift of the FOV left the mean field's bleach basis under the old excitation per cell
-(`WidefieldScene::Finish`: an axis move with a plane factor now re-weights the scene), up to 2.5 % off in live frames
+(`PlaneConvolution::Finish`: an axis move with a plane factor now re-weights the scene), up to 2.5 % off in live frames
 under drift.
 On main before the exact light history: the reference since the dim-blink cut (2026-10-14) was TOTAL 7eaf6581...
 ("TOTAL before pores" 16e67de3...).
@@ -1180,7 +1180,7 @@ binding at kon x c, free-imager background) or WideField (every dye emits, bleac
 (`Simulation/Spectra.*`, `LightPath.*`: lasers, dichroic, emission filter, camera QE curve) gives each dye state's
 excitation rate, detected fraction and PSF wavelength (kernels at 2 nm steps). Engine: `FluorescenceMovie`
 (`Simulation/ScopeMovie.*`): blink groups per (structure, state) splatted with their own kernel, continuous
-populations mean-field (`WidefieldScene`) or per dye (`General_MeanField*` switch), the imager offset, then noise at QE
+populations mean-field (`PlaneConvolution`) or per dye (`General_MeanField*` switch), the imager offset, then noise at QE
 1 (the QE is in the light path). The old properties (`FluoParam_PhotonsPerSecond`, `OnLifetimeSec`,
 `BlinkBleachProb`, `OffLifetimeSec`, `PhotonCV`, `PSFParam_PsfEmissionWavelengthNm`, `SimType_CellFieldLabelingPct*`,
 `MilliActivationRatePerDyePerSec`, `FluoParam_WideField*`) and the WideField modality are gone: `General_ImagingModality`
@@ -1228,7 +1228,7 @@ mean-field and continuous dyes keep every one. ctest `blink_regimes`. `RealFft2d
 per-block heap allocation serialized 12 threads: 10x).
 
 **WideField modality (2026-09-27; since issue 16 the WideField label mode, rendered mean-field by the same
-`WidefieldScene`; the photophysics properties and the live bleach map below are history):** every labelled dye emits at once. Dyes are binned per population into world-anchored z planes (`General_WideFieldZPlaneNm`,
+`PlaneConvolution`; the photophysics properties and the live bleach map below are history):** every labelled dye emits at once. Dyes are binned per population into world-anchored z planes (`General_WideFieldZPlaneNm`,
 default 25; since 2026-11-11 `Renderer.WideFieldZPlaneNm` 100 nm, Quality Exhaustive 25, under TIRF at most the decay
 depth / 6 (`kTirfPlanesPerDecay`), docs/physics/optics.md "Dye plane thickness") on a grid of `General_WideFieldUpscaling` (1-4) cells per pixel (core ABI 5
 `isc_density3d_in_window`), each PSF plane is FFT-convolved (`Simulation/Fft2d`, CPU, multi-threaded),
@@ -1255,7 +1255,7 @@ HLSL generated by `tools/gen_wf_gpu.mjs` with naga -- regenerate after any WGSL 
 GPU; self-check against the CPU at startup, CPU fallback on any failure (`General_GpuStatus`). Limits:
 CellField only, drift on the CPU (below),
 the optional Gaussian PSF (`PsfModel = Gaussian`, cli `psf-model=0`) ignores defocus for now
-(`WidefieldGaussianSigmaUm`, TODO(human)). cli/viewer: `modality` (0/1 or the names), `wf-upscale`, `wf-plane-nm`,
+(`GaussianDefocusSigmaUm`, TODO(human)). cli/viewer: `modality` (0/1 or the names), `wf-upscale`, `wf-plane-nm`,
 `wf-kernel-um`, `wf-excitation-photons-per-um2-per-sec`, `wf-quantum-yield`, `wf-photon-budget`,
 `wf-extinction-coeff`, `immersion-index`.
 

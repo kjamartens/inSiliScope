@@ -1,5 +1,5 @@
 // FFT library benchmark (2026-11-11): the WideField mean-field scene's forward real 2D FFT of a dye plane
-// (WidefieldScene::PlaneSpectrum, sim::RealFft2d) against other BSD/MIT FFT libraries, one thread.
+// (PlaneConvolution::PlaneSpectrum, sim::RealFft2d) against other BSD/MIT FFT libraries, one thread.
 //
 //   fft_bench [planes]       prints, per grid size and library: ms per plane (best of 3 batches), the largest error
 //                            against pocketfft in double (relative to the spectrum's largest value)

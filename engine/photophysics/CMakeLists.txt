@@ -2,6 +2,7 @@
 isc_engine_library(photophysics
   SOURCES
     LightPast.cpp
+    WidefieldBleach.cpp
   WORLD_SOURCES
     clockmap.cpp
     kinetics.cpp

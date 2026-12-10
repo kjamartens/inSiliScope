@@ -168,7 +168,7 @@ int main()
    char msg[240];
    // (2026-11-30: the same sample time and light, the frame within one electron (below) in a few
    // percent of the pixels (a bright dSTORM frame), not bit for bit: after a move a live mean-field scene makes its bleach basis over several frames
-   // (WidefieldScene::SetStepBasis), so a frame's last bits depend on how many frames were drawn since; the replay
+   // (PlaneConvolution::SetStepBasis), so a frame's last bits depend on how many frames were drawn since; the replay
    // draws none.)
    size_t same = 0;
    int maxDiff = 0;

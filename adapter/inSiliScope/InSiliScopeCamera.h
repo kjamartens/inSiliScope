@@ -44,7 +44,7 @@
 #include "Simulation/SharedStageState.h"
 #include "imaging/ZernikeModes.h"
 #include "Simulation/WidefieldGpuD3D11.h"
-#include "Simulation/WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 
 #include <atomic>
 #include <chrono>

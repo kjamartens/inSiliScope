@@ -107,6 +107,13 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp" />
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionSpectra.cpp" />
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolution.cpp" />
+    <ClCompile Include="..\..\engine\imaging\PlaneImages.cpp" />
+    <ClCompile Include="..\..\engine\imaging\PlanePsf.cpp" />
+    <ClCompile Include="..\..\engine\photophysics\WidefieldBleach.cpp" />
+    <ClCompile Include="..\..\engine\sample\DensityPlanes.cpp" />
     <ClCompile Include="..\..\engine\imaging\TransmittedImage.cpp" />
     <ClCompile Include="..\..\engine\fieldprop\Multislice.cpp" />
     <ClCompile Include="..\..\engine\lightfield\Condenser.cpp" />
@@ -155,6 +162,7 @@
     <ClCompile Include="..\..\engine\catalog\Spectra.cpp" />
     <ClCompile Include="..\..\engine\base\Fft2d.cpp" />
     <ClCompile Include="Simulation\BinnedBlinks.cpp" />
+    <ClCompile Include="..\..\engine\base\AsyncTrash.cpp" />
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp" />
     <ClCompile Include="..\..\engine\outputs\GroundTruth.cpp" />
     <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp" />
@@ -163,7 +171,6 @@
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp" />
     <ClCompile Include="Simulation\BrightfieldRender.cpp" />
     <ClCompile Include="Simulation\BrightfieldLive.cpp" />
-    <ClCompile Include="Simulation\WidefieldRender.cpp" />
     <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp" />
     <ClCompile Include="Simulation\WidefieldGpuHost.cpp" />
     <ClCompile Include="Simulation\SplatGpu.cpp" />
@@ -202,6 +209,13 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h" />
+    <ClInclude Include="..\..\engine\imaging\PlaneImages.h" />
+    <ClInclude Include="..\..\engine\imaging\PlanePsf.h" />
+    <ClInclude Include="..\..\engine\lightfield\PlaneLightFactor.h" />
+    <ClInclude Include="..\..\engine\photophysics\BleachWeightMap.h" />
+    <ClInclude Include="..\..\engine\photophysics\WidefieldBleach.h" />
+    <ClInclude Include="..\..\engine\sample\DensityPlanes.h" />
     <ClInclude Include="..\..\engine\imaging\TransmittedImage.h" />
     <ClInclude Include="..\..\engine\fieldprop\Multislice.h" />
     <ClInclude Include="..\..\engine\lightfield\Condenser.h" />
@@ -259,13 +273,13 @@
     <ClInclude Include="Simulation\BlinkExpectation.h" />
     <ClInclude Include="..\..\engine\base\Parallel.h" />
     <ClInclude Include="..\..\engine\base\SpecValues.h" />
+    <ClInclude Include="..\..\engine\base\AsyncTrash.h" />
     <ClInclude Include="..\..\engine\base\Timing.h" />
     <ClInclude Include="..\..\engine\imaging\SplatKernel.h" />
     <ClInclude Include="..\..\engine\imaging\SplatKernel.inl" />
     <ClInclude Include="..\..\engine\lightfield\Illumination.h" />
     <ClInclude Include="Simulation\BrightfieldRender.h" />
     <ClInclude Include="Simulation\BrightfieldLive.h" />
-    <ClInclude Include="Simulation\WidefieldRender.h" />
     <ClInclude Include="Simulation\WidefieldGpuD3D11.h" />
     <ClInclude Include="Simulation\WidefieldGpuHost.h" />
     <ClInclude Include="Simulation\SplatGpu.h" />

@@ -42,7 +42,7 @@
 #include "detector/Camera.h"
 #include "imaging/EmitterSplat.h"
 #include "SplatGpu.h"
-#include "WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -2718,13 +2718,13 @@ static std::atomic<bool> g_scopeShortcuts{true};
 
 struct MeanFieldSlot
 {
-   WidefieldScene scene;
-   std::unique_ptr<WidefieldPsf> psf;
+   PlaneConvolution scene;
+   std::unique_ptr<PlanePsf> psf;
    PsfKernelCache psfCache;
    int upscale = 0;
    double gauss[4] = { 0, 0, 0, 0 };
    bool gpuMode = false, has = false;
-   // The accelerator could not keep the scene's planes (WidefieldScene::AccelTooBig): the population's scenes are the
+   // The accelerator could not keep the scene's planes (PlaneConvolution::AccelTooBig): the population's scenes are the
    // CPU's from then on (a new scene on the GPU's grid would first fail there and be made again).
    bool accelTooBig = false;
    long psfVersion = 0;
@@ -2737,7 +2737,7 @@ struct MeanFieldSlot
    // A host's map (MapEntriesFor): the grid (geometry) and lattice its entries were made for, each grid cell's place
    // between them (the scene's weight map), and the population's weight entries by (map, grid, population).
    std::vector<double> tileGeom;
-   std::shared_ptr<const WidefieldWeightMap> cellMap;
+   std::shared_ptr<const BleachWeightMap> cellMap;
    std::vector<double> entKey;
    std::shared_ptr<const MapEntries> ent;
 };
@@ -4172,27 +4172,27 @@ GroundTruth::Label GroundTruthLabel(const ScopeSetup& S, const Group& g)
 struct MeanFieldNode
 {
    MeanFieldSlot* slot = nullptr;
-   WidefieldSceneSpec ws;
+   PlaneConvolutionSpec ws;
    // A structured pattern stepping with the frame: the node's pattern state (Impl::StateOf; one node per state the
    // movie's frames take, its scene under that state's plane factor), the scene's focus, and wb0 in its basis.
    long patternState = 0;
    double sceneZ = 0;
-   WidefieldScene::DecayAnchor anchor;
+   PlaneConvolution::DecayAnchor anchor;
    bool anchored = false;
    std::vector<float> image;                       // W x H photons per (photon per dye), at the spec's z
    std::map<double, std::vector<float>> imageAt;   // ... at other z (a host's z sequence)
    // Drift: the mean-field images (with spectra) at the focus-grid foci, by world focus; a weighted scene's basis at
    // each anchored at driftAnchor (the weights of the frame that set it).
-   std::map<double, WidefieldImages> driftImages;
+   std::map<double, PlaneImages> driftImages;
    std::vector<float> driftAnchor;
    bool driftAnchored = false;
    // The scene's basis serial after it was anchored at driftAnchor (0: not yet): a new focus takes that basis' images.
    unsigned long long driftBasisSerial = 0;
    bool deferred = false;   // a weighted scene's images left to the GPU host (BuildMeanField)
    // A stepping pattern's state drawn in fewer of the movie's frames than a bleach basis has images: each of its frames
-   // made alone at its own weights (WidefieldScene::RenderExact; BuildMeanFieldNode).
+   // made alone at its own weights (PlaneConvolution::RenderExact; BuildMeanFieldNode).
    bool perFrame = false;
-   // A live frame of a stepping pattern's state: WidefieldScene::RenderFrameProgressive (BuildMeanFieldNode).
+   // A live frame of a stepping pattern's state: PlaneConvolution::RenderFrameProgressive (BuildMeanFieldNode).
    bool progressive = false;
    // AnchorMeanField: the scene's images go to the FOV shifted by these (grid cells).
    bool shifted = false;
@@ -4262,7 +4262,7 @@ struct Population
    int mode = 0;
    std::vector<BlinkKineticsSegment> blinkSegs;
    double blinkClock = 0, blinkRate = 1;
-   // A weighted blink population: the weight entries its scene's dye cells read (WidefieldScene::UsedWeights; the
+   // A weighted blink population: the weight entries its scene's dye cells read (PlaneConvolution::UsedWeights; the
    // others stay 0: each costs a Markov chain per frame).
    std::vector<uint8_t> used;
    // A blink mode's continuous dyes (dSTORM's initial ON, PALM's pre state) under a varying pattern at the cycle-mean
@@ -4605,7 +4605,7 @@ std::string JsonEscape(const std::string& s)
 // the plane centre (at least 0: a plane below the coverslip, dyes of a label
 // offset, at z = 0's) x the plane's mean depth factor); the weights carry the
 // clocks (photons per dye at a factor of 1).
-struct ExcitePlaneFactor : WidefieldPlaneFactor
+struct ExcitePlaneFactor : PlaneLightFactor
 {
    Excitation ex;
    ExcitationShares shares;
@@ -4630,7 +4630,7 @@ struct ExcitePlaneFactor : WidefieldPlaneFactor
    {
       if (ex.Clipped() || !ex.Patterned() || cycleMean)
       {
-         WidefieldPlaneFactor::AtCells(k, z0, z1, x, y, n, out);
+         PlaneLightFactor::AtCells(k, z0, z1, x, y, n, out);
          return;
       }
       Excitation::PlaneMeanPrep prep;
@@ -4925,7 +4925,7 @@ struct FluorescenceMovie::Impl
    std::chrono::steady_clock::time_point t0;
    double setupSec = 0;
    bool gpuMode = false;
-   WidefieldAccelerator* accel = nullptr;
+   PlaneAccelerator* accel = nullptr;
    // The clock map (Begin): a host's (its light history and this movie's light) or, under a shaped beam without one,
    // the movie's own (the past start-sec under the movie's light, then the movie); every blink and per-dye window on
    // its own dye's clock (isc_events_in_map, isc_continuous_in_map), the mean-field populations per weight entry
@@ -5025,7 +5025,7 @@ struct FluorescenceMovie::Impl
       MeanFieldNode& nd = p.mf[NodeOf(p, f)];
       if (z != nd.sceneZ)
       {
-         WidefieldSceneSpec ws = nd.ws;
+         PlaneConvolutionSpec ws = nd.ws;
          ws.focusWorldUm = ws.slabCentreUm = S.q.zRefUm + z;
          const double um = S.p.pixelSizeNm / 1000.0;
          const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
@@ -5068,7 +5068,7 @@ struct FluorescenceMovie::Impl
       const auto tR = TimingClock::now();
       if (z != nd.sceneZ)
       {
-         WidefieldSceneSpec ws = nd.ws;
+         PlaneConvolutionSpec ws = nd.ws;
          ws.focusWorldUm = ws.slabCentreUm = S.q.zRefUm + z;
          const double um = S.p.pixelSizeNm / 1000.0;
          const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
@@ -5138,7 +5138,7 @@ constexpr double kMapMarginUm = 2.0;
 // queried for windows: about one frame in 10^4 at most would miss one such dye.
 constexpr double kWindowAliveMin = 1e-4;
 // A rate population's bleach basis holds this long (s) before it is rebuilt (its Chebyshev terms,
-// WidefieldScene::SetWeightRates: few under a slow bleach; every term is an image to make at each refocus).
+// PlaneConvolution::SetWeightRates: few under a slow bleach; every term is an image to make at each refocus).
 constexpr double kBasisSpanSec = 4.0;
 // A live frame of a stepping pattern's state (MeanFieldNode::progressive): its basis and its map entries' window hold
 // this long (2026-11-11). Each state's next basis is made a part per frame ahead of its window (RenderFrameProgressive,
@@ -5147,14 +5147,14 @@ constexpr double kBasisSpanSec = 4.0;
 // before), at 20 s 112 ms (steady 40 ms), at 40 s fewer still but its bands, judged over 80 s, moved the frames by
 // 0.3 % rms from the 4 s ones (20 s: within the bands' 1 %).
 constexpr double kLiveStateSpanSec = 20.0;
-// ... and holds its frames to this fraction of the weights (WidefieldScene::SetBasisTolerance; 2026-11-29, the user's
+// ... and holds its frames to this fraction of the weights (PlaneConvolution::SetBasisTolerance; 2026-11-29, the user's
 // choice: 0.01 % instead of 0.0001 %, 5 Chebyshev images per state and window instead of 7 at tau ~1.4 -- the images
 // a live SIM view keeps making, ~60 of every 100 frames).
 constexpr double kLiveStateBasisTol = 1e-4;
 // Under TIRF a mean-field dye plane is at most the light's decay depth / this thick (BuildMeanFieldNode).
 constexpr double kTirfPlanesPerDecay = 6.0;
 // A stepping pattern's state scene makes no bleach basis for a movie that draws it in fewer frames than this (each such
-// frame one image at its own weights, WidefieldScene::RenderExact): a basis is ~12 images (the Chebyshev terms of a
+// frame one image at its own weights, PlaneConvolution::RenderExact): a basis is ~12 images (the Chebyshev terms of a
 // 4 s span; 2026-11-03: a 20-frame SIM2D Record of a WideField label made 9 of them, 108 images of 149 plane FFTs
 // each, 20 s in the viewer's worker, where its 20 frames need 20 images).
 constexpr long kStateBasisImages = 12;
@@ -5208,7 +5208,7 @@ static double MapLatticeUm(const ClockMapView& m, int st)
 // population): on the structure's map lattice over the grid and one node beyond (slot.cellMap, per grid and lattice:
 // each grid cell's stencil between them) and, when the map changes with height, the dye planes' heights in bands.
 static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, const Population& p,
-                                                       const WidefieldGridSpec& gr, MeanFieldSlot& slot, double t0Sec,
+                                                       const DensityGridSpec& gr, MeanFieldSlot& slot, double t0Sec,
                                                        double spanSec, double expSec, MovieCache* shared = nullptr,
                                                        bool store = true)
 {
@@ -5242,7 +5242,7 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
          axis(X(i), tx0, txOf[i], sxOf[i], fxOf[i]);
       for (unsigned jy = 0; jy < gr.ny; ++jy)
          axis(Y(jy), ty0, tyOf[jy], syOf[jy], fyOf[jy]);
-      auto wm = std::make_shared<WidefieldWeightMap>();
+      auto wm = std::make_shared<BleachWeightMap>();
       const size_t nc = static_cast<size_t>(gr.nx) * gr.ny;
       wm->count = ntx * nty;
       wm->nx = ntx;
@@ -5256,7 +5256,7 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
             const size_t c = static_cast<size_t>(gr.nx) * jy + i;
             wm->tile[c] = static_cast<uint32_t>(tyOf[jy] * ntx + txOf[i]);
             const bool in = sxOf[i] + 1 < ntx && syOf[jy] + 1 < nty;
-            wm->corner[c] = in ? static_cast<uint32_t>(syOf[jy] * ntx + sxOf[i]) : WidefieldWeightMap::kNone;
+            wm->corner[c] = in ? static_cast<uint32_t>(syOf[jy] * ntx + sxOf[i]) : BleachWeightMap::kNone;
             wm->fx[c] = fxOf[i];
             wm->fy[c] = fyOf[jy];
          }
@@ -5628,7 +5628,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       if (!slotPtr)
          slotPtr.reset(new MeanFieldSlot());
       MeanFieldSlot& slot = *slotPtr;
-      WidefieldSceneSpec ws;
+      PlaneConvolutionSpec ws;
       ws.originXUm = S.q.originXUm;
       ws.originYUm = S.q.originYUm;
       ws.width = S.W;
@@ -5651,7 +5651,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       std::string kErr;
       const bool haveK = ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid;
       if (haveK)
-         ws.grid.upscale = KernelWidefieldPsf::ValidUpscale(K.oversampling, ws.grid.upscale);
+         ws.grid.upscale = KernelPlanePsf::ValidUpscale(K.oversampling, ws.grid.upscale);
       const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, O("na"), O("immersion-index") };
       const bool samePsf = slot.psf && slot.psfCache.valid == haveK &&
                            (haveK ? (slot.psfCache.Serial() == K.Serial() && slot.upscale == ws.grid.upscale)
@@ -5662,15 +5662,15 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
          slot.upscale = ws.grid.upscale;
          std::copy(gauss, gauss + 4, slot.gauss);
          if (haveK)
-            slot.psf.reset(new KernelWidefieldPsf(slot.psfCache, ws.grid.upscale));
+            slot.psf.reset(new KernelPlanePsf(slot.psfCache, ws.grid.upscale));
          else
-            slot.psf.reset(new GaussianWidefieldPsf(gauss[0], gauss[1], gauss[2], gauss[3]));
+            slot.psf.reset(new GaussianPlanePsf(gauss[0], gauss[1], gauss[2], gauss[3]));
          ++slot.psfVersion;
       }
       ws.psfVersion = slot.psfVersion;
       if (!slot.has)
       {
-         slot.scene = WidefieldScene();
+         slot.scene = PlaneConvolution();
          slot.scene.SetGpuMode(false);
          slot.has = true;
       }
@@ -5740,7 +5740,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    if (!slotPtr)
       slotPtr.reset(new MeanFieldSlot());
    MeanFieldSlot& slot = *slotPtr;
-   WidefieldSceneSpec ws;
+   PlaneConvolutionSpec ws;
    ws.originXUm = S.q.originXUm;
    ws.originYUm = S.q.originYUm;
    ws.width = S.W;
@@ -5795,8 +5795,8 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    ws.persistentMask = p.weighted ? 0 : 1 << p.structure;
    ws.worldVersion = static_cast<long>(cache.dyeVersion);
    if (g.kernel.valid)
-      ws.grid.upscale = KernelWidefieldPsf::ValidUpscale(g.kernel.oversampling, ws.grid.upscale);
-   // The WidefieldPsf (and with it the scene's kernel spectra) is kept across
+      ws.grid.upscale = KernelPlanePsf::ValidUpscale(g.kernel.oversampling, ws.grid.upscale);
+   // The PlanePsf (and with it the scene's kernel spectra) is kept across
    // movies while the kernel stack (its serial) and the grid pitch, or the
    // Gaussian's parameters, are unchanged.
    const double gauss[4] = { um / ws.grid.upscale, g.lambdaNm, O("na"), O("immersion-index") };
@@ -5809,9 +5809,9 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       slot.upscale = ws.grid.upscale;
       std::copy(gauss, gauss + 4, slot.gauss);
       if (g.kernel.valid)
-         slot.psf.reset(new KernelWidefieldPsf(slot.psfCache, ws.grid.upscale));
+         slot.psf.reset(new KernelPlanePsf(slot.psfCache, ws.grid.upscale));
       else
-         slot.psf.reset(new GaussianWidefieldPsf(gauss[0], gauss[1], gauss[2], gauss[3]));
+         slot.psf.reset(new GaussianPlanePsf(gauss[0], gauss[1], gauss[2], gauss[3]));
       ++slot.psfVersion;
    }
    ws.psfVersion = slot.psfVersion;
@@ -5832,7 +5832,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    const bool sceneGpu = (gpuMode && !patterned) || (accel != nullptr && !cpuScene);
    if (!slot.has || slot.gpuMode != sceneGpu)
    {
-      slot.scene = WidefieldScene();
+      slot.scene = PlaneConvolution();
       slot.scene.SetGpuMode(sceneGpu);
       slot.gpuMode = sceneGpu;
       slot.has = true;
@@ -5933,10 +5933,10 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // through them), so the state's bleach basis no longer holds them: a movie at another first frame makes a new one
    // (one image; the first frame left the plane factor's key on 2026-10-31, and with it this reset).
    // Live (one frame per movie, no drift, not fresh-basis): the state keeps its basis across the cycles and makes the
-   // next one an image per frame (WidefieldScene::RenderFrameProgressive, 2026-11-11: SIM2D WideField 256 px live
+   // next one an image per frame (PlaneConvolution::RenderFrameProgressive, 2026-11-11: SIM2D WideField 256 px live
    // ~270 -> ~130 ms a frame natively, one thread; frames within the basis' tolerance of the exact ones).
    // 2026-11-13: also a plain live scene (no pattern; not the adapter's, whose async basis makes the next one on a
-   // thread): its successor made a few planes per frame (WidefieldScene::SetSuccessorOnly), not ~100-170 ms at once.
+   // thread): its successor made a few planes per frame (PlaneConvolution::SetSuccessorOnly), not ~100-170 ms at once.
    const bool plainLive = !varies && cache.live && !g_liveAsyncBasis.load();
    nd.progressive = (varies || plainLive) && !p.meanLight && S.N == 1 && !shifts && !S.freshBasis;
    slot.scene.SetSuccessorOnly(nd.progressive && !varies);
@@ -5952,7 +5952,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       // at it (wb0), a rate population's decay per entry (rates: frame f is wb0 exp(-rate f exposure),
       // RateWeightedFrame; the same everywhere: one decay).
       auto tW = TimingClock::now();
-      const WidefieldGridSpec& gr = slot.scene.Grid();
+      const DensityGridSpec& gr = slot.scene.Grid();
       const double spanSec = nd.progressive && varies ? kLiveStateSpanSec : std::max(kBasisSpanSec, S.N * S.expSec);
       p.ent = MapEntriesFor(*map, p, gr, slot, S.t0Sec, spanSec, S.expSec, &cache);
       const MapEntries& E = *p.ent;
@@ -5987,7 +5987,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          slot.scene.AdoptPrepared(E.edges, slot.cellMap, E.rates, spanSec, E.tqSec);
       // A live stepping pattern's state holds its basis to kLiveStateBasisTol (fewer images per window); any other
       // scene to the default.
-      slot.scene.SetBasisTolerance(nd.progressive && varies ? kLiveStateBasisTol : WidefieldScene::kBasisTolerance);
+      slot.scene.SetBasisTolerance(nd.progressive && varies ? kLiveStateBasisTol : PlaneConvolution::kBasisTolerance);
       slot.scene.SetWeightBands(E.edges);
       slot.scene.SetWeightMap(slot.cellMap);
       nd.sceneZ = zStage;
@@ -6104,7 +6104,7 @@ const std::vector<float>& FluorescenceMovie::Impl::ImageAt(Population& p, size_t
    auto it = nd.imageAt.find(z);
    if (it != nd.imageAt.end())
       return it->second;
-   WidefieldSceneSpec ws = nd.ws;
+   PlaneConvolutionSpec ws = nd.ws;
    ws.focusWorldUm = ws.slabCentreUm = S.q.zRefUm + z;
    const double um = S.p.pixelSizeNm / 1000.0;
    const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
@@ -6130,7 +6130,7 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    MeanFieldNode& nd = p.mf[j];
    if (!nd.slot)
       return;
-   WidefieldScene& scene = nd.slot->scene;
+   PlaneConvolution& scene = nd.slot->scene;
    // A weighted population's weights in frame f: frame 0's, with rates each entry f exposures on (without, the caller
    // scales the image by the common decay); the foci's images hold the basis anchored at driftAnchor: a frame it does
    // not hold anchors a new one (and new images).
@@ -6169,13 +6169,13 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    double w = 0.0;
    driftGrid.Weights(d.z, k, w);
    const double um = S.p.pixelSizeNm / 1000.0;
-   auto imagesAt = [&](int kk) -> const WidefieldImages* {
+   auto imagesAt = [&](int kk) -> const PlaneImages* {
       // The sample dz higher: the focal plane dz lower in it.
       const double focus = S.q.zRefUm + z - driftGrid.DzNm(kk) / 1000.0;
       auto it = nd.driftImages.find(focus);
       if (it != nd.driftImages.end())
          return &it->second;
-      WidefieldSceneSpec ws = nd.ws;
+      PlaneConvolutionSpec ws = nd.ws;
       ws.focusWorldUm = ws.slabCentreUm = focus;
       const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
       std::string err;
@@ -6196,8 +6196,8 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
          scene.ComputeCpuImages();
       return &(nd.driftImages[focus] = scene.Images());
    };
-   const WidefieldImages* i0 = imagesAt(k);
-   const WidefieldImages* i1 = (w != 0.0 && k + 1 < driftGrid.n) ? imagesAt(k + 1) : nullptr;
+   const PlaneImages* i0 = imagesAt(k);
+   const PlaneImages* i1 = (w != 0.0 && k + 1 < driftGrid.n) ? imagesAt(k + 1) : nullptr;
    if (!i0)
       return;
    driftSecImages += TimingSince(tD);
@@ -6737,7 +6737,7 @@ void BlendedBgSlice(const BgJob& job, std::vector<double>& im, std::vector<doubl
 void SetScopeShortcuts(bool on)
 {
    g_scopeShortcuts = on;
-   SetWidefieldKernelsPerRect(!on);
+   SetPlaneKernelsPerRect(!on);
 }
 
 bool ScopeShortcuts()
@@ -6794,8 +6794,8 @@ namespace {
 struct DefaultLiveAccel
 {
    std::mutex mu;
-   std::function<std::unique_ptr<WidefieldAccelerator>(std::string&)> make;
-   std::unique_ptr<WidefieldAccelerator> host;
+   std::function<std::unique_ptr<PlaneAccelerator>(std::string&)> make;
+   std::unique_ptr<PlaneAccelerator> host;
    std::string info;
    bool tried = false;
    static DefaultLiveAccel& Get()
@@ -6806,7 +6806,7 @@ struct DefaultLiveAccel
 };
 } // namespace
 
-void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make)
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator>(std::string& info)> make)
 {
    DefaultLiveAccel& d = DefaultLiveAccel::Get();
    std::lock_guard<std::mutex> lock(d.mu);
@@ -6822,7 +6822,7 @@ void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAcceler
    d.tried = false;
 }
 
-WidefieldAccelerator* DefaultLiveWidefieldAccel()
+PlaneAccelerator* DefaultLiveWidefieldAccel()
 {
    DefaultLiveAccel& d = DefaultLiveAccel::Get();
    std::lock_guard<std::mutex> lock(d.mu);
@@ -6908,7 +6908,7 @@ void DyeIndexPrefetchShutdown()
 #endif
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, WidefieldAccelerator* accel,
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
                               LightHistory* history, const LightState* light)
 {
    Impl& m = *impl_;
@@ -8282,7 +8282,7 @@ int FluorescenceMovie::MeanFieldScenes() const
    return static_cast<int>(impl_->sceneQueue.size());
 }
 
-WidefieldScene& FluorescenceMovie::MeanFieldScene(int i)
+PlaneConvolution& FluorescenceMovie::MeanFieldScene(int i)
 {
    const auto& q = impl_->sceneQueue[static_cast<size_t>(i)];
    return q.first->mf[q.second].slot->scene;
@@ -10572,7 +10572,7 @@ bool PrefetchScope(const ScopeSpec& spec, double marginUm, double budgetMs, Ligh
    return ok;
 }
 
-// The mean-field scenes' dye tiles around the FOV made ahead (WidefieldScene::PrefetchTiles), in a live view's spare
+// The mean-field scenes' dye tiles around the FOV made ahead (PlaneConvolution::PrefetchTiles), in a live view's spare
 // time. True when none is missing (or there is no scene of this world).
 bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
 {

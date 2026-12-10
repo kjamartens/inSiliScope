@@ -674,7 +674,7 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
 - **Not moved.** The default pixels (97.45 nm in MM, 100 nm in the cli/viewer) keep Fast's 4 and Realistic's 6
   samples (ceil(97.45 / 30) = 4, ceil(97.45 / 15) = 7): every default output bit for bit. A 20 nm pixel gets 2 (10 nm)
   at Realistic, 1 at Fast. `wf-upscale` and `blink-binned-upscale` take the largest divisor of the capped count
-  (`KernelWidefieldPsf::ValidUpscale`).
+  (`KernelPlanePsf::ValidUpscale`).
 - **Checks.** ctest `cli_probes` (the rule, the kernels' samples at 20 and 100 nm, Realistic = the defaults).
 
 ## Dim blinks (2026-10-14)
@@ -704,7 +704,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
 - **Binned (approximate SMLM)**, `BinnedBlinks.*` (JS `binned_blinks.js`). The *same* events and the same per-event
   arithmetic as the splat (`CollectFrameEmitters`, JS `frameEmitters`: overlap, photons, illumination at the undrifted
   site, drifted position, `NearestZIndex`), deposited at the nearest cell of a grid of u = `blink-binned-upscale`
-  cells per pixel (a divisor of the PSF oversampling, `KernelWidefieldPsf::ValidUpscale`) anchored at the FOV's pixel
+  cells per pixel (a divisor of the PSF oversampling, `KernelPlanePsf::ValidUpscale`) anchored at the FOV's pixel
   (0, 0) corner, one density per PSF plane; each occupied plane forward FFT x that plane's kernel spectrum, summed,
   one inverse, max(0, .), binned u x u. Margin R cells (no wrap-around) = the kernel radius, capped by the halo cut's
   largest radius over the planes (the cut splat draws nothing beyond it; inside it the grid kernel keeps every cell).
@@ -1099,11 +1099,11 @@ Off and no matrix).
   (`SetStreamSpectra`: the same bits, a batch's spectra at the peak instead of the plan's ~450), is a CPU scene in the
   viewer's GPU mode too (deferred for the WebGPU host, every state kept its spectra; the host's resident spectra are
   per scene geometry, not per plane factor), and the
-  states share one set of dye tiles and one store of kernel spectra (`WidefieldScene::ShareKernels`, under a mutex;
+  states share one set of dye tiles and one store of kernel spectra (`PlaneConvolution::ShareKernels`, under a mutex;
   the plane factor applies at the dye-plane spectra) -- a focus change re-makes a state's spectra. A state that a
   movie draws in fewer frames than `kStateBasisImages` (12, a bleach basis' usual image count) makes no bleach basis
   for it: each of its frames is one image at that frame's exact weights (`MeanFieldNode::perFrame`,
-  `WidefieldScene::RenderExact`; a state frame 0 does not draw leaves its frame-0 image dark) -- 2026-11-03: a
+  `PlaneConvolution::RenderExact`; a state frame 0 does not draw leaves its frame-0 image dark) -- 2026-11-03: a
   20-frame SIM2D Record of a WideField label made 9 bases of 12 images (+3 rebuilt), 144 images of 149 plane FFTs,
   20 s in the viewer's worker before its first frame; now its 20 frames' 20 images (the frames differ from the basis'
   by its approximation, <= 6e-5 of the peak in that test). Keeping the spectra instead would not have helped: each
@@ -1424,7 +1424,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
   tallest chrome in view (`SampleSource::TestTargetTopUm`), at most `kTtMaxSlices` 24; a thin screen sits at the
   cover-weighted height. The glass is index-matched (no phase).
 - **Fluorescence**: the chrome as equivalent dyes (`TT_DYES_PER_UM2` 1e4 per um^2 of surface x the level;
-  `isc_density3d_in_window` bit `ISC_DENSITY_TT_CHROME`), one mean-field `WidefieldScene` per TetraSpeck component (the
+  `isc_density3d_in_window` bit `ISC_DENSITY_TT_CHROME`), one mean-field `PlaneConvolution` per TetraSpeck component (the
   slide's `Mix`), each at its own density, cached in the movie cache's slots `kTtSlot0 - (c x kPatternSlots + state)`;
   the excitation's shape through `ExcitePlaneFactor`: a pattern that steps, one scene per pattern state the movie
   takes, under that state's light (2026-11-30; it was the cycle mean, every SIM frame alike); else the cycle mean. The densities are solved once (`TestTargetDensities`: least

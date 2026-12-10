@@ -25,7 +25,7 @@ Ideas, roughly in order of interest. Contributions welcome; see [Extending](exte
   detection; 2026-11-29: a confocal pinhole, re-scanned onto the camera at a magnification of 0.25-5); still missing: the exact per-frame dose under a pattern, a GPU
   path for the maps, the slide's per-frame fringes under them, emission-side (detection pupil) maps, the GPU mean field under a pattern, stroboscopic light through the frame program, supercritical-angle
   emission near the coverslip and the beam's angular spread.
-- **Widefield**: a defocus law for the optional Gaussian PSF (`WidefieldGaussianSigmaUm`), and a check of the Direct3D
+- **Widefield**: a defocus law for the optional Gaussian PSF (`GaussianDefocusSigmaUm`), and a check of the Direct3D
   11 path on more GPUs. (A drifting sample renders on the CPU: measured on 2026-10-29, the GPU would not be faster there.)
 - **Ground truth** ([done for the viewer and the CLI](ground-truth.md)): still to come from Micro-Manager, and for
   recordings that combine time with z planes or stage positions.

@@ -1,12 +1,13 @@
-// ctest widefield: the WideField modality's pieces (WidefieldRender.h,
+// ctest widefield: the WideField modality's pieces (PlaneConvolution.h,
 // Fft2d.h, Illumination.h) against direct references.
 //
 //   widefield_check          exit code 0 = all checks passed
 #include "sample/Sample.h"
 #include "base/Fft2d.h"
+#include "catalog/Spectra.h"
 #include "lightfield/Illumination.h"
 #include "ScopeMovie.h"
-#include "WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -63,7 +64,7 @@ double RmsRelDiff(const std::vector<float>& a, const std::vector<float>& b)
 }
 
 // A PSF whose width depends on z, so the plane blending is exercised.
-class TestPsf : public WidefieldPsf
+class TestPsf : public PlanePsf
 {
 public:
    TestPsf(double pitch, double s0 = 0.12, double slope = 0.02, int R = 6) : pitch_(pitch), s0_(s0), slope_(slope), R_(R) {}
@@ -98,7 +99,7 @@ private:
 // Scalar-diffraction defocused widefield PSF (circular pupil, NA 1.4, oil,
 // 670 nm): the realistic spectrum the focus bands are judged on. Planes every
 // 0.1 um over +/- 3 um.
-class ScalarPsf : public WidefieldPsf
+class ScalarPsf : public PlanePsf
 {
 public:
    explicit ScalarPsf(double pitch, int R = 40) : pitch_(pitch), R_(R)
@@ -203,9 +204,9 @@ private:
 
 // pixel 0.1 um; origin chosen so the FOV corner sits on a cell boundary
 // (no sub-cell shift) unless frac is given.
-WidefieldSceneSpec BaseSpec(unsigned W, int upscale, double frac = 0.0)
+PlaneConvolutionSpec BaseSpec(unsigned W, int upscale, double frac = 0.0)
 {
-   WidefieldSceneSpec s;
+   PlaneConvolutionSpec s;
    const double pitch = 0.1 / upscale;
    s.originXUm = 3.0 + 0.05 + frac * pitch;
    s.originYUm = -2.0 + 0.05 + frac * pitch;
@@ -216,7 +217,7 @@ WidefieldSceneSpec BaseSpec(unsigned W, int upscale, double frac = 0.0)
    s.slabHalfUm = 1.0;
    s.grid.upscale = upscale;
    s.grid.zPlaneNm = 25;
-   s.eta = WidefieldCollectionEfficiency(1.4, 1.518);
+   s.eta = CollectionEfficiency(1.4, 1.518);
    s.exposureSec = 0.05;
    return s;
 }
@@ -262,10 +263,10 @@ void FftVsDft()
 }
 
 // Synthetic dye grid: random counts on planes around the focus.
-WidefieldDyeGrid RandomGrid(const WidefieldGridSpec& g, bool bleach, bool persist, unsigned seed, double z0 = 0.6,
+DensityGrid RandomGrid(const DensityGridSpec& g, bool bleach, bool persist, unsigned seed, double z0 = 0.6,
                             unsigned nz = 32, int sparsity = 30)
 {
-   WidefieldDyeGrid G;
+   DensityGrid G;
    G.spec = g;
    G.k0 = static_cast<long>(std::floor(z0 / g.zPlaneUm));
    G.nz = nz;
@@ -284,11 +285,11 @@ WidefieldDyeGrid RandomGrid(const WidefieldGridSpec& g, bool bleach, bool persis
 
 // Direct convolution reference: each dye plane (inside the slab) to PSF
 // planes p0, p0+1 with linear weights, convolve, crop the FOV, clamp, bin.
-std::vector<float> DirectImage(const WidefieldDyeGrid& G, const WidefieldSceneSpec& s, const WidefieldPsf& psf,
+std::vector<float> DirectImage(const DensityGrid& G, const PlaneConvolutionSpec& s, const PlanePsf& psf,
                                const std::vector<float>& wb, const std::vector<float>& wp, unsigned fx, unsigned fy,
                                int R)
 {
-   const WidefieldGridSpec& g = G.spec;
+   const DensityGridSpec& g = G.spec;
    const size_t n2 = static_cast<size_t>(g.nx) * g.ny;
    const int u = s.grid.upscale, D = 2 * R + 1;
    std::vector<double> img(n2, 0.0);
@@ -335,7 +336,7 @@ std::vector<float> DirectImage(const WidefieldDyeGrid& G, const WidefieldSceneSp
    return cam;
 }
 
-std::vector<float> Wp(const WidefieldScene& sc, const WidefieldSceneSpec& s)
+std::vector<float> Wp(const PlaneConvolution& sc, const PlaneConvolutionSpec& s)
 {
    std::vector<float> wp(sc.FrameDose().size());
    for (size_t i = 0; i < wp.size(); i++) wp[i] = (float)(s.eta * sc.FrameDose()[i]);
@@ -345,15 +346,15 @@ std::vector<float> Wp(const WidefieldScene& sc, const WidefieldSceneSpec& s)
 void ConvolutionVsDirect()
 {
    for (int u : {1, 2}) {
-      WidefieldSceneSpec s = BaseSpec(24, u);
+      PlaneConvolutionSpec s = BaseSpec(24, u);
       // Illumination wider than the FOV: exercises the margin.
       SquareIllumination ill(3.0, 2.8);
       unsigned fx = 0, fy = 0;
       double frx = 1, fry = 1;
-      const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s, &fx, &fy, &frx, &fry);
+      const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s, &fx, &fy, &frx, &fry);
       TestPsf psf(g.pitchUm);
-      WidefieldDyeGrid G = RandomGrid(g, true, true, 11 + u);
-      WidefieldScene sc;
+      DensityGrid G = RandomGrid(g, true, true, 11 + u);
+      PlaneConvolution sc;
       std::string err;
       const bool ok = sc.UpdateFromGrid(G, ill, s, psf, err);
       std::vector<float> wb, cam;
@@ -375,15 +376,15 @@ void ConvolutionVsDirect()
 // energy up to the NA cutoff); a loosened one exercises the coarse levels.
 void FocusBands()
 {
-   for (double eps : {WidefieldScene::kBandEpsilon, 2e-2}) {
-      WidefieldSceneSpec s = BaseSpec(40, 1);
+   for (double eps : {PlaneConvolution::kBandEpsilon, 2e-2}) {
+      PlaneConvolutionSpec s = BaseSpec(40, 1);
       s.slabHalfUm = 3.0;
       SquareIllumination ill(4.0, 4.0);
       unsigned fx = 0, fy = 0;
-      const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s, &fx, &fy);
+      const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s, &fx, &fy);
       ScalarPsf psf(g.pitchUm);
-      WidefieldDyeGrid G = RandomGrid(g, false, true, 21, s.focusWorldUm - 2.5, 200, 60);
-      WidefieldScene sc;
+      DensityGrid G = RandomGrid(g, false, true, 21, s.focusWorldUm - 2.5, 200, 60);
+      PlaneConvolution sc;
       sc.SetBandEpsilonForTesting(eps);
       std::string err;
       const bool ok = sc.UpdateFromGrid(G, ill, s, psf, err);
@@ -398,7 +399,7 @@ void FocusBands()
                     "focus bands (criterion %.0e): %u/%u/%u dye planes at full/half/quarter resolution, %ux%u FFT, R %d; "
                     "vs direct: rms %.1e, max %.1e of peak",
                     eps, lv[0], lv[1], lv[2], sc.FftSizeX(), sc.FftSizeY(), sc.KernelRadius(), rms, mx);
-      if (eps == WidefieldScene::kBandEpsilon)
+      if (eps == PlaneConvolution::kBandEpsilon)
          Check(ok && lv[1] + lv[2] == 0 && rms < 1e-5, msg);
       else
          Check(ok && lv[1] > 0 && lv[2] > 0 && rms < 1e-2, msg);
@@ -407,9 +408,9 @@ void FocusBands()
 
 // World-anchored dyes: cell (ix, iy) of plane k holds a pure function of
 // (ix, iy, k), so scenes at different poses see the same sample.
-WidefieldDyeGrid WorldGrid(const WidefieldGridSpec& g, double z0, unsigned nz)
+DensityGrid WorldGrid(const DensityGridSpec& g, double z0, unsigned nz)
 {
-   WidefieldDyeGrid G;
+   DensityGrid G;
    G.spec = g;
    G.k0 = static_cast<long>(std::floor(z0 / g.zPlaneUm));
    G.nz = nz;
@@ -444,7 +445,7 @@ const PsfKernelCache& RealKernel()
    return kc;
 }
 
-// A drifting sample (WidefieldDriftFrames): the frame shifted in the
+// A drifting sample (PlaneDriftFrames): the frame shifted in the
 // spectrum by d equals the scene posed d the other way (the sample under a
 // camera-fixed, wide illumination), with the real PSF, bleaching and
 // persistent dyes, upscale 2.
@@ -456,15 +457,15 @@ void DriftShift()
    bool ok = true;
    const double shifts[2][2] = {{37.0, -81.0}, {-143.0, 212.0}};
    for (const auto& dn : shifts) {
-      WidefieldSceneSpec sA = BaseSpec(24, 2, 0.3);
+      PlaneConvolutionSpec sA = BaseSpec(24, 2, 0.3);
       sA.kernelCapUm = 2.0;
       sA.marginUm += 0.3; // the grid holds the dyes the drift brings within the kernel's reach
       SquareIllumination ill(8.0, 8.0);
-      KernelWidefieldPsf psf(kc, 2);
+      KernelPlanePsf psf(kc, 2);
       std::string err;
-      WidefieldScene A;
+      PlaneConvolution A;
       A.SetKeepSpectra(true);
-      ok = ok && A.UpdateFromGrid(WorldGrid(WidefieldScene::GridSpecFor(ill, sA), 0.0, 80), ill, sA, psf, err);
+      ok = ok && A.UpdateFromGrid(WorldGrid(PlaneConvolution::GridSpecFor(ill, sA), 0.0, 80), ill, sA, psf, err);
       std::vector<float> wb;
       A.FreshBleachWeights(5, wb);
       A.SetBleachWeights(wb);
@@ -472,11 +473,11 @@ void DriftShift()
       RenderShiftedImages(A.Images(), nullptr, 0.0, A.AnchorCoefficients(), dn[0] / (A.Grid().pitchUm * 1000.0),
                           dn[1] / (A.Grid().pitchUm * 1000.0), cam);
       // The FOV over the sample moved by -d.
-      WidefieldSceneSpec sB = sA;
+      PlaneConvolutionSpec sB = sA;
       sB.originXUm -= dn[0] / 1000.0;
       sB.originYUm -= dn[1] / 1000.0;
-      WidefieldScene B;
-      ok = ok && B.UpdateFromGrid(WorldGrid(WidefieldScene::GridSpecFor(ill, sB), 0.0, 80), ill, sB, psf, err);
+      PlaneConvolution B;
+      ok = ok && B.UpdateFromGrid(WorldGrid(PlaneConvolution::GridSpecFor(ill, sB), 0.0, 80), ill, sB, psf, err);
       std::vector<float> wbB, ref;
       B.FreshBleachWeights(5, wbB);
       B.RenderFrame(wbB, ref);
@@ -493,15 +494,15 @@ void DriftFocusGridInterp()
 {
    const PsfKernelCache& kc = RealKernel();
    if (!kc.valid) { Check(false, "drift focus grid: no PSF kernel"); return; }
-   WidefieldSceneSpec s = BaseSpec(24, 2);
+   PlaneConvolutionSpec s = BaseSpec(24, 2);
    s.kernelCapUm = 2.0;
    s.slabHalfUm = 0.0; // every dye (a slab edge would cut planes in and out)
    SquareIllumination ill(8.0, 8.0);
-   KernelWidefieldPsf psf(kc, 2);
+   KernelPlanePsf psf(kc, 2);
    std::string err;
-   WidefieldScene A;
+   PlaneConvolution A;
    A.SetKeepSpectra(true);
-   const WidefieldDyeGrid G = WorldGrid(WidefieldScene::GridSpecFor(ill, s), 0.0, 80);
+   const DensityGrid G = WorldGrid(PlaneConvolution::GridSpecFor(ill, s), 0.0, 80);
    bool ok = A.UpdateFromGrid(G, ill, s, psf, err);
    std::vector<float> wb;
    A.FreshBleachWeights(0, wb);
@@ -510,7 +511,7 @@ void DriftFocusGridInterp()
    DriftBounds b;
    b.zLo = -40.0;
    b.zHi = 40.0;
-   WidefieldDriftFrames frames;
+   PlaneDriftFrames frames;
    frames.Begin(b, std::vector<double>(1, s.focusWorldUm));
    ok = ok && frames.Refresh(A, err);
    double worst = 0;
@@ -519,10 +520,10 @@ void DriftFocusGridInterp()
       d.z = dz;
       std::vector<float> cam;
       frames.Render(A, 0, d, a, cam);
-      WidefieldSceneSpec sB = s;
+      PlaneConvolutionSpec sB = s;
       sB.focusWorldUm = s.focusWorldUm - dz / 1000.0;
       sB.slabCentreUm = s.slabCentreUm - dz / 1000.0;
-      WidefieldScene B;
+      PlaneConvolution B;
       ok = ok && B.UpdateFromGrid(G, ill, sB, psf, err);
       std::vector<float> wbB, ref;
       B.FreshBleachWeights(0, wbB);
@@ -541,21 +542,21 @@ void SubCellShift()
    bool ok = true;
    double worst = 0;
    for (double frac : {0.37, 0.81}) {
-      WidefieldSceneSpec s = BaseSpec(24, 1, frac);
+      PlaneConvolutionSpec s = BaseSpec(24, 1, frac);
       s.slabHalfUm = 0.3;
       SquareIllumination ill(3.0, 3.0);
       unsigned fx = 0, fy = 0;
       double frx = 0, fry = 0;
-      const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s, &fx, &fy, &frx, &fry);
+      const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s, &fx, &fy, &frx, &fry);
       TestPsf psf(g.pitchUm, 0.25, 0.0, 16);
-      WidefieldDyeGrid G;
+      DensityGrid G;
       G.spec = g;
       G.k0 = static_cast<long>(std::floor(s.focusWorldUm / g.zPlaneUm));
       G.nz = 1;
       G.persistent.assign((size_t)g.nx * g.ny, 0.0f);
       std::mt19937 rng(5);
       for (auto& v : G.persistent) { v = rng() % 7 == 0 ? 1.0f : 0.0f; G.nPersistent += (long)v; }
-      WidefieldScene sc;
+      PlaneConvolution sc;
       std::string err;
       ok = ok && sc.UpdateFromGrid(G, ill, s, psf, err);
       std::vector<float> wb, cam;
@@ -590,18 +591,18 @@ void SubCellShift()
 
 void PhotonConservation()
 {
-   WidefieldSceneSpec s = BaseSpec(64, 2);
+   PlaneConvolutionSpec s = BaseSpec(64, 2);
    SquareIllumination ill(6.4, 6.4);
-   const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s);
-   GaussianWidefieldPsf psf(g.pitchUm, 660, 1.4, 1.518);
-   WidefieldDyeGrid G;
+   const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s);
+   GaussianPlanePsf psf(g.pitchUm, 660, 1.4, 1.518);
+   DensityGrid G;
    G.spec = g;
    G.k0 = static_cast<long>(std::floor(s.focusWorldUm / g.zPlaneUm));
    G.nz = 1;
    G.persistent.assign((size_t)g.nx * g.ny, 0.0f);
    for (unsigned iy = 40; iy < 88; iy++)
       for (unsigned ix = 40; ix < 88; ix++) { G.persistent[(size_t)iy * g.nx + ix] = 2; G.nPersistent += 2; }
-   WidefieldScene sc;
+   PlaneConvolution sc;
    std::string err;
    sc.UpdateFromGrid(G, ill, s, psf, err);
    std::vector<float> wb, cam;
@@ -617,7 +618,7 @@ void PhotonConservation()
 void Units()
 {
    WidefieldPhotophysics ph;
-   const double eta = WidefieldCollectionEfficiency(1.4, 1.518);
+   const double eta = CollectionEfficiency(1.4, 1.518);
    const double t = ph.HalfTimeSec(1.0), perFrame = eta * ph.EmissionRatePerSec(1.0) * 0.05;
    char msg[200];
    std::snprintf(msg, sizeof msg, "defaults: sigma %.4g um^2, eta %.4f, t1/2 %.3f s, %.3f photons/dye/frame",
@@ -641,13 +642,13 @@ void FrameIntegral()
 
 void SplitRespected()
 {
-   WidefieldSceneSpec s = BaseSpec(32, 1);
+   PlaneConvolutionSpec s = BaseSpec(32, 1);
    SquareIllumination ill(3.2, 3.2);
-   const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s);
+   const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s);
    TestPsf psf(g.pitchUm);
    std::string err;
    // Persistent only: constant frames.
-   WidefieldScene sp;
+   PlaneConvolution sp;
    sp.UpdateFromGrid(RandomGrid(g, false, true, 3), ill, s, psf, err);
    std::vector<float> wb, a, b;
    sp.FreshBleachWeights(0, wb);
@@ -656,7 +657,7 @@ void SplitRespected()
    sp.RenderFrame(wb, b);
    Check(Sum(a) > 0 && a == b, "persistent-only frames are constant");
    // Bleaching only: decays with t1/2.
-   WidefieldScene sb;
+   PlaneConvolution sb;
    sb.UpdateFromGrid(RandomGrid(g, true, false, 4), ill, s, psf, err);
    const double fHalf = s.phot.HalfTimeSec(1.0) / s.exposureSec;
    sb.FreshBleachWeights(0, wb);
@@ -688,13 +689,13 @@ void Illumination()
 
 void FastEqualsFull()
 {
-   WidefieldSceneSpec s = BaseSpec(32, 2);
+   PlaneConvolutionSpec s = BaseSpec(32, 2);
    SquareIllumination ill(3.2, 3.2);
-   const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s);
+   const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s);
    TestPsf psf(g.pitchUm);
-   const WidefieldDyeGrid G = RandomGrid(g, true, true, 5);
+   const DensityGrid G = RandomGrid(g, true, true, 5);
    std::string err;
-   WidefieldScene fast, full;
+   PlaneConvolution fast, full;
    fast.UpdateFromGrid(G, ill, s, psf, err);
    full.UpdateFromGrid(G, ill, s, psf, err);
    std::vector<float> wb, a, b, c, d;
@@ -710,7 +711,7 @@ void FastEqualsFull()
    std::snprintf(msg, sizeof msg, "fast path == full path (max rel diff %.2e)", MaxRelDiff(b, c));
    Check(wasFast && MaxRelDiff(b, c) < 1e-5, msg);
    // Determinism: a fresh scene, the same bits.
-   WidefieldScene again;
+   PlaneConvolution again;
    again.UpdateFromGrid(G, ill, s, psf, err);
    again.FreshBleachWeights(0, wb);
    again.RenderFrame(wb, d);
@@ -721,39 +722,39 @@ void FastEqualsFull()
 // at that focus; and FocusSeries == one scene per focus.
 void FocusReuse()
 {
-   WidefieldSceneSpec s = BaseSpec(40, 1);
+   PlaneConvolutionSpec s = BaseSpec(40, 1);
    s.slabHalfUm = 3.0;
    SquareIllumination ill(4.0, 4.0);
-   const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s);
+   const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s);
    ScalarPsf psf(g.pitchUm, 24);
-   const WidefieldDyeGrid G = RandomGrid(g, true, true, 31, s.focusWorldUm - 1.5, 120, 60);
+   const DensityGrid G = RandomGrid(g, true, true, 31, s.focusWorldUm - 1.5, 120, 60);
    std::string err;
-   WidefieldScene moving;
+   PlaneConvolution moving;
    moving.UpdateFromGrid(G, ill, s, psf, err);
    std::vector<float> wb, a, b;
    moving.FreshBleachWeights(10, wb);
    moving.RenderFrame(wb, a);
    const size_t bytes0 = moving.CachedSpectraBytes();
-   WidefieldSceneSpec s2 = s;
+   PlaneConvolutionSpec s2 = s;
    s2.focusWorldUm += 0.437;
    const auto t0 = std::chrono::steady_clock::now();
    moving.UpdateFromGrid(G, ill, s2, psf, err); // same grid: UpdateFromGrid rebuilds; use Refocus via a plain spec change below
    (void)t0;
    // Refocus through the normal path: a scene fed once, then focus moved.
-   WidefieldScene sc;
+   PlaneConvolution sc;
    sc.UpdateFromGrid(G, ill, s, psf, err);
    sc.FreshBleachWeights(10, wb);
    sc.RenderFrame(wb, a);
    std::vector<double> foci = {s.focusWorldUm + 0.437, s.focusWorldUm - 0.9, s.focusWorldUm + 1.3};
-   std::vector<WidefieldImages> series;
+   std::vector<PlaneImages> series;
    const bool sOk = sc.FocusSeries(foci, series, err);
    bool same = sOk && series.size() == foci.size();
    double worst = 0;
    for (size_t i = 0; same && i < foci.size(); i++) {
-      WidefieldSceneSpec si = s;
+      PlaneConvolutionSpec si = s;
       si.focusWorldUm = foci[i];
       si.slabCentreUm = foci[i];
-      WidefieldScene fresh;
+      PlaneConvolution fresh;
       fresh.UpdateFromGrid(G, ill, si, psf, err);
       std::vector<float> ra, rb;
       fresh.FreshBleachWeights(10, wb);
@@ -775,15 +776,15 @@ void FocusReuse()
 void BleachBasis()
 {
    for (int kind = 0; kind < 2; kind++) {
-      WidefieldSceneSpec s = BaseSpec(32, 1);
+      PlaneConvolutionSpec s = BaseSpec(32, 1);
       std::unique_ptr<IlluminationPattern> ill;
       if (kind == 0) ill.reset(new TwoLevelIllumination(3.2, 3.2));
       else ill.reset(new BeamIllumination(3.2, 1.0));
-      const WidefieldGridSpec g = WidefieldScene::GridSpecFor(*ill, s);
+      const DensityGridSpec g = PlaneConvolution::GridSpecFor(*ill, s);
       TestPsf psf(g.pitchUm);
-      const WidefieldDyeGrid G = RandomGrid(g, true, true, 41 + kind);
+      const DensityGrid G = RandomGrid(g, true, true, 41 + kind);
       std::string err;
-      WidefieldScene sc;
+      PlaneConvolution sc;
       sc.UpdateFromGrid(G, *ill, s, psf, err);
       std::vector<float> wb, img;
       sc.FreshBleachWeights(0, wb);
@@ -795,7 +796,7 @@ void BleachBasis()
          std::vector<float> a, b;
          sc.RenderFrame(wb, a);
          allFast = allFast && sc.LastFrameFast();
-         WidefieldScene ref;
+         PlaneConvolution ref;
          ref.UpdateFromGrid(G, *ill, s, psf, err);
          ref.SetBleachWeights(wb);
          std::vector<double> one;
@@ -811,16 +812,16 @@ void BleachBasis()
 }
 
 // The GPU hosts' algorithm on the CPU (full precision): images from a
-// WidefieldGpuJob alone, planes kept "resident" by key as the hosts do. The
+// PlaneGpuJob alone, planes kept "resident" by key as the hosts do. The
 // scene driven through it must match its own CPU images.
-class JobReferenceHost : public WidefieldAccelerator
+class JobReferenceHost : public PlaneAccelerator
 {
 public:
    bool HasPlane(unsigned long long geometry, unsigned long long key) const override
    {
       return geometry == geometry_ && planes_.count(key) != 0;
    }
-   bool Images(const WidefieldGpuJob& job, std::vector<std::vector<float>>& out, std::string& err) override
+   bool Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err) override
    {
       if (job.geometry != geometry_ || !fft_.Valid() || fft_.Nx() != job.NX || fft_.Ny() != job.NY)
       {
@@ -828,7 +829,7 @@ public:
          geometry_ = job.geometry;
          fft_ = RealFft2d(job.NX, job.NY);
       }
-      for (const WidefieldGpuJob::Plane& p : job.planes)
+      for (const PlaneGpuJob::Plane& p : job.planes)
       {
          std::vector<float> img(static_cast<size_t>(job.nx) * job.ny, 0.0f);
          for (size_t i = 0; i < p.cells.size(); i++) img[p.cells[i]] = p.values[i];
@@ -885,7 +886,7 @@ public:
    long jobPlanes_ = 0;
 };
 
-double ImagesRms(const WidefieldImages& a, const WidefieldImages& b)
+double ImagesRms(const PlaneImages& a, const PlaneImages& b)
 {
    double e = 0, s = 0;
    auto acc = [&](const std::vector<float>& x, const std::vector<float>& y) {
@@ -909,15 +910,15 @@ void GpuJobs()
    cf.labels = { MakeLabelVector(ISC_MODE_DNA_PAINT, 0.6, 1, 0.01, 0.05, 1, 1, 0.5) };
    std::string err;
    if (!src.Configure(cf, err)) { Check(false, err.c_str()); return; }
-   WidefieldSceneSpec s = BaseSpec(40, 1);
+   PlaneConvolutionSpec s = BaseSpec(40, 1);
    s.originXUm = -2.0 + 0.0123;
    s.originYUm = -2.0 - 0.031;
    s.focusWorldUm = s.slabCentreUm = 1.0;
    s.slabHalfUm = 3.5;
    SquareIllumination ill(4.0, 4.0);
-   GaussianWidefieldPsf psf(0.1, 660, 1.4, 1.518);
+   GaussianPlanePsf psf(0.1, 660, 1.4, 1.518);
    JobReferenceHost host;
-   WidefieldScene g, c;
+   PlaneConvolution g, c;
    g.SetGpuMode(true);
    c.SetGpuMode(true);
    g.SetAccelerator(&host);
@@ -952,14 +953,14 @@ void RealWorld()
    cf.labels = { MakeLabelVector(ISC_MODE_PALM, 0.7, 1, 0.01, 0.05, 1, 1, 0.5) };
    std::string err;
    if (!src.Configure(cf, err)) { Check(false, err.c_str()); return; }
-   WidefieldSceneSpec s = BaseSpec(48, 1);
+   PlaneConvolutionSpec s = BaseSpec(48, 1);
    s.originXUm = 22 - 2.4;   // a cell of this seed covers (22, 14), in its lamella
    s.originYUm = 14 - 2.4;
    s.focusWorldUm = s.slabCentreUm = 0.5;
    s.slabHalfUm = 3.5;
    SquareIllumination ill(4.8, 4.8);
-   GaussianWidefieldPsf psf(0.1, 660, 1.4, 1.518);
-   WidefieldScene sc;
+   GaussianPlanePsf psf(0.1, 660, 1.4, 1.518);
+   PlaneConvolution sc;
    const bool ok = sc.Update(src, ill, s, psf, err);
    std::vector<float> wb, cam;
    sc.FreshBleachWeights(0, wb);
@@ -970,10 +971,10 @@ void RealWorld()
    Check(ok && sc.Dyes() > 1000 && sc.BleachingDyes() > 0 && Sum(cam) > 0, msg);
 
    // Tiles == one query over the same rect.
-   WidefieldGridSpec g = sc.Grid();
-   WidefieldDyeGrid one;
-   const bool q = BuildWidefieldDyeGrid(src, g, one, err);
-   WidefieldScene ref;
+   DensityGridSpec g = sc.Grid();
+   DensityGrid one;
+   const bool q = BuildDensityGrid(src, g, one, err);
+   PlaneConvolution ref;
    ref.UpdateFromGrid(one, ill, s, psf, err);
    std::vector<float> cam2;
    ref.FreshBleachWeights(0, wb);
@@ -983,7 +984,7 @@ void RealWorld()
    Check(q && sc.Dyes() == one.nBleaching + one.nPersistent && MaxRelDiff(cam, cam2) < 1e-3, msg);
 
    // A sub-cell stage move keeps the dye binning (tiles and spectra reused).
-   WidefieldSceneSpec s3 = s;
+   PlaneConvolutionSpec s3 = s;
    s3.originXUm += 0.004;
    const size_t tileBytes = sc.Tiles()->Bytes();
    sc.Update(src, ill, s3, psf, err);

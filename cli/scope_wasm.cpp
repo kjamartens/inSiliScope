@@ -8,7 +8,7 @@
 #include "base/Parallel.h"
 #include "ScopeMovie.h"
 #include "base/Timing.h"
-#include "WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 #include "scope_panels.h"
 #include "scope_setup.h"
 #include "settings_file.h"
@@ -104,7 +104,7 @@ struct WfSession
    sim::FluorescenceMovie movie;
    sim::ScopeSpec spec;
    int sel = 0;
-   sim::WidefieldGpuJob job;
+   sim::PlaneGpuJob job;
    std::vector<std::vector<int32_t>> deps;
    std::vector<float> cpu;
 };
@@ -447,7 +447,7 @@ ISC_API int32_t isc_wf_job(int32_t h, int32_t* info, double* frac)
 {
    WfSession* w = Wf(h);
    if (!w || w->sel >= w->movie.MeanFieldScenes() || !w->movie.MeanFieldScene(w->sel).MakeGpuJob(w->job)) return -1;
-   const sim::WidefieldGpuJob& j = w->job;
+   const sim::PlaneGpuJob& j = w->job;
    w->deps.clear();
    for (const auto& ch : j.channels) {
       std::vector<int32_t> d;
@@ -536,7 +536,7 @@ ISC_API int32_t isc_wf_cpu_images(int32_t h, float* out)
    if (!w) return -1;
    w->movie.ComputeCpuImages();
    if (out && w->sel < w->movie.MeanFieldScenes()) {
-      const sim::WidefieldImages& im = w->movie.MeanFieldScene(w->sel).Images();
+      const sim::PlaneImages& im = w->movie.MeanFieldScene(w->sel).Images();
       const size_t n = static_cast<size_t>(im.cw) * im.ch;
       size_t c = 0;
       if (!im.persistent.empty()) std::memcpy(out + n * c++, im.persistent.data(), n * 4);

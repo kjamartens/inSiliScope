@@ -8,6 +8,7 @@ else()
 endif()
 isc_engine_library(base
   SOURCES
+    AsyncTrash.cpp
     CsvNumber.cpp
     Fft2d.cpp
   WORLD_SOURCES

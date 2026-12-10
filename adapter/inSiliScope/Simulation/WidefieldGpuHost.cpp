@@ -41,7 +41,7 @@ struct WidefieldGpuHost::State
    explicit State(GpuBackend& g) : gpu(g) {}
 
    // The FFT grid (its size: shape) and the resident spectra (as wf_gpu.js): one pool of plane slots for the grid,
-   // and per scene geometry (WidefieldGpuJob::geometry) its planes' slots and its kernel spectra, the kMaxGeometries
+   // and per scene geometry (PlaneGpuJob::geometry) its planes' slots and its kernel spectra, the kMaxGeometries
    // used last kept (2026-10-29: two mean-field scenes take turns, one per labelled target; with one geometry each job
    // dropped the other's planes and kernels, and a live WideField z step re-made ~500 plane spectra, 0.5 s).
    std::string shape;
@@ -123,7 +123,7 @@ struct WidefieldGpuHost::State
       rowLen = x * 256;
    }
 
-   bool Reset(const WidefieldGpuJob& job, std::string& err)
+   bool Reset(const PlaneGpuJob& job, std::string& err)
    {
       NX = job.NX;
       NY = job.NY;
@@ -180,11 +180,11 @@ struct WidefieldGpuHost::State
                       {work.get(), tw.get()}, NX, 1, pairs, err);
    }
 
-   bool EnsureKernels(const WidefieldGpuJob& job, std::string& err)
+   bool EnsureKernels(const PlaneGpuJob& job, std::string& err)
    {
       Resident& r = *cur;
-      std::vector<const WidefieldGpuJob::Kernel*> missing;
-      for (const WidefieldGpuJob::Kernel& k : job.kernels)
+      std::vector<const PlaneGpuJob::Kernel*> missing;
+      for (const PlaneGpuJob::Kernel& k : job.kernels)
          if (!r.kslots.count(k.p))
             missing.push_back(&k);
       if (missing.empty())
@@ -201,7 +201,7 @@ struct WidefieldGpuHost::State
          r.kspec = nb;
          r.kcap = cap;
       }
-      for (const WidefieldGpuJob::Kernel* k : missing)
+      for (const PlaneGpuJob::Kernel* k : missing)
       {
          const unsigned slot = static_cast<unsigned>(r.kslots.size());
          r.kslots[k->p] = slot;
@@ -211,19 +211,19 @@ struct WidefieldGpuHost::State
       return true;
    }
 
-   bool EnsurePlanes(const WidefieldGpuJob& job, std::string& err)
+   bool EnsurePlanes(const PlaneGpuJob& job, std::string& err)
    {
       std::map<unsigned long long, PlaneEntry>& planes = cur->planes;
       const unsigned long long stamp = ++clock;
       for (const auto& ch : job.channels)
-         for (const WidefieldGpuJob::Dep& d : ch)
+         for (const PlaneGpuJob::Dep& d : ch)
          {
             auto it = planes.find(d.key);
             if (it != planes.end())
                it->second.used = stamp;
          }
-      std::vector<const WidefieldGpuJob::Plane*> todo;
-      for (const WidefieldGpuJob::Plane& p : job.planes)
+      std::vector<const PlaneGpuJob::Plane*> todo;
+      for (const PlaneGpuJob::Plane& p : job.planes)
          if (!planes.count(p.key) && !p.cells.empty())
             todo.push_back(&p);
       if (todo.size() > freeSlots.size())
@@ -263,7 +263,7 @@ struct WidefieldGpuHost::State
             return false;
          }
       }
-      for (const WidefieldGpuJob::Plane* p : todo)
+      for (const PlaneGpuJob::Plane* p : todo)
       {
          planes[p->key] = {freeSlots.back(), stamp, p->absSum};
          freeSlots.pop_back();
@@ -275,7 +275,7 @@ struct WidefieldGpuHost::State
          std::vector<uint32_t> entries, slots(4 * pairs, 0);
          for (size_t i = b0; i < b1; ++i)
          {
-            const WidefieldGpuJob::Plane& p = *todo[i];
+            const PlaneGpuJob::Plane& p = *todo[i];
             const uint32_t pair = static_cast<uint32_t>((i - b0) / 2), comp = static_cast<uint32_t>((i - b0) & 1);
             for (size_t j = 0; j < p.cells.size(); ++j)
             {
@@ -343,7 +343,7 @@ bool WidefieldGpuHost::Fits(unsigned long long geometry, unsigned NX, unsigned N
    return true;
 }
 
-bool WidefieldGpuHost::Images(const WidefieldGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
+bool WidefieldGpuHost::Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    try
@@ -362,7 +362,7 @@ bool WidefieldGpuHost::Images(const WidefieldGpuJob& job, std::vector<std::vecto
    return false;
 }
 
-bool WidefieldGpuHost::ImagesImpl(const WidefieldGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
+bool WidefieldGpuHost::ImagesImpl(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
 {
    State& m = *s_;
    out.clear();
@@ -395,7 +395,7 @@ bool WidefieldGpuHost::ImagesImpl(const WidefieldGpuJob& job, std::vector<std::v
    {
       chans.push_back(static_cast<uint32_t>(depW.size() / 2));
       chans.push_back(static_cast<uint32_t>(ch.size()));
-      for (const WidefieldGpuJob::Dep& d : ch)
+      for (const PlaneGpuJob::Dep& d : ch)
       {
          const State::Resident& r = *m.cur;
          auto pe = r.planes.find(d.key);
@@ -488,7 +488,7 @@ bool WidefieldGpuHost::SetFrameStatic(unsigned width, unsigned height, const std
    return m.Make(pix.size() * 4, pix.data(), m.pix, err);
 }
 
-bool WidefieldGpuHost::RenderFrames(const WidefieldImages& images, const std::vector<std::vector<double>>& coef,
+bool WidefieldGpuHost::RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
                                     const std::vector<uint32_t>& frames, const std::vector<double>& bgScale,
                                     const CameraNoiseParams& cam, uint32_t seed,
                                     const std::vector<std::vector<uint16_t>*>& outs, std::string& err)
@@ -559,7 +559,7 @@ bool WidefieldGpuHost::RenderFrames(const WidefieldImages& images, const std::ve
 // PSF, sub-cell shift, both populations) on the GPU against the CPU.
 bool WidefieldGpuHost::SelfCheck(std::string& err)
 {
-   WidefieldSceneSpec s;
+   PlaneConvolutionSpec s;
    s.originXUm = 3.037;
    s.originYUm = -1.981;
    s.width = s.height = 48;
@@ -569,9 +569,9 @@ bool WidefieldGpuHost::SelfCheck(std::string& err)
    s.grid.upscale = 1;
    s.eta = 0.3;
    SquareIllumination ill(4.8, 4.8);
-   const WidefieldGridSpec g = WidefieldScene::GridSpecFor(ill, s);
-   GaussianWidefieldPsf psf(g.pitchUm, 660, 1.4, 1.518);
-   WidefieldDyeGrid G;
+   const DensityGridSpec g = PlaneConvolution::GridSpecFor(ill, s);
+   GaussianPlanePsf psf(g.pitchUm, 660, 1.4, 1.518);
+   DensityGrid G;
    G.spec = g;
    G.k0 = static_cast<long>(std::floor(0.7 / g.zPlaneUm));
    G.nz = 24;
@@ -586,14 +586,14 @@ bool WidefieldGpuHost::SelfCheck(std::string& err)
       G.nBleaching += static_cast<long>(G.bleaching[i]);
       G.nPersistent += static_cast<long>(G.persistent[i]);
    }
-   WidefieldScene cpu;
+   PlaneConvolution cpu;
    cpu.SetGpuMode(true);
    if (!cpu.UpdateFromGrid(G, ill, s, psf, err))
       return false;
    std::vector<float> wb;
    cpu.FreshBleachWeights(3, wb);
    cpu.SetBleachWeights(wb);
-   WidefieldGpuJob job;
+   PlaneGpuJob job;
    if (!cpu.MakeGpuJob(job))
    {
       err = "self-check job";
@@ -602,7 +602,7 @@ bool WidefieldGpuHost::SelfCheck(std::string& err)
    std::vector<std::vector<float>> imgs;
    if (!Images(job, imgs, err))
       return false;
-   const WidefieldImages& ref = cpu.Images();
+   const PlaneImages& ref = cpu.Images();
    std::vector<const std::vector<float>*> want;
    if (!ref.persistent.empty())
       want.push_back(&ref.persistent);

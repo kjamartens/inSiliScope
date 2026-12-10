@@ -7,22 +7,22 @@ header of B. The plan this follows: `docs/dev/ENGINE_LIBRARIES.md` in the reposi
 
 ```mermaid
 flowchart TD
-  base["Base<br/>19 files"]
+  base["Base<br/>21 files"]
   catalog["Catalog (shared data)<br/>7 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>22 files"]
+  lightfield["1 Light field<br/>23 files"]
   structure["2 Structure<br/>28 files"]
-  photophysics["3 Photophysics<br/>8 files"]
+  photophysics["3 Photophysics<br/>11 files"]
   world_abi["World C ABI<br/>5 files"]
-  sample["Sample (the world's queries)<br/>5 files"]
+  sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
-  imaging["5 Image formation<br/>35 files"]
+  imaging["5 Image formation<br/>43 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>28 files"]
+  simulation["Simulation/ (render engine)<br/>26 files"]
   adapter["adapter (Micro-Manager devices)<br/>22 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -34,6 +34,7 @@ flowchart TD
   world_abi --> base
   world_abi --> structure
   world_abi --> photophysics
+  sample --> base
   sample --> structure
   sample --> world_abi
   photons --> catalog
@@ -46,6 +47,9 @@ flowchart TD
   imaging --> motion
   imaging --> lightfield
   imaging --> structure
+  imaging --> photophysics
+  imaging --> world_abi
+  imaging --> sample
   imaging --> photons
   imaging --> fieldprop
   detector --> base
@@ -103,6 +107,7 @@ Folder: `engine/base/`. May use: nothing.
 
 | File | What it is |
 |---|---|
+| [`AsyncTrash`](../engine/base/AsyncTrash.h) .cpp .h | Frees large objects on a background thread of its own, below the live threads' priority |
 | [`CacheDir`](../engine/base/CacheDir.h) .h | The per-user cache directory the cli and the adapter hand the core (packed cell blocks, isc_world_set_cache_dir) and the PSF kernel store: $ISC_CACHE_DIR when set,... |
 | [`ChirpZ`](../engine/base/ChirpZ.h) .h | Bluestein chirp-Z transform, out[p] = sum_m in[m] exp(i k_m x_p), k_m = k0 + m dk, x_p = x0 + p dx, m < M, p < P (webSMLM's psfCzt1d; the GibsonLanniZernike PSF's... |
 | [`CounterRng`](../engine/base/CounterRng.h) .h | Counter-based uniform/normal/Poisson/Gamma draws for the camera noise chain -- a port of webSMLM's makeSimNoiseRng/... |
@@ -153,6 +158,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`LegacyField`](../engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
 | [`LightPath`](../engine/lightfield/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LightRecords`](../engine/lightfield/LightRecords.h) .cpp .h | The sample's light history as records: what light every place of the sample has had (class LightHistory), and a frame's light (LightState) |
+| [`PlaneLightFactor`](../engine/lightfield/PlaneLightFactor.h) .h | A 3D excitation's factor per dye plane and grid cell, as the plane convolution asks for it (an interface; the host's light implements it) |
 | [`ScanSpot`](../engine/lightfield/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`SimPattern`](../engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
 
@@ -184,7 +190,9 @@ Folder: `engine/photophysics/`. May use: `base`, `catalog`, `motion`, `lightfiel
 
 | File | What it is |
 |---|---|
+| [`BleachWeightMap`](../engine/photophysics/BleachWeightMap.h) .h | Bleaching weights on a lattice of entries: how a grid cell reads its weight between a host clock map's nodes |
 | [`LightPast`](../engine/photophysics/LightPast.h) .cpp .h | A place's past light as a column of dye sees it (the slide, the fiducial beads): the light history's doses there as seconds of the light now plus seconds at excitation 1 |
+| [`WidefieldBleach`](../engine/photophysics/WidefieldBleach.h) .cpp .h | The WideField label mode's photophysics in physical units: emission rate, bleaching by an emitted-photon budget, the photons of a frame |
 | [`clockmap`](../engine/photophysics/clockmap.h) .cpp .h | The clock map (ABI 14, spec/ALGORITHM.md "Exact light history"): each dye's kinetic clock read at its own place |
 | [`kinetics`](../engine/photophysics/kinetics.h) .cpp .h | The dyes' kinetics over a world's dye blocks (spec/PORT.md 6.1, 16; ABI 11, 14): each label's rates, the blink schedules and persistent (DNA-PAINT) blinks cached per... |
 | [`schedules`](../engine/photophysics/schedules.h) .cpp .h | When the dyes emit (spec/PORT.md 6.1, 16): the rates of a label, its blink schedule as a pure function of the dye's address, the kinetics history (ABI 11) and the... |
@@ -207,6 +215,7 @@ Folder: `engine/sample/`. May use: `base`, `catalog`, `motion`, `lightfield`, `s
 
 | File | What it is |
 |---|---|
+| [`DensityPlanes`](../engine/sample/DensityPlanes.h) .cpp .h | The sample's dyes as density planes: counts per world-anchored z plane and grid cell, dense (a grid) or sparse (planes, cached in world-anchored tiles) |
 | [`IndexVolume`](../engine/sample/IndexVolume.h) .cpp .h | The sample's refractive-index volume as phase and attenuation screens per slice (BrightField's object; spec/BRIGHTFIELD.md) |
 | [`Sample`](../engine/sample/Sample.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`SampleKinetics`](../engine/sample/SampleKinetics.cpp) .cpp | The mounted sample's photophysics queries (sample/Sample.h): the labels' kinetics vectors, the blinks and the continuous windows of a window in time, the kinetics... |
@@ -245,6 +254,11 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`KernelSplat`](../engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
 | [`LayerCollection`](../engine/imaging/LayerCollection.cpp) .cpp | The light collected from a fluorescent layer above the coverslip (the free DNA-PAINT imager, the slide): the collection rings of the objective, the depth intervals... |
 | [`Pinhole`](../engine/imaging/Pinhole.cpp) .cpp | The confocal pinhole on the scanned spot: the light a pinhole disk passes off the spot's axis (FocusedSpot::PassOf, PinholePassProfile) and a frame's sweep of a... |
+| [`PlaneConvolution`](../engine/imaging/PlaneConvolution.h) .cpp .h | Plane convolution: the image of continuous dyes (every labelled dye emits at once) as their density planes convolved with the emission PSF at each plane's defocus |
+| [`PlaneConvolutionFrames`](../engine/imaging/PlaneConvolutionFrames.cpp) .cpp | The plane convolution's frames (PlaneConvolution.h): the bleach basis (in use, pending, made ahead on a thread), a frame from it, focus series and drift frames |
+| [`PlaneConvolutionSpectra`](../engine/imaging/PlaneConvolutionSpectra.cpp) .cpp | The plane convolution's focus work (PlaneConvolution.h): plane spectra and their cache, the channel images, the GPU job |
+| [`PlaneImages`](../engine/imaging/PlaneImages.h) .cpp .h | The plane convolution's images of one focus as linear channels, the frame made from them (also shifted, for a drifting sample), and the GPU's share of a focus |
+| [`PlanePsf`](../engine/imaging/PlanePsf.h) .cpp .h | The emission PSF on a density grid's pitch, as planes over defocus: a Gaussian, or the diffraction kernel stack resampled |
 | [`PsfKernelCache`](../engine/imaging/PsfKernelCache.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfTypes`](../engine/imaging/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
 | [`SlideImage`](../engine/imaging/SlideImage.h) .cpp .h | The fluorescent slide's image (specimen 3; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye on the coverslip |
@@ -319,7 +333,6 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 | [`WidefieldGpuD3D11`](../adapter/inSiliScope/Simulation/WidefieldGpuD3D11.h) .cpp .h | The WideField GPU host of the adapter: WidefieldGpuHost (the algorithm over a GpuBackend) on a Direct3D 11 backend that runs the kernels of WidefieldGpu.wgsl as HLSL... |
 | [`WidefieldGpuHlsl`](../adapter/inSiliScope/Simulation/WidefieldGpuHlsl.inc) .inc | GENERATED by tools/gen_wf_gpu.mjs from WidefieldGpu.wgsl (naga, Shader Model 5.0) -- do not edit |
 | [`WidefieldGpuHost`](../adapter/inSiliScope/Simulation/WidefieldGpuHost.h) .cpp .h | The WideField GPU host's algorithm, over a backend that runs the kernels of WidefieldGpu.wgsl: Direct3D 11 in the adapter (WidefieldGpuD3D11, HLSL generated by... |
-| [`WidefieldRender`](../adapter/inSiliScope/Simulation/WidefieldRender.h) .cpp .h | The WideField imaging modality: every labelled dye emits at once |
 
 ## adapter (Micro-Manager devices)
 
@@ -385,6 +398,6 @@ Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`
 | [`tiff_writer`](../cli/tiff_writer.h) .h | Little-endian baseline TIFF, one uncompressed grey page per frame: 16-bit unsigned (the camera's ADU) or 32-bit float (the cli's diagnostic outputs, scope_probes.h) |
 | [`tiff_writer_check`](../cli/tiff_writer_check.cpp) .cpp | ctest tiff_writer: cli/tiff_writer.h's classic and BigTIFF files read back by a small reader of its own (the IFD chain, each page's size, offset and pixels, the... |
 | [`voxelize_wasm`](../cli/voxelize_wasm.cpp) .cpp | web/voxelize.html's module (target insiliscope_voxelize): the voxel grid, the stack made plane by plane, its description and slice labels and the TIFF's layout are... |
-| [`widefield_check`](../cli/widefield_check.cpp) .cpp | ctest widefield: the WideField modality's pieces (WidefieldRender.h, Fft2d.h, Illumination.h) against direct references |
+| [`widefield_check`](../cli/widefield_check.cpp) .cpp | ctest widefield: the WideField modality's pieces (PlaneConvolution.h, Fft2d.h, Illumination.h) against direct references |
 | [`zernike_psf_check`](../cli/zernike_psf_check.cpp) .cpp | ctest zernike_psf: the C++ GibsonLanniZernike PSF (engine/imaging/ZernikePsf.cpp) against webSMLM's own JS (tests/psf/zernike_ref.bin, written by `node... |
 

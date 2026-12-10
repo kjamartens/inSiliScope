@@ -3,7 +3,7 @@
 
 #include "BinnedBlinks.h"
 #include "base/Fft2d.h"
-#include "WidefieldRender.h"
+#include "imaging/PlaneConvolution.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +19,7 @@ struct BinnedKernelSpectra
    unsigned nx = 0, ny = 0;
    int u = 1, R = 1, nz = 1;
    RealFft2d fft;
-   std::unique_ptr<WidefieldPsf> psf; // null: the Gaussian below
+   std::unique_ptr<PlanePsf> psf; // null: the Gaussian below
    std::vector<float> gauss;          // (2R+1)^2 cells, sum 1
    std::unique_ptr<std::once_flag[]> once;
    std::vector<std::vector<cfloat>> spec;
@@ -100,11 +100,11 @@ bool BinnedBlinkRenderer::Setup(const PsfKernelCache* kernel, double sigmaPx, un
    W_ = width;
    H_ = height;
    const bool useKernel = kernel && kernel->valid;
-   std::unique_ptr<WidefieldPsf> psf;
+   std::unique_ptr<PlanePsf> psf;
    if (useKernel)
    {
-      u_ = KernelWidefieldPsf::ValidUpscale(kernel->oversampling, upscale);
-      psf.reset(new KernelWidefieldPsf(*kernel, u_));
+      u_ = KernelPlanePsf::ValidUpscale(kernel->oversampling, upscale);
+      psf.reset(new KernelPlanePsf(*kernel, u_));
       R_ = psf->Radius(0, psf->MaxPlane());
       // The halo cut bounds what the splat draws; the grid kernel stops there too
       // (the cells inside keep the whole kernel's values).
@@ -203,7 +203,7 @@ void BinnedBlinkRenderer::Render(const std::vector<FrameEmitter>& emitters, std:
       {
          const FrameEmitter& e = emitters[i];
          // Pixel x spans [x - 0.5, x + 0.5): cell floor((x + 0.5) u), whose
-         // centre is where KernelWidefieldPsf centres the kernel.
+         // centre is where KernelPlanePsf centres the kernel.
          const int cx = static_cast<int>(std::floor((e.xPx + 0.5) * u)) + R;
          const int cy = static_cast<int>(std::floor((e.yPx + 0.5) * u)) + R;
          if (cx < 0 || cy < 0 || cx >= gw || cy >= gh)

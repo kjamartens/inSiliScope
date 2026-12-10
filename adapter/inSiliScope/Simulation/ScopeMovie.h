@@ -11,7 +11,7 @@
 //                group with that group's PSF kernel (one per detected
 //                wavelength, rounded to 2 nm), continuous populations
 //                (WideField dyes, PALM pre states, the dSTORM initial ON)
-//                mean-field (WidefieldRender.h) or per dye (a running
+//                mean-field (PlaneConvolution.h) or per dye (a running
 //                image), the DNA-PAINT free imager as a static offset, then
 //                ApplyNoiseChain at QE 1. BrightField (modality 1):
 //                BrightfieldRender.h. Used by cli/ (TIFF files) and the
@@ -175,7 +175,7 @@ bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
 // part of the frame: the SMLM splat, mean-field (FFT) or per dye).
 using ScopeProgress = std::function<void(const char* stage, double frac, const std::string& detailJson)>;
 
-class WidefieldScene;
+class PlaneConvolution;
 
 // A fluorescence movie in steps: Begin (the world, the groups' kernels, the
 // blinks, the continuous populations and the mean-field scenes of those that
@@ -185,7 +185,7 @@ class WidefieldScene;
 // (background, blinks, continuous populations, noise per frame).
 // RenderScopeMovie runs the steps on the CPU. Begin holds the movie cache's
 // lock until the object is destroyed.
-class WidefieldAccelerator;
+class PlaneAccelerator;
 struct PsfKernelCache;
 struct BlinkEvent;
 
@@ -232,10 +232,10 @@ constexpr double kBackgroundFocusStepUm = 0.25;
 constexpr double kMeanFieldAnchorUm = 1.0;
 void SetBackgroundMapPrefetch(bool on);
 void BackgroundMapPrefetchShutdown();
-// Live mean-field scenes make their next bleach basis ahead on a thread of their own (WidefieldScene::SetAsyncBasis;
+// Live mean-field scenes make their next bleach basis ahead on a thread of their own (PlaneConvolution::SetAsyncBasis;
 // the MM adapter's live mode, 2026-10-29). Off by default: the viewer's and the cli's live frames (LiveScope) stay a
 // function of their requests (a session replayed = the same next frame). Hosts that unload call
-// WidefieldAsyncBasisShutdown (WidefieldRender.h).
+// AsyncBasisShutdown (PlaneConvolution.h).
 void SetLiveAsyncBasis(bool on);
 // The shortcuts a moving live FOV takes, each leaving every frame the same (2026-11-13): a moved rect's dye counts from
 // the last count of its size (strips left and entered), the WideField kernel spectra kept across a rect move, and the
@@ -255,8 +255,8 @@ std::string DefaultBlinkSplatGpuInfo();
 // LiveScope; 2026-11-29, the viewer's WebGPU through cli/gpu_js_backend.cpp): made by `make` on the first such frame
 // (nullptr, info = why: the CPU), used as FluorescenceMovie::Begin's accel. Scenes that shift (drift), a stepping
 // pattern's states and scenes too large for it stay on the CPU, as with the adapter's Direct3D 11 host.
-void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<WidefieldAccelerator>(std::string& info)> make);
-WidefieldAccelerator* DefaultLiveWidefieldAccel();
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator>(std::string& info)> make);
+PlaneAccelerator* DefaultLiveWidefieldAccel();
 // Live dye counts: the dye index made ahead on a thread of its own (native builds); hosts that unload join it here.
 void DyeIndexPrefetchShutdown();
 class MemoryReport;
@@ -309,7 +309,7 @@ public:
    // (LightHistory::BuildMap, over the query; the spec's start-sec is the
    // sample's time the movie starts at, the history's T or later) instead of
    // start-sec. Read during Begin only.
-   bool Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, WidefieldAccelerator* accel = nullptr,
+   bool Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel = nullptr,
               LightHistory* history = nullptr, const LightState* light = nullptr);
    // Live (a movie per frame at a host clock): the per-dye populations' running
    // images carry over to the next movie in this process at the same geometry,
@@ -323,7 +323,7 @@ public:
    // and a refocus of every dye plane per frame (~0.3 s). Off by default (= the cli and the JS). Call before Begin.
    void AnchorMeanField(bool on);
    int MeanFieldScenes() const;
-   WidefieldScene& MeanFieldScene(int i);
+   PlaneConvolution& MeanFieldScene(int i);
    // The images of scene i (one per job channel); false if they do not fit.
    bool SetMeanFieldImages(int i, std::vector<std::vector<float>>& images);
    void ComputeCpuImages();

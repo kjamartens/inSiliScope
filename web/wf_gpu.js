@@ -1,6 +1,6 @@
 // The WideField GPU host of the viewer (WebGPU): runs the kernels of
 // adapter/inSiliScope/Simulation/WidefieldGpu.wgsl (embedded as
-// self.ISC_WF_WGSL by tools/embed_web_module.mjs) on a WidefieldGpuJob read
+// self.ISC_WF_WGSL by tools/embed_web_module.mjs) on a PlaneGpuJob read
 // from the WASM module (isc_wf_job and its getters, cli/scope_wasm.cpp), and
 // returns the channel images the scene then renders frames from. The same
 // kernels run in the adapter on Direct3D 11 (Simulation/WidefieldGpuD3D11.cpp,

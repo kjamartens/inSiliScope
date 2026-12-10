@@ -8,7 +8,7 @@
 // "//// kernel <name>" section, and each section is compiled on its own (its
 // bindings, group 0, are its own). The entry point is named like the section.
 //
-// Pipeline (WidefieldScene::MakeGpuJob describes the work):
+// Pipeline (PlaneConvolution::MakeGpuJob describes the work):
 //   wf_clear, wf_scatter    two dye planes' weighted counts -> one complex grid
 //                            (plane A real, plane B imaginary)
 //   wf_fft (rows, columns)  radix-2 in workgroup memory, n <= 2048

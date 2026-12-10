@@ -8,7 +8,7 @@
 //                and kernel z plane) are deposited on a grid of `upscale`
 //                cells per camera pixel, one density per PSF z plane, each
 //                plane FFT-convolved with that plane's kernel resampled to the
-//                grid (KernelWidefieldPsf), summed in the spectrum, one
+//                grid (KernelPlanePsf), summed in the spectrum, one
 //                cropped inverse, max(0, .) per cell, binned to camera pixels.
 //                The same events as the splat; only the xy position is snapped
 //                to the nearest cell (+-pitch/2). Cost per frame ~ occupied
@@ -40,7 +40,7 @@ public:
    // kernel: the blink kernel (its halo spans, if any, bound the kernel radius;
    // the cells inside it are the whole kernel's), or null / invalid for the
    // in-focus Gaussian of sigmaPx. upscale: cells per camera pixel (made a
-   // divisor of the kernel's oversampling, KernelWidefieldPsf::ValidUpscale).
+   // divisor of the kernel's oversampling, KernelPlanePsf::ValidUpscale).
    bool Setup(const PsfKernelCache* kernel, double sigmaPx, unsigned width, unsigned height, int upscale);
    bool Valid() const { return spectra_ != nullptr; }
    int Upscale() const { return u_; }

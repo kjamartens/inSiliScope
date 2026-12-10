@@ -147,7 +147,7 @@ int main()
    // 0.25 e-/ADU times the pixel's gain (the sCMOS spread, 0.5 %), rounded: 4 or 5 ADU (2026-12-07: the footprint
    // starts' microtubules put a 5 here).
    // A stepping pattern's WideField label (2026-11-11): live frames come from each state's kept bleach basis
-   // (WidefieldScene::RenderFrameProgressive), a recording renders each state exactly, so they agree within the basis'
+   // (PlaneConvolution::RenderFrameProgressive), a recording renders each state exactly, so they agree within the basis'
    // tolerance: the largest difference within 4 ADU + 1e-3 of the mean, the means within 1e-4.
    const int nRec = 8;
    const int kOneElectronAdu = 5;

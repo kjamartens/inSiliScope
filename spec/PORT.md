@@ -583,7 +583,7 @@ the viewer's slider ranges). The cli/viewer set every core parameter by name (`p
 ## 13. WideField imaging modality (2026-09-27)
 
 `General_ImagingModality = WideField` (cli/viewer `modality=1`): every labelled dye emits at once,
-Code: `Simulation/WidefieldRender.{h,cpp}`,
+Code: `engine/imaging/PlaneConvolution*.{h,cpp}` (was `Simulation/WidefieldRender.{h,cpp}` until 2026-12-10; the dye planes `engine/sample/DensityPlanes.*`, the photophysics `engine/photophysics/WidefieldBleach.*`),
 `Fft2d`, `Illumination`; `cli/widefield_check.cpp` (ctest `widefield`).
 
 * **Photophysics, physical units.** sigma = ln(10) 1000 eps / N_A (3.8235e-13 eps um^2), k_em = QY sigma
@@ -598,7 +598,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
   pitch): the same cells from every stage pose (the dyes bin the same way). It covers the FOV plus the part of a 2 um margin the pattern still excites (none for the square),
   plus one cell for the sub-cell shift; z planes of `zPlaneNm`, world-anchored; slab =
   `SimType_CellFieldZRangeUm` around the focus (0 = [-5, 50] um), applied per focus to the cached planes.
-* **Dye tiles** (`WidefieldDyeTiles`, C1). 64 x 64-cell world tiles holding the whole [-5, 50] um column
+* **Dye tiles** (`DensityTiles`, C1). 64 x 64-cell world tiles holding the whole [-5, 50] um column
   sparsely ((cell, count) per plane and population), filled from `isc_density3d_in_window` (histogram,
   then each population over the occupied planes) and assembled into any rect of that pitch; LRU beyond
   1.5 GB (256 MB WASM). Shared by the stack worker, the live loop and its prefetch worker; keyed by
@@ -608,7 +608,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
   z-blended PSF). Diffraction: the `PsfKernelCache` planes, each grid cell the sum of its (os/u)^2
   oversampled cells placed as `SplatPsfKernel` (Nearest) centres them; u must divide the oversampling.
   Gaussian (`PsfModel = Gaussian`, cli `psf-model=0`): planes every 100 nm, sigma from
-  `WidefieldGaussianSigmaUm` (TODO(human): defocus ignored for now). Radius R capped by `PSFParam_PsfKernelHalfWidthNm` (cli `wf-kernel-um`), kept across focus moves.
+  `GaussianDefocusSigmaUm` (TODO(human): defocus ignored for now). Radius R capped by `PSFParam_PsfKernelHalfWidthNm` (cli `wf-kernel-um`), kept across focus moves.
 * **FFT** (`Fft2d.h`, A3/A4). Real 2D r2c/c2r, sizes 2^a 3^b 5^c (mixed-radix 4/2/3/5 Stockham, batched
   16 rows/columns at a time, rows by the half-length complex trick; every row and column independent, so
   thread-count independent). N per axis = the smallest such size (multiple of 8) with the wrapped part of
@@ -665,7 +665,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
 * **GPU** (E). One source, `Simulation/WidefieldGpu.wgsl` (kernels: clear, scatter, radix-2 FFT in
   workgroup memory (n <= 2048), Hermitian split into fp16 plane spectra scaled by 1 / sum|values|, the
   re-pairing MAC, expand with the separable sub-cell phase, crop, and frames with the counter-based
-  noise chain). The scene hands a host a `WidefieldGpuJob` (GPU mode: power-of-two FFTs, no coarse bands)
+  noise chain). The scene hands a host a `PlaneGpuJob` (GPU mode: power-of-two FFTs, no coarse bands)
   whose plane keys are process-wide unique, so hosts keep plane spectra resident across focus jobs.
   Viewer: `web/wf_gpu.js` on WebGPU (the WASM movie in steps: `isc_wf_begin`/`_job`/getters/
   `_set_images`/`_movie`; any failure or a software adapter falls back to the CPU images). Adapter:
@@ -684,7 +684,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
 `ScopeMovie` (cli and viewer) renders with the adapter's default PSF, `GibsonLanniZernike`, computed by
 `engine/imaging/ZernikePsf.cpp` (a C++ port of webSMLM's chirp-Z code, the same as the Java class; no JVM),
 through the same memoized `ComputePsfKernelCache`, `RenderPhotonImage(..., &kernel, z)` (SR) and
-`KernelWidefieldPsf` (WideField) as the adapter. Options mirror the `PSFParam_` properties and their
+`KernelPlanePsf` (WideField) as the adapter. Options mirror the `PSFParam_` properties and their
 defaults: `psf-model` (0 Gaussian, 3 GibsonLanniZernike; 1/2 need the JVM and are refused),
 `psf-zernike-preset` (index or name), `zern.<j>` (one coefficient, waves, replacing the preset's),
 `psf-mask`, `psf-mask-modes`, `psf-mask-waist`, `psf-oversampling`, `psf-kernel-half-width-nm` (rounded
@@ -762,10 +762,10 @@ intensity scaling, PALM activation, the imager background; data from `DyeLibrary
 `tools/gen_dye_library.mjs`, never hand-edited), `ScopeMovie.*`: `ScopeMovieOptions` = the JS `SCOPE_OPTIONS`
 (names lists, dye overrides `<prefix>-dye.<field>` / `dye<N>.<field>`), `FluorescenceMovie` = `fluorescence.js`:
 groups per (structure, state) with their own kernel (`KernelWavelengthNm`, 2 nm; memo groups + 1), background x QE at
-the filter centre + the imager offset, blinks per group, continuous populations mean-field (`WidefieldScene`,
+the filter centre + the imager offset, blinks per group, continuous populations mean-field (`PlaneConvolution`,
 `FlatIllumination` over the FOV + 2 x 2 um, unit dose) or per dye (running image), noise at QE 1. Host hooks for the
 adapter: `FluorescenceFrameOptions` (z per frame, drift, illumination field, background fade, photons out instead of
-ADU), `SimplePlan` (one blink group: the GPU splat; its populations from `Render` with `populationsOnly`), a `WidefieldAccelerator` for the mean-field scenes
+ADU), `SimplePlan` (one blink group: the GPU splat; its populations from `Render` with `populationsOnly`), a `PlaneAccelerator` for the mean-field scenes
 (D3D11), `SetScopePsfRequestHook` (the JVM models), `ScopeLabelState` (readouts), `PrefetchScope`, and (history,
 replaced by the light history's clock map in 2026-10-16, section 23) `DyeClock` (Begin's optional per-region clock: the blinks and per-dye windows are queried per clock region over its bounding box,
 keeping the dyes whose position has that clock; a mean-field population goes to the scene's weighted channel with each
@@ -860,8 +860,8 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
   (`CellFieldQueryFor` with the drift bounds; `DriftWidenZCull` grows the z cull window).
 - WideField / BrightField (stacks, cli, viewer): the frame is the scene's full-grid image spectrum x a phase ramp
   (`ApplyShiftRamp`, shared with WideField's sub-cell pose; `ShiftedCamera`: inverse, crop, max(0, .), bin). WideField:
-  `WidefieldScene::SetKeepSpectra` keeps each channel's spectrum before the sub-cell shift in `WidefieldImages`,
-  `WidefieldDriftFrames` (`FocusSeries` on the focus grid around each base focus, refreshed when the images change,
+  `PlaneConvolution::SetKeepSpectra` keeps each channel's spectrum before the sub-cell shift in `PlaneImages`,
+  `PlaneDriftFrames` (`FocusSeries` on the focus grid around each base focus, refreshed when the images change,
   `RenderShiftedImages`); the square and the dye grid margin grow by `ceil(max|dxy| / pixel) + 1` pixels. BrightField:
   `BrightfieldScene::FineSpectrum` (whole-grid intensity, mean of the sources in source order, real FFT),
   `TransmittedDriftFrames`; the grid margin grows by the same amount. z: `DriftFocusGrid`, foci `kDriftFocusStepNm` =
@@ -870,17 +870,17 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
   rect and z window (the focus stays); blinks and per-dye windows move per emitter (`SplatUnit`/`RenderPhotonImage`
   with d/px, focal plane `z - dz`; the running image restarts when the drift changes); a mean-field population keeps
   its scene's spectra (no accelerator, no deferred images) and `DriftMeanField` renders each frame from the two
-  focus-grid scenes around dz (`WidefieldScene::Update` at `zRef + z - dz`, the slab follows, the radius kept unless it
+  focus-grid scenes around dz (`PlaneConvolution::Update` at `zRef + z - dz`, the slab follows, the radius kept unless it
   grows), interpolated and shifted (`RenderShiftedImages`); with a host clock the bleach basis is anchored at frame 0's
   weights. The adapter passes the drift as spec options (`AddDriftToSpec`) for stacks and, live, poses each frame's
   spec at `stage - d`, `z - dz`. JS: `fluorescence.js`, `widefield.js` `meanFieldImage(..., marginExtraUm).imagesAt`.
-  The WideField modality and its `WidefieldDriftFrames` paths below are history (WideField is a label mode now).
+  The WideField modality and its `PlaneDriftFrames` paths below are history (WideField is a label mode now).
 - GPU: a drifting WideField sample renders on the CPU (keeps spectra; the adapter skips the D3D11 host, the viewer the
   WebGPU job); a drifting BrightField movie runs on one viewer worker (no source split).
 - Live (adapter): the steps of frames since `liveDriftOriginFrame_` are summed (the stack's path; with drift off no
   steps are taken, and switching it on starts from zero there). SR as stacks. WideField and BrightField: the scene stays at
   an anchor pose (`stage - anchor`; rebuilt when the sample moved 1 um from it; illumination/margin + 1 um) and each
-  frame is its image shifted by the rest (`WidefieldScene::RenderFrameShifted`; BrightField: its fine image, foci on
+  frame is its image shifted by the rest (`PlaneConvolution::RenderFrameShifted`; BrightField: its fine image, foci on
   demand via `TransmittedDriftFrames::Ensure`); the WideField dose goes where the camera-fixed light sits over the moved
   sample. Moving the WideField pose every frame instead re-weighted every dye plane (326 ms vs 74 ms per 50 ms frame).
 - webSMLM block: `CellField.driftTrajectory(seed, frames, frameSec, xyNmPerSqrtSec, zNmPerSqrtSec)` -> [{x, y, z}] nm,
@@ -1053,7 +1053,7 @@ change, golden unchanged).
   defocused imager light convolved with the footprint per height, Fresnel-weighted; spec/ALGORITHM.md; made on a
   0.25 um focus grid and blended, `kBackgroundFocusStepUm` = JS `BG_FOCUS_STEP_UM`), `info` gains
   ` illum=<regime>:bfp=:F=:depth_nm=`.
-  `WidefieldScene::SetPlaneFactor` (`WidefieldPlaneFactor::At(k, z0, z1, x, y)`, per occupied cell; the WGSL/D3D11 job
+  `PlaneConvolution::SetPlaneFactor` (`PlaneLightFactor::At(k, z0, z1, x, y)`, per occupied cell; the WGSL/D3D11 job
   values are formed on the CPU, so no shader change).
 - Checks: ctest `excitation` (`cli/excitation_check.cpp`: the physics vs quadrature and axelrod1981, dose nodes, the
   uniform-F movies per mode = 100 % identical ADU, clipped = no light, nanorulers TIRF vs epi background; 3 s);
@@ -1085,7 +1085,7 @@ change, golden unchanged).
   `BandEdges` / `TileUm`; a key filling less than half its bounding box is bisected (was: 2 um blocks). Under a host
   clock and a shaped beam the movie reads dSTORM / PALM events at the history's dose (`doseEvents`: a region queried
   over kMax x the span, times / a_h at the dye's tile and band; photons x the smooth factor). The weighted mean field
-  is banded (`WidefieldScene::SetWeightBands`) and its bleach basis grouped per clock key (`SetWeightGroups`, so a lit
+  is banded (`PlaneConvolution::SetWeightBands`) and its bleach basis grouped per clock key (`SetWeightGroups`, so a lit
   disc and unlit corners stay fast frames; the basis check indexes each cell's channel). The cells' keys come from the
   tiles' (`GridCellKeys`: per (band, tile) in first-seen order, each cell its tile's) and are reused from the scene slot
   while the grid and the tiles' keys are the last movie's (a live frame: the clocks advance, the partition stays;
@@ -1097,7 +1097,7 @@ change, golden unchanged).
   spec/ALGORITHM.md) by its exact light: `GridTiles` gives per (band, tile) the key, the excess
   (`DyeClock::ExcessAtZ` / `HasExcess`; `IlluminationHistory` keeps `ex` next to `t`, `HistoryLight` fills the light
   and the exact light, `HistoryLightField::Fill(..., exact)` / `BandExact`) and the exact light now (cached per grid
-  and history light, `Impl::histKey`); the weights are per tile (`WidefieldScene::SetWeightMap`, a channel built
+  and history light, `Impl::histKey`); the weights are per tile (`PlaneConvolution::SetWeightMap`, a channel built
   under it is `mapped`), wb0 = val[key] x S^(e/t) (S the key's survival at clock t, kept as its log next to `val`;
   exp(-lambda e) at t = 0), the basis by rate (`SetWeightRates`; Chebyshev terms
   `ChebTermsFor(lambda x kBasisSpanSec x the largest rate)`; a mapped basis without rates takes its cells' dose), a
@@ -1158,7 +1158,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   the query + `kMapMarginUm` (`fl.clock-map`) and queries once (`fl.windows-query` for the windows); without a host
   history a shaped beam gets the movie's own two-record map (the past = `start-sec` at the movie's light,
   `GrowFieldStop`), `RenderScopePhotons(..., past)` the cli's `--history-before`. The windows' bleach is the core's
-  (format 2). Mean field on the map's entries: `WidefieldScene::MappedWeight` (log-bilinear per cell),
+  (format 2). Mean field on the map's entries: `PlaneConvolution::MappedWeight` (log-bilinear per cell),
   `AnchorDecay` / `RenderDecayed` (frames of a rate population from one Chebyshev basis), `UsedWeights` for the blink
   populations. `PrefetchScope(..., history, light)`.
 - **Adapter**: `InSiliScopeCamera::lightHistory_`; a frame's light from `MakeLightState` at its pose (the HILO pivot
@@ -1169,7 +1169,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   drifted pose, `start-sec` = `T()`, `RenderScopePhotons(..., past, carry, progress, history, light)`, then `Advance`
   per frame once `Lit()`; `LiveFrameInfo::litSec` = `DoseAt` at the FOV centre); ctest `live_scope`. A sub-cell drift
   of the FOV changes each cell's excitation factor (read relative to the scene's axis) without changing the factor's
-  key: `WidefieldScene::Finish` marks the plane factor changed when the axis moves (live frames under drift reused a
+  key: `PlaneConvolution::Finish` marks the plane factor changed when the axis moves (live frames under drift reused a
   bleach basis made under the old placement, up to 2.5 % off; found by `live_scope`'s recording check).
 - **Dye counts** (the mean-field switch, `MovieCache::CountSlab`; found by `viewer_scene`'s data z stack, 2026-10-16):
   the sorted column of dye heights (the live z scrub's speed-up) is built only for a rect asked for again at other
@@ -1372,7 +1372,7 @@ C++ only. The model: spec/ALGORITHM.md "Structured illumination".
   the program, the matrix, the drift, the movie's `frame0`, mean field vs per dye, Off bit for bit), `history_check`
   (SIM3D Gaussian, TIRF-SIM2D: the dose = the brute sum of `MeanAt`, components and terms), `live_scope` (a SIM mode
   in the recording and replay tests, the frame counter), the reference TIFFs of the Off path unchanged.
-- **Live speed (2026-10-31, bit for bit).** `Impl::exciteKey` holds `frame0` only under a phase drift (otherwise a state's `Excitation` is `ExciteFor(state)`, the same at any first frame), so the live producers' frames reuse the background slices (`BgMapCache`, 264 ms of every DNA-PAINT SIM frame at 128 px), the plane factors, the state scenes and the survey (its key adds `StateOf(0)`: its lit test reads the first frame's state). A state scene used by a movie at another `frame0` forgets its bleach basis (`MeanFieldSlot::frame0`, `WidefieldScene::ForgetBleachBasis`): the other states lit its dyes in between, so the basis no longer fits and a full one was made every frame (3.6 s); the single basis is what the changing key made before. Measured (viewer module, Node, live): DNA-PAINT SIM2D 128 px 220-290 -> ~30 ms (Off ~27), 256 px ~320 -> ~105 ms (Off ~90); dSTORM SIM2D 128 px 114-190 -> ~110 ms (Off ~14), 256 px ~400 -> 260-420 ms (Off ~45: its mean field's one image per frame from streamed spectra). Checks: live frames of DNA-PAINT, dSTORM (with a phase drift), PALM, the slide and the beads under SIM2D/3D = the previous module's bit for bit.
+- **Live speed (2026-10-31, bit for bit).** `Impl::exciteKey` holds `frame0` only under a phase drift (otherwise a state's `Excitation` is `ExciteFor(state)`, the same at any first frame), so the live producers' frames reuse the background slices (`BgMapCache`, 264 ms of every DNA-PAINT SIM frame at 128 px), the plane factors, the state scenes and the survey (its key adds `StateOf(0)`: its lit test reads the first frame's state). A state scene used by a movie at another `frame0` forgets its bleach basis (`MeanFieldSlot::frame0`, `PlaneConvolution::ForgetBleachBasis`): the other states lit its dyes in between, so the basis no longer fits and a full one was made every frame (3.6 s); the single basis is what the changing key made before. Measured (viewer module, Node, live): DNA-PAINT SIM2D 128 px 220-290 -> ~30 ms (Off ~27), 256 px ~320 -> ~105 ms (Off ~90); dSTORM SIM2D 128 px 114-190 -> ~110 ms (Off ~14), 256 px ~400 -> 260-420 ms (Off ~45: its mean field's one image per frame from streamed spectra). Checks: live frames of DNA-PAINT, dSTORM (with a phase drift), PALM, the slide and the beads under SIM2D/3D = the previous module's bit for bit.
 - **Continuous dyes of the blink modes at the cycle mean (2026-10-31, the user's choice).** Option
   `sim-frame-pattern-continuous` (default 0; `Renderer.PatternOnContinuousDyes`, Expert; `QualityPreset::framePattern`:
   Exhaustive 1): 0 = `Population::meanLight` for `ISC_STATE_INITIAL_ON` / `ISC_STATE_PRE` under a varying pattern --
@@ -1382,7 +1382,7 @@ C++ only. The model: spec/ALGORITHM.md "Structured illumination".
   ~110 -> 30-70 ms (Off ~14; noisy). Default dSTORM/PALM SIM outputs change; nothing else does (cli refs, module refs).
 - **Memory (2026-10-31, bit for bit).** A state's mean-field scene: a CPU scene in GPU mode too (`BuildMeanFieldNode`:
   `sceneGpu = (gpuMode && !patterned) || (accel && !cpuScene)`, deferred only for GPU scenes, `sceneQueue` lists only
-  those), its plane spectra streamed into its sums (`WidefieldScene::SetStreamSpectra`, `ChannelImage` in batches of
+  those), its plane spectra streamed into its sums (`PlaneConvolution::SetStreamSpectra`, `ChannelImage` in batches of
   32, phase `wf.plane-spectra-streamed`); the slide's fringes made per batch of frames before it renders, the least
   recently used beyond `kSlideFringeStates` (32) dropped (`SlideMovie::fringeOrder`); after `BuildMeanField` a
   population's slots of states >= the period (Off: >= 1) freed unless the phase drifts. Under it, for every path: the
@@ -1467,7 +1467,7 @@ mean-field; DNA-PAINT moves 60-150 ms. Every frame stays the same, bit for bit:
   `history_check`: every dose and the core's per-dye reads within the old tolerances; its term counts now one per
   component). SIM focus steps of 0.1 um (on the plane grid), viewer module: the frames bit for bit the same as before
   (46 of 46), single thread 1.0 -> 3.7 s growing per step before, ~1.0 s flat after; threaded 200-400 -> 108-165 ms.
-- **A plain live WideField scene's next bleach basis made ahead** (2026-11-13; `WidefieldScene::SetSuccessorOnly`, set
+- **A plain live WideField scene's next bleach basis made ahead** (2026-11-13; `PlaneConvolution::SetSuccessorOnly`, set
   for a live frame (`MovieCache::live`) without a pattern, one frame, no drift, not `fresh-basis`, and not under the
   adapter's async basis (`SetLiveAsyncBasis`: MM keeps its thread)): RenderFrameProgressive draws as RenderFrame does
   (a basis that no longer holds -- a new pose, new weights -- a new one at once), and past `kPrebuildAt` of a Chebyshev
@@ -1478,9 +1478,9 @@ mean-field; DNA-PAINT moves 60-150 ms. Every frame stays the same, bit for bit:
   7e-5 of the signal rms, at most 4 ADU). Native one thread: the frame where a basis ended 170 ms -> at most 36 ms,
   steps of 5-8 ms over ~20 frames, the same total work. Not under a SIM pattern's windowed states (their frames are
   few: they keep an image per frame).
-- **WideField kernel spectra kept across a rect move** (`WidefieldScene::Finish`): they depend on the FFT shape, R, the
+- **WideField kernel spectra kept across a rect move** (`PlaneConvolution::Finish`): they depend on the FFT shape, R, the
   levels and the PSF's version only; they were made again at every move (55-140 ms in the viewer).
-- `SetScopeShortcuts(false)` (with `SetWidefieldKernelsPerRect(true)`) takes the old path: whole-rect counts, kernels
+- `SetScopeShortcuts(false)` (with `SetPlaneKernelsPerRect(true)`) takes the old path: whole-rect counts, kernels
   per rect, every structure's windows. ctest `live_scope` renders a moving WideField FOV (mean-field microtubules,
   per-dye pores) both ways: the same frames.
 - **The spare time between live frames** (`LiveScope::Prefetch`, the module's `isc_live_prefetch(spec, marginUm,

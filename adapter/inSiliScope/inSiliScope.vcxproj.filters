@@ -79,6 +79,27 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionSpectra.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolution.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneImages.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlanePsf.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\WidefieldBleach.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\DensityPlanes.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\TransmittedImage.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -235,6 +256,9 @@
     <ClCompile Include="Simulation\BinnedBlinks.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\base\AsyncTrash.cpp">
+      <Filter>engine\base</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
       <Filter>engine\base</Filter>
     </ClCompile>
@@ -254,9 +278,6 @@
       <Filter>Simulation</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\BrightfieldLive.cpp">
-      <Filter>Simulation</Filter>
-    </ClCompile>
-    <ClCompile Include="Simulation\WidefieldRender.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
     <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp">
@@ -354,6 +375,27 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PlaneImages.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PlanePsf.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\PlaneLightFactor.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\BleachWeightMap.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\WidefieldBleach.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\DensityPlanes.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\TransmittedImage.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
@@ -471,6 +513,9 @@
     <ClInclude Include="..\..\engine\base\SpecValues.h">
       <Filter>engine\base</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\base\AsyncTrash.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\base\Timing.h">
       <Filter>engine\base</Filter>
     </ClInclude>
@@ -568,9 +613,6 @@
       <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\BrightfieldLive.h">
-      <Filter>Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="Simulation\WidefieldRender.h">
       <Filter>Simulation</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\WidefieldGpuD3D11.h">

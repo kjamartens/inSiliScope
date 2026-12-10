@@ -17,7 +17,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
-  ${ISC_SIM}/WidefieldRender.cpp
   ${ISC_SIM}/WidefieldGpuHost.cpp
   ${ISC_SIM}/SplatGpu.cpp
 )
