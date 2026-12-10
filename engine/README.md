@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>27 files"]
+  scope["Orchestrator<br/>29 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -321,6 +321,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | File | What it is |
 |---|---|
 | [`BrightfieldLive`](../engine/scope/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
+| [`BrightfieldMovie`](../engine/scope/BrightfieldMovie.h) .cpp .h | The lamp's light for the orchestrator's own files (private): a live host's lamp (LiveLamp), the lamp's photons per frame (BrightfieldPhotons), a BrightField movie's... |
 | [`BrightfieldRender`](../engine/scope/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`Cache`](../engine/scope/Cache.h) .cpp .h | The movie cache (private to the orchestrator): what the movies of one process share -- the world, the mean-field scenes per population, the dye counts and height... |
 | [`LightHistoryBuild`](../engine/scope/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |

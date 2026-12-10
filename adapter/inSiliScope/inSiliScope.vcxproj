@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\BrightfieldMovie.cpp" />
     <ClCompile Include="..\..\engine\scope\Cache.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecPsf.cpp" />
     <ClCompile Include="..\..\engine\scope\Setup.cpp" />
@@ -225,6 +226,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\BrightfieldMovie.h" />
     <ClInclude Include="..\..\engine\scope\Cache.h" />
     <ClInclude Include="..\..\engine\scope\Setup.h" />
     <ClInclude Include="..\..\engine\scope\ScopeInternal.h" />

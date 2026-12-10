@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\BrightfieldMovie.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\Cache.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
@@ -423,6 +426,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\BrightfieldMovie.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\scope\Cache.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
