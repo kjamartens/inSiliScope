@@ -8,6 +8,7 @@
 #include "lightfield/LightPath.h"
 #include "lightfield/Excitation.h"
 #include <vector>
+#include "photons/SlideEmission.h"
 #include <string>
 
 namespace sim {
@@ -61,5 +62,8 @@ bool MakeScopeCamera(const ScopeSpec& spec, ScopeCamera& c, std::string& err);
 // ---- SpecLight.cpp ----
 bool MakeScopeLightPath(const ScopeSpec& specIn, const ScopeCamera& camera, LightPath& lp, std::string& err);
 void AppendBeamKey(std::vector<double>& key, const ExcitationSpec& e);
+
+// ---- SpecTestTarget.cpp ----
+bool TestTargetPhotophysics(const LightPath& lp, std::vector<SlideComponent>& out, std::string& err);
 
 } // namespace sim
