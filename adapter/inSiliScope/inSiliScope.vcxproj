@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\sample\DyeIndex.cpp" />
     <ClCompile Include="..\..\engine\imaging\BackgroundMap.cpp" />
     <ClCompile Include="..\..\engine\imaging\UnitSplat.cpp" />
     <ClCompile Include="..\..\engine\imaging\PinholeKernel.cpp" />
@@ -215,6 +216,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\sample\DyeIndex.h" />
     <ClInclude Include="..\..\engine\imaging\BackgroundMap.h" />
     <ClInclude Include="..\..\engine\imaging\UnitSplat.h" />
     <ClInclude Include="..\..\engine\imaging\PinholeKernel.h" />

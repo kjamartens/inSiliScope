@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\sample\DyeIndex.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\BackgroundMap.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -393,6 +396,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\sample\DyeIndex.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\BackgroundMap.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>

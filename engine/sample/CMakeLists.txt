@@ -2,6 +2,7 @@
 isc_engine_library(sample
   SOURCES
     DensityPlanes.cpp
+    DyeIndex.cpp
     IndexVolume.cpp
     Sample.cpp
     SampleKinetics.cpp
