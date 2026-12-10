@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Setup.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecLabels.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecTestTarget.cpp" />
     <ClCompile Include="..\..\engine\scope\SpecLight.cpp" />
@@ -222,6 +223,7 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\Setup.h" />
     <ClInclude Include="..\..\engine\scope\ScopeInternal.h" />
     <ClInclude Include="..\..\engine\photons\PopulationClock.h" />
     <ClInclude Include="..\..\engine\sample\DyeIndex.h" />

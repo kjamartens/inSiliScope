@@ -8,6 +8,7 @@ isc_engine_library(scope
     MemoryBudget.cpp
     Options.cpp
     ScopeMovie.cpp
+    Setup.cpp
     SpecCamera.cpp
     SpecLabels.cpp
     SpecLight.cpp

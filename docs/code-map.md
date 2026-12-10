@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>22 files"]
+  scope["Orchestrator<br/>24 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -332,6 +332,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`ScopeMovie`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
 | [`ScopeResolved`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
 | [`ScopeSpec`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
+| [`Setup`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Setup.h) .cpp .h | The setup of a spec (private to the orchestrator): everything a movie needs resolved once -- the frame's parameters, the world's settings and the field's query, the... |
 | [`SimulationParams`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
 | [`SpecCamera`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecCamera.cpp) .cpp | The camera a spec asks for (the preset's values where the spec sets none) and which lights are on |
 | [`SpecLabels`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/SpecLabels.cpp) .cpp | The labels a spec asks for: each target's dye, mode, linkage and photophysics under the light path, and the kinetic inputs of a spec (the light and dye keys) with the... |
