@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\UnitSplat.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\imaging\PinholeKernel.cpp">
       <Filter>engine\imaging</Filter>
     </ClCompile>
@@ -387,6 +390,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\UnitSplat.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\PinholeKernel.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>

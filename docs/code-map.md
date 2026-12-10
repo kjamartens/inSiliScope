@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>7 files"]
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
-  imaging["5 Image formation<br/>47 files"]
+  imaging["5 Image formation<br/>49 files"]
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
@@ -269,6 +269,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`SplatRecords`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/SplatRecords.h) .h | One emitter of one frame as a GPU splat reads it (the record the D3D11 and WGSL splat shaders share) |
 | [`SplatSse2`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/SplatSse2.cpp) .cpp | The splat row kernel with the build's baseline instruction set (x64 SSE2, WASM SIMD where the target has it) |
 | [`TransmittedImage`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/TransmittedImage.h) .cpp .h | The transmitted-light image: the detection pupil and defocus applied to each condenser source's exit spectrum, the intensities summed on the camera (spec/BRIGHTFIELD.md) |
+| [`UnitSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/UnitSplat.h) .cpp .h | Unit splats into a running image in double: one emitter's Gaussian or PSF kernel footprint added or taken away (sign), each pixel's term rounded to float first, as a... |
 | [`ZernikeModes`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ZernikeModes.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`ZernikePsf`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ZernikePsf.h) .cpp .h | The GibsonLanniZernike PSF in C++: a scalar Gibson-Lanni pupil (sample-depth and immersion-defocus OPD terms, unit amplitude, no apodization or polarization) plus a... |
 | [`jvm/JvmPsf`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/jvm/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |

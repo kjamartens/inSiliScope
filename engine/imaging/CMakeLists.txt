@@ -21,6 +21,7 @@ isc_engine_library(imaging
     SplatAvx2.cpp
     SplatSse2.cpp
     TransmittedImage.cpp
+    UnitSplat.cpp
     ZernikeModes.cpp
     ZernikePsf.cpp
   DEPS base lightfield structure imaging_jvm photons fieldprop motion sample photophysics
