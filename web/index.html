@@ -925,9 +925,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=1ebdd438f6a4"></script>
+<script src="insiliscope_module.js?v=60c8ec663276"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=02e2a3af663f"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=deb485894a55"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -1466,7 +1466,7 @@ const UI_GROUPS = [
   ] },
 
   ...TARGETS.map(labelGroup),
-  // The fluorescent slide (Sample: Fluorescent slide; engine options slide-*, Simulation/Slide.h; Micro-Manager:
+  // The fluorescent slide (Sample: Fluorescent slide; engine options slide-*, engine/photons/SlideEmission.h; Micro-Manager:
   // FluorescentSlide): a uniform dye layer on the coverslip, its only settings.
   { id: 'slide', title: 'Fluorescent slide', show: SLIDE, items: [
     num('mv_slide-thickness-um', 'Thickness', 'µm', 'The dye layer\'s thickness on the coverslip. The light of every height reaches the camera, collected out of focus (the free DNA-PAINT imager\'s model): a uniform layer looks the same at any focus, only the beam\'s profile shows. <code>FluorescentSlide.ThicknessUm</code>', 0, 1000, 0.5, 5),
@@ -5170,7 +5170,7 @@ function iscEngine(M) {
       if (d.type === 'live' && !liveSplat && warmFlags && warmFlags.liveGpu) {
         liveSplat = true;
         // With ?wfgpu=live (gpuFlags' wfGpuLive) the mean-field scenes' convolutions too (isc_gpu_wf_live: the
-        // module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
+        // module's PlaneGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
         // twice the threaded CPU's time (Iris Xe, 2026-11-29: ~410 + ~1170 ms against ~180 + ~650 ms; every
         // bleach-basis image uploads and transforms all its planes, and reads back through two canvas passes).
         splatGpu(warmFlags).then(() => {

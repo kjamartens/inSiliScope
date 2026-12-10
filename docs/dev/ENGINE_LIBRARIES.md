@@ -6,7 +6,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 1 Untangle headers in place (2026-12-08; results below)
 - [x] 2 `engine/` created, the clean libraries moved (2026-12-08; results below)
 - [x] 3 Core -> structure + photophysics + world_abi (2026-12-09; results below)
-- [ ] 4 Mixed files split along the component lines
+- [x] 4 Mixed files split along the component lines (2026-12-10; results below)
 - [ ] 5 `ScopeMovie` split
 - [ ] 6 GPU as a backend
 - [ ] 7 Output changes (shot noise, dark current, QE) and the re-freeze
@@ -175,6 +175,69 @@ Declarations moved verbatim into headers of their own; definitions stay where th
   3 % change either way. Against the stored baseline file the same build read warm +36 %: sittings are not
   comparable, later phases use the A/B.
 
+## Phase 4 results (2026-12-10)
+
+The mixed files of `Simulation/` are cut along the component lines, functions unchanged; `engine/` has 18 units
+(267 files, 79 dependencies in the map). `ISC_ABI_VERSION` and `ISC_WORLD_VERSION` unchanged, every output bit for
+bit. A commit per file:
+
+| Commit | Was | Now |
+|---|---|---|
+| 12f46ec | `ScanSpot` | `lightfield/ScanSpot.*`; the pinhole members' code `imaging/Pinhole.cpp` |
+| 61b7a95 | `Excitation` | `lightfield/Excitation.*`; a layer's collected light `imaging/LayerCollection.cpp` |
+| 16e95a9 | `DyeLibrary` (data half) | `catalog/Catalog.*` + `DyeLibraryData.inc`; the camera presets' helpers in detector |
+| e75fbf7 | `LightPath` | `lightfield/LightPath.*` (whole: the user's choice) |
+| e113eb4 | `DyeLibrary` (physics half) | the new `engine/photons`: `StatePhysics.*`, `LabelPhysics.*` |
+| a8ee3e4 | `Slide` | `catalog/SlideDyes.*`, `photons/SlideEmission.*`, `photophysics/LightPast.*`, `imaging/SlideImage.*` |
+| f6569a9 | `Fiducials` | `photons/BeadEmission.*`, `imaging/BeadKernel.*`, `imaging/BeadMovie.*` |
+| 3520fbe | `SampleSource` | the new `engine/sample`: `Sample.h`, `Sample.cpp`, `SampleKinetics.cpp` |
+| b752501 | `LightHistory` | `lightfield/LightRecords.*` (class `LightHistory`: records, chapters, folds), `photons/ClockMapView.*`, `base/SpecValues.h` (`ScopeSpec`, `KineticEnv`); `MakeLightState`, `BuildMap` wait in `Simulation/LightHistoryBuild.cpp` (they read the spec: phase 5) |
+| e2a3392 | `BrightfieldRender` | `sample/IndexVolume.*`, `lightfield/Condenser.*`, the new `engine/fieldprop` (`Multislice.*`), `imaging/TransmittedImage.*`; `BrightfieldScene` stays in `Simulation/` as the owner of the three until phase 5 |
+| 7928a0b | `WidefieldRender` | `sample/DensityPlanes.*`, `photophysics/WidefieldBleach.*` + `BleachWeightMap.h`, `lightfield/PlaneLightFactor.h`, `base/AsyncTrash.*`, `imaging/PlanePsf.*`, `imaging/PlaneImages.*`, `imaging/PlaneConvolution.h` with `PlaneConvolution.cpp`, `PlaneConvolutionSpectra.cpp`, `PlaneConvolutionFrames.cpp` |
+| fd23992 | the scene's bleach basis members | `photophysics/BleachBasis.*`: a class (state + `Build`, `Coefficients`, `AnchorCoefficients`, `ChebTau`, `DecayFrom`, `DecayCoefficients`) that names no imaging type |
+| 9a6925f | `WidefieldGpuHost`, `WidefieldGpuD3D11`, `SplatGpu`, the shaders | `gpu/PlaneGpuHost.*`, `gpu/PlaneGpuD3D11.*`, `gpu/SplatGpu.*`, `gpu/*.wgsl`, `gpu/WidefieldGpuHlsl.inc` |
+| 1567b3a | `BlinkExpectation`, `BinnedBlinks` | `photophysics/`, `imaging/` (whole) |
+
+- **The user's choices (asked first):** the library `sample`; `LightPath` whole to lightfield; `LightHistory`:
+  move what can move; the two scene classes split now, "same members, defined higher" (a class's methods may be
+  defined in several libraries' files); one-line helpers copied per file; BrightField: the four parts, the owner
+  `BrightfieldScene` waits for the orchestrator; the bleach basis a class with methods, in photophysics, the plane
+  light factor in lightfield; the type names changed now, by the table: `WidefieldScene` -> `PlaneConvolution`,
+  `WidefieldSceneSpec` -> `PlaneConvolutionSpec`, `WidefieldDyeGrid` / `DyePlanes` / `DyeTiles` / `SparsePlane` ->
+  `DensityGrid` / `DensityPlanes` / `DensityTiles` / `DensityPlane`, `WidefieldPsf` -> `PlanePsf`,
+  `WidefieldImages` / `DriftFrames` -> `PlaneImages` / `PlaneDriftFrames`, `WidefieldGpuJob` / `Accelerator` ->
+  `PlaneGpuJob` / `PlaneAccelerator`, `WidefieldWeightMap` -> `BleachWeightMap`, `WidefieldPlaneFactor` ->
+  `PlaneLightFactor`, `BrightfieldDriftFrames` -> `TransmittedDriftFrames`, the GPU hosts -> `PlaneGpuHost` /
+  `PlaneGpuD3D11`. Kept: `WidefieldPhotophysics`, `BrightfieldScene` / `Spec` / `Quality`, the option and
+  property names (`wf-plane-nm`, `Renderer.WideField*`), the timing phases (`wf.*`), the shader entry names.
+- **Forced on the way (not asked):** `photons/ClockMapView.*` is not `ClockMap.*`: the MSBuild project has one flat
+  object folder and `photophysics/clockmap.cpp` exists (LNK2019 / LNK2005 until renamed; a stale `.obj` of a removed
+  same-named file must be deleted). `ScopeSpec` and `KineticEnv` went to `base/SpecValues.h` so `LightRecords.h`
+  does not include the orchestrator. `WidefieldCollectionEfficiency` was a copy of `catalog/Spectra.h`'s
+  `CollectionEfficiency` (the same arithmetic): with the agreed name they are one function. `PlaneGpuD3D11.cpp` is a
+  source of `isc_gpu` (empty off Windows, as `SplatD3D11.cpp`), so the `wf_gpu_d3d11` check links it instead of
+  compiling it and the map's CMake exception for it is gone. `widefield_check`'s own `BleachBasis()` function is
+  `BleachBasisCheck()`.
+- **Left in `Simulation/` for phase 5:** `ScopeMovie`, `ScopeSpec.h`, `ScopeLight.h`, `ScopeResolved.h`,
+  `LiveScope`, `LightHistoryBuild.cpp`, `BrightfieldRender` (the scene owner), `BrightfieldLive`; and the
+  adapter's `SharedStageState.h`.
+- **Not run here:** `node tools/gen_wf_gpu.mjs --check` (naga is not installed on this machine; the WGSL changed in
+  comment lines only, the generated HLSL not at all) and `tools/wine_wf_gpu_check.sh` (Linux, Wine, mingw; its hand
+  list of sources, stale since before this phase, is the engine folders' sources now).
+- Gate after every step: native ctest 45 / 45 (83-120 s; once 257 s on a loaded machine, 46 s on a quiet rerun),
+  golden scenes 99 / 99 bit for bit (107-243 s), the MSBuild DLL and the adapter pixel hash equal to the reference
+  (on run 1-4 of 4: `dstorm`, `dstorm-ixon`, `mean-field` differ from run to run on one DLL, as before), WASM ctest
+  20 / 20 (10-13 s), the map check; with the module re-embedded `settings_unit`, `gt_unit`, `strips_unit`,
+  `bf_split_check` (3-20 s each).
+- Phase-end checks: `tests/web/viewer_save.mjs` 40 s, `tests/remote/server_check.mjs` 8 s and `viewer_remote.mjs`
+  22 s (the Linux server rebuilt in WSL: GCC compiles the new tree), `test_insiliscope.py` 254 s, `test_cellfield_stage.py` 101 s, `test_history.py` 48 s, `test_sim.py` 21 s: all pass.
+- **Speed, an A/B in one sitting** (the phase start 795f605 built beside the current tree; `run.py --bench` three
+  times each, alternately; median per case): cold sum 55.00 -> 55.03 s (+0.1 %), warm sum 11.87 -> 11.83 s (-0.3 %);
+  the cases that moved most are within their own run-to-run spread (`sim.128.cold` 3.88-4.31 against 4.08-4.32 s).
+  Live DNA-PAINT 512 px (`live_bench`, 60 frames, four alternating runs): 57.9 -> 57.3 ms a frame. Live WideField
+  256 px (200 frames, eight alternating runs; runs of either build fall at ~14 or ~18 ms): median 18.3 -> 18.2 ms.
+  No slowdown to see.
+
 ## Context
 
 The render engine sits inside the Micro-Manager adapter (`adapter/inSiliScope/Simulation/`, 98 files, flat, three
@@ -211,6 +274,7 @@ engine/
   structure/     2  cells, microtubules, pores, lamina, origami, test target, beads, dye sites, density, index volume
   photophysics/  3  kinetics, schedules, clock map (core side + building it from the light records), bleach weights
   world_abi/     the existing C ABI (insiliscope.h, capi.cpp) over structure + photophysics; target insiliscope_core
+  sample/        the engine's view of the world over that ABI: structure and kinetics queries, density planes, index volume (phase 4)
   photons/       4a excitation rate per dye state, photons per frame, bead / slide / imager emission
   fieldprop/     4b multislice propagation, exit fields per condenser source
   imaging/       5  PSF kernels, splat, plane convolution, emission filters, pinhole, layer collection, (shot noise)
@@ -225,8 +289,8 @@ engine/
   target that links them all, so `cli/` targets keep working. Include root is `engine/`, includes are written
   `"lightfield/Excitation.h"`, so a dependency is visible in the include line.
 - Allowed dependencies (each may use those before it):
-  `base < catalog, motion < lightfield, structure < photophysics < photons, fieldprop < imaging < detector < outputs <
-  scope`; `gpu` beside `imaging` + `detector`. `tools/gen_engine_map.mjs` fails on any other include (next section).
+  `base < catalog, motion < lightfield, structure < photophysics < world_abi < sample < photons, fieldprop < imaging <
+  detector < gpu < outputs < scope` (as built; `sample` came with phase 4). `tools/gen_engine_map.mjs` fails on any other include (next section).
 - fp flags (`/fp:precise`, `-ffp-contract=off -fno-fast-math`) become PUBLIC on `isc_base`, so every library inherits
   them. The per-file AVX2 block moves into `engine/imaging/CMakeLists.txt` (source-file properties are per directory).
 - The MSBuild project keeps listing sources (now `..\..\engine\...`), with include dir `..\..\engine`, and object files

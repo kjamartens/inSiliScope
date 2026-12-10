@@ -848,7 +848,7 @@ A random walk per axis, xy and z set separately (Cnossen et al., Opt. Express 29
 eadm7765 (2024); docs/physics/camera.md). Replaces the linear `SimType_DriftNmPerSec` (constant speed, random direction
 per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleForSeed`.
 
-- `Simulation/Drift.{h,cpp}` (the webSMLM block's `driftTrajectory` too, `isc_drift_trajectory`; the shifts in
+- `engine/motion/Drift.{h,cpp}` (the webSMLM block's `driftTrajectory` too, `isc_drift_trajectory`; the shifts in
   `ImageShift.cpp`): `d(0) = 0`, `d(f) = d(f-1) + sqrt(frameSec) x
   (sxy g0, sxy g1, sz g2)`, `g` = `CounterGauss` on `CounterRng(seed ^ 0x44524654 "DRFT", f)`, pixel 0, draws x, y, z in
   that order (`DriftStep`, `DriftTrajectory`). nm, camera axes, +z away from the coverslip; the focal plane is `focus -
@@ -921,7 +921,7 @@ Blinks render per label and frame splatted (SMLM), binned (approximate SMLM: the
 FFT convolution per PSF plane) or mean-field (no events: expected ON time x dye density); the why and the numbers are
 in spec/ALGORITHM.md "Blink render regimes". C++ and JS written together (no iteration mode).
 
-- Engine (C++ `Simulation/BinnedBlinks.*`, `BlinkExpectation.*`, `ScopeMovie.cpp`; JS `binned_blinks.js`,
+- Engine (C++ `engine/imaging/BinnedBlinks.*`, `BlinkExpectation.*`, `ScopeMovie.cpp`; JS `binned_blinks.js`,
   `blink_expectation.js`, `fluorescence.js`, `render.js` `frameEmitters`): options `blink-binned-density-per-um2` (12.5),
   `blink-binned-max-emitters` (1e9), `blink-binned-upscale` (2), `blink-mean-field-density-per-um2` (1e9 = off),
   `blink-mean-field-max-emitters` (1e9 = off); the slab is `mean-field-slab-nm`. MM `Renderer.Blink*` (Expert), viewer
@@ -1036,7 +1036,7 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 02c7378, ff43bbf), then the
 `claude/illum-geometry`. The model and its reasons: spec/ALGORITHM.md "Excitation geometry". Core untouched (no ABI
 change, golden unchanged).
 
-- `Simulation/Excitation.{h,cpp}` = `excitation.js` (`ExcitationSpec` -> `Excitation`: `F`, `Regime`, `Lateral`, `Depth`,
+- `engine/lightfield/Excitation.{h,cpp}` = `excitation.js` (`ExcitationSpec` -> `Excitation`: `F`, `Regime`, `Lateral`, `Depth`,
   `DepthMean`, `At`, `Column` (HILO: 256 midpoints over the crossed heights), `DepthNm`, `Uniform`; `DoseNodes` and
   `HatWeight` went with the stepped history, section 23). The render engine uses `std::exp` (not bit-exact with V8; the parity tolerances below absorb it).
 - Options: `illum-profile` (Flat / Gaussian / FlatTop, default Gaussian since 2026-10-20, FlatTop before), `illum-fwhm` (100 % of the FOV's longer side, the width when square),
@@ -1147,7 +1147,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   `MapState`: per-dye schedules on their own clocks keyed by `fpSchedule`, the windows' T-ends indexed per `fpNow`
   when a bleach applies, so a query costs the open windows). JS twin `web/prototype/scope/clockmap.js` and `world.js`
   `setClockMap` / `eventsInMap` / `continuousInMap`.
-- **Host** `Simulation/LightHistory.{h,cpp}` (JS twin `web/prototype/scope/light_history.js`): `LightState` (`lit`,
+- **Host** `engine/lightfield/LightRecords.{h,cpp}` (JS twin `web/prototype/scope/light_history.js`): `LightState` (`lit`,
   lines at the sample, the excitation, poses; `MakeLightState(spec, lightOn, ...)`, `LightPoseOf`, `MergeLightStates`,
   `MergeLightPoses`), `LightHistory::Advance(dtSec, light)` (records, chapters, sparse grids G / G2 on
   `LightLatticeUm`, a pose kept to `kLightPoseTolUm` 25 nm, the recent records `kLightRecent` 16 apart),
@@ -1330,7 +1330,7 @@ C++ only. The model: spec/ALGORITHM.md "Fluorescent slide".
 
 C++ only. The model: spec/ALGORITHM.md "Structured illumination".
 
-- **Engine.** `Simulation/SimPattern.*` (pure): `Beam` (the matrix columns, `BeamColumnNames`, `BeamColumn` /
+- **Engine.** `engine/lightfield/SimPattern.*` (pure): `Beam` (the matrix columns, `BeamColumnNames`, `BeamColumn` /
   `SetBeamColumn`), `BeamSet` (`MakeBeams(type, radius u, polarization, centreAmp)`, `ApplyBeamRow`, the program:
   phases, angles, order, angle0, phase0, the phase drift), `ParseBeamMatrix` / `FormatBeamMatrix`, `FrameLight` /
   `FrameLightAt`, `PatternState` / `PatternStateAt` (rotated, phased beams; `PhaseDriftTurns`), `BeamFieldOf` (Fresnel
@@ -1646,7 +1646,7 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
 
 ## 36. CSLM excitation (2026-11-27)
 
-spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation". New `Simulation/ScanSpot.*` (`FocusedSpot`, `ScanProgram`,
+spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation". New `engine/lightfield/ScanSpot.*` (`FocusedSpot`, `ScanProgram`,
 `ScanRunsOf`, `ScanPeriodFrames`, `ScanLight`, `MakeScanLight`) and ctest `cslm`. `sim-type` 9 `CSLM` (`SIM_CSLM`,
 `SimTypeIsScan`); options `cslm-fov-um`, `cslm-pixel-nm`, `cslm-dwell-us`, `cslm-flyback-us`, `cslm-fill` (part
 settings). `BfpLight::Scan`; `Excitation` gets the scan runs, `PerFrameStates`, `PrepareScanPlane` and

@@ -187,7 +187,7 @@
       "volume": "29",
       "pages": "27961-27974",
       "doi": "10.1364/OE.426620",
-      "use": "sample drift as a random walk: a normal step per frame, cumulated (the drift model of Simulation/Drift.*)",
+      "use": "sample drift as a random walk: a normal step per frame, cumulated (the drift model of engine/motion/Drift.*)",
       "checked": "bibliographic details from the DOI record; the model read from the bioRxiv preprint full text (doi:10.1101/2021.03.30.437682): drift 'simulated using a cumulative normal distribution', a new offset per frame from N(0.02 nm, 4 nm^2) (Fig. 3 caption; Fig. 4); the published version not re-read"
     },
     "ma2024": {
@@ -208,7 +208,7 @@
       "journal": "National Bureau of Standards, Applied Mathematics Series",
       "volume": "55",
       "pages": "eq. 7.1.26, p. 299",
-      "use": "the rational approximation of erf (|error| <= 1.5e-7) behind the drift swings (DriftSwing in Simulation/Drift.*)",
+      "use": "the rational approximation of erf (|error| <= 1.5e-7) behind the drift swings (DriftSwing in engine/motion/Drift.*)",
       "checked": "the coefficients and error bound as commonly reproduced from eq. 7.1.26, not re-read from the scan; the bound checked numerically against erf in ctest drift"
     },
     "jarzynski2020": {
@@ -399,7 +399,7 @@
       "volume": "17",
       "pages": "86-92",
       "doi": "10.1109/TAU.1969.1162034",
-      "use": "the chirp-z transform (a DFT on an arbitrary frequency grid by a convolution), which evaluates the GibsonLanniZernike pupil-to-image integral (Simulation/ZernikePsf.*, engine/base/ChirpZ.h)",
+      "use": "the chirp-z transform (a DFT on an arbitrary frequency grid by a convolution), which evaluates the GibsonLanniZernike pupil-to-image integral (engine/imaging/ZernikePsf.*, engine/base/ChirpZ.h)",
       "checked": "bibliographic details from the Crossref DOI record; not re-read"
     },
     "bluestein1970": {

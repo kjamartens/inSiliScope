@@ -13,10 +13,8 @@ OUT="$ROOT/build/wine-d3d11"; mkdir -p "$OUT"
 : "${D3DCOMPILER:?set D3DCOMPILER to a d3dcompiler_47.dll}"
 cp "$D3DCOMPILER" "$OUT/d3dcompiler_47.dll"
 x86_64-w64-mingw32-g++ -std=c++17 -O2 -DNOMINMAX -I"$S" -I"$ROOT/engine" -I"$ROOT/engine/world_abi/include" -I"$ROOT/third_party/jni" \
-  -I"$ROOT/third_party/jni/win32" "$ROOT/tests/d3d11/wf_gpu_d3d11_check.cpp" "$ROOT"/engine/gpu/PlaneGpuD3D11.cpp \
-  "$S"/PlaneConvolution.cpp "$ROOT"/engine/base/Fft2d.cpp "$ROOT"/engine/lightfield/Illumination.cpp "$ROOT"/engine/detector/Camera.cpp "$ROOT"/engine/sample/Sample.cpp \
-  "$ROOT"/engine/imaging/PsfKernelCache.cpp "$ROOT"/engine/imaging/KernelSplat.cpp "$ROOT"/engine/imaging/jvm/JvmPsf.cpp "$ROOT"/engine/imaging/ZernikeModes.cpp \
-  $(ls "$ROOT"/engine/structure/*.cpp "$ROOT"/engine/photophysics/*.cpp "$ROOT"/engine/world_abi/*.cpp "$ROOT"/engine/base/jsmath*.cpp "$ROOT"/engine/base/WorldPool.cpp | grep -v -e jsmath_std.cpp -e wasm_entry.cpp) \
+  -I"$ROOT/third_party/jni/win32" "$ROOT/tests/d3d11/wf_gpu_d3d11_check.cpp" "$ROOT"/engine/imaging/jvm/JvmPsf.cpp \
+  $(ls "$ROOT"/engine/*/*.cpp | grep -v -e jsmath_std.cpp -e wasm_entry.cpp) \
   -o "$OUT/wf_gpu_d3d11_check.exe" -static -ld3d11 -ld3dcompiler -ldxgi
 export WINEPREFIX="$OUT/prefix" WINEDEBUG=-all WINEDLLOVERRIDES="d3dcompiler_47=n"
 WINE="$(command -v wine64 || echo /usr/lib/wine/wine64)"

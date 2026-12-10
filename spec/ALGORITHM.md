@@ -901,7 +901,7 @@ One model of the dye-to-structure distance for every structure (`LinkageOffset`,
 One slider moves the laser spot across the objective's back focal plane (option `illum-bfp`, u): 0 = the centre
 (epi), 1 = the critical angle, > 1 = TIRF up to the pupil edge u_max = NA / n_s; beyond it the spot is clipped and no
 light reaches the sample (dyes and imager dark; the autofluorescence background, a camera-side term, stays). C++
-`Simulation/Excitation.*`.
+`engine/lightfield/Excitation.*`.
 
 - **Why u = r / r_crit.** The sine condition makes the BFP radius proportional to n_i sin(theta_i), so moving the spot
   linearly is linear in u = n_i sin(theta_i) / n_s, and the critical angle sits at u = 1 for every objective and
@@ -962,7 +962,7 @@ light reaches the sample (dyes and imager dark; the autofluorescence background,
 ## Structured illumination: beams in the back focal plane, the frame program (2026-10-30)
 
 The light as a set of coherent beams, each a spot in the objective's back focal plane (BFP), interfering in the sample
-(`Simulation/SimPattern.*`, `Excitation.*`; options `sim-type` and the beam matrix, spec/PORT.md 28). The single beam
+(`engine/lightfield/SimPattern.*`, `Excitation.*`; options `sim-type` and the beam matrix, spec/PORT.md 28). The single beam
 of "Excitation geometry" above is the one-beam case and stays its old arithmetic bit for bit (no beam set: `sim-type`
 Off and no matrix).
 
@@ -1150,7 +1150,7 @@ Off and no matrix).
 
 Every dye's kinetics run at the dose at its own (x, y, z): one core query per movie (core ABI 14, the **clock map**;
 `engine/structure/clockmap.*`, `World::EventsInMap` / `ContinuousInMap`),
-the map made by the host's light history (`Simulation/LightHistory.*`) or, for a cli/viewer
+the map made by the host's light history (`engine/lightfield/LightRecords.*`) or, for a cli/viewer
 movie, by the same builder from the movie's own past. No levels, z bands, clock regions or dark rule.
 
 - **Why (fixed on purpose).** The stepped history it replaced (`IlluminationHistory`, removed 2026-10-16) counted the
@@ -1538,7 +1538,7 @@ live frames and a measurement with a light history render whole.
 
 ## BFP light maps (2026-11-19)
 
-The light in the objective's back focal plane as maps over the pupil instead of a list of spots (`Simulation/BfpExpr.*`,
+The light in the objective's back focal plane as maps over the pupil instead of a list of spots (`engine/lightfield/BfpExpr.*`,
 `BfpMaps.*`, `BfpField.*`; `sim-type` 6 LightSheet, 7 RingTIRF, 8 Maps; docs/physics/dyes-and-light-path.md "BFP light
 maps"). The user's decisions: equations and image files; coherent light as a numerical pupil field, kept in RAM; coherence
 a binary map; `focus` an angle; area-based (a spot's size is its extent in `I`, no spot-size map); the same total power
@@ -1610,7 +1610,7 @@ through the pupil as the legacy beam at the line's setting; editing Expert, the 
 ## Confocal laser scanning (CSLM) excitation (2026-11-27)
 
 A focused laser spot scanned over a field, with the camera detecting and no pinhole yet (`sim-type` 9 CSLM;
-`Simulation/ScanSpot.*`; docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"). The spot's shape is
+`engine/lightfield/ScanSpot.*`; docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"). The spot's shape is
 known from the filled pupil, so it is computed directly instead of through the BFP maps' numerical pupil field, which
 would take minutes for a fully lit pupil. The user's choices:
 
