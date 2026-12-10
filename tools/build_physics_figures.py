@@ -5,7 +5,7 @@
     python tools/build_physics_figures.py --list
     python tools/build_physics_figures.py --inject <site docs dir> [--from physics_figures]
 
-Every image and number comes from insiliscope_cli (the adapter's Simulation/ render code and the core; its read-only
+Every image and number comes from insiliscope_cli (the engine, engine/; its read-only
 diagnostic outputs --photons-out, --psf-out, --setup-json, ... in cli/scope_probes.h). The figures are rebuilt on every
 Pages deploy (.github/workflows/pages.yml), so the docs show what the current code renders. Each figure is a function in
 tools/physics_figures/<page>.py; it writes <out>/fig/*.png (and *.gif movies) and returns the Markdown that replaces

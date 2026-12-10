@@ -13,8 +13,8 @@
 #include "photons/LabelPhysics.h"
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
-#include "ScopeMovie.h"
-#include "ScopeResolved.h"
+#include "scope/ScopeMovie.h"
+#include "scope/ScopeResolved.h"
 #include "imaging/SlideImage.h"
 #include "catalog/Spectra.h"
 

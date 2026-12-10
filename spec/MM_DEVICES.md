@@ -171,7 +171,7 @@ rows exist in a session; a row above it is never created and its setting keeps i
 
 ## 8. The engine contract
 
-- Every physical setting is an engine option of `ScopeSpec` (`Simulation/ScopeMovie`; the viewer), so the cli, the viewer and webSMLM can render the same frame.
+- Every physical setting is an engine option of `ScopeSpec` (`engine/scope/ScopeMovie`; the viewer), so the cli, the viewer and webSMLM can render the same frame.
   `Registry/SceneSettings.cpp` turns the settings into the spec; `Renderer.WriteScopeSpecTo` writes it to a file.
 - MM-only plumbing (shutters, turret positions, Test rows, caches) stays in the adapter.
 - Specimens and targets go through the registry (`data/specimens.json`), never through adapter code.

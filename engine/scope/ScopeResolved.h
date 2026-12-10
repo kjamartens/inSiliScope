@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include "sample/Sample.h"
 #include "motion/Drift.h"

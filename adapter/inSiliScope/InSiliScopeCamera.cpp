@@ -18,7 +18,7 @@
 #include "Simulation/SharedStageState.h"
 #include "base/Timing.h"
 #include "base/Parallel.h"
-#include "Simulation/ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include "CameraImageMetadata.h"
 #include "ModuleInterface.h"

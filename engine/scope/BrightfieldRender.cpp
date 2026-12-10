@@ -11,7 +11,7 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 
 #include "sample/Sample.h"
 #include "lightfield/Condenser.h"

@@ -1,4 +1,4 @@
-// ctest live_scope: live imaging of one sample (Simulation/LiveScope.h, the viewer's isc_live_*):
+// ctest live_scope: live imaging of one sample (engine/scope/LiveScope.h, the viewer's isc_live_*):
 //   - the FOV centre's dose (LightHistory::DoseAt) grows by the same step per lit frame -- the exposure x the beam
 //     there --, and not with the lasers off (or countLight 0);
 //   - another place is fresh (clock 0), coming back finds the light it had;
@@ -11,8 +11,8 @@
 //     the spare time's prefetch (LiveScope::Prefetch) between frames, bit for bit.
 //
 //   live_scope_check     exit code 0 = all checks passed
-#include "LiveScope.h"
-#include "ScopeMovie.h"
+#include "scope/LiveScope.h"
+#include "scope/ScopeMovie.h"
 
 #include <chrono>
 #include <cmath>

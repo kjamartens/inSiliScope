@@ -32,8 +32,8 @@
 #include <string>
 #include <vector>
 
-#include "ScopeSpec.h"
-#include "ScopeLight.h"
+#include "scope/ScopeSpec.h"
+#include "scope/ScopeLight.h"
 
 namespace sim {
 

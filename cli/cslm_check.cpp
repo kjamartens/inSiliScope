@@ -29,7 +29,7 @@
 #include "lightfield/BfpField.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/ScanSpot.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include <algorithm>
 #include <chrono>

@@ -5,7 +5,7 @@
 // spec's readers (ScopeLight.h). (Was in LightHistory.cpp until 2026-12-09; joins the orchestrator in phase 5.)
 #include "lightfield/LightRecords.h"
 
-#include "ScopeLight.h"
+#include "scope/ScopeLight.h"
 #include "base/Parallel.h"
 #include "base/Timing.h"
 #include "photons/ClockMapView.h"

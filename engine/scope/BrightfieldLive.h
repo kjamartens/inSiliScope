@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 #include "base/Parallel.h"
 
 #include <atomic>

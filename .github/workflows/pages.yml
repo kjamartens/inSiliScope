@@ -11,7 +11,7 @@ on:
     branches: [main]
     paths: ['docs/**', 'mkdocs.yml', 'web/**', 'tools/build_site.sh', 'tools/embed_web_module.mjs', 'gallery/**', '.github/workflows/pages.yml',
             # the physics figures are rendered by the cli from the adapter's render code
-            'adapter/inSiliScope/Simulation/**', 'engine/**', 'adapter/inSiliScope/Registry/**', 'cli/**', 'data/**',
+            'engine/**', 'adapter/inSiliScope/Registry/**', 'cli/**', 'data/**',
             'tools/physics_figures/**', 'tools/build_physics_figures.py', 'CMakeLists.txt', 'CMakePresets.json']
   workflow_call:
   workflow_dispatch:
@@ -56,7 +56,7 @@ jobs:
           if [ -n "$tag" ]; then gh release download "$tag" --pattern gallery.zip --pattern benchmarks.json --dir release_assets; else echo "no release yet"; fi
           # the docs' download buttons point at this release (build_site.sh), pre-releases included
           if [ -n "$tag" ]; then echo "$tag" > release_assets/release_tag; fi
-      # The physics pages' figures, from the native cli (the adapter's Simulation/ render code); build_site.sh
+      # The physics pages' figures, from the native cli (the engine, engine/); build_site.sh
       # puts them in place of the pages' <!-- fig:<id> --> markers.
       - name: Physics figures
         env: { CC: gcc, CXX: g++ }   # the native cli, not emsdk's compilers

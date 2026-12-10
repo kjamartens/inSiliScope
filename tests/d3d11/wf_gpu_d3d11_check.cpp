@@ -1,4 +1,4 @@
-// The adapter's WideField GPU host (Simulation/PlaneGpuD3D11) against the
+// The adapter's WideField GPU host (engine/gpu/PlaneGpuD3D11) against the
 // CPU on a real cell-field scene: focus changes through the accelerator
 // (plane spectra resident across them), images within 1e-3 rms of the CPU's,
 // and stack frames with noise against the CPU noise chain.

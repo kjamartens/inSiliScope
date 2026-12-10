@@ -4,7 +4,7 @@
 // SUBSYSTEM:     DeviceAdapters
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   The glue between the MM camera device and the standalone
-//                simulation engine (Simulation/ScopeMovie.h): the
+//                simulation engine (engine/scope/ScopeMovie.h): the
 //                always-running live producer thread, precomputed-stack
 //                generation (Test rows), and frame delivery into ImgBuffer.
 //                Every setting is read from the hub (Registry/SceneSettings.h).
@@ -17,7 +17,7 @@
 #include "base/Parallel.h"
 #include "catalog/Catalog.h"
 #include "Simulation/SharedStageState.h"
-#include "Simulation/BrightfieldLive.h"
+#include "scope/BrightfieldLive.h"
 #include "base/Timing.h"
 #include "insiliscope/insiliscope.h"
 
@@ -449,7 +449,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       if (!zWarn.empty())
          LogMessage(zWarn, false);
       // Every structure's label in its mode through the light path: the
-      // engine's fluorescence movie (Simulation/ScopeMovie.h), with this
+      // engine's fluorescence movie (engine/scope/ScopeMovie.h), with this
       // camera's drift, illumination field, background fade and z sequence.
       // Each dye's clock is the illumination its place has had (a place
       // never lit starts at 0); the stack then adds its own frames there.
@@ -898,7 +898,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
    sim::BrightfieldScene bfScene;   // with drift (TransmittedDriftFrames)
    std::vector<float> bfImage;
    // Without drift: the scene, its recent focus images and the prefetch of
-   // the next foci (Simulation/BrightfieldLive.h), along the last focus step
+   // the next foci (engine/scope/BrightfieldLive.h), along the last focus step
    // (0: none yet) or an armed z sequence's positions.
    sim::BrightfieldLive bfLive;
    bool bfLiveUsed = false, bfPrefetching = false;

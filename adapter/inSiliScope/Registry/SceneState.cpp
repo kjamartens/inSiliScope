@@ -12,7 +12,7 @@
 
 #include "catalog/Catalog.h"
 #include "detector/CameraPresets.h"
-#include "../Simulation/ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "lightfield/SimPattern.h"
 #include "SceneSettings.h"
 

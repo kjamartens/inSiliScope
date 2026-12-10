@@ -16,10 +16,10 @@
 
 #include "SceneState.h"
 
-#include "../Simulation/BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 #include "sample/Sample.h"
 #include "motion/Drift.h"
-#include "../Simulation/ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "lightfield/LegacyField.h"
 #include "imaging/EmitterSplat.h"
 #include "scope/SimulationParams.h"

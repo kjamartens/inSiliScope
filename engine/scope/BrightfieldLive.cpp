@@ -7,7 +7,9 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BrightfieldLive.h"
+// A host with threads only (Micro-Manager's live BrightField): the viewer's modules compile this file to nothing.
+#if !defined(__EMSCRIPTEN__)
+#include "scope/BrightfieldLive.h"
 #include "base/Timing.h"
 
 #include <algorithm>
@@ -193,3 +195,5 @@ void BrightfieldLive::Loop()
 }
 
 } // namespace sim
+
+#endif // !__EMSCRIPTEN__

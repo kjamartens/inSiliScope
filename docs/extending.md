@@ -8,7 +8,7 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 | Layer | Directory | Rule |
 |---|---|---|
 | World model (samples: the cell field, the nanorulers; dyes, schedules) | `engine/structure/`, `engine/photophysics/`, `engine/world_abi/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
-| Rendering (PSF, noise, widefield) | `engine/` (one library per folder, the [code map](code-map.md)) and, for the parts not yet moved there, `adapter/inSiliScope/Simulation/` | no MM includes; also built by the CLI and the viewer's WASM target |
+| Rendering (PSF, noise, widefield) | `engine/` (one library per folder, the [code map](code-map.md)) | no MM includes; also built by the CLI and the viewer's WASM target |
 | Device adapter | `adapter/inSiliScope/` | MSBuild, MM properties |
 | Viewer | `web/` | generated module + UI |
 | webSMLM block | `tools/make_cellfield_block.mjs` | generated |
@@ -27,7 +27,7 @@ line saying what it is, and the map is regenerated in the same commit.
 5. Add `world_checks` cases: order independence, tiling, 8 threads = 1 thread.
 6. Document the model on its sample's pages under `docs/samples/` (equations, parameters with units and defaults,
    sources, limits).
-7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`Simulation/ScopeMovie.cpp`, `insiliscope_cli
+7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`engine/scope/ScopeMovie.cpp`, `insiliscope_cli
    --geometry-json`) and one draw function to `STRUCTURE_LAYERS` in `tools/build_overview.py`.
 8. A labelled structure is a **target**: a core structure id (`ISC_STRUCT_*`, raising `ISC_STRUCT_COUNT`), a registry
    entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`engine/structure/cell_pores.*`, 2026-10-12) are the
@@ -47,7 +47,7 @@ nanorulers (`engine/structure/origami.*`) are the worked example.
    vectors re-frozen with its lines added.
 2. **Registry:** an entry in `data/specimens.json` with its targets (option prefix, core structure id; a new structure
    id raises `ISC_STRUCT_COUNT`) and their `typicalLabels` in `data/dyes/library.json`; `node tools/gen_dye_library.mjs`.
-3. **Engine:** its params as options (`ScopeSpecimenParams` in `Simulation/ScopeMovie.cpp`); the
+3. **Engine:** its params as options (`ScopeSpecimenParams` in `engine/scope/ScopeMovie.cpp`); the
    per-target label options come from the registry by themselves. A cli ctest.
 4. **Viewer and block:** an option group shown for it (`show:` predicates in `web/index.html`), its drawing (a worker
    job and a layer in `web/scene/core.js`), `buildWindow({specimen})` in `tools/make_cellfield_block.mjs`.
@@ -89,7 +89,7 @@ group sets it, the shipped configurations (`tools/gen_mm_configs.py`).
 
 ## Recipe: a new modality
 
-Follow WideField or BrightField: a render path in the engine (`engine/`, `adapter/inSiliScope/Simulation/`), a light source (a shutter device in Micro-Manager, an engine
+Follow WideField or BrightField: a render path in the engine (`engine/`), a light source (a shutter device in Micro-Manager, an engine
 option `light-<name>`; `spec/MM_DEVICES.md`), a CLI/viewer option, an entry in `gallery/manifest.json`, a CI check, and a section in the physics docs. A modality that
 needs new geometry gets it from a core query (BrightField: `isc_optical_volume_in_window`, pure geometry; the optics
 live in the renderer). A new structure should also say what it does to brightfield (its refractive index) and be added

@@ -5,7 +5,7 @@
 // Code: ScopeMovie.cpp.)
 #pragma once
 
-#include "ScopeSpec.h"
+#include "scope/ScopeSpec.h"
 
 #include <string>
 #include <vector>

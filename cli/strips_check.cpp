@@ -11,7 +11,7 @@
 //
 //   strips_check          exit code 0 = all checks passed
 #include "outputs/GroundTruth.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include <algorithm>
 #include <chrono>

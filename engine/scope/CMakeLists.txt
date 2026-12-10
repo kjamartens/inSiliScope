@@ -1,6 +1,11 @@
-# engine/scope: the orchestrator: the frame parameters, the memory budget and render presets (the movie follows in phase 5).
+# engine/scope: the orchestrator: a spec and its options, the setup, the movie, live imaging, strips, the memory estimate and budget, the render presets.
 isc_engine_library(scope
   SOURCES
+    BrightfieldLive.cpp
+    BrightfieldRender.cpp
+    LightHistoryBuild.cpp
+    LiveScope.cpp
     MemoryBudget.cpp
-  DEPS base motion imaging detector
+    ScopeMovie.cpp
+  DEPS base motion imaging detector catalog lightfield structure photophysics world_abi sample photons fieldprop gpu outputs
 )

@@ -7,19 +7,19 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "detector/CameraPresets.h"
 #include "imaging/BeadMovie.h"
 #include "outputs/GroundTruth.h"
 #include "imaging/SlideImage.h"
 #include "photophysics/LightPast.h"
-#include "ScopeResolved.h"
+#include "scope/ScopeResolved.h"
 
 #include "base/CacheDir.h"
 
 #include "imaging/BinnedBlinks.h"
 #include "photophysics/BlinkExpectation.h"
-#include "BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/Illumination.h"

@@ -12,8 +12,8 @@
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "scope/RenderPresets.h"
-#include "ScopeResolved.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeResolved.h"
+#include "scope/ScopeMovie.h"
 #include "scope_probes.h"
 
 #include <cmath>

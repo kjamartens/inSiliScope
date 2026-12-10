@@ -21,9 +21,8 @@ flowchart TD
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>4 files"]
-  simulation["Simulation/ (render engine)<br/>13 files"]
-  adapter["adapter (Micro-Manager devices)<br/>22 files"]
+  scope["Orchestrator<br/>16 files"]
+  adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
   lightfield --> base
@@ -61,23 +60,19 @@ flowchart TD
   outputs --> base
   outputs --> catalog
   outputs --> imaging
+  scope --> base
+  scope --> catalog
   scope --> motion
+  scope --> lightfield
+  scope --> photophysics
+  scope --> world_abi
+  scope --> sample
+  scope --> photons
+  scope --> fieldprop
   scope --> imaging
   scope --> detector
-  simulation --> base
-  simulation --> catalog
-  simulation --> motion
-  simulation --> lightfield
-  simulation --> photophysics
-  simulation --> world_abi
-  simulation --> sample
-  simulation --> photons
-  simulation --> fieldprop
-  simulation --> imaging
-  simulation --> detector
-  simulation --> gpu
-  simulation --> outputs
-  simulation --> scope
+  scope --> gpu
+  scope --> outputs
   adapter --> base
   adapter --> catalog
   adapter --> motion
@@ -89,7 +84,6 @@ flowchart TD
   adapter --> detector
   adapter --> gpu
   adapter --> scope
-  adapter --> simulation
   cli --> base
   cli --> catalog
   cli --> motion
@@ -103,7 +97,6 @@ flowchart TD
   cli --> gpu
   cli --> outputs
   cli --> scope
-  cli --> simulation
 ```
 
 ## Base
@@ -320,29 +313,21 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 
 | File | What it is |
 |---|---|
+| [`BrightfieldLive`](../engine/scope/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
+| [`BrightfieldRender`](../engine/scope/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
+| [`LightHistoryBuild`](../engine/scope/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
+| [`LiveScope`](../engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](../engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`RenderPresets`](../engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
+| [`ScopeLight`](../engine/scope/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
+| [`ScopeMovie`](../engine/scope/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
+| [`ScopeResolved`](../engine/scope/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
+| [`ScopeSpec`](../engine/scope/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
 | [`SimulationParams`](../engine/scope/SimulationParams.h) .h | The parameters of one frame as a host hands them over: the imaging part, the camera part, the sample drift and the frame time |
-
-## Simulation/ (render engine)
-
-Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
-
-| File | What it is |
-|---|---|
-| [`BrightfieldLive`](../adapter/inSiliScope/Simulation/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
-| [`BrightfieldRender`](../adapter/inSiliScope/Simulation/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
-| [`LightHistoryBuild`](../adapter/inSiliScope/Simulation/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
-| [`LiveScope`](../adapter/inSiliScope/Simulation/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
-| [`ScopeLight`](../adapter/inSiliScope/Simulation/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
-| [`ScopeMovie`](../adapter/inSiliScope/Simulation/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
-| [`ScopeResolved`](../adapter/inSiliScope/Simulation/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |
-| [`ScopeSpec`](../adapter/inSiliScope/Simulation/ScopeSpec.h) .h | A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine reads them; its text form, the options' parts and... |
-| [`SharedStageState`](../adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`, `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -359,18 +344,19 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 | [`Registry/RegistryDevice`](../adapter/inSiliScope/Registry/RegistryDevice.h) .h | The base of every inSiliScope peripheral: finds the hub, creates the device's rows of the property table (PropertyTable.h) that the session's Detail shows, serves... |
 | [`Registry/SceneSettings`](../adapter/inSiliScope/Registry/SceneSettings.h) .cpp .h | The settings (SceneState.h) as the engine's structures: the scope spec FluorescenceMovie renders (the cli/viewer's options), the noise/timing parameters, the PSF... |
 | [`Registry/SceneState`](../adapter/inSiliScope/Registry/SceneState.h) .cpp .h | Every setting of the simulated microscope, in one place, owned by the hub (InSiliScopeHub.h) |
-| [`SMLMImageGeneration`](../adapter/inSiliScope/SMLMImageGeneration.cpp) .cpp | The glue between the MM camera device and the standalone simulation engine (Simulation/ScopeMovie.h): the always-running live producer thread, precomputed-stack... |
+| [`SMLMImageGeneration`](../adapter/inSiliScope/SMLMImageGeneration.cpp) .cpp | The glue between the MM camera device and the standalone simulation engine (engine/scope/ScopeMovie.h): the always-running live producer thread, precomputed-stack... |
+| [`Simulation/SharedStageState`](../adapter/inSiliScope/Simulation/SharedStageState.h) .h | The stage state shared by the inSiliScope devices: the ZStage writes zPositionUm (and its hardware z sequence), the XYStage drives the XY motion model, and the camera... |
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `cli/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
 | [`bfp_maps_check`](../cli/bfp_maps_check.cpp) .cpp | ctest `bfp_maps`: the BFP light maps (BfpExpr.h, BfpMaps.h, BfpField.h; spec/ALGORITHM.md "BFP light maps") |
 | [`blink_regimes_check`](../cli/blink_regimes_check.cpp) .cpp | ctest blink_regimes: the three blink render regimes (spec/ALGORITHM.md "Blink render regimes") |
 | [`block_entry`](../cli/block_entry.cpp) .cpp | The webSMLM block's sample drift (tools/make_cellfield_block.mjs: CellField.driftTrajectory) on the render engine's sim::DriftTrajectory: the path an insiliscope... |
-| [`brightfield_check`](../cli/brightfield_check.cpp) .cpp | ctest brightfield: the BrightField engine (Simulation/BrightfieldRender.*) against weak-phase-grating theory (thin and multislice), the empty field, and on the real... |
+| [`brightfield_check`](../cli/brightfield_check.cpp) .cpp | ctest brightfield: the BrightField engine (engine/scope/BrightfieldRender.*) against weak-phase-grating theory (thin and multislice), the empty field, and on the real... |
 | [`cslm_check`](../cli/cslm_check.cpp) .cpp | ctest `cslm`: confocal laser scanning excitation (ScanSpot.h; spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation") |
 | [`csv_number_check`](../cli/csv_number_check.cpp) .cpp | ctest csv_numbers (native and WASM): the ground truth tables' numbers (GroundTruth.cpp AppendCsvNumber, by std::to_chars) = snprintf's into 48 bytes, for every format... |
 | [`deflate_reference`](../cli/deflate_reference.inc) .inc | A verbatim copy of vox::Deflate as of 2026-11-04 (before the 8-byte run scan, the pre-reversed codes and the zero-word Adler-32), kept so ground_truth_check can... |
@@ -380,17 +366,17 @@ Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`
 | [`gpu_js_backend`](../cli/gpu_js_backend.cpp) .cpp | The viewer module's GPU for the blink splat + camera noise: a sim::GpuBackend whose calls go to the worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so... |
 | [`ground_truth_check`](../cli/ground_truth_check.cpp) .cpp | ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h, docs/ground-truth.md) |
 | [`history_check`](../cli/history_check.cpp) .cpp | ctest history_check: the exact light history (lightfield/LightRecords.h) and the clock map it gives the core (ABI 14) |
-| [`insiliscope_cli`](../cli/insiliscope_cli.cpp) .cpp | headless cell-field movies: window/seed -> dye blinks (core) -> frames (the adapter's Simulation/ render code via sim::RenderScopeMovie, the same pipeline as the... |
+| [`insiliscope_cli`](../cli/insiliscope_cli.cpp) .cpp | headless cell-field movies: window/seed -> dye blinks (core) -> frames (the engine, engine/, via sim::RenderScopeMovie, the same pipeline as the inSiliScope camera's... |
 | [`json_lite`](../cli/json_lite.h) .h | A small JSON reader (RFC 8259; numbers as doubles, strings with their escapes, \u as UTF-8): the settings files' (settings_file.cpp) and the remote server's messages... |
 | [`live_bench`](../cli/live_bench.cpp) .cpp | live_bench: live frames of one spec through sim::LiveScope (the viewer's isc_live_frame, one frame per call), timed one by one -- the live speed of a scene... |
-| [`live_scope_check`](../cli/live_scope_check.cpp) .cpp | ctest live_scope: live imaging of one sample (Simulation/LiveScope.h, the viewer's isc_live_*): - the FOV centre's dose (LightHistory::DoseAt) grows by the same step... |
+| [`live_scope_check`](../cli/live_scope_check.cpp) .cpp | ctest live_scope: live imaging of one sample (engine/scope/LiveScope.h, the viewer's isc_live_*): - the FOV centre's dose (LightHistory::DoseAt) grows by the same... |
 | [`module_hooks`](../cli/module_hooks.h) .h | The viewer module's callbacks to its host (scope_wasm.cpp) in a native build: in the browser they are the page's Module.onMovieProgress / onGtFile / onMovieFrame /... |
 | [`photon_arrivals_check`](../cli/photon_arrivals_check.cpp) .cpp | ctest photon_arrivals: the ground truth's single photon arrivals (engine/outputs/PhotonArrivals.h, spec/ALGORITHM.md "Photon arrivals") |
 | [`probes_check`](../cli/probes_check.cpp) .cpp | ctest cli_probes: the cli's diagnostic outputs (scope_probes.h, ScopeResolved.h) show what a movie renders |
 | [`remote_server`](../cli/remote_server.cpp) .cpp | insiliscope_server: the viewer's engine on a remote Linux machine (docs/remote.md) |
 | [`scope_panels`](../cli/scope_panels.h) .cpp .h | the viewer's Microscope view: the panels its left view shows instead of the sample (the light path drawn in the middle, tiles beside it), each described here as typed... |
 | [`scope_panels_check`](../cli/scope_panels_check.cpp) .cpp | ctest scope_panels: the viewer's Microscope view panels (scope_panels.h) |
-| [`scope_probes`](../cli/scope_probes.h) .cpp .h | insiliscope_cli's diagnostic outputs: read-only views of what a movie of the spec renders (the adapter's Simulation/ code, ScopeResolved.h), for the docs' physics... |
+| [`scope_probes`](../cli/scope_probes.h) .cpp .h | insiliscope_cli's diagnostic outputs: read-only views of what a movie of the spec renders (engine/scope/ScopeResolved.h), for the docs' physics figures... |
 | [`scope_setup`](../cli/scope_setup.h) .cpp .h | the resolved setup of a movie as JSON, shared by insiliscope_cli's --setup-json (scope_probes) and the viewer's module (isc_scope_setup: the light-path plot, the BFP... |
 | [`scope_wasm`](../cli/scope_wasm.cpp) .cpp | WASM exports of the scope movie (sim::RenderScopeMovie) for the viewer: the same render code as the inSiliScope camera and insiliscope_cli, in the viewer's module... |
 | [`settings_check`](../cli/settings_check.cpp) .cpp | ctest cli_settings: settings files (settings_file.h, the viewer's Save settings, insiliscope_cli --settings): - every engine option has a part (ScopeOptionPart), the... |

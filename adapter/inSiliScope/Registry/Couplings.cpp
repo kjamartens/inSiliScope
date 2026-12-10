@@ -18,7 +18,7 @@
 #include "detector/CameraPresets.h"
 #include "scope/RenderPresets.h"
 #include "imaging/ZernikeModes.h"
-#include "../Simulation/ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include "SceneSettings.h"
 

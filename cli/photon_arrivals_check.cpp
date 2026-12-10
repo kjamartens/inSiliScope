@@ -14,7 +14,7 @@
 //   photon_arrivals_check          exit code 0 = all checks passed
 #include "outputs/GroundTruth.h"
 #include "outputs/PhotonArrivals.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "catalog/Spectra.h"
 
 #include <algorithm>

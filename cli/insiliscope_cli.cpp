@@ -1,5 +1,5 @@
 // insiliscope_cli -- headless cell-field movies: window/seed -> dye blinks
-// (core) -> frames (the adapter's Simulation/ render code via
+// (core) -> frames (the engine, engine/, via
 // sim::RenderScopeMovie, the same pipeline as the inSiliScope camera's
 // precomputed CellField stack and the viewer's movie panel) -> 16-bit
 // multi-page TIFF. PSF: the adapter's default GibsonLanniZernike (C++), or
@@ -12,12 +12,12 @@
 // outputs (--setup-json, --photons-out, --psf-out, ...: scope_probes.h) are
 // read-only views of the same movie for the docs' physics figures. --serve
 // runs many commands in one process (one per stdin line).
-#include "LiveScope.h"
+#include "scope/LiveScope.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
 #include "lightfield/Excitation.h"
 #include "outputs/GroundTruth.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "scope_probes.h"
 #include "settings_file.h"
 #include "tiff_writer.h"

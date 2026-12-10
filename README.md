@@ -93,8 +93,8 @@ Tagged releases build everything in CI ([.github/workflows/release.yml](.github/
 ```text
 engine/                    the world model and the render engine as libraries, one per folder (the map:
                            engine/README.md): structure + photophysics = the world model (C++17, no MMDevice/GPU/OS
-                           deps), its C ABI in engine/world_abi/include/insiliscope/; the render engine is being moved
-                           here from adapter/inSiliScope/Simulation/, which still holds the parts not yet split
+                           deps), its C ABI in engine/world_abi/include/insiliscope/; the rest the render engine, with
+                           the orchestrator (specs, movies, live imaging) in engine/scope/
 adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild)
 cli/                       insiliscope_cli (headless TIFF movies) and the viewer's WASM target
 web/                       the viewer (the WASM core and engine)

@@ -1,11 +1,11 @@
-// ctest brightfield: the BrightField engine (Simulation/BrightfieldRender.*)
+// ctest brightfield: the BrightField engine (engine/scope/BrightfieldRender.*)
 // against weak-phase-grating theory (thin and multislice), the empty field,
 // and on the real world: energy, determinism (serial = parallel), caching.
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
 #include "test_field.h"
-#include "BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 #include "motion/Drift.h"
 #include "sample/Sample.h"
 #include "base/Parallel.h"

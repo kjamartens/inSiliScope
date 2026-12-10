@@ -6,8 +6,8 @@
 // that is read last with it.
 #pragma once
 
-#include "LiveScope.h"
-#include "ScopeMovie.h"
+#include "scope/LiveScope.h"
+#include "scope/ScopeMovie.h"
 
 #include <functional>
 #include <string>

@@ -11,7 +11,7 @@
 //
 //   excitation_check          exit code 0 = all checks passed
 #include "lightfield/Excitation.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include <chrono>
 #include <cmath>

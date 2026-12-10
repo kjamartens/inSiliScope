@@ -4,9 +4,9 @@
 
 #include "tiff_writer.h"
 
-#include "ScopeResolved.h"
+#include "scope/ScopeResolved.h"
 
-#include "BrightfieldRender.h"
+#include "scope/BrightfieldRender.h"
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "imaging/BeadMovie.h"

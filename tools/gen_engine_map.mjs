@@ -39,10 +39,9 @@ const ENGINE_TITLE = {
 const ENGINE_NOT = { structure: ['lightfield'], fieldprop: ['photons'], motion: ['catalog'], detector: [] };
 
 const LEGACY = [
-  { id: 'simulation', title: 'Simulation/ (render engine)', dirs: ['adapter/inSiliScope/Simulation'], uses: ['engine'] },
-  { id: 'adapter', title: 'adapter (Micro-Manager devices)', dirs: ['adapter/inSiliScope'], flat: ['Devices', 'Registry'],
-    uses: ['simulation', 'engine'] },
-  { id: 'cli', title: 'cli/ (program, module entry points, checks)', dirs: ['cli'], uses: ['simulation', 'engine'] },
+  { id: 'adapter', title: 'adapter (Micro-Manager devices)', dirs: ['adapter/inSiliScope'], flat: ['Devices', 'Registry', 'Simulation'],
+    uses: ['engine'] },
+  { id: 'cli', title: 'cli/ (program, module entry points, checks)', dirs: ['cli'], uses: ['engine'] },
 ];
 
 function walk(dir, recurse) {
@@ -76,7 +75,7 @@ function units() {
     const uses = u.uses.flatMap((x) => (x === 'engine' ? ENGINE_ORDER : [x]));
     if (files.length) list.push({ ...u, uses, files });
   }
-  // A file belongs to the first unit that lists it (Simulation/ is inside the adapter's folder).
+  // A file belongs to the first unit that lists it.
   const seen = new Set();
   for (const u of list) { u.files = u.files.filter((f) => !seen.has(f) && seen.add(f)).sort(); }
   return list.filter((u) => u.files.length);
@@ -205,7 +204,7 @@ function commonDir(dirs) {
 // ---- the build lists ------------------------------------------------------------------------------------------
 // What each list may leave out on purpose.
 const LIST_EXCEPT = {
-  cmake: [/BrightfieldLive\.cpp$/, /wasm_entry\.cpp$/, /jsmath_(std|fdlibm)\.cpp$/],
+  cmake: [/wasm_entry\.cpp$/, /jsmath_(std|fdlibm)\.cpp$/],
   msbuild: [/wasm_entry\.cpp$/, /jsmath_std\.cpp$/],
 };
 
@@ -214,7 +213,6 @@ function buildLists(list) {
   const read = (f) => (fs.existsSync(path.join(ROOT, f)) ? fs.readFileSync(path.join(ROOT, f), 'utf8') : '');
   const tree = list.filter((u) => u.id !== 'cli' && u.id !== 'adapter').flatMap((u) => u.files).filter((f) => !/\.(java|wgsl)$/.test(f));
   const cmake = new Set();
-  for (const m of read('cli/CMakeLists.txt').matchAll(/\$\{ISC_SIM\}\/([\w./]+\.cpp)/g)) cmake.add(`adapter/inSiliScope/Simulation/${m[1]}`);
   for (const dir of fs.existsSync(path.join(ROOT, 'engine')) ? fs.readdirSync(path.join(ROOT, 'engine')) : []) {
     for (const m of read(`engine/${dir}/CMakeLists.txt`).matchAll(/^\s*([\w./]+\.cpp)\s*$/gm)) cmake.add(`engine/${dir}/${m[1]}`);
   }

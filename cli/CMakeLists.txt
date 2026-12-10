@@ -1,24 +1,17 @@
-# The core + the adapter's Simulation/ render code, no Micro-Manager:
+# The engine (engine/), no Micro-Manager:
 #   native     insiliscope_cli (TIFF movies)
 #   Emscripten insiliscope_scope_single.js: the viewer's module (core C ABI +
 #              isc_scope_movie), embedded by tools/embed_web_module.mjs.
 # PSF: GibsonLanniZernike in C++ (ZernikePsf.cpp) or Gaussian; on Windows the D3D11 and JNI (engine/imaging/jvm) sources still compile and link
 # (unused), elsewhere they are stubs.
-set(ISC_SIM ${PROJECT_SOURCE_DIR}/adapter/inSiliScope/Simulation)
 # The libraries under engine/ (engine/CMakeLists.txt): their folder, sources and names.
 set(ISC_ENGINE ${PROJECT_SOURCE_DIR}/engine)
 get_property(ISC_ENGINE_SRC GLOBAL PROPERTY ISC_ENGINE_SRC)
 get_property(ISC_ENGINE_LIBS GLOBAL PROPERTY ISC_ENGINE_LIBS)
 get_property(ISC_EXPORTS GLOBAL PROPERTY ISC_EXPORTS)   # the C ABI's exports (engine/world_abi/CMakeLists.txt)
-set(ISC_SIM_SRC
-  ${ISC_SIM}/ScopeMovie.cpp
-  ${ISC_SIM}/BrightfieldRender.cpp
-  ${ISC_SIM}/LightHistoryBuild.cpp
-  ${ISC_SIM}/LiveScope.cpp
-)
 if(EMSCRIPTEN)
-  add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
-  target_include_directories(insiliscope_scope_web PRIVATE ${ISC_SIM} ${ISC_ENGINE})
+  add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_ENGINE_SRC})
+  target_include_directories(insiliscope_scope_web PRIVATE ${ISC_ENGINE})
   target_link_libraries(insiliscope_scope_web PRIVATE insiliscope_core)
   # WASM SIMD for the render code (FFT butterflies, multiply loops); the core
   # library is built without it. Vectorizing plain loops does not change
@@ -48,8 +41,8 @@ if(EMSCRIPTEN)
   # (web/insiliscope_module_mt.js, tools/embed_web_module.mjs) and falls back to the plain one. Its pool of workers is
   # made up front -- a thread cannot be made while the caller waits --: 8 per pool, the engine's and the core's.
   # node: tests/web/live_speed.mjs --mt.
-  add_executable(insiliscope_scope_mt scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
-  target_include_directories(insiliscope_scope_mt PRIVATE ${ISC_SIM} ${ISC_ENGINE})
+  add_executable(insiliscope_scope_mt scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_ENGINE_SRC})
+  target_include_directories(insiliscope_scope_mt PRIVATE ${ISC_ENGINE})
   target_link_libraries(insiliscope_scope_mt PRIVATE insiliscope_core_mt)
   target_compile_options(insiliscope_scope_mt PRIVATE -msimd128 -pthread)
   get_target_property(ISC_WEB_LINK insiliscope_scope_web LINK_OPTIONS)
@@ -65,7 +58,7 @@ if(EMSCRIPTEN)
   # always async), because webSMLM builds structures synchronously on the main thread. ~100 KB, far under the
   # browsers' sync compile limit. tools/make_cellfield_block.mjs wraps it into dist/cellfield_block.js.
   add_executable(insiliscope_block ${PROJECT_SOURCE_DIR}/engine/world_abi/wasm_entry.cpp block_entry.cpp ${ISC_ENGINE}/motion/Drift.cpp)
-  target_include_directories(insiliscope_block PRIVATE ${ISC_SIM} ${ISC_ENGINE})
+  target_include_directories(insiliscope_block PRIVATE ${ISC_ENGINE})
   target_link_libraries(insiliscope_block PRIVATE insiliscope_core)
   target_link_options(insiliscope_block PRIVATE
     -O3
@@ -83,7 +76,7 @@ if(EMSCRIPTEN)
   # web/voxelize.html's module: engine/outputs/Voxelize.cpp (the ground truth's density stacks' code) behind a small C
   # API (voxelize_wasm.cpp), self-contained; tools/embed_web_module.mjs puts it into the page.
   add_executable(insiliscope_voxelize voxelize_wasm.cpp ${ISC_ENGINE}/outputs/Voxelize.cpp)
-  target_include_directories(insiliscope_voxelize PRIVATE ${ISC_SIM} ${ISC_ENGINE})
+  target_include_directories(insiliscope_voxelize PRIVATE ${ISC_ENGINE})
   target_link_options(insiliscope_voxelize PRIVATE
     -O3
     -sMODULARIZE=1 -sEXPORT_NAME=createVoxelize
@@ -99,7 +92,7 @@ if(EMSCRIPTEN)
   # musl's snprintf (the module writes the viewer's tables with them).
   if(ISC_BUILD_TESTS)
     add_executable(csv_number_check csv_number_check.cpp ${ISC_ENGINE}/base/CsvNumber.cpp)
-    target_include_directories(csv_number_check PRIVATE ${ISC_SIM} ${ISC_ENGINE})
+    target_include_directories(csv_number_check PRIVATE ${ISC_ENGINE})
     target_link_options(csv_number_check PRIVATE -O3 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node)
     find_program(ISC_NODE_CLI node NAMES node nodejs)
     add_test(NAME csv_numbers COMMAND ${ISC_NODE_CLI} $<TARGET_FILE:csv_number_check>)
@@ -107,18 +100,14 @@ if(EMSCRIPTEN)
   return()
 endif()
 
-# The render engine, compiled once (2026-10-13): the cli and every check link this library instead of compiling
-# ${ISC_SIM_SRC} each (a change in ScopeMovie.cpp cost nine compiles, 254 s). Same sources, flags, defines and include
-# paths as before, so the same code.
-add_library(insiliscope_sim STATIC ${ISC_SIM_SRC})
-target_include_directories(insiliscope_sim PUBLIC ${ISC_SIM} ${ISC_ENGINE})
-target_link_libraries(insiliscope_sim PUBLIC insiliscope_core ${ISC_ENGINE_LIBS})
+# The render engine: every library of engine/ (each compiled once; the cli and every check link this umbrella). Since
+# 2026-12-10 it has no sources of its own: the orchestrator is engine/scope. The defines and the threads library come
+# with isc_base.
+add_library(insiliscope_sim INTERFACE)
+target_include_directories(insiliscope_sim INTERFACE ${ISC_ENGINE})
+target_link_libraries(insiliscope_sim INTERFACE insiliscope_core ${ISC_ENGINE_LIBS})
 if(WIN32)
-  target_compile_definitions(insiliscope_sim PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
-  target_link_libraries(insiliscope_sim PUBLIC d3d11 d3dcompiler dxgi)
-else()
-  find_package(Threads REQUIRED)
-  target_link_libraries(insiliscope_sim PUBLIC Threads::Threads)
+  target_link_libraries(insiliscope_sim INTERFACE d3d11 d3dcompiler dxgi)
 endif()
 
 add_executable(insiliscope_cli insiliscope_cli.cpp scope_probes.cpp scope_setup.cpp settings_file.cpp)
@@ -181,7 +170,7 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   target_link_libraries(blink_regimes_check PRIVATE insiliscope_sim)
   add_test(NAME blink_regimes COMMAND blink_regimes_check)
 
-  # The live session (Simulation/LiveScope.h, the viewer's isc_live_*): the sample's history, its resets, determinism.
+  # The live session (engine/scope/LiveScope.h, the viewer's isc_live_*): the sample's history, its resets, determinism.
   add_executable(live_scope_check live_scope_check.cpp)
   target_link_libraries(live_scope_check PRIVATE insiliscope_sim)
   add_test(NAME live_scope COMMAND live_scope_check)

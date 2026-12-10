@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\LiveScope.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp">
       <Filter>engine\photophysics</Filter>
     </ClCompile>
@@ -220,11 +223,11 @@
     <ClCompile Include="Devices\Peripherals.cpp">
       <Filter>Devices</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\LightHistoryBuild.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\LightHistoryBuild.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ScopeMovie.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\ScopeMovie.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\lightfield\LightPath.cpp">
       <Filter>engine\lightfield</Filter>
@@ -277,11 +280,11 @@
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp">
       <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BrightfieldRender.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\BrightfieldRender.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BrightfieldLive.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\BrightfieldLive.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp">
       <Filter>engine\gpu</Filter>
@@ -378,6 +381,18 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\LiveScope.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\ScopeResolved.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\ScopeLight.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\ScopeSpec.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\photophysics\BleachBasis.h">
       <Filter>engine\photophysics</Filter>
     </ClInclude>
@@ -555,8 +570,8 @@
     <ClInclude Include="..\..\engine\motion\Drift.h">
       <Filter>engine\motion</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ScopeMovie.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\ScopeMovie.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc">
       <Filter>engine\catalog</Filter>
@@ -615,11 +630,11 @@
     <ClInclude Include="..\..\engine\lightfield\Illumination.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BrightfieldRender.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\BrightfieldRender.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BrightfieldLive.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\BrightfieldLive.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h">
       <Filter>engine\gpu</Filter>

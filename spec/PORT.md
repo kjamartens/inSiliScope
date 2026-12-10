@@ -703,7 +703,7 @@ Spec, model, quality table and the list of missing structures: [BRIGHTFIELD.md](
   cytoplasm mesh as the body height field, the nucleus ellipsoid's chord clipped to it, microtubule centrelines
   deposited as tube volume). Read-only: no new hash draws, goldens unchanged. Rows run on `ParallelFor` per cell.
   `World::PrebuildAssets` is factored out of `ForEachDyeBlock` (unchanged behaviour).
-- Engine `Simulation/BrightfieldRender.*`: `BrightfieldScene::Update(src, spec, worldVersion)` (slices, sources,
+- Engine `engine/scope/BrightfieldRender.*`: `BrightfieldScene::Update(src, spec, worldVersion)` (slices, sources,
   pupil, exit spectra), `Image(focusUm)` (cached per focus); `UpdateFromPhase` is the test hook.
 - cli/viewer: `modality` 2 / `BrightField`; `bf-quality`, `bf-sources`, `bf-upscale`, `bf-sub`, `bf-slice-um`,
   `bf-margin-um`, `bf-condenser-na`, `bf-wavelength-nm`, `bf-photons-per-px-per-sec`, `bf-aberrations`, `bf-n-medium`,
@@ -895,7 +895,7 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
 ## 18. Micro-Manager hub and devices (2026-10-06)
 
 The adapter's device layout, tiers and naming are in `spec/MM_DEVICES.md`; this section lists what changed in the
-engine (C++ `Simulation/ScopeMovie.*`, so the cli, the viewer and webSMLM have it too). Every new option's default keeps the earlier output.
+engine (C++ `engine/scope/ScopeMovie.*`, so the cli, the viewer and webSMLM have it too). Every new option's default keeps the earlier output.
 
 - Labels: `specimen` (0 = CellField, `data/specimens.json`), `mode` (the experiment's label mode, for targets whose
   `<prefix>-mode` is -2 Global; -1 = each target's own), `<prefix>-dye` -1 = Typical (`data/dyes/library.json`

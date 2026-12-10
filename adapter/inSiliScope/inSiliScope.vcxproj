@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\LiveScope.cpp" />
     <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp" />
     <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp" />
     <ClCompile Include="..\..\engine\imaging\PlaneConvolutionSpectra.cpp" />
@@ -143,8 +144,8 @@
     <ClCompile Include="Registry\PropertyTable.cpp" />
     <ClCompile Include="Registry\Couplings.cpp" />
     <ClCompile Include="Devices\Peripherals.cpp" />
-    <ClCompile Include="Simulation\ScopeMovie.cpp" />
-    <ClCompile Include="Simulation\LightHistoryBuild.cpp" />
+    <ClCompile Include="..\..\engine\scope\ScopeMovie.cpp" />
+    <ClCompile Include="..\..\engine\scope\LightHistoryBuild.cpp" />
     <ClCompile Include="InSiliScopeModule.cpp" />
     <ClCompile Include="InSiliScopeZStage.cpp" />
     <ClCompile Include="InSiliScopeXYStage.cpp" />
@@ -170,8 +171,8 @@
     <ClCompile Include="..\..\engine\outputs\Voxelize.cpp" />
     <ClCompile Include="..\..\engine\photophysics\BlinkExpectation.cpp" />
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp" />
-    <ClCompile Include="Simulation\BrightfieldRender.cpp" />
-    <ClCompile Include="Simulation\BrightfieldLive.cpp" />
+    <ClCompile Include="..\..\engine\scope\BrightfieldRender.cpp" />
+    <ClCompile Include="..\..\engine\scope\BrightfieldLive.cpp" />
     <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp" />
     <ClCompile Include="..\..\engine\gpu\PlaneGpuHost.cpp" />
     <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp" />
@@ -210,6 +211,8 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\LiveScope.h" />
+    <ClInclude Include="..\..\engine\scope\ScopeResolved.h" />
     <ClInclude Include="..\..\engine\photophysics\BleachBasis.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneImages.h" />
@@ -265,7 +268,7 @@
     <ClInclude Include="..\..\engine\base\MemoryReport.h" />
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />
-    <ClInclude Include="Simulation\ScopeMovie.h" />
+    <ClInclude Include="..\..\engine\scope\ScopeMovie.h" />
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
     <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="..\..\engine\imaging\BinnedBlinks.h" />
@@ -280,8 +283,8 @@
     <ClInclude Include="..\..\engine\imaging\SplatKernel.h" />
     <ClInclude Include="..\..\engine\imaging\SplatKernel.inl" />
     <ClInclude Include="..\..\engine\lightfield\Illumination.h" />
-    <ClInclude Include="Simulation\BrightfieldRender.h" />
-    <ClInclude Include="Simulation\BrightfieldLive.h" />
+    <ClInclude Include="..\..\engine\scope\BrightfieldRender.h" />
+    <ClInclude Include="..\..\engine\scope\BrightfieldLive.h" />
     <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h" />
     <ClInclude Include="..\..\engine\gpu\PlaneGpuHost.h" />
     <ClInclude Include="..\..\engine\gpu\SplatGpu.h" />
@@ -305,8 +308,8 @@
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="..\..\engine\catalog\Catalog.h" />
-    <ClInclude Include="Simulation\ScopeLight.h" />
-    <ClInclude Include="Simulation\ScopeSpec.h" />
+    <ClInclude Include="..\..\engine\scope\ScopeLight.h" />
+    <ClInclude Include="..\..\engine\scope\ScopeSpec.h" />
     <ClInclude Include="..\..\engine\scope\SimulationParams.h" />
     <ClInclude Include="..\..\engine\imaging\PsfTypes.h" />
     <ClInclude Include="..\..\engine\imaging\ImageShift.h" />

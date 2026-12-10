@@ -7,12 +7,12 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "LiveScope.h"
+#include "scope/LiveScope.h"
 #include "base/Timing.h"
 
 #include "outputs/GroundTruth.h"
 
-#include "ScopeResolved.h"
+#include "scope/ScopeResolved.h"
 
 #include <algorithm>
 #include <chrono>

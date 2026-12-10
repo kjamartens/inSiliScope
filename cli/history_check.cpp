@@ -20,7 +20,7 @@
 #include "lightfield/Excitation.h"
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 
 #include "insiliscope/insiliscope.h"
 

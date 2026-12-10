@@ -1,6 +1,6 @@
 """Shared machinery of the physics figures (tools/build_physics_figures.py).
 
-Every pixel and number in a figure comes from insiliscope_cli, i.e. from the adapter's Simulation/ render code and the
+Every pixel and number in a figure comes from insiliscope_cli, i.e. from the engine (engine/) and the
 core: movies (16-bit ADU), and the read-only diagnostic outputs (--photons-out, --psf-out, --splat-out, --setup-json,
 --dyes-json, --density-out, --bf-screens-out, --nucleus-json, --presets-json, --geometry-json). This package runs the
 cli, reads what it writes and draws it. It computes no physics; the only arithmetic here is on the cli's outputs

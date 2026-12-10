@@ -3,10 +3,10 @@
 // the viewer's module next to the core's C ABI.
 #include "lightfield/BfpMaps.h"
 #include "outputs/GroundTruth.h"
-#include "LiveScope.h"
+#include "scope/LiveScope.h"
 #include "base/MemoryReport.h"
 #include "base/Parallel.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "base/Timing.h"
 #include "imaging/PlaneConvolution.h"
 #include "scope_panels.h"

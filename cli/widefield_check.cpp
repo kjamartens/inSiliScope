@@ -6,7 +6,7 @@
 #include "base/Fft2d.h"
 #include "catalog/Spectra.h"
 #include "lightfield/Illumination.h"
-#include "ScopeMovie.h"
+#include "scope/ScopeMovie.h"
 #include "imaging/PlaneConvolution.h"
 
 #include "insiliscope/insiliscope.h"
