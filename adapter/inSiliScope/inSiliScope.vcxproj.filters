@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\detector\NoiseMaps.cpp">
+      <Filter>engine\detector</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\LiveScope.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
@@ -381,6 +384,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\detector\NoiseMaps.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\scope\LiveScope.h">
       <Filter>engine\scope</Filter>
     </ClInclude>

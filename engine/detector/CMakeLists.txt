@@ -2,5 +2,6 @@
 isc_engine_library(detector
   SOURCES
     Camera.cpp
+    NoiseMaps.cpp
   DEPS base catalog
 )

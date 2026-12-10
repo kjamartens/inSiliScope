@@ -40,6 +40,7 @@
 #include "imaging/KernelSplat.h"
 #include "imaging/ZernikeModes.h"
 #include "detector/Camera.h"
+#include "detector/NoiseMaps.h"
 #include "imaging/EmitterSplat.h"
 #include "gpu/SplatGpu.h"
 #include "imaging/PlaneConvolution.h"
@@ -991,64 +992,6 @@ double KernelWavelengthNm(double lambdaNm)
 
 namespace {
 
-// The camera's noise maps and seeds for a RandomSeed (StackGenerationWorker).
-struct NoiseSetup
-{
-   PixelOffsetMap offsetMap;
-   PixelGainMap gainMap;
-   PixelReadNoiseMap rnMap;
-   uint32_t noiseSeed = 0;
-   uint32_t pixelBase = 0;   // a window's first pixel on the sensor (ApplyNoiseChain)
-   NoiseSetup(long seed, unsigned W, unsigned H, const SimulationParams& p)
-   {
-      std::mt19937_64 rng(static_cast<uint64_t>(seed));
-      offsetMap.Generate(W, H, p.offsetAdu, p.offsetStdAdu, rng);
-      gainMap.Generate(W, H, p.gainPhotonsPerAdu, p.pixelGainStdFraction, rng);
-      rnMap.Generate(W, H, p.readNoiseElectrons, p.pixelReadNoiseStdFraction, rng);
-      noiseSeed = static_cast<uint32_t>(static_cast<uint64_t>(seed) ^ 0x9E3779B9ULL);
-   }
-   // A window (window-rows): the sensor's maps' rows rowY0 .. rowY0 + H - 1, the noise drawn at the sensor's pixels.
-   NoiseSetup(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, const SimulationParams& p)
-   {
-      std::mt19937_64 rng(static_cast<uint64_t>(seed));
-      offsetMap.Generate(W, sensorH, p.offsetAdu, p.offsetStdAdu, rng, rowY0, H);
-      gainMap.Generate(W, sensorH, p.gainPhotonsPerAdu, p.pixelGainStdFraction, rng, rowY0, H);
-      rnMap.Generate(W, sensorH, p.readNoiseElectrons, p.pixelReadNoiseStdFraction, rng, rowY0, H);
-      noiseSeed = static_cast<uint32_t>(static_cast<uint64_t>(seed) ^ 0x9E3779B9ULL);
-      pixelBase = rowY0 * W;
-   }
-};
-
-// A movie's camera maps: a function of the seed, the size and the camera's six numbers, so the last ones made are
-// kept (2026-11-29: three maps of normals from one serial generator at every movie's start -- every live frame's).
-// A window's (a strip's rows) are made each time.
-std::shared_ptr<const NoiseSetup> SharedNoise(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0,
-                                              bool window, const SimulationParams& p)
-{
-   if (window)
-      return std::make_shared<const NoiseSetup>(seed, W, H, sensorH, rowY0, p);
-   struct Kept
-   {
-      std::array<double, 9> key{};
-      std::shared_ptr<const NoiseSetup> maps;
-   };
-   static std::mutex mutex;
-   static Kept kept[2];   // most recent first
-   const std::array<double, 9> key = { static_cast<double>(seed), static_cast<double>(W), static_cast<double>(H),
-                                       p.offsetAdu, p.offsetStdAdu, p.gainPhotonsPerAdu, p.pixelGainStdFraction,
-                                       p.readNoiseElectrons, p.pixelReadNoiseStdFraction };
-   {
-      std::lock_guard<std::mutex> g(mutex);
-      for (Kept& k : kept)
-         if (k.maps && k.key == key)
-            return k.maps;
-   }
-   auto made = std::make_shared<const NoiseSetup>(seed, W, H, p);
-   std::lock_guard<std::mutex> g(mutex);
-   kept[1] = std::move(kept[0]);
-   kept[0] = { key, made };
-   return made;
-}
 
 // The dye slots and per-structure overrides of a spec (JS dyeOverrides).
 void SpecOverrides(const ScopeSpec& spec, std::vector<DyeSlot>& slots, std::vector<DyeOverrides>& byStructure)

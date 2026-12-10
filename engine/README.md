@@ -18,7 +18,7 @@ flowchart TD
   photons["4a Photon generation<br/>10 files"]
   fieldprop["4b Field propagation<br/>2 files"]
   imaging["5 Image formation<br/>45 files"]
-  detector["6 Detector<br/>3 files"]
+  detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>16 files"]
@@ -283,6 +283,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 |---|---|
 | [`Camera`](../engine/detector/Camera.h) .cpp .h | RNG helpers and the per-pixel camera noise chain used by the synthetic SMLM camera: quantum efficiency -> dark current -> photon shot noise -> read noise -> gain ->... |
 | [`CameraPresets`](../engine/detector/CameraPresets.h) .h | What a camera preset of the catalog means for the detector: its gain for the imaging at hand, an EMCCD's pre-amplifier sensitivity and EM gain |
+| [`NoiseMaps`](../engine/detector/NoiseMaps.h) .cpp .h | A movie's camera maps: the per-pixel offset, gain and read-noise maps and the noise seed a RandomSeed gives, for the whole sensor or a window of its rows, and the... |
 
 ## GPU backend
 
