@@ -4,14 +4,15 @@
 #pragma once
 
 #include "catalog/Catalog.h"
-
-#include "lightfield/LightPath.h"
-#include "lightfield/Excitation.h"
-#include <vector>
-#include "photons/SlideEmission.h"
-#include "photons/LabelPhysics.h"
 #include "imaging/PsfTypes.h"
+#include "lightfield/Excitation.h"
+#include "lightfield/LightPath.h"
+#include "photons/LabelPhysics.h"
+#include "photons/SlideEmission.h"
+#include "scope/ScopeMovie.h"
+
 #include <string>
+#include <vector>
 
 namespace sim {
 
@@ -80,5 +81,13 @@ double GaussianSigmaPx(double lambdaNm, double na, double pixelNm);
 // A dye of a blink mode (DNA-PAINT, dSTORM, PALM) in the core, bytes (55 less the 16 the dye record lost, 2026-11-27:
 // 32 -> 16 bytes): the memory estimate's, and the strips' dye cap.
 constexpr double kEstBlinkDyeBytes = 39;
+
+// ---- Prefetch.cpp ----
+bool PrepareScope(const ScopeSpec& spec, ScopeMovieInfo& info, std::string& err);
+
+// ---- ScopeMovie.cpp ----
+// A host's map spans the query and this margin (um; the mean-field scenes' tiles, an anchored scene up to
+// kMeanFieldAnchorUm off).
+constexpr double kMapMarginUm = 2.0;
 
 } // namespace sim

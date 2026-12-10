@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>31 files"]
+  scope["Orchestrator<br/>32 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -330,6 +330,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`MemoryEstimate`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryEstimate.cpp) .cpp | The engine's memory: the report of its caches' bytes per owner (ScopeMemoryReport), the estimate of what a spec's movie will take (EstimateScopeMemory) and the... |
 | [`Options`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Options.cpp) .cpp | The engine's options: the table (name, default, help, the settings file's part, an enumeration's names), a spec's values read, set and parsed, the specimen's and the... |
+| [`Prefetch`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Prefetch.cpp) .cpp | Work done ahead of a movie: prepare (the world and the PSF kernels, no frames) and a live host's prefetch (the world's blocks around the field, the mean-field scenes'... |
 | [`RenderPresets`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
 | [`ScopeInternal`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeInternal.h) .h | What the orchestrator's own files (engine/scope) share among themselves: not for a consumer |
 | [`ScopeLight`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |

@@ -11,6 +11,7 @@ isc_engine_library(scope
     MemoryBudget.cpp
     MemoryEstimate.cpp
     Options.cpp
+    Prefetch.cpp
     ScopeMovie.cpp
     Setup.cpp
     SpecCamera.cpp

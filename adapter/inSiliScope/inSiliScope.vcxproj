@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Prefetch.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryEstimate.cpp" />
     <ClCompile Include="..\..\engine\scope\GeometryJson.cpp" />
     <ClCompile Include="..\..\engine\scope\BrightfieldMovie.cpp" />
