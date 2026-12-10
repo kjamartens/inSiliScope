@@ -17,8 +17,6 @@ set(ISC_SIM_SRC
   ${ISC_SIM}/BinnedBlinks.cpp
   ${ISC_SIM}/BlinkExpectation.cpp
   ${ISC_SIM}/LiveScope.cpp
-  ${ISC_SIM}/WidefieldGpuHost.cpp
-  ${ISC_SIM}/SplatGpu.cpp
 )
 if(EMSCRIPTEN)
   add_executable(insiliscope_scope_web scope_wasm.cpp gpu_js_backend.cpp scope_setup.cpp scope_panels.cpp settings_file.cpp ${ISC_SIM_SRC} ${ISC_ENGINE_SRC})
@@ -255,8 +253,7 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   add_test(NAME zernike_psf COMMAND zernike_psf_check ${PROJECT_SOURCE_DIR}/tests/psf/zernike_ref.bin)
   if(WIN32)
     # The WideField GPU host on Direct3D 11 (Linux: tools/wine_wf_gpu_check.sh).
-    add_executable(wf_gpu_d3d11_check ${PROJECT_SOURCE_DIR}/tests/d3d11/wf_gpu_d3d11_check.cpp
-                   ${ISC_SIM}/WidefieldGpuD3D11.cpp)
+    add_executable(wf_gpu_d3d11_check ${PROJECT_SOURCE_DIR}/tests/d3d11/wf_gpu_d3d11_check.cpp)
     target_link_libraries(wf_gpu_d3d11_check PRIVATE insiliscope_sim)
     add_test(NAME wf_gpu_d3d11 COMMAND wf_gpu_d3d11_check)
     set_tests_properties(wf_gpu_d3d11 PROPERTIES SKIP_RETURN_CODE 77)   # no hardware Direct3D 11 device

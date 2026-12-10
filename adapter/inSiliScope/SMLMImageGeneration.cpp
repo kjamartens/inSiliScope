@@ -55,7 +55,7 @@ constexpr double kCellFieldPrefetchSlackMs = 2.0;
 // The WideField GPU host for this thread, when General_UseGpu is On and a
 // usable Direct3D 11 device passes its self-check (General_GpuStatus says
 // which, or why not). Created once per thread and kept.
-sim::WidefieldGpuD3D11* CInSiliScopeCamera::WideFieldGpu(std::unique_ptr<sim::WidefieldGpuD3D11>& gpu, bool& tried)
+sim::PlaneGpuD3D11* CInSiliScopeCamera::WideFieldGpu(std::unique_ptr<sim::PlaneGpuD3D11>& gpu, bool& tried)
 {
    if (!St().useGpu.load())
    {
@@ -67,7 +67,7 @@ sim::WidefieldGpuD3D11* CInSiliScopeCamera::WideFieldGpu(std::unique_ptr<sim::Wi
    {
       tried = true;
       std::string info;
-      gpu = sim::WidefieldGpuD3D11::Create(info);
+      gpu = sim::PlaneGpuD3D11::Create(info);
       if (!gpu)
       {
          SetGpuStatus("CPU (WideField: " + info + ")");
@@ -559,7 +559,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       };
       sim::FluorescenceMovie fm;
       std::string err;
-      std::unique_ptr<sim::WidefieldGpuD3D11> wfGpu;
+      std::unique_ptr<sim::PlaneGpuD3D11> wfGpu;
       bool wfTried = false;
       // The mean-field scenes convolve on this thread's Direct3D 11 host.
       if (!fm.Begin(spec, false, err, St().useGpu.load() ? WideFieldGpu(wfGpu, wfTried) : nullptr, &lightHistory_,

@@ -1,8 +1,11 @@
-# engine/gpu: GPU backends: the fused blink splat + camera noise on Direct3D 11 (the WideField hosts and the WGSL follow in phase 4).
+# engine/gpu: GPU backends: the plane convolution and the blink splat + camera noise over a GpuBackend (WGSL: WebGPU in the viewer, HLSL on Direct3D 11), and the fused D3D11 splat.
 isc_engine_library(gpu
   SOURCES
+    PlaneGpuD3D11.cpp
+    PlaneGpuHost.cpp
     SplatD3D11.cpp
-  DEPS base imaging detector
+    SplatGpu.cpp
+  DEPS base imaging detector lightfield
 )
 if(WIN32 AND NOT EMSCRIPTEN)
   target_link_libraries(isc_gpu PUBLIC d3d11 d3dcompiler dxgi)

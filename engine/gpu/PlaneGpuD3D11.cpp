@@ -1,14 +1,14 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          WidefieldGpuD3D11.cpp
+// FILE:          PlaneGpuD3D11.cpp
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
-// DESCRIPTION:   See WidefieldGpuD3D11.h: the Direct3D 11 backend of
-//                WidefieldGpuHost.
+// DESCRIPTION:   See PlaneGpuD3D11.h: the Direct3D 11 backend of
+//                PlaneGpuHost.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "WidefieldGpuD3D11.h"
+#include "gpu/PlaneGpuD3D11.h"
 
 #include <algorithm>
 #include <cstring>
@@ -31,7 +31,7 @@ namespace sim {
 
 namespace {
 
-#include "WidefieldGpuHlsl.inc"
+#include "gpu/WidefieldGpuHlsl.inc"
 
 using Microsoft::WRL::ComPtr;
 
@@ -223,7 +223,7 @@ public:
 
 } // namespace
 
-std::unique_ptr<WidefieldGpuD3D11> WidefieldGpuD3D11::Create(std::string& info)
+std::unique_ptr<PlaneGpuD3D11> PlaneGpuD3D11::Create(std::string& info)
 {
    auto be = std::make_unique<D3D11Backend>();
    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
@@ -288,7 +288,7 @@ std::unique_ptr<WidefieldGpuD3D11> WidefieldGpuD3D11::Create(std::string& info)
       info = "constant buffer: " + HrText(hr);
       return nullptr;
    }
-   std::unique_ptr<WidefieldGpuD3D11> gpu(new WidefieldGpuD3D11(std::move(be)));
+   std::unique_ptr<PlaneGpuD3D11> gpu(new PlaneGpuD3D11(std::move(be)));
    std::string err;
    if (!gpu->SelfCheck(err))
    {
@@ -301,7 +301,7 @@ std::unique_ptr<WidefieldGpuD3D11> WidefieldGpuD3D11::Create(std::string& info)
 
 #else // !_WIN32
 
-std::unique_ptr<WidefieldGpuD3D11> WidefieldGpuD3D11::Create(std::string& info)
+std::unique_ptr<PlaneGpuD3D11> PlaneGpuD3D11::Create(std::string& info)
 {
    info = "the Direct3D 11 GPU path is Windows-only";
    return nullptr;

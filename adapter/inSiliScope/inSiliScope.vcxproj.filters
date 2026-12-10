@@ -283,14 +283,14 @@
     <ClCompile Include="Simulation\BrightfieldLive.cpp">
       <Filter>Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\WidefieldGpuHost.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuHost.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SplatGpu.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\world_abi\capi.cpp">
       <Filter>engine\world_abi</Filter>
@@ -621,17 +621,17 @@
     <ClInclude Include="Simulation\BrightfieldLive.h">
       <Filter>Simulation</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuD3D11.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuHost.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuHost.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SplatGpu.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\SplatGpu.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuHlsl.inc">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\WidefieldGpuHlsl.inc">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h">
       <Filter>engine\world_abi</Filter>

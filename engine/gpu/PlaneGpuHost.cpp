@@ -1,13 +1,13 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          WidefieldGpuHost.cpp
+// FILE:          PlaneGpuHost.cpp
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
-// DESCRIPTION:   See WidefieldGpuHost.h. Mirrors web/wf_gpu.js step for step.
+// DESCRIPTION:   See PlaneGpuHost.h. Mirrors web/wf_gpu.js step for step.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "WidefieldGpuHost.h"
+#include "gpu/PlaneGpuHost.h"
 
 #include "lightfield/Illumination.h"
 
@@ -35,7 +35,7 @@ using Buf = GpuBackend::BufPtr;
 
 } // namespace
 
-struct WidefieldGpuHost::State
+struct PlaneGpuHost::State
 {
    GpuBackend& gpu;
    explicit State(GpuBackend& g) : gpu(g) {}
@@ -309,21 +309,21 @@ struct WidefieldGpuHost::State
    }
 };
 
-WidefieldGpuHost::WidefieldGpuHost(std::shared_ptr<GpuBackend> backend)
+PlaneGpuHost::PlaneGpuHost(std::shared_ptr<GpuBackend> backend)
    : backend_(std::move(backend)), s_(new State(*backend_))
 {
 }
 
-WidefieldGpuHost::~WidefieldGpuHost() = default;
+PlaneGpuHost::~PlaneGpuHost() = default;
 
-bool WidefieldGpuHost::HasPlane(unsigned long long geometry, unsigned long long key) const
+bool PlaneGpuHost::HasPlane(unsigned long long geometry, unsigned long long key) const
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    auto it = s_->resident.find(geometry);
    return it != s_->resident.end() && it->second.planes.count(key) != 0;
 }
 
-bool WidefieldGpuHost::Fits(unsigned long long geometry, unsigned NX, unsigned NY, size_t planes)
+bool PlaneGpuHost::Fits(unsigned long long geometry, unsigned NX, unsigned NY, size_t planes)
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    State& m = *s_;
@@ -343,7 +343,7 @@ bool WidefieldGpuHost::Fits(unsigned long long geometry, unsigned NX, unsigned N
    return true;
 }
 
-bool WidefieldGpuHost::Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
+bool PlaneGpuHost::Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    try
@@ -362,7 +362,7 @@ bool WidefieldGpuHost::Images(const PlaneGpuJob& job, std::vector<std::vector<fl
    return false;
 }
 
-bool WidefieldGpuHost::ImagesImpl(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
+bool PlaneGpuHost::ImagesImpl(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err)
 {
    State& m = *s_;
    out.clear();
@@ -467,7 +467,7 @@ bool WidefieldGpuHost::ImagesImpl(const PlaneGpuJob& job, std::vector<std::vecto
    return true;
 }
 
-bool WidefieldGpuHost::SetFrameStatic(unsigned width, unsigned height, const std::vector<float>& offset,
+bool PlaneGpuHost::SetFrameStatic(unsigned width, unsigned height, const std::vector<float>& offset,
                                       const std::vector<float>& gain, const std::vector<float>& readNoise,
                                       const std::vector<float>& background, double flatBg,
                                       const CameraNoiseParams& cam, std::string& err)
@@ -488,7 +488,7 @@ bool WidefieldGpuHost::SetFrameStatic(unsigned width, unsigned height, const std
    return m.Make(pix.size() * 4, pix.data(), m.pix, err);
 }
 
-bool WidefieldGpuHost::RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
+bool PlaneGpuHost::RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
                                     const std::vector<uint32_t>& frames, const std::vector<double>& bgScale,
                                     const CameraNoiseParams& cam, uint32_t seed,
                                     const std::vector<std::vector<uint16_t>*>& outs, std::string& err)
@@ -557,7 +557,7 @@ bool WidefieldGpuHost::RenderFrames(const PlaneImages& images, const std::vector
 
 // Self-check: a synthetic scene (random dyes over a few planes, Gaussian
 // PSF, sub-cell shift, both populations) on the GPU against the CPU.
-bool WidefieldGpuHost::SelfCheck(std::string& err)
+bool PlaneGpuHost::SelfCheck(std::string& err)
 {
    PlaneConvolutionSpec s;
    s.originXUm = 3.037;

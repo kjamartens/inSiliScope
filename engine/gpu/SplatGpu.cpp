@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The blink splat + camera noise on a GPU backend: SplatGpu.h.
-#include "SplatGpu.h"
+#include "gpu/SplatGpu.h"
 
 #include "imaging/EmitterSplat.h"
 

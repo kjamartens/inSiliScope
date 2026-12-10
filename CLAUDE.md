@@ -131,7 +131,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
     slower there on an integrated GPU; `gpuFlags().liveGpu`), the blink splat + noise (`FluorescenceFrameOptions::HostNoise`, LiveScope's `onAdu`; frames within
     float rounding of the CPU's, ~2x at 256 px DNA-PAINT; live starts on the CPU and moves over when the pipelines
     are compiled); with `?gpu=live&wfgpu=live` also the mean-field scenes (`isc_gpu_wf_live`, the module's
-    `WidefieldGpuHost` on the JS backend, `read32`; slower than the threaded CPU on an integrated GPU).
+    `PlaneGpuHost` on the JS backend, `read32`; slower than the threaded CPU on an integrated GPU).
   - **The world view's side (x-z) view** (`drawXZWith`, web/index.html): a bitmap per cell (`xzBitmaps`; a window of a
     cell wider than two views), a dash per pore under `XZ_NPC_DASH_PX`, depth slices at least `XZ_SLAB_PX` thick,
     scaled bitmaps while a zoom moves, the refit `XZ_REFIT_MS` after the gesture; each constant set to 0 turns its part
@@ -413,7 +413,7 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   workers, Windows servers.
   **The server's GPU: tried and rolled back (2026-11-24, docs/dev/PLAN.md):** native WebGPU through wgpu-native for
   the WideField scenes and the blink splat + noise gave movies 0-16 % on a 32-core A40 server (WideField, SIM slower),
-  nothing live, and frames no longer the browser's byte for byte; the server is CPU only. Kept from it: `WidefieldGpuHost`
+  nothing live, and frames no longer the browser's byte for byte; the server is CPU only. Kept from it: `PlaneGpuHost`
   (the WideField algorithm over a `GpuBackend`; D3D11 in the adapter), `SplatGpuHost` (`Simulation/SplatGpu.*`, the WGSL
   twin of the adapter's D3D11 splat's HLSL (`engine/gpu/SplatD3D11.*`): the same `GpuSplatEmitter` records, block sums, halo spans, pcg4d noise;
   each frame's emitters binned per 16 x 16 tile, the frame's order kept: the same sums as the whole list) as
@@ -678,8 +678,8 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   (SplatD3D11 = was GpuSimD3D11), **outputs** (GroundTruth, PhotonArrivals, Voxelize), **scope** (SimulationParams.h,
   MemoryBudget, RenderPresets.h). Still in `adapter/inSiliScope/Simulation/` until phases 4-5: BrightfieldRender,
   DyeLibrary (+ Catalog.h, DyeLibraryData.inc), Excitation, Fiducials, LightHistory, LightPath, SampleSource, ScanSpot,
-  Slide, WidefieldRender, BinnedBlinks, BlinkExpectation, the WideField / WGSL GPU hosts (WidefieldGpuHost, SplatGpu,
-  WidefieldGpuD3D11, the `.wgsl` files and `WidefieldGpuHlsl.inc`), ScopeMovie, ScopeSpec.h, ScopeLight.h,
+  Slide, WidefieldRender, BinnedBlinks, BlinkExpectation, the WideField / WGSL GPU hosts (PlaneGpuHost, SplatGpu,
+  PlaneGpuD3D11, the `.wgsl` files and `WidefieldGpuHlsl.inc`), ScopeMovie, ScopeSpec.h, ScopeLight.h,
   ScopeResolved.h, LiveScope, BrightfieldLive; the older sections of this file name files by their old place.
   Phase 3 (done 2026-12-09, every output bit for bit; `ISC_ABI_VERSION` and `ISC_WORLD_VERSION` unchanged): `core/` is
   gone. **structure** (namespace `isc::structure`): `cell_outline` (was `cells`), `cell_packing`, `cell_cytoplasm` (was
@@ -936,7 +936,7 @@ Live BrightField without drift (2026-10-07): `Simulation/BrightfieldLive.*` hold
 a prefetch thread (half the cores, `ParallelPool` of its own) for the next foci (z sequence positions, else along the
 last step); `BrightfieldScene::ComputeImage` = `Image()`'s pixels without touching the scene (cancellable per source).
 Profile phases `bf.scene`, `bf.image`, `bf.prefetch-image`, `bf.prefetch-wait`, `bf.focus-cached`.
-Live WideField speed (2026-10-29): the WideField GPU hosts (`WidefieldGpuD3D11.cpp`, `web/wf_gpu.js`) keep resident
+Live WideField speed (2026-10-29): the WideField GPU hosts (`PlaneGpuD3D11.cpp`, `web/wf_gpu.js`) keep resident
 spectra per scene geometry (the 4 used last; one per labelled target take turns), reset only on a new FFT shape; dye
 counts (`MovieCache::CountSlab` / `SlabQuantiles`) come natively from a `DyeIndex` (the viewer's WASM keeps the heights-only slab columns per exact rect: an index is
 24 bytes per dye and took the viewer past its 2 GB heap, rc16's gallery job; 1 um bins, heights sorted, counts exact =
@@ -1248,8 +1248,8 @@ weighted sums of per-focus images (no FFT per frame), a bleach basis (dose group
 of per-frame spectra, destination prefetch on stage moves, a pipelined live loop. Focus bands (2x/4x
 coarse far planes) exist but are gated at 0.1% rms error, which no sharp-pupil PSF meets. The `ZStage`
 is sequenceable (hardware z stacks: one position per camera frame, live and precomputed; WideField
-makes all positions' images at once). GPU: one WGSL source (`Simulation/WidefieldGpu.wgsl`) runs on
-WebGPU in the viewer (`web/wf_gpu.js`) and on Direct3D 11 in the adapter (`Simulation/WidefieldGpuD3D11`,
+makes all positions' images at once). GPU: one WGSL source (`engine/gpu/WidefieldGpu.wgsl`) runs on
+WebGPU in the viewer (`web/wf_gpu.js`) and on Direct3D 11 in the adapter (`Simulation/PlaneGpuD3D11`,
 HLSL generated by `tools/gen_wf_gpu.mjs` with naga -- regenerate after any WGSL change, never hand-edit
 `WidefieldGpuHlsl.inc`); fp16 plane spectra resident across focus jobs; stack frames and noise on the
 GPU; self-check against the CPU at startup, CPU fallback on any failure (`General_GpuStatus`). Limits:

@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'build/wasm/cli/insiliscope_scope_single.js');
 const OUT = path.join(ROOT, 'web/insiliscope_module.js');
-const WGSL = path.join(ROOT, 'adapter/inSiliScope/Simulation/WidefieldGpu.wgsl');
-const SPLAT_WGSL = path.join(ROOT, 'adapter/inSiliScope/Simulation/SplatGpu.wgsl');
+const WGSL = path.join(ROOT, 'engine/gpu/WidefieldGpu.wgsl');
+const SPLAT_WGSL = path.join(ROOT, 'engine/gpu/SplatGpu.wgsl');
 const check = process.argv.includes('--check');
 
 // LF line endings: Emscripten on Windows writes a few CRLFs into the glue, the Linux build (CI's --check) does not.
@@ -48,9 +48,9 @@ self.ISC_MODULE_SRC = ${JSON.stringify(mod)};
 self.ISC_WORLD_VERSION = ${JSON.stringify(worldVersion)};
 // The release (the VERSION file): the menu shows it and recordings carry it.
 self.ISC_VERSION = ${JSON.stringify(version)};
-// The WideField GPU kernels (adapter/inSiliScope/Simulation/WidefieldGpu.wgsl), for web/wf_gpu.js.
+// The WideField GPU kernels (engine/gpu/WidefieldGpu.wgsl), for web/wf_gpu.js.
 self.ISC_WF_WGSL = ${JSON.stringify(wgsl)};
-// The blink splat + camera noise (adapter/inSiliScope/Simulation/SplatGpu.wgsl), for web/splat_gpu.js.
+// The blink splat + camera noise (engine/gpu/SplatGpu.wgsl), for web/splat_gpu.js.
 self.ISC_SPLAT_WGSL = ${JSON.stringify(splatWgsl)};
 `;
 

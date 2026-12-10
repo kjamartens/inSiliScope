@@ -1,6 +1,6 @@
 // WidefieldGpu.wgsl -- the WideField GPU kernels (spec/PORT.md 13), ONE source
 // for both GPU paths: WebGPU in the viewer (web/wf_gpu.js) and Direct3D 11 in
-// the adapter (Simulation/WidefieldGpuD3D11.cpp), whose HLSL is generated from
+// the adapter (engine/gpu/PlaneGpuD3D11.cpp), whose HLSL is generated from
 // this file by naga (tools/gen_wf_gpu.mjs; never hand-edit the generated
 // WidefieldGpuHlsl.inc).
 //

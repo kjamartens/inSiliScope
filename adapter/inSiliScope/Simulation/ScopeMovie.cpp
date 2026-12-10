@@ -41,7 +41,7 @@
 #include "imaging/ZernikeModes.h"
 #include "detector/Camera.h"
 #include "imaging/EmitterSplat.h"
-#include "SplatGpu.h"
+#include "gpu/SplatGpu.h"
 #include "imaging/PlaneConvolution.h"
 
 #include "insiliscope/insiliscope.h"

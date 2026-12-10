@@ -43,7 +43,7 @@
 #include "scope/SimulationParams.h"
 #include "Simulation/SharedStageState.h"
 #include "imaging/ZernikeModes.h"
-#include "Simulation/WidefieldGpuD3D11.h"
+#include "gpu/PlaneGpuD3D11.h"
 #include "imaging/PlaneConvolution.h"
 
 #include <atomic>
@@ -159,7 +159,7 @@ private:
                                uint32_t noiseSeed, const std::vector<sim::DriftNm>& drift);
    // The calling thread's WideField GPU host (created once: gpu/tried are
    // the thread's), or nullptr for the CPU; sets the GPU status.
-   sim::WidefieldGpuD3D11* WideFieldGpu(std::unique_ptr<sim::WidefieldGpuD3D11>& gpu, bool& tried);
+   sim::PlaneGpuD3D11* WideFieldGpu(std::unique_ptr<sim::PlaneGpuD3D11>& gpu, bool& tried);
    // Creates (if gpu is empty) and loads a GPU simulator with this
    // kernel/maps/background, when UseGpu is On and the frame can be
    // rendered on the GPU at all (diffraction kernel, not Fft placement).
@@ -279,7 +279,7 @@ private:
       std::vector<float> backgroundMap;   // (the excitation's per pixel, empty: flat)
       long statics = -1;           // the config version of the camera maps loaded
       long failedAt = -1;          // the config version the splat failed at
-      std::unique_ptr<sim::WidefieldGpuD3D11> wf;
+      std::unique_ptr<sim::PlaneGpuD3D11> wf;
       bool wfTried = false;
    };
    LiveGpu liveGpu_;

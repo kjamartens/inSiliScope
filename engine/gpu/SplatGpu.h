@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   The blink splat + camera noise on a GPU backend (GpuBackend,
-//                WidefieldGpuHost.h) running SplatGpu.wgsl: the viewer module's
+//                PlaneGpuHost.h) running SplatGpu.wgsl: the viewer module's
 //                (cli/gpu_js_backend.cpp), on the same WebGPU device as
 //                the WideField host. The WGSL twin of the adapter's Direct3D 11
 //                GpuSimulator (gpu/SplatD3D11.*): the same emitter records
@@ -29,7 +29,7 @@
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "detector/Camera.h"
-#include "WidefieldGpuHost.h"   // GpuBackend
+#include "gpu/PlaneGpuHost.h"   // GpuBackend
 
 #include <cstdint>
 #include <memory>

@@ -205,7 +205,7 @@ function commonDir(dirs) {
 // ---- the build lists ------------------------------------------------------------------------------------------
 // What each list may leave out on purpose.
 const LIST_EXCEPT = {
-  cmake: [/BrightfieldLive\.cpp$/, /WidefieldGpuD3D11\.cpp$/, /wasm_entry\.cpp$/, /jsmath_(std|fdlibm)\.cpp$/],
+  cmake: [/BrightfieldLive\.cpp$/, /wasm_entry\.cpp$/, /jsmath_(std|fdlibm)\.cpp$/],
   msbuild: [/wasm_entry\.cpp$/, /jsmath_std\.cpp$/],
 };
 

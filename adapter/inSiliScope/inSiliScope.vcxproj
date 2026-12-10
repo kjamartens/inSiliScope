@@ -172,9 +172,9 @@
     <ClCompile Include="..\..\engine\lightfield\Illumination.cpp" />
     <ClCompile Include="Simulation\BrightfieldRender.cpp" />
     <ClCompile Include="Simulation\BrightfieldLive.cpp" />
-    <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp" />
-    <ClCompile Include="Simulation\WidefieldGpuHost.cpp" />
-    <ClCompile Include="Simulation\SplatGpu.cpp" />
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp" />
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuHost.cpp" />
+    <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp" />
     <ClCompile Include="..\..\engine\structure\blockstore.cpp" />
     <ClCompile Include="..\..\engine\world_abi\capi.cpp" />
     <ClCompile Include="..\..\engine\structure\cell_outline.cpp" />
@@ -282,10 +282,10 @@
     <ClInclude Include="..\..\engine\lightfield\Illumination.h" />
     <ClInclude Include="Simulation\BrightfieldRender.h" />
     <ClInclude Include="Simulation\BrightfieldLive.h" />
-    <ClInclude Include="Simulation\WidefieldGpuD3D11.h" />
-    <ClInclude Include="Simulation\WidefieldGpuHost.h" />
-    <ClInclude Include="Simulation\SplatGpu.h" />
-    <ClInclude Include="Simulation\WidefieldGpuHlsl.inc" />
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h" />
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuHost.h" />
+    <ClInclude Include="..\..\engine\gpu\SplatGpu.h" />
+    <ClInclude Include="..\..\engine\gpu\WidefieldGpuHlsl.inc" />
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h" />
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\diagnostics.h" />
     <ClInclude Include="..\..\engine\structure\cell_outline.h" />

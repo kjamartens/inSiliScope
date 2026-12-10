@@ -51,7 +51,7 @@ void RenderShiftedImages(const PlaneImages& i0, const PlaneImages* i1, double w,
 
 // The GPU's share of one focus (WidefieldGpu.wgsl): which dye planes of
 // which channels meet which kernels, for a host (web/wf_gpu.js,
-// WidefieldGpuD3D11) that keeps plane spectra resident across jobs by key.
+// PlaneGpuD3D11) that keeps plane spectra resident across jobs by key.
 // Keys are valid within one geometry value.
 struct PlaneGpuJob
 {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The viewer module's GPU for the blink splat + camera noise (2026-11-24): a sim::GpuBackend whose calls go to the
-// worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so SplatGpuHost (Simulation/SplatGpu.*) runs
+// worker's WebGPU device (Module.iscGpu, web/splat_gpu.js), so SplatGpuHost (engine/gpu/SplatGpu.*) runs
 // SplatGpu.wgsl in the browser, with its emitter records, batches and self-check.
 //
 // The movie stays synchronous (isc_scope_movie, isc_wf_movie, Module.onMovieFrame): WebGPU's mapAsync cannot resolve
@@ -21,8 +21,8 @@
 #include <emscripten.h>
 
 #include "ScopeMovie.h"
-#include "SplatGpu.h"
-#include "WidefieldGpuHost.h"
+#include "gpu/SplatGpu.h"
+#include "gpu/PlaneGpuHost.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -179,7 +179,7 @@ std::shared_ptr<JsGpuBackend> SharedBackend()
 
 } // namespace
 
-// The mean-field scenes of live frames on the worker's WebGPU (2026-11-29): the module's WidefieldGpuHost (the
+// The mean-field scenes of live frames on the worker's WebGPU (2026-11-29): the module's PlaneGpuHost (the
 // adapter's Direct3D 11 algorithm, the same WGSL) as sim::SetDefaultLiveWidefieldAccel. 1 installs it (the host and
 // its self-check are made by the first live frame with a mean-field scene), 0 removes it, -1 asks: 2 a host passed
 // its self-check, -1 it failed (the reason on stderr), 1 installed and not tried yet, 0 off.
@@ -204,7 +204,7 @@ ISC_API int32_t isc_gpu_wf_live(int32_t on)
             g_wfState = -1;
             return nullptr;
          }
-         std::unique_ptr<sim::WidefieldGpuHost> h(new sim::WidefieldGpuHost(SharedBackend()));
+         std::unique_ptr<sim::PlaneGpuHost> h(new sim::PlaneGpuHost(SharedBackend()));
          std::string err;
          if (!h->SelfCheck(err))
          {

@@ -5,7 +5,7 @@
 //   live frames are the CPU's, bit for bit): the default
 //   scene (DNA-PAINT) live; with the GPU the frame's render path names it ("splat, GPU"), without it not; the mean
 //   frame levels agree within 2 %;
-// - the mean-field scenes' convolutions (the module's WidefieldGpuHost, isc_gpu_wf_live; opt-in with ?wfgpu=live:
+// - the mean-field scenes' convolutions (the module's PlaneGpuHost, isc_gpu_wf_live; opt-in with ?wfgpu=live:
 //   on an integrated GPU it was slower than the threaded CPU): WideField labels, three focus steps of 0.2 um, the
 //   module says its host passed the self-check, and the frames' mean level after the steps agrees within 1 %.
 // The times are printed, not checked.

@@ -14,7 +14,7 @@ exactly what the Micro-Manager adapter images. `?nw` runs the core on the main t
 Canvas 2D fallback (both for testing).
 
 WideField movies run their convolution on WebGPU when the browser has a hardware adapter
-(`wf_gpu.js`, the kernels of `adapter/inSiliScope/Simulation/WidefieldGpu.wgsl`, embedded in
+(`wf_gpu.js`, the kernels of `engine/gpu/WidefieldGpu.wgsl`, embedded in
 `insiliscope_module.js`); the movie's info line says "GPU: ..." or "CPU". A software adapter is not
 used unless `?wfgpu=any` (tests); any GPU failure falls back to the CPU.
 
