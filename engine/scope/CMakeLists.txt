@@ -3,6 +3,7 @@ isc_engine_library(scope
   SOURCES
     BrightfieldLive.cpp
     BrightfieldRender.cpp
+    Cache.cpp
     LightHistoryBuild.cpp
     LiveScope.cpp
     MemoryBudget.cpp

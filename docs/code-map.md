@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>25 files"]
+  scope["Orchestrator<br/>27 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -322,6 +322,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 |---|---|
 | [`BrightfieldLive`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/BrightfieldLive.h) .cpp .h | Live BrightField: the scene of the current pose, a cache of its images at recent foci, and a thread that computes the foci the user is likely to go to next... |
 | [`BrightfieldRender`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
+| [`Cache`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Cache.h) .cpp .h | The movie cache (private to the orchestrator): what the movies of one process share -- the world, the mean-field scenes per population, the dye counts and height... |
 | [`LightHistoryBuild`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
