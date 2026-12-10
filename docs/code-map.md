@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>16 files"]
+  scope["Orchestrator<br/>18 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -325,7 +325,9 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`LightHistoryBuild`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
+| [`Options`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Options.cpp) .cpp | The engine's options: the table (name, default, help, the settings file's part, an enumeration's names), a spec's values read, set and parsed, the specimen's and the... |
 | [`RenderPresets`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |
+| [`ScopeInternal`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeInternal.h) .h | What the orchestrator's own files (engine/scope) share among themselves: not for a consumer |
 | [`ScopeLight`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeLight.h) .h | What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample, the excitation geometry, the beams and the CSLM pinhole |
 | [`ScopeMovie`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeMovie.h) .cpp .h | A short cell-field movie without Micro-Manager, for one FOV: the cli's and the viewer's engine (issue 16) |
 | [`ScopeResolved`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/ScopeResolved.h) .h | Read-only views of what a ScopeMovie spec resolves to and renders, for diagnostics (the cli's docs-figure outputs, cli/scope_probes.*;... |

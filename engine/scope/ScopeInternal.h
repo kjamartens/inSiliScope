@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// What the orchestrator's own files (engine/scope) share among themselves: not for a consumer.
+// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+#pragma once
+
+#include "catalog/Catalog.h"
+
+#include <string>
+
+namespace sim {
+
+// The structures' option prefixes: the targets of data/specimens.json (JS world.js STRUCTURES), index = ISC_STRUCT_*.
+const char* StructurePrefix(int s);
+
+// The texts of a target's label options (JS scope_movie.js TARGET_TEXT; a new target adds its entry).
+struct TargetText
+{
+   const char* id;
+   const char* dev;
+   const char* row;
+   const char* what;
+   const char* sites;
+   const char* axis;
+};
+const TargetText& TextOf(const TargetData& t);
+
+// "zern.<j>", j = 0..27: Zernike coefficient j in waves, replacing the
+// preset's. Returns j, or -1.
+int ZernikeKeyIndex(const std::string& name);
+
+// A dye override key `<prefix>-dye.<field>` (structure = its index) or
+// `dye<N>.<field>` (slot N - 1, structure -1). JS DYE_OVERRIDE.
+struct OverrideKey
+{
+   int structure = -1, slot = -1;
+   std::string field;
+};
+bool ParseOverrideKey(const std::string& k, OverrideKey& out);
+
+// Whether the option table has an option of this name.
+bool IsNamedOption(const std::string& name);
+
+} // namespace sim

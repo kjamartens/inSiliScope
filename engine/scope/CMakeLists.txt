@@ -6,6 +6,7 @@ isc_engine_library(scope
     LightHistoryBuild.cpp
     LiveScope.cpp
     MemoryBudget.cpp
+    Options.cpp
     ScopeMovie.cpp
   DEPS base motion imaging detector catalog lightfield structure photophysics world_abi sample photons fieldprop gpu outputs
 )

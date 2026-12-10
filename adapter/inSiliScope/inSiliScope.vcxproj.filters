@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Options.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\photons\PopulationClock.cpp">
       <Filter>engine\photons</Filter>
     </ClCompile>
@@ -399,6 +402,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\ScopeInternal.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\photons\PopulationClock.h">
       <Filter>engine\photons</Filter>
     </ClInclude>
