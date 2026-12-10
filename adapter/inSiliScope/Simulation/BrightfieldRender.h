@@ -27,6 +27,9 @@
 #include "motion/Drift.h"
 #include "base/Fft2d.h"
 #include "imaging/ZernikeModes.h"
+#include "sample/IndexVolume.h"
+#include "fieldprop/Multislice.h"
+#include "imaging/TransmittedImage.h"
 
 #include <cstdint>
 #include <functional>
@@ -107,9 +110,9 @@ public:
                         const std::vector<float>& phase, const std::vector<float>& atten, bool deferSources,
                         std::string& err);
    // The scene's screens, for another scene's UpdateFromPhase.
-   const std::vector<float>& Phase() const { return phase_; }
-   const std::vector<float>& Atten() const { return atten_; }
-   double ZTopUm() const { return dz_ * slices_; }
+   const std::vector<float>& Phase() const { return vol_.phase; }
+   const std::vector<float>& Atten() const { return vol_.atten; }
+   double ZTopUm() const { return vol_.ZTopUm(); }
    // One source's transmitted intensity per camera pixel at focusUm (its
    // exit field computed on demand); SetImageFromSources forms the image of
    // all sources (Sources() x width x height floats, source-major) exactly
@@ -139,7 +142,7 @@ public:
    // The transmitted intensity on the whole grid (margins included; mean of
    // the sources, summed in source order), as its spectrum (FineFft()'s
    // layout): periodic and band-limited (pitch <= lambda / 4n), so a drifting
-   // sample's frame is this spectrum shifted (BrightfieldDriftFrames).
+   // sample's frame is this spectrum shifted (TransmittedDriftFrames).
    bool FineSpectrum(double focusUm, std::vector<cfloat>& spec, std::string& err);
    const RealFft2d& FineFft() const { return fineFft_; }
    unsigned Upscale() const { return up_; }
@@ -152,89 +155,32 @@ public:
    bool Valid() const { return valid_; }
    unsigned GridNx() const { return nx_; }
    unsigned GridNy() const { return ny_; }
-   int Slices() const { return slices_; }
-   double ObjectZUm() const { return objectZ_; }
-   int Sources() const { return static_cast<int>(src_.size()); }
+   int Slices() const { return vol_.slices; }
+   double ObjectZUm() const { return vol_.objectZUm; }
+   int Sources() const { return ms_.Sources(); }
    double SetupMs() const { return setupMs_; }
    double LastImageMs() const { return imageMs_; }
 
 private:
-   struct Source { int mx, my; }; // tilt on the grid: k = 2 pi (mx / Lx, my / Ly)
-   // 2D complex FFTs, cache-blocked (16 rows / columns at a time). The
-   // propagating field lives in |k| < k0 n_medium: `band` transforms only the
-   // columns that can hold it (the forward transform leaves the others
-   // undefined; the inverse expects them zero). The inverse writes rows
-   // [row0, row1) only (the rest undefined), normalised.
-   void FftForward(cfloat* a, std::vector<cfloat>& work, bool band) const;
-   // cols: the columns that can be nonzero (default: the band).
-   void FftInverse(cfloat* a, std::vector<cfloat>& work, unsigned row0, unsigned row1,
-                   const std::vector<unsigned>* cols = nullptr) const;
-   void FftRows(cfloat* a, std::vector<cfloat>& work, unsigned row0, unsigned row1, bool conjIn, float outScale,
-                bool conjOut) const;
-   void FftCols(cfloat* a, std::vector<cfloat>& work, const std::vector<unsigned>& cols, bool conjIn,
-                bool conjOut) const;
-   void ExitField(const Source& s, std::vector<cfloat>& u, std::vector<cfloat>& work) const;
    bool Begin(const BrightfieldSpec& spec, std::string& err);
    void Finish(bool deferSources);
-   void Defocus(double focusUm, std::vector<cfloat>& defocus, ParallelPool* pool = nullptr) const;
-   void EnsureExitFields();   // the deferred per-source propagation (parallel over the sources)
-   void SourceImage(int s, const std::vector<cfloat>& defocus, std::vector<cfloat>& u, std::vector<cfloat>& work,
-                    float* camOut) const;
-   // Source s's field spectrum at the focal plane (pupil and defocus applied).
-   void SourceFocalSpectrum(int s, const std::vector<cfloat>& defocus, std::vector<cfloat>& u,
-                            std::vector<cfloat>& work) const;
 
    BrightfieldSpec spec_;
    uint64_t worldVersion_ = 0;
    const void* srcId_ = nullptr;
    bool valid_ = false;
    unsigned nx_ = 0, ny_ = 0, up_ = 1, margin_ = 0;
-   double pitch_ = 0.1, k0_ = 0.0, dz_ = 0.0;
-   double objectZ_ = 0.0; // height of the lowest screen (thin: phase-weighted mean height)
-   int slices_ = 1;
-   FftPlan1d planX_, planY_;
-   std::vector<float> phase_, atten_; // per slice: k0 dz dn, and the amplitude factor (empty: 1)
-   std::vector<Source> src_;
-   std::vector<cfloat> pupil_;        // detection pupil (aperture + aberration), per k
-   std::vector<float> kz_;            // axial wavenumber in the medium (< 0: evanescent)
-   std::vector<cfloat> prop_;         // one slice step dz: exp(i kz dz), 0 where evanescent
-   std::vector<cfloat> trans_;        // per slice transmittance exp(i phase) * amplitude (empty: on the fly)
-   std::vector<unsigned> allCols_, bandCols_; // FFT columns: all, and those with |kx| < k0 n_medium
-   // The columns where the detection pupil is nonzero (|kx| <= k0 NA within
-   // the band): a field after the pupil is zero in the others, so its inverse
-   // transform skips them (the same pixels; fewer columns at low NA).
-   std::vector<unsigned> pupilCols_;
-   std::vector<cfloat> thinSpec_;     // one slice: the transmittance spectrum (every source shifts it)
-   std::vector<std::vector<cfloat>> exit_; // multislice: per source exit spectrum (empty: recompute)
+   double pitch_ = 0.1, k0_ = 0.0;
+   // The three parts (2026-12-10): the sample's screens (sample/IndexVolume.h), the propagation through them per
+   // condenser source (fieldprop/Multislice.h) and the image at the camera (imaging/TransmittedImage.h).
+   IndexVolume vol_;
+   Multislice ms_;
+   TransmittedImage img_;
    bool haveImage_ = false;
    double imageFocus_ = 0.0;
    std::vector<float> image_;
    double setupMs_ = 0.0, imageMs_ = 0.0;
    RealFft2d fineFft_;
-   uint64_t version_ = 0;
-};
-
-// The frames of a drifting sample (Drift.h): the scene's fine-grid intensity
-// spectra on the drift's focus grid around each base focus (made on demand,
-// remade when the scene is rebuilt), each frame interpolated in z and
-// shifted in xy by a phase ramp, cropped and binned to camera pixels. The
-// scene's margin must exceed the xy drift.
-class BrightfieldDriftFrames
-{
-public:
-   void Begin(const DriftBounds& b, const std::vector<double>& baseFocusUm);
-   // The spectra the frames of base focus `base` need; false with err.
-   bool Refresh(BrightfieldScene& scene, size_t base, std::string& err);
-   // Only the (one or two) foci a frame with z drift dzNm needs (live mode).
-   bool Ensure(BrightfieldScene& scene, size_t base, double dzNm, std::string& err);
-   // Transmitted intensity per camera pixel (1 = the empty field) of the
-   // frame with drift d (into out, W x H). Thread-safe after Refresh.
-   void Image(const BrightfieldScene& scene, size_t base, const DriftNm& d, std::vector<float>& out) const;
-
-private:
-   DriftFocusGrid grid_;
-   std::vector<double> base_;
-   std::vector<std::vector<cfloat>> spec_; // base-major, grid_.n per base (empty: not made)
    uint64_t version_ = 0;
 };
 

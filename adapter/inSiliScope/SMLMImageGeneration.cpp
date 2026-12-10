@@ -91,7 +91,7 @@ void CInSiliScopeCamera::RenderBrightfieldStack(std::vector<std::vector<uint16_t
                                                 const std::vector<sim::DriftNm>& drift)
 {
    // A drifting sample: frames are the grid's image shifted in its spectrum
-   // and interpolated on a focus grid (BrightfieldDriftFrames).
+   // and interpolated on a focus grid (TransmittedDriftFrames).
    const bool drifting = params.drift.On() && drift.size() >= static_cast<size_t>(stackLength);
    const sim::DriftBounds driftRange = drifting ? sim::DriftRange(drift) : sim::DriftBounds();
    auto t0 = std::chrono::steady_clock::now();
@@ -145,7 +145,7 @@ void CInSiliScopeCamera::RenderBrightfieldStack(std::vector<std::vector<uint16_t
    const long batch = static_cast<long>(nThreads) * 4;
    const std::vector<float> dark(static_cast<size_t>(w) * h, 0.0f);
    // Drift: the focus grid around each focus a frame can have.
-   sim::BrightfieldDriftFrames driftFrames;
+   sim::TransmittedDriftFrames driftFrames;
    std::map<double, size_t> driftBase;
    double driftZ = std::numeric_limits<double>::quiet_NaN();
    for (long f0 = 0; f0 < stackLength; f0 += batch)
@@ -501,7 +501,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       // its shifted image), so the frames render on the CPU.
       sim::SampleSource lampSource;
       sim::BrightfieldScene lampScene;
-      sim::BrightfieldDriftFrames lampDrift;
+      sim::TransmittedDriftFrames lampDrift;
       std::map<double, std::vector<float>> lampImages;
       std::vector<float> lampImg;
       double lampDriftFocus = std::numeric_limits<double>::quiet_NaN();
@@ -847,7 +847,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
    // and the focus-grid spectra around its focus.
    sim::DriftNm bfAnchor;
    bool bfAnchored = false;
-   sim::BrightfieldDriftFrames bfDrift;
+   sim::TransmittedDriftFrames bfDrift;
    double bfDriftFocus = std::numeric_limits<double>::quiet_NaN();
    // The simulated time the labels' schedules are read at, which advances by
    // one frame duration per produced frame -- across config changes too, so
@@ -895,7 +895,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
       return liveLight;
    };
    long cellFieldVersion = -1;   // the config version the cell field was configured at
-   sim::BrightfieldScene bfScene;   // with drift (BrightfieldDriftFrames)
+   sim::BrightfieldScene bfScene;   // with drift (TransmittedDriftFrames)
    std::vector<float> bfImage;
    // Without drift: the scene, its recent focus images and the prefetch of
    // the next foci (Simulation/BrightfieldLive.h), along the last focus step
@@ -1194,7 +1194,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
             // With drift: the scene stays at an anchor pose (rebuilt when the
             // sample has moved 1 um from it) and each frame is its fine-grid
             // image shifted by the rest of the drift, the z drift interpolated
-            // on a focus grid (BrightfieldDriftFrames).
+            // on a focus grid (TransmittedDriftFrames).
             if (bfLiveUsed)
             {
                bfLive.Reset();

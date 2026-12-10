@@ -9625,7 +9625,7 @@ static bool GroundTruthNoPixels()
 // A live host's lamp (2026-11-29; the adapter's live producer has done both since 2026-10-07, the viewer's LiveScope
 // rendered the scene at every frame's own pose and focus):
 // - under drift the BrightField scene stays at an anchor pose (a new one when the field is 1 um from it) and a frame
-//   is its fine-grid image shifted by the rest (BrightfieldDriftFrames; the focus on its 10 nm grid, interpolated) --
+//   is its fine-grid image shifted by the rest (TransmittedDriftFrames; the focus on its 10 nm grid, interpolated) --
 //   a field that creeps made the whole scene again every frame, ~3 s at 256 px in the viewer against ~20 ms still;
 // - without drift the scene's images at the foci shown last are kept (kImages), and those a focus step is likely to
 //   go to next can be made in the host's spare time (Ahead).
@@ -9636,7 +9636,7 @@ struct LiveLamp
    bool anchored = false;
    double ax = 0, ay = 0, baseFocus = 0;
    bool based = false;
-   BrightfieldDriftFrames frames;
+   TransmittedDriftFrames frames;
    // still
    uint64_t version = 0;
    std::deque<std::pair<double, std::vector<float>>> images;   // (focus, transmitted), the newest first
@@ -9778,7 +9778,7 @@ struct LiveLamp
 
 struct BrightfieldPhotons
 {
-   BrightfieldDriftFrames driftFrames;
+   TransmittedDriftFrames driftFrames;
    std::vector<float> trans, photons;
    double flux = 0.0;
    bool drift = false;

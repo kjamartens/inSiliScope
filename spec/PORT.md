@@ -864,7 +864,7 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
   `WidefieldDriftFrames` (`FocusSeries` on the focus grid around each base focus, refreshed when the images change,
   `RenderShiftedImages`); the square and the dye grid margin grow by `ceil(max|dxy| / pixel) + 1` pixels. BrightField:
   `BrightfieldScene::FineSpectrum` (whole-grid intensity, mean of the sources in source order, real FFT),
-  `BrightfieldDriftFrames`; the grid margin grows by the same amount. z: `DriftFocusGrid`, foci `kDriftFocusStepNm` =
+  `TransmittedDriftFrames`; the grid margin grows by the same amount. z: `DriftFocusGrid`, foci `kDriftFocusStepNm` =
   10 nm apart over the trajectory's z range, linear interpolation of the spectra.
 - On issue 16's `FluorescenceMovie` (merged 2026-10-06): `MakeScopeSetup` computes the path and widens the query
   rect and z window (the focus stays); blinks and per-dye windows move per emitter (`SplatUnit`/`RenderPhotonImage`
@@ -881,7 +881,7 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
   steps are taken, and switching it on starts from zero there). SR as stacks. WideField and BrightField: the scene stays at
   an anchor pose (`stage - anchor`; rebuilt when the sample moved 1 um from it; illumination/margin + 1 um) and each
   frame is its image shifted by the rest (`WidefieldScene::RenderFrameShifted`; BrightField: its fine image, foci on
-  demand via `BrightfieldDriftFrames::Ensure`); the WideField dose goes where the camera-fixed light sits over the moved
+  demand via `TransmittedDriftFrames::Ensure`); the WideField dose goes where the camera-fixed light sits over the moved
   sample. Moving the WideField pose every frame instead re-weighted every dye plane (326 ms vs 74 ms per 50 ms frame).
 - webSMLM block: `CellField.driftTrajectory(seed, frames, frameSec, xyNmPerSqrtSec, zNmPerSqrtSec)` -> [{x, y, z}] nm,
   generated from `drift.js` + `rng.js` (no second copy).

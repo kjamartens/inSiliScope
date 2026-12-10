@@ -107,6 +107,10 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\TransmittedImage.cpp" />
+    <ClCompile Include="..\..\engine\fieldprop\Multislice.cpp" />
+    <ClCompile Include="..\..\engine\lightfield\Condenser.cpp" />
+    <ClCompile Include="..\..\engine\sample\IndexVolume.cpp" />
     <ClCompile Include="..\..\engine\photons\ClockMapView.cpp" />
     <ClCompile Include="..\..\engine\lightfield\LightRecords.cpp" />
     <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp" />
@@ -198,6 +202,10 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\TransmittedImage.h" />
+    <ClInclude Include="..\..\engine\fieldprop\Multislice.h" />
+    <ClInclude Include="..\..\engine\lightfield\Condenser.h" />
+    <ClInclude Include="..\..\engine\sample\IndexVolume.h" />
     <ClInclude Include="..\..\engine\photons\ClockMapView.h" />
     <ClInclude Include="..\..\engine\lightfield\LightRecords.h" />
     <ClInclude Include="..\..\engine\imaging\BeadMovie.h" />

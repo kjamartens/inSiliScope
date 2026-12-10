@@ -13,9 +13,10 @@ isc_engine_library(imaging
     SlideImage.cpp
     SplatAvx2.cpp
     SplatSse2.cpp
+    TransmittedImage.cpp
     ZernikeModes.cpp
     ZernikePsf.cpp
-  DEPS base lightfield structure imaging_jvm photons
+  DEPS base lightfield structure imaging_jvm photons fieldprop motion
 )
 # The splat kernel's AVX2 copy (SplatKernel.h): this one file gets the AVX2 flag on x86-64 and the dispatcher picks it
 # at run time; everything else keeps the baseline instruction set. No contraction into FMA (/fp:precise without

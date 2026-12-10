@@ -66,6 +66,9 @@
     <Filter Include="engine\sample">
       <UniqueIdentifier>{3f3dad73-6334-4be3-979a-71861fa2ec29}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\fieldprop">
+      <UniqueIdentifier>{5b510c65-4b46-4220-aff5-bb28d44029c1}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -76,6 +79,18 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\imaging\TransmittedImage.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\fieldprop\Multislice.cpp">
+      <Filter>engine\fieldprop</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\lightfield\Condenser.cpp">
+      <Filter>engine\lightfield</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\IndexVolume.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\photons\ClockMapView.cpp">
       <Filter>engine\photons</Filter>
     </ClCompile>
@@ -339,6 +354,18 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\imaging\TransmittedImage.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\Multislice.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\Condenser.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\IndexVolume.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\photons\ClockMapView.h">
       <Filter>engine\photons</Filter>
     </ClInclude>

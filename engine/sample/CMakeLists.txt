@@ -1,6 +1,7 @@
 # engine/sample: the mounted sample: the world behind the C ABI as the engine asks it -- structure queries (dyes, beads, densities, the index volume) and photophysics queries (blinks, continuous windows).
 isc_engine_library(sample
   SOURCES
+    IndexVolume.cpp
     Sample.cpp
     SampleKinetics.cpp
   DEPS base structure world_abi

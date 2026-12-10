@@ -4,6 +4,7 @@ isc_engine_library(lightfield
     BfpExpr.cpp
     BfpField.cpp
     BfpMaps.cpp
+    Condenser.cpp
     Excitation.cpp
     Illumination.cpp
     LegacyField.cpp

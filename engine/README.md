@@ -10,13 +10,14 @@ flowchart TD
   base["Base<br/>19 files"]
   catalog["Catalog (shared data)<br/>7 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>20 files"]
+  lightfield["1 Light field<br/>22 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>8 files"]
   world_abi["World C ABI<br/>5 files"]
-  sample["Sample (the world's queries)<br/>3 files"]
+  sample["Sample (the world's queries)<br/>5 files"]
   photons["4a Photon generation<br/>10 files"]
-  imaging["5 Image formation<br/>33 files"]
+  fieldprop["4b Field propagation<br/>2 files"]
+  imaging["5 Image formation<br/>35 files"]
   detector["6 Detector<br/>3 files"]
   gpu["GPU backend<br/>2 files"]
   outputs["Side outputs<br/>6 files"]
@@ -38,10 +39,15 @@ flowchart TD
   photons --> catalog
   photons --> lightfield
   photons --> world_abi
+  fieldprop --> base
+  fieldprop --> lightfield
+  fieldprop --> sample
   imaging --> base
+  imaging --> motion
   imaging --> lightfield
   imaging --> structure
   imaging --> photons
+  imaging --> fieldprop
   detector --> base
   detector --> catalog
   gpu --> imaging
@@ -60,6 +66,7 @@ flowchart TD
   simulation --> world_abi
   simulation --> sample
   simulation --> photons
+  simulation --> fieldprop
   simulation --> imaging
   simulation --> detector
   simulation --> outputs
@@ -140,6 +147,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`BfpExpr`](../engine/lightfield/BfpExpr.h) .cpp .h | The BFP light maps' equations (spec/ALGORITHM.md "BFP light maps"): statements "name = expression", separated by ';' or newlines ('#' to the line's end is a comment),... |
 | [`BfpField`](../engine/lightfield/BfpField.h) .cpp .h | BFP light maps (spec/ALGORITHM.md "BFP light maps"): the light in the objective's back focal plane given as maps over the pupil (BfpExpr.h: intensity, phase,... |
 | [`BfpMaps`](../engine/lightfield/BfpMaps.h) .cpp .h | The BFP light maps' images (spec/ALGORITHM.md "BFP light maps"): img("name.tif") in the equations (BfpExpr.h) reads a TIFF -- uncompressed, 8 / 16 / 32-bit integers... |
+| [`Condenser`](../engine/lightfield/Condenser.h) .cpp .h | The transmitted lamp's condenser as source points: plane waves filling the condenser aperture (Abbe illumination; spec/BRIGHTFIELD.md) |
 | [`Excitation`](../engine/lightfield/Excitation.h) .cpp .h | Excitation geometry: the beam's in-plane profile and where the laser spot sits in the objective's back focal plane -- epi, HILO, TIRF -- as one 3D excitation factor... |
 | [`Illumination`](../engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`LegacyField`](../engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
@@ -199,6 +207,7 @@ Folder: `engine/sample/`. May use: `base`, `catalog`, `motion`, `lightfield`, `s
 
 | File | What it is |
 |---|---|
+| [`IndexVolume`](../engine/sample/IndexVolume.h) .cpp .h | The sample's refractive-index volume as phase and attenuation screens per slice (BrightField's object; spec/BRIGHTFIELD.md) |
 | [`Sample`](../engine/sample/Sample.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`SampleKinetics`](../engine/sample/SampleKinetics.cpp) .cpp | The mounted sample's photophysics queries (sample/Sample.h): the labels' kinetics vectors, the blinks and the continuous windows of a window in time, the kinetics... |
 
@@ -214,9 +223,17 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 | [`SlideEmission`](../engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](../engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
 
+## 4b Field propagation
+
+Folder: `engine/fieldprop/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`.
+
+| File | What it is |
+|---|---|
+| [`Multislice`](../engine/fieldprop/Multislice.h) .cpp .h | Multislice propagation of the condenser's plane waves through the sample's index screens: the exit spectrum per source (spec/BRIGHTFIELD.md) |
+
 ## 5 Image formation
 
-Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`.
+Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`.
 
 | File | What it is |
 |---|---|
@@ -235,6 +252,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`SplatKernel`](../engine/imaging/SplatKernel.h) .h .inl | The inner loop of the diffraction-PSF splat (SplatRows in KernelSplat.cpp), compiled twice: SplatSse2.cpp with the build's baseline instruction set and SplatAvx2.cpp... |
 | [`SplatRecords`](../engine/imaging/SplatRecords.h) .h | One emitter of one frame as a GPU splat reads it (the record the D3D11 and WGSL splat shaders share) |
 | [`SplatSse2`](../engine/imaging/SplatSse2.cpp) .cpp | The splat row kernel with the build's baseline instruction set (x64 SSE2, WASM SIMD where the target has it) |
+| [`TransmittedImage`](../engine/imaging/TransmittedImage.h) .cpp .h | The transmitted-light image: the detection pupil and defocus applied to each condenser source's exit spectrum, the intensities summed on the camera (spec/BRIGHTFIELD.md) |
 | [`ZernikeModes`](../engine/imaging/ZernikeModes.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`ZernikePsf`](../engine/imaging/ZernikePsf.h) .cpp .h | The GibsonLanniZernike PSF in C++: a scalar Gibson-Lanni pupil (sample-depth and immersion-defocus OPD terms, unit amplitude, no apodization or polarization) plus a... |
 | [`jvm/JvmPsf`](../engine/imaging/jvm/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |
@@ -244,7 +262,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 
 ## 6 Detector
 
-Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`.
+Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`.
 
 | File | What it is |
 |---|---|
@@ -253,7 +271,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 
 ## GPU backend
 
-Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `detector`.
+Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `detector`.
 
 | File | What it is |
 |---|---|
@@ -261,7 +279,7 @@ Folder: `engine/gpu/`. May use: `base`, `catalog`, `motion`, `lightfield`, `stru
 
 ## Side outputs
 
-Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`.
+Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`.
 
 | File | What it is |
 |---|---|
@@ -271,7 +289,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 ## Orchestrator
 
-Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`.
+Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`.
 
 | File | What it is |
 |---|---|
@@ -281,7 +299,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 
 ## Simulation/ (render engine)
 
-Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -305,7 +323,7 @@ Folder: `adapter/inSiliScope/Simulation/`. May use: `base`, `catalog`, `motion`,
 
 ## adapter (Micro-Manager devices)
 
-Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliScope/Registry/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
@@ -326,7 +344,7 @@ Folder: `adapter/inSiliScope/Devices/`, `adapter/inSiliScope/`, `adapter/inSiliS
 
 ## cli/ (program, module entry points, checks)
 
-Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
+Folder: `cli/`. May use: `simulation`, `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`, `detector`, `gpu`, `outputs`, `scope`.
 
 | File | What it is |
 |---|---|
