@@ -5,6 +5,7 @@ isc_engine_library(scope
     BrightfieldMovie.cpp
     BrightfieldRender.cpp
     Cache.cpp
+    GeometryJson.cpp
     LightHistoryBuild.cpp
     LiveScope.cpp
     MemoryBudget.cpp

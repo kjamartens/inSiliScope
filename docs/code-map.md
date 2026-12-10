@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>5 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>29 files"]
+  scope["Orchestrator<br/>30 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -324,6 +324,7 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`BrightfieldMovie`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/BrightfieldMovie.h) .cpp .h | The lamp's light for the orchestrator's own files (private): a live host's lamp (LiveLamp), the lamp's photons per frame (BrightfieldPhotons), a BrightField movie's... |
 | [`BrightfieldRender`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/BrightfieldRender.h) .cpp .h | The BrightField modality: transmitted-light images of the CellField world (spec/BRIGHTFIELD.md) |
 | [`Cache`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Cache.h) .cpp .h | The movie cache (private to the orchestrator): what the movies of one process share -- the world, the mean-field scenes per population, the dye counts and height... |
+| [`GeometryJson`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/GeometryJson.cpp) .cpp | The sample's geometry around the field of view as JSON (ScopeGeometryJson): cells, nuclei, microtubules, pores, nanorulers, beads, the test specimen -- for the... |
 | [`LightHistoryBuild`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LightHistoryBuild.cpp) .cpp | The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each structure's clock from the records, under the... |
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
