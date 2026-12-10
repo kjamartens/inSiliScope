@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\SpecCamera.cpp" />
     <ClCompile Include="..\..\engine\scope\Options.cpp" />
     <ClCompile Include="..\..\engine\photons\PopulationClock.cpp" />
     <ClCompile Include="..\..\engine\sample\DyeIndex.cpp" />

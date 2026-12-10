@@ -8,5 +8,6 @@ isc_engine_library(scope
     MemoryBudget.cpp
     Options.cpp
     ScopeMovie.cpp
+    SpecCamera.cpp
   DEPS base motion imaging detector catalog lightfield structure photophysics world_abi sample photons fieldprop gpu outputs
 )

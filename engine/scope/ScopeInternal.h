@@ -40,4 +40,19 @@ bool ParseOverrideKey(const std::string& k, OverrideKey& out);
 // Whether the option table has an option of this name.
 bool IsNamedOption(const std::string& name);
 
+// ---- SpecCamera.cpp ----
+// The camera of a spec: the preset's values for every option the spec does
+// not set (JS scopeCamera).
+struct ScopeCamera
+{
+   std::string preset;
+   int qeCurve = 0;
+   double qeFlat = 0.85;
+   bool emccd = false;
+   double darkPerSec = 0, gainPhotonsPerAdu = 1, offsetAdu = 100, offsetStdAdu = 0, readNoiseElectrons = 0;
+   double gainStdFraction = 0, readNoiseStdFraction = 0, emGain = 300, cicElectrons = 0, bitDepth = 16;
+};
+
+bool MakeScopeCamera(const ScopeSpec& spec, ScopeCamera& c, std::string& err);
+
 } // namespace sim
