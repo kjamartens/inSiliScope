@@ -100,6 +100,8 @@ struct MovieCache
    std::mutex mutex;
    // SetScopeShortcuts (ScopeMovie.h): the stage-move shortcuts on.
    std::atomic<bool> shortcuts{ true };
+   // The scenes' background (the context's; set on every scene of a slot).
+   PlaneBackground* background = nullptr;
 #if !defined(__EMSCRIPTEN__)
    // The dye indexes made ahead (the context's; none: no index is made ahead).
    DyeIndexPrefetch* dyeAhead = nullptr;

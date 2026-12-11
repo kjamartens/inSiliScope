@@ -94,11 +94,6 @@ struct AsyncTrash::Impl
 
 AsyncTrash::AsyncTrash() : impl_(new Impl) {}
 AsyncTrash::~AsyncTrash() { delete impl_; }
-AsyncTrash& AsyncTrash::Get()
-{
-   static AsyncTrash* t = new AsyncTrash;   // (never destroyed: its thread is joined by the shutdown)
-   return *t;
-}
 void AsyncTrash::Put(std::shared_ptr<void> v) { impl_->Put(std::move(v)); }
 void AsyncTrash::Enable() { impl_->Enable(); }
 void AsyncTrash::Stop() { impl_->Stop(); }

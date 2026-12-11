@@ -106,9 +106,13 @@ struct ContextState
    // driver).
    DefaultGpuHost<SplatGpuHost>* splat = new DefaultGpuHost<SplatGpuHost>;
    DefaultGpuHost<PlaneAccelerator>* liveAccel = new DefaultGpuHost<PlaneAccelerator>;
+   // The mean-field scenes' background work (never destroyed, as before: the scenes use it as they end, and its
+   // threads are joined by AsyncBasisShutdown).
+   PlaneBackground* background = new PlaneBackground;
 
    ContextState()
    {
+      movies.background = background;
 #if !defined(__EMSCRIPTEN__)
       movies.dyeAhead = &dyeIndexAhead;
 #endif

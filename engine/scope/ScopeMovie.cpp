@@ -1292,7 +1292,10 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       used.insert(slotKey);
       std::unique_ptr<MeanFieldSlot>& slotPtr = cache.meanField[slotKey];
       if (!slotPtr)
+      {
          slotPtr.reset(new MeanFieldSlot());
+         slotPtr->scene.SetBackground(cache.background);
+      }
       MeanFieldSlot& slot = *slotPtr;
       PlaneConvolutionSpec ws;
       ws.originXUm = S.q.originXUm;
@@ -1404,7 +1407,10 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    std::unique_ptr<MeanFieldSlot>& slotPtr =
       cache.meanField[(p.structure * 4 + p.state) * kPatternSlots + (stateIdx < 0 ? 0 : static_cast<int>(stateIdx % kPatternSlots))];
    if (!slotPtr)
+   {
       slotPtr.reset(new MeanFieldSlot());
+      slotPtr->scene.SetBackground(cache.background);
+   }
    MeanFieldSlot& slot = *slotPtr;
    PlaneConvolutionSpec ws;
    ws.originXUm = S.q.originXUm;
@@ -2063,7 +2069,7 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
 void SetScopeShortcuts(bool on)
 {
    scope::DefaultContext().State().movies.shortcuts = on;
-   SetPlaneKernelsPerRect(!on);
+   scope::DefaultContext().State().background->kernelsPerRect = !on;
 }
 
 bool ScopeShortcuts()
@@ -2145,6 +2151,11 @@ void SetBackgroundMapPrefetch(bool on)
 void BackgroundMapPrefetchShutdown()
 {
    scope::DefaultContext().State().bgMaps.Shutdown();
+}
+
+void AsyncBasisShutdown()
+{
+   scope::DefaultContext().State().background->Shutdown();
 }
 
 void DyeIndexPrefetchShutdown()

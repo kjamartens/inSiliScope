@@ -36,26 +36,6 @@ const double kPi = 3.14159265358979323846;
 
 // ---- Async basis (SetAsyncBasis) -------------------------------------------
 
-namespace {
-struct AsyncStoppable
-{
-   virtual ~AsyncStoppable() = default;
-   virtual void Stop() = 0;
-};
-
-// Every basis being made, for AsyncBasisShutdown (never destroyed: used from static destructors).
-std::mutex& AsyncRegistryMutex()
-{
-   static std::mutex* m = new std::mutex;
-   return *m;
-}
-std::set<AsyncStoppable*>& AsyncRegistry()
-{
-   static std::set<AsyncStoppable*>* s = new std::set<AsyncStoppable*>;
-   return *s;
-}
-} // namespace
-
 // The copy of the scene the basis is made on, its thread and its workers (half the cores: the live frames go on).
 struct PlaneConvolution::AsyncBasis : AsyncStoppable
 {
@@ -68,16 +48,17 @@ struct PlaneConvolution::AsyncBasis : AsyncStoppable
    ParallelPool pool{BackgroundPriority, std::max(1u, HardwareThreads() / 2)};
    std::thread thread;
 #endif
-   AsyncBasis()
+   PlaneBackground& background;   // (its registry: every basis being made)
+   explicit AsyncBasis(PlaneBackground& b) : background(b)
    {
-      std::lock_guard<std::mutex> g(AsyncRegistryMutex());
-      AsyncRegistry().insert(this);
+      std::lock_guard<std::mutex> g(background.registryMutex);
+      background.registry.insert(this);
    }
    ~AsyncBasis() override
    {
       {
-         std::lock_guard<std::mutex> g(AsyncRegistryMutex());
-         AsyncRegistry().erase(this);
+         std::lock_guard<std::mutex> g(background.registryMutex);
+         background.registry.erase(this);
       }
       Stop();
    }
@@ -98,12 +79,19 @@ struct PlaneConvolution::AsyncBasis : AsyncStoppable
    }
 };
 
-void AsyncBasisShutdown()
+void PlaneBackground::Shutdown()
 {
-   AsyncTrash::Get().Stop();   // (first, and not under the registry's lock: the bases it holds leave the registry)
-   std::lock_guard<std::mutex> g(AsyncRegistryMutex());
-   for (AsyncStoppable* a : AsyncRegistry())
+   trash.Stop();   // (first, and not under the registry's lock: the bases it holds leave the registry)
+   std::lock_guard<std::mutex> g(registryMutex);
+   for (AsyncStoppable* a : registry)
       a->Stop();
+}
+
+void PlaneConvolution::SetBackground(PlaneBackground* background)
+{
+   background_ = background;
+   if (!background_)
+      SetAsyncBasis(false);
 }
 
 PlaneConvolution::AsyncSlot::AsyncSlot() = default;
@@ -122,11 +110,12 @@ void PlaneConvolution::SetAsyncBasis(bool on)
 #if defined(__EMSCRIPTEN__)
    on = false;
 #endif
+   on = on && background_;   // (a basis ahead needs the host's background)
    asyncOn_ = on;
    if (!on)
       async_.p.reset();
    else
-      AsyncTrash::Get().Enable();
+      background_->trash.Enable();
 }
 
 void PlaneConvolution::InvalidateBleach()
@@ -143,9 +132,9 @@ void PlaneConvolution::StartAsyncBasis(const std::vector<float>& wb)
    (void)wb;
 #else
    if (async_.p)
-      AsyncTrash::Get().Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));
+      background_->trash.Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));
    const auto t0 = TimingClock::now();
-   std::unique_ptr<AsyncBasis> ab(new AsyncBasis);
+   std::unique_ptr<AsyncBasis> ab(new AsyncBasis(*background_));
    // The copy: without the plane spectra, the bleach channels and the images (its own are new) and the host's parts
    // (accelerator, deferral).
    decltype(cache_) cache;
@@ -190,7 +179,7 @@ bool PlaneConvolution::TakeAsyncBasis(bool wait)
       return false;
    if (ab->inputs != basisInputs_ || ab->cancel)
    {
-      AsyncTrash::Get().Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));
+      background_->trash.Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));
       return false;
    }
    if (!wait && !ab->done.load(std::memory_order_acquire))
@@ -244,7 +233,7 @@ bool PlaneConvolution::TakeAsyncBasis(bool wait)
    const std::string what = std::to_string(basis_.bleach.size()) + (basis_.cheb ? " cheb" : " groups") + ", made in " +
                             std::to_string(static_cast<int>(ab->seconds * 1000.0)) + " ms" +
                             (sameImages ? "" : ", images made again");
-   AsyncTrash::Get().Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));   // (its copy of the scene)
+   background_->trash.Put(std::shared_ptr<AsyncBasis>(std::move(async_.p)));   // (its copy of the scene)
    TimingLog("wf.basis-async-take", TimingSince(t0), what.c_str());
    return true;
 }

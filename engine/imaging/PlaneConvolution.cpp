@@ -28,12 +28,6 @@
 
 namespace sim {
 
-// SetPlaneKernelsPerRect.
-static std::atomic<bool> g_kernelsPerRect{false};
-void SetPlaneKernelsPerRect(bool on)
-{
-   g_kernelsPerRect = on;
-}
 
 namespace {
 
@@ -73,8 +67,10 @@ unsigned long long PlaneConvolution::NextSerial()
 
 void PlaneConvolution::TrashSpectra(std::vector<std::vector<cfloat>>&& dead)
 {
-   if (!dead.empty())
-      AsyncTrash::Get().Put(std::make_shared<std::vector<std::vector<cfloat>>>(std::move(dead)));
+   if (!dead.empty() && background_)
+      background_->trash.Put(std::make_shared<std::vector<std::vector<cfloat>>>(std::move(dead)));
+   else
+      std::vector<std::vector<cfloat>>().swap(dead);   // (no background: freed here)
 }
 
 // ---- Scene -------------------------------------------------------------------
@@ -433,8 +429,8 @@ bool PlaneConvolution::Finish(const PlaneConvolutionSpec& spec, const Illuminati
                    spec.psfVersion != kernelsVersion_;
       // The kernel spectra depend on the FFT shape, R, the levels and the PSF (its version) only, not on where the rect
       // is: a stage move keeps them (2026-11-13; they were made again at every move, 55-140 ms in the viewer's WASM).
-      // SetPlaneKernelsPerRect(true): made again on every rect change, as before (a check's reference).
-      const bool kernelsChanged = g_kernelsPerRect.load() ? fftChanged
+      // PlaneBackground::kernelsPerRect: made again on every rect change, as before (a check's reference).
+      const bool kernelsChanged = (background_ && background_->kernelsPerRect.load()) ? fftChanged
                                                            : (nx_ != oldX || ny_ != oldY || R_ != oldR ||
                                                               levels_ != oldLevels || spec.psfVersion != kernelsVersion_);
       if (kernelsChanged)

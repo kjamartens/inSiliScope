@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "base/AsyncTrash.h"
 #include "motion/Drift.h"
 #include "base/Fft2d.h"
 #include "lightfield/Illumination.h"
@@ -22,6 +23,7 @@
 #include "imaging/PlanePsf.h"
 #include "imaging/PlaneImages.h"
 
+#include <set>
 #include <atomic>
 #include <cstdint>
 #include <limits>
@@ -39,9 +41,31 @@ class SampleSource;
 class ParallelPool;
 class MemoryReport;
 
-// Stops and joins every scene's basis thread (PlaneConvolution::SetAsyncBasis) and its workers; a host that unloads
-// this code (the Micro-Manager DLL; its movie cache is static) calls it first, as ParallelPoolShutdown.
-void AsyncBasisShutdown();
+// A basis being made (PlaneConvolution's): what PlaneBackground::Shutdown stops.
+struct AsyncStoppable
+{
+   virtual ~AsyncStoppable() = default;
+   virtual void Stop() = 0;
+};
+
+// What the scenes of one host share in the background (scope::Context holds it; PlaneConvolution::SetBackground): the
+// thread that frees what they drop, the bases being made ahead, and the kernels-per-rect switch. A scene without one
+// frees on the calling thread and makes no basis ahead.
+class PlaneBackground
+{
+public:
+   AsyncTrash trash;
+   // A stage move keeps a scene's kernel spectra (they depend on its FFT shape and PSF only); true makes them again on
+   // every rect change, as before 2026-11-13 (the same frames: ctest live_scope's reference, SetScopeShortcuts).
+   std::atomic<bool> kernelsPerRect{ false };
+   // Stops and joins every scene's basis thread (PlaneConvolution::SetAsyncBasis) and its workers, and the trash; a
+   // host that unloads this code (the Micro-Manager DLL) calls it first, as ParallelPoolShutdown (AsyncBasisShutdown).
+   void Shutdown();
+
+   // (PlaneConvolutionFrames.cpp: every basis being made)
+   std::mutex registryMutex;
+   std::set<AsyncStoppable*> registry;
+};
 
 struct PlaneConvolutionSpec
 {
@@ -256,6 +280,9 @@ public:
    // scene every few seconds; drift ~0.3 s). A new pose's or weights' basis is still made at once. Off (default):
    // every basis made at once, so a movie's frames do not depend on timing. Native only.
    void SetAsyncBasis(bool on);
+   // The host's background (PlaneBackground; none: this scene frees what it drops itself and makes no basis ahead).
+   // A copy of the scene keeps it.
+   void SetBackground(PlaneBackground* background);
    static constexpr double kPrebuildAt = 0.4;
    // Takes a basis made on that thread (wait: waits for one being made); true if one was taken.
    bool TakeAsyncBasis(bool wait = false);
@@ -335,7 +362,7 @@ private:
    // self-check, the live scene, a prefetch) never sees one scene's keys under another's.
    static unsigned long long NextSerial();
    // Plane spectra a scene drops, freed off the live thread (base/AsyncTrash.h).
-   static void TrashSpectra(std::vector<std::vector<cfloat>>&& dead);
+   void TrashSpectra(std::vector<std::vector<cfloat>>&& dead);
    struct KernelSpec
    {
       int level = 0; // coarsest usable level
@@ -491,6 +518,7 @@ private:
       AsyncSlot& operator=(AsyncSlot&&) noexcept;
    };
    bool asyncOn_ = false;
+   PlaneBackground* background_ = nullptr;   // SetBackground
    AsyncSlot async_;
    // Bumped when the bleach channels' inputs change (weights, map, rates, bands, grid: a basis made before is stale),
    // and when the focus plan or the pose does (its images are).
@@ -575,9 +603,5 @@ private:
    unsigned long long version_ = 0;
    bool have_ = false;
 };
-
-// A stage move keeps a scene's kernel spectra (they depend on its FFT shape and PSF only); true makes them again on
-// every rect change, as before 2026-11-13 (the same frames: ctest live_scope's reference, SetScopeShortcuts).
-void SetPlaneKernelsPerRect(bool on);
 
 } // namespace sim

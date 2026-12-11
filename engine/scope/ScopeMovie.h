@@ -238,8 +238,10 @@ void BackgroundMapPrefetchShutdown();
 // Live mean-field scenes make their next bleach basis ahead on a thread of their own (PlaneConvolution::SetAsyncBasis;
 // the MM adapter's live mode, 2026-10-29). Off by default: the viewer's and the cli's live frames (LiveScope) stay a
 // function of their requests (a session replayed = the same next frame). Hosts that unload call
-// AsyncBasisShutdown (PlaneConvolution.h).
+// AsyncBasisShutdown: it stops and joins every scene's basis thread, its workers and the thread that frees what the
+// scenes drop (PlaneBackground::Shutdown; first, as ParallelPoolShutdown).
 void SetLiveAsyncBasis(bool on);
+void AsyncBasisShutdown();
 // The shortcuts a moving live FOV takes, each leaving every frame the same (2026-11-13): a moved rect's dye counts from
 // the last count of its size (strips left and entered), the WideField kernel spectra kept across a rect move, and the
 // per-dye windows fetched only for the structures that need them. On by default; off = the whole-rect counts, kernels

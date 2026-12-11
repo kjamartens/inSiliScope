@@ -17,14 +17,15 @@ void BackgroundPriority();
 class AsyncTrash
 {
 public:
-   static AsyncTrash& Get();
+   AsyncTrash();
+   ~AsyncTrash();
+   AsyncTrash(const AsyncTrash&) = delete;
+   AsyncTrash& operator=(const AsyncTrash&) = delete;
    void Put(std::shared_ptr<void> v);
    void Enable();
    void Stop();
 
 private:
-   AsyncTrash();
-   ~AsyncTrash();
    struct Impl;
    Impl* impl_;
 };
