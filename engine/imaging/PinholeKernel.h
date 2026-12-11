@@ -28,8 +28,26 @@ namespace sim {
 // passing the pinhole at p (sample units, from the spot) reaches the camera at M s + p, s the spot's place; in the
 // sample's units on the camera (the pixel size / M) a dye's image is K(u) = int_{|p| < a} h_ex(u - p / M) h_em(u +
 // (1 - 1/M) p) dp (M = 1: h_em(u) P(u), the plain pinhole), made by a quadrature over the disk (rings).
-PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light, double aUm,
-                             const ExcitationShares& shares, double pixelNm, double rescan = 1.0);
+// The pinhole kernels made last and the passes (plane sums) of the kernels asked for last. A host holds one
+// (scope::Context).
+struct PinholeMemo
+{
+   struct Entry
+   {
+      uint64_t serial = 0;
+      double a = 0, pixelNm = 0;
+      std::vector<double> w;
+      std::shared_ptr<const BfpLight> light;
+      PsfKernelCache kernel;
+      double rescan = 1.0;
+   };
+   std::mutex mu;
+   std::list<Entry> kernels;
+   std::mutex passMu;
+   std::list<std::pair<uint64_t, std::vector<double>>> passes;
+};
+PsfKernelCache PinholeKernel(PinholeMemo& memos, const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light,
+                             double aUm, const ExcitationShares& shares, double pixelNm, double rescan = 1.0);
 
 // A pinhole kernel's pass at a defocus dzUm (the light of a dye that far from the focus that reaches the camera, per
 // detected photon without one): its planes' sums, linear between them; beyond the stack the geometric 1 / z^2 from
@@ -38,11 +56,11 @@ struct PinholePass
 {
    std::vector<double> sums;   // per plane
    double zStepUm = 0;
-   void Of(const PsfKernelCache& K)
+   void Of(PinholeMemo& memos, const PsfKernelCache& K)
    {
       // (memoised by the kernel's serial: a live frame's movie finds its kernels in the memo, the sums too)
-      static std::mutex mu;
-      static std::list<std::pair<uint64_t, std::vector<double>>> memo;
+      std::mutex& mu = memos.passMu;
+      std::list<std::pair<uint64_t, std::vector<double>>>& memo = memos.passes;
       zStepUm = K.zStepNm / 1000.0;
       {
          std::lock_guard<std::mutex> lk(mu);

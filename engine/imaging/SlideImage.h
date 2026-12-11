@@ -15,6 +15,8 @@
 #include <complex>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <tuple>
 #include <string>
 #include <vector>
 
@@ -82,7 +84,13 @@ void RenderSlide(std::vector<float>& img, const SlideMovie& M, long f, const Sli
 // The PSF's OTF at lateral frequency (qx, qy) (rad/um) per z plane of a kernel: the sum over the plane of
 // K e^{-i q . r} (the planes are sum 1, r from the plane's centre). Cached per kernel and q (rounded to 1e-6 rad/um),
 // 64 entries (the slide's fringes, SlideFringesFor: a live frame re-begins its movie).
-std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(const PsfKernelCache& K, double qx, double qy,
-                                                                  double pixelNm);
+// (memo: a host's, scope::Context.)
+struct SlideOtfMemo
+{
+   std::mutex mutex;
+   std::map<std::tuple<unsigned long long, long, long>, std::shared_ptr<const std::vector<std::complex<double>>>> otf;
+};
+std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(SlideOtfMemo& memo, const PsfKernelCache& K, double qx,
+                                                                  double qy, double pixelNm);
 
 } // namespace sim

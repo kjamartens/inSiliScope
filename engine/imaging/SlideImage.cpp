@@ -67,22 +67,17 @@ void RenderSlide(std::vector<float>& img, const SlideMovie& M, long f, const Sli
    }
 }
 
-namespace {
-std::mutex g_slideOtfMutex;
-std::map<std::tuple<unsigned long long, long, long>, std::shared_ptr<const std::vector<std::complex<double>>>> g_slideOtf;
-} // namespace
-
 // The PSF's OTF at lateral frequency (qx, qy) (rad/um) per z plane of a kernel: the sum over the plane of
 // K e^{-i q . r} (the planes are sum 1, r from the plane's centre). Cached per kernel and q (rounded to 1e-6 rad/um),
 // 64 entries (the slide's fringes, SlideFringesFor: a live frame re-begins its movie).
-std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(const PsfKernelCache& K, double qx, double qy,
-                                                                  double pixelNm)
+std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(SlideOtfMemo& memo, const PsfKernelCache& K, double qx,
+                                                                  double qy, double pixelNm)
 {
    const auto key = std::make_tuple(K.data ? K.data->serial : 0ull, std::lround(qx * 1e6), std::lround(qy * 1e6));
    {
-      std::lock_guard<std::mutex> lk(g_slideOtfMutex);
-      auto it = g_slideOtf.find(key);
-      if (it != g_slideOtf.end())
+      std::lock_guard<std::mutex> lk(memo.mutex);
+      auto it = memo.otf.find(key);
+      if (it != memo.otf.end())
          return it->second;
    }
    const int n = K.sizeOversampled, nz = std::max(1, K.nz);
@@ -110,10 +105,10 @@ std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(const PsfKerne
       }
       (*out)[z] = s;
    });
-   std::lock_guard<std::mutex> lk(g_slideOtfMutex);
-   if (g_slideOtf.size() >= 64)
-      g_slideOtf.clear();
-   g_slideOtf[key] = out;
+   std::lock_guard<std::mutex> lk(memo.mutex);
+   if (memo.otf.size() >= 64)
+      memo.otf.clear();
+   memo.otf[key] = out;
    return out;
 }
 

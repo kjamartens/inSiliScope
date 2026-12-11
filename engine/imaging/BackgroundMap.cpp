@@ -37,7 +37,7 @@ BgSlice MakeBgSlice(const BgJob& j)
    return s;
 }
 
-void BlendedBgSlice(const BgJob& job, std::vector<double>& im, std::vector<double>& lat)
+void BlendedBgSlice(BgMapCache& cache, const BgJob& job, std::vector<double>& im, std::vector<double>& lat)
 {
    const double step = kBackgroundFocusStepUm, pivot = job.es.pivotUm;
    const double k0 = std::floor(pivot / step), t = (pivot - k0 * step) / step;
@@ -47,9 +47,9 @@ void BlendedBgSlice(const BgJob& job, std::vector<double>& im, std::vector<doubl
       jk.key.push_back(k);
       return jk;
    };
-   const std::shared_ptr<const BgSlice> A = BgMapCache::Get().Slice(at(k0));
-   const std::shared_ptr<const BgSlice> B = t > 0.0 ? BgMapCache::Get().Slice(at(k0 + 1)) : nullptr;
-   BgMapCache::Get().Prefetch({ at(k0 + 1), at(k0 - 1), at(k0 + 2) });
+   const std::shared_ptr<const BgSlice> A = cache.Slice(at(k0));
+   const std::shared_ptr<const BgSlice> B = t > 0.0 ? cache.Slice(at(k0 + 1)) : nullptr;
+   cache.Prefetch({ at(k0 + 1), at(k0 - 1), at(k0 + 2) });
    const size_t n = A->im.size();
    im.resize(n);
    lat.resize(n);

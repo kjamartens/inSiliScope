@@ -31,10 +31,10 @@ namespace sim {
 
 void ScopeMemoryReport(MemoryReport& r)
 {
-   AddPsfKernelMemory(r);
-   AddFiducialMemory(r);
-   r.Add("bg.maps", BgMapCache::Get().Bytes());
-   r.Add("bg.finished", BgDoneMemo::Get().Bytes());
+   AddPsfKernelMemory(*scope::DefaultContext().State().kernels, r);
+   AddFiducialMemory(scope::DefaultContext().State().beads, r);
+   r.Add("bg.maps", scope::DefaultContext().State().bgMaps.Bytes());
+   r.Add("bg.finished", scope::DefaultContext().State().bgDone->Bytes());
    MovieCache& c = scope::DefaultContext().State().movies;
    // (A movie in progress holds it: the viewer's WebGPU session between its begin and end.)
    std::unique_lock<std::mutex> lk(c.mutex, std::try_to_lock);

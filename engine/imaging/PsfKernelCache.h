@@ -34,12 +34,41 @@
 #include <cstdint>
 #include <functional>
 #include <atomic>
+#include <condition_variable>
+#include <utility>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace sim {
+
+// The kernels computed last (ComputePsfKernelCache), the requests in the making (a second requester of a kernel
+// waits for the first), and the opt-in disk store's folder. A host holds one (scope::Context).
+class PsfKernelMemo
+{
+public:
+   void SetEntries(size_t n) { keep.store(n < 2 ? 2 : n); }
+   void SetDiskDir(const std::string& dir)
+   {
+      std::lock_guard<std::mutex> g(diskMutex);
+      diskDir = dir;
+   }
+   std::string DiskDir()
+   {
+      std::lock_guard<std::mutex> g(diskMutex);
+      return diskDir;
+   }
+
+   // (for PsfKernelCache.cpp)
+   std::mutex mutex;
+   std::condition_variable cv;
+   std::vector<std::pair<PsfGeneratorRequest, std::shared_ptr<const PsfKernelCache>>> entries;   // most recent first
+   std::vector<PsfGeneratorRequest> inFlight;
+   std::atomic<size_t> keep{ 2 };
+   std::mutex diskMutex;
+   std::string diskDir;
+};
 
 // Computes one oversampled PSF kernel (or Z-stack), memoized (the last two
 // requests; a repeat returns a copy at once). GibsonLanniZernike runs in C++
@@ -63,8 +92,8 @@ namespace sim {
 // long-running computation (the JNI call blocks synchronously with no
 // incremental progress available from the C++ side; the C++ model logs only
 // start and finish). No-op (default) if unset.
-bool ComputePsfKernelCache(const PsfGeneratorRequest& req, PsfKernelCache& outCache, std::string& outError,
-                            const std::function<void(const std::string&)>& logCallback = {});
+bool ComputePsfKernelCache(PsfKernelMemo& memo, const PsfGeneratorRequest& req, PsfKernelCache& outCache,
+                           std::string& outError, const std::function<void(const std::string&)>& logCallback = {});
 
 // The kernel half-width in camera pixels for PSFParam_PsfKernelHalfWidthNm:
 // the nm value rounded against the pixel size (at least 1), then grown to 3x
@@ -105,17 +134,14 @@ std::string DescribePsfCramerRao(const PsfKernelCache& cache, double photons, do
 // second requester of a kernel another thread is computing wait for that
 // thread (the adapter's start-up preload and its live loop ask for the same
 // kernel) instead of computing it twice.
-void SetPsfKernelDiskCacheDir(const std::string& dir);
-// How many kernels ComputePsfKernelCache's memo keeps (at least 2, the
+// (PsfKernelMemo::SetDiskDir.) How many kernels the memo keeps (SetEntries; at least 2, the
 // default): a movie with several PSF wavelengths (issue 16: one kernel per
 // dye state) keeps its groups + 1, so a repeat recomputes none.
-void SetPsfKernelMemoEntries(size_t n);
-std::string PsfKernelDiskCacheDir();
 class MemoryReport;
 // A kernel stack's arrays (MemoryReport.h: "psf.planes", "psf.splat-sums"; a stack held by several caches once), and
 // those of every stack ComputePsfKernelCache's memo holds.
 void AddPsfStackMemory(MemoryReport& r, const PsfKernelCache& c);
-void AddPsfKernelMemory(MemoryReport& r);
+void AddPsfKernelMemory(PsfKernelMemo& memo, MemoryReport& r);
 
 // Whether two requests give the same planes (everything but interpMode and javaHome; the kernel memo's test).
 bool PsfRequestsSameKernel(const PsfGeneratorRequest& a, const PsfGeneratorRequest& b);

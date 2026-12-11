@@ -59,7 +59,7 @@ bool PrepareScope(const ScopeSpec& spec, ScopeMovieInfo& info, std::string& err)
          for (const StatePhysics* st : { &S.labels[static_cast<size_t>(s)].main, &S.labels[static_cast<size_t>(s)].pre })
             if (st->emits && st->detectedFraction > 0)
                lambdas.push_back(KernelWavelengthNm(st->lambdaNm));
-      SetPsfKernelMemoEntries(lambdas.size() + 1);
+      scope::DefaultContext().State().kernels->SetEntries(lambdas.size() + 1);
       for (double lambda : lambdas)
       {
          PsfKernelCache kernel;
@@ -136,7 +136,7 @@ bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
    double left = budgetMs - 1000.0 * TimingSince(t0);
    if (!(left > 0))
       return false;
-   all = BgMapCache::Get().MakeWanted(left) && all;
+   all = ctx.bgMaps.MakeWanted(left) && all;
    left = budgetMs - 1000.0 * TimingSince(t0);
    if (!(left > 0))
       return false;

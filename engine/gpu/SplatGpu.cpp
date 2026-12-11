@@ -475,7 +475,8 @@ bool SplatGpuHost::SelfCheck(std::string& err)
    req.zStepNm = 100;
    req.interpMode = PsfInterpMode::Cubic;
    PsfKernelCache kernel;
-   if (!ComputePsfKernelCache(req, kernel, err) || !kernel.valid)
+   PsfKernelMemo memo;   // (the check's own: its kernel takes no place in a host's)
+   if (!ComputePsfKernelCache(memo, req, kernel, err) || !kernel.valid)
    {
       err = "no check kernel (" + err + ")";
       return false;

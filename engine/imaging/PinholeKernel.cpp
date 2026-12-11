@@ -9,8 +9,8 @@
 
 namespace sim {
 
-PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light, double aUm,
-                             const ExcitationShares& shares, double pixelNm, double rescan)
+PsfKernelCache PinholeKernel(PinholeMemo& memos, const PsfKernelCache& base, const std::shared_ptr<const BfpLight>& light,
+                             double aUm, const ExcitationShares& shares, double pixelNm, double rescan)
 {
    const ScanLight* sc = light ? light->Scan() : nullptr;
    if (!base.valid || !sc || !(aUm > 0) || base.Planes().empty())
@@ -26,17 +26,8 @@ PsfKernelCache PinholeKernel(const PsfKernelCache& base, const std::shared_ptr<c
       tot += v;
    for (double& v : w)
       v = tot > 0 ? v / tot : 1.0 / w.size();
-   struct Entry
-   {
-      uint64_t serial = 0;
-      double a = 0, pixelNm = 0;
-      std::vector<double> w;
-      std::shared_ptr<const BfpLight> light;
-      PsfKernelCache kernel;
-      double rescan = 1.0;
-   };
-   static std::mutex mu;
-   static std::list<Entry> memo;
+   std::mutex& mu = memos.mu;
+   std::list<PinholeMemo::Entry>& memo = memos.kernels;
    {
       std::lock_guard<std::mutex> lk(mu);
       for (auto it = memo.begin(); it != memo.end(); ++it)

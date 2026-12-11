@@ -209,7 +209,7 @@ int CInSiliScopeCamera::Initialize()
    // first frame finds it in the memo instead of waiting for it; a live loop
    // asking for the same kernel meanwhile waits for this thread rather than
    // computing it again.
-   sim::SetPsfKernelDiskCacheDir(St().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
+   sim::SetScopePsfKernelDiskCacheDir(St().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
    // The JVM models (RichardsWolf, GibsonLanni) for the engine's dye states:
    // this camera's request at the state's emission wavelength.
    sim::SetScopePsfRequestHook([this](const sim::ScopeSpec&, double wavelengthNm, sim::PsfGeneratorRequest& req) {

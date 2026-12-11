@@ -69,6 +69,9 @@ bool ScopePsfKernel(const ScopeSpec& spec, double wavelengthNm, PsfKernelCache& 
 // rejected.
 using ScopePsfHook = std::function<bool(const ScopeSpec& spec, double wavelengthNm, PsfGeneratorRequest& req)>;
 void SetScopePsfRequestHook(ScopePsfHook hook);
+// The opt-in disk store of the last computed kernel (imaging/PsfKernelCache.h PsfKernelMemo::SetDiskDir; the default
+// context's): psf_kernel.bin in dir, "" = none.
+void SetScopePsfKernelDiskCacheDir(const std::string& dir);
 
 // The detection of structure s's dye state (pre: the PALM pre state) in the
 // spec's light path: detected fraction, PSF wavelength (nm), detected photons

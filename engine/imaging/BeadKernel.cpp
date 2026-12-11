@@ -224,27 +224,13 @@ int BeadHalo::Extent(int k, double photons) const
    return std::min(geom_.halfWidthOversampled, lo + 1);
 }
 
-namespace {
-// BeadHaloFor's: the movie's components and the next movie's (gold: its photoluminescence and a scatter per laser
-// line), most recent first.
-std::mutex g_haloMu;
-std::vector<std::pair<PsfGeneratorRequest, std::shared_ptr<const BeadHalo>>> g_haloMemo;
-// BeadKernelFor's: a few recent (kernel, interpolation, pixel) entries.
-struct BeadKernelEntry
-{
-   uint64_t serial;
-   PsfInterpMode interp;
-   double pixelNm;
-   std::shared_ptr<BeadKernel> B;
-};
-std::mutex g_beadMu;
-std::vector<BeadKernelEntry> g_beadMemo;
-} // namespace
+typedef BeadMemos::KernelEntry BeadKernelEntry;
 
-bool BeadHaloFor(const PsfGeneratorRequest& req, std::shared_ptr<const BeadHalo>& out, std::string& err)
+bool BeadHaloFor(BeadMemos& memos, const PsfGeneratorRequest& req, std::shared_ptr<const BeadHalo>& out,
+                 std::string& err)
 {
-   std::lock_guard<std::mutex> lock(g_haloMu);
-   auto& memo = g_haloMemo;
+   std::lock_guard<std::mutex> lock(memos.haloMu);
+   auto& memo = memos.halos;
    for (size_t i = 0; i < memo.size(); ++i)
       if (PsfRequestsSameKernel(memo[i].first, req))
       {
@@ -509,11 +495,11 @@ double BeadKernel::BoxPart(unsigned W, unsigned H, int k, double dNm, double xPx
    return inner * KernelBoxPart(K, k, W, H, xPx, yPx, half);
 }
 
-std::shared_ptr<BeadKernel> BeadKernelFor(const PsfKernelCache& K, double pixelNm)
+std::shared_ptr<BeadKernel> BeadKernelFor(BeadMemos& memos, const PsfKernelCache& K, double pixelNm)
 {
    // A movie's components and the next movie's.
-   std::lock_guard<std::mutex> lock(g_beadMu);
-   auto& memo = g_beadMemo;
+   std::lock_guard<std::mutex> lock(memos.beadMu);
+   auto& memo = memos.beads;
    for (const BeadKernelEntry& e : memo)
       if (e.serial == K.Serial() && e.interp == K.interpMode && e.pixelNm == pixelNm)
          return e.B;
@@ -523,16 +509,16 @@ std::shared_ptr<BeadKernel> BeadKernelFor(const PsfKernelCache& K, double pixelN
    return memo.back().B;
 }
 
-void AddFiducialMemory(MemoryReport& r)
+void AddFiducialMemory(BeadMemos& memos, MemoryReport& r)
 {
    {
-      std::lock_guard<std::mutex> lock(g_haloMu);
-      for (const auto& e : g_haloMemo)
+      std::lock_guard<std::mutex> lock(memos.haloMu);
+      for (const auto& e : memos.halos)
          if (e.second && r.Once(e.second.get()))
             r.Add("psf.bead-halo", e.second->Bytes());
    }
-   std::lock_guard<std::mutex> lock(g_beadMu);
-   for (const BeadKernelEntry& e : g_beadMemo)
+   std::lock_guard<std::mutex> lock(memos.beadMu);
+   for (const BeadKernelEntry& e : memos.beads)
       if (e.B)
       {
          AddPsfStackMemory(r, e.B->Point());

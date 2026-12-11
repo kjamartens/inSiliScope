@@ -126,7 +126,7 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    cf.seed = worldSeed >= 0 ? static_cast<uint32_t>(static_cast<uint64_t>(worldSeed))
                             : static_cast<uint32_t>(static_cast<uint64_t>(seed) ^ 0x43454C4CULL);
    cf.cacheDir = O("disk-cache") >= 1 ? DefaultCacheDir() : std::string();
-   SetPsfKernelDiskCacheDir(O("disk-cache") >= 2 ? DefaultCacheDir() : std::string());   // "" under Emscripten
+   SetScopePsfKernelDiskCacheDir(O("disk-cache") >= 2 ? DefaultCacheDir() : std::string());   // "" under Emscripten
    std::map<std::string, double> world = {
       { "chunkSize", O("chunk-um") }, { "density", O("occupancy") },
       { "cellDiamMin", O("cell-diam-min-um") }, { "cellDiamMax", O("cell-diam-max-um") },

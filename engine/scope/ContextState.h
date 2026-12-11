@@ -5,7 +5,13 @@
 #pragma once
 
 #include "gpu/SplatGpu.h"
+#include "imaging/BackgroundMap.h"
+#include "imaging/BeadKernel.h"
+#include "imaging/BinnedBlinks.h"
+#include "imaging/PinholeKernel.h"
 #include "imaging/PlaneConvolution.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/SlideImage.h"
 #include "lightfield/BfpField.h"
 #include "lightfield/BfpMaps.h"
 #include "sample/Sample.h"
@@ -75,6 +81,16 @@ struct ContextState
    // The BFP light maps' images (ScopeRegisterBfpImage) and the lights made last.
    BfpImageStore bfpImages;
    BfpLightMemo lights;
+   // Image formation's: the PSF kernels computed last (never destroyed, as before: the DLL's unload order), the bead
+   // kernels and halos, the pinhole kernels, the slide's OTFs, the binned blinks' spectra, the free imager's
+   // background maps (with their prefetch thread) and the finished maps (never destroyed, as before).
+   PsfKernelMemo* kernels = new PsfKernelMemo;
+   BeadMemos beads;
+   PinholeMemo pinhole;
+   SlideOtfMemo slideOtf;
+   BinnedSpectraMemo binned;
+   BgMapCache bgMaps;
+   BgDoneMemo* bgDone = new BgDoneMemo;
    // SetLiveAsyncBasis.
    std::atomic<bool> liveAsyncBasis{ false };
    // SetScopePsfRequestHook.

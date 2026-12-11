@@ -1796,7 +1796,7 @@ std::vector<PropDef> BuildTable()
          d.setText = [set](H& h, const std::string& s) {
             if (!set(h, s))
                return false;
-            sim::SetPsfKernelDiskCacheDir(h.State().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
+            sim::SetScopePsfKernelDiskCacheDir(h.State().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
             return true;
          };
       }

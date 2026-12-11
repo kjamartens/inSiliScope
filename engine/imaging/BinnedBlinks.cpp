@@ -67,12 +67,23 @@ struct SpectraKey
    }
 };
 
+} // namespace
+
+struct BinnedSpectraMemo::Slots
+{
+   std::mutex mutex;
+   std::vector<std::pair<SpectraKey, std::shared_ptr<BinnedKernelSpectra>>> slots;
+};
+BinnedSpectraMemo::BinnedSpectraMemo() : slots_(new Slots) {}
+BinnedSpectraMemo::~BinnedSpectraMemo() = default;
+
+namespace {
 // The last two grids' spectra (an SR movie and a live session, or two dyes).
-std::shared_ptr<BinnedKernelSpectra> AcquireSpectra(const SpectraKey& key,
+std::shared_ptr<BinnedKernelSpectra> AcquireSpectra(BinnedSpectraMemo::Slots& memo, const SpectraKey& key,
                                                     const std::function<std::shared_ptr<BinnedKernelSpectra>()>& make)
 {
-   static std::mutex mutex;
-   static std::vector<std::pair<SpectraKey, std::shared_ptr<BinnedKernelSpectra>>> slots;
+   std::mutex& mutex = memo.mutex;
+   std::vector<std::pair<SpectraKey, std::shared_ptr<BinnedKernelSpectra>>>& slots = memo.slots;
    std::lock_guard<std::mutex> lock(mutex);
    for (size_t i = 0; i < slots.size(); ++i)
       if (slots[i].first == key)
@@ -91,8 +102,8 @@ std::shared_ptr<BinnedKernelSpectra> AcquireSpectra(const SpectraKey& key,
 
 } // namespace
 
-bool BinnedBlinkRenderer::Setup(const PsfKernelCache* kernel, double sigmaPx, unsigned width, unsigned height,
-                                int upscale)
+bool BinnedBlinkRenderer::Setup(BinnedSpectraMemo& memo, const PsfKernelCache* kernel, double sigmaPx, unsigned width,
+                                unsigned height, int upscale)
 {
    spectra_.reset();
    if (width == 0 || height == 0)
@@ -132,7 +143,7 @@ bool BinnedBlinkRenderer::Setup(const PsfKernelCache* kernel, double sigmaPx, un
    key.H = H_;
    key.sigma = useKernel ? 0.0 : sigmaPx;
    const int u = u_, R = R_;
-   spectra_ = AcquireSpectra(key, [&]() {
+   spectra_ = AcquireSpectra(memo.Get(), key, [&]() {
       auto s = std::make_shared<BinnedKernelSpectra>();
       s->u = u;
       s->R = R;

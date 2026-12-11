@@ -49,11 +49,6 @@ BgSlice MakeBgSlice(const BgJob& j);
 class BgMapCache
 {
 public:
-   static BgMapCache& Get()
-   {
-      static BgMapCache c;
-      return c;
-   }
    ~BgMapCache() { Shutdown(); }
    double Bytes()
    {
@@ -279,11 +274,6 @@ struct BgDoneMemo
    };
    std::mutex mu;
    std::deque<Entry> done;
-   static BgDoneMemo& Get()
-   {
-      static BgDoneMemo* d = new BgDoneMemo;
-      return *d;
-   }
    bool Take(const std::vector<double>& key, std::vector<float>& map, std::vector<float>& im, double& mean)
    {
       std::lock_guard<std::mutex> lock(mu);
@@ -315,6 +305,6 @@ struct BgDoneMemo
    }
 };
 
-void BlendedBgSlice(const BgJob& job, std::vector<double>& im, std::vector<double>& lat);
+void BlendedBgSlice(BgMapCache& cache, const BgJob& job, std::vector<double>& im, std::vector<double>& lat);
 
 } // namespace sim

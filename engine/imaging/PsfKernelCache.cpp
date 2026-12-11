@@ -44,9 +44,7 @@ bool SameKernel(const PsfGeneratorRequest& a, const PsfGeneratorRequest& b)
           a.zStepNm == b.zStepNm && a.pupilSamples == b.pupilSamples;
 }
 
-// ---- the opt-in disk store of the last kernel (SetPsfKernelDiskCacheDir) ----
-std::mutex g_psfDiskMutex;
-std::string g_psfDiskDir;
+// ---- the opt-in disk store of the last kernel (PsfKernelMemo::SetDiskDir) ----
 #if !defined(__EMSCRIPTEN__)
 constexpr char kPsfFileMagic[8] = { 'I', 'S', 'C', 'P', 'S', 'F', '0', '1' };
 // Bump when the kernel computation changes (ZernikePsf.cpp, the JVM models'
@@ -80,23 +78,22 @@ uint64_t KernelFingerprint(const PsfGeneratorRequest& r)
    return h;
 }
 
-std::filesystem::path PsfDiskPath()
+std::filesystem::path PsfDiskPath(const std::string& dir)
 {
-   std::lock_guard<std::mutex> g(g_psfDiskMutex);
-   if (g_psfDiskDir.empty())
+   if (dir.empty())
       return std::filesystem::path();
-   return std::filesystem::u8path(g_psfDiskDir) / "psf_kernel.bin";
+   return std::filesystem::u8path(dir) / "psf_kernel.bin";
 }
 #endif
 
-bool LoadKernelFromDisk(const PsfGeneratorRequest& req, PsfKernelCache& out)
+bool LoadKernelFromDisk(const std::string& dir, const PsfGeneratorRequest& req, PsfKernelCache& out)
 {
 #if defined(__EMSCRIPTEN__)
-   (void)req; (void)out;
+   (void)dir; (void)req; (void)out;
    return false;
 #else
    namespace fs = std::filesystem;
-   const fs::path path = PsfDiskPath();
+   const fs::path path = PsfDiskPath(dir);
    if (path.empty())
       return false;
    std::ifstream in(path, std::ios::binary);
@@ -138,13 +135,13 @@ bool LoadKernelFromDisk(const PsfGeneratorRequest& req, PsfKernelCache& out)
 #endif
 }
 
-void SaveKernelToDisk(const PsfGeneratorRequest& req, const PsfKernelCache& c)
+void SaveKernelToDisk(const std::string& dir, const PsfGeneratorRequest& req, const PsfKernelCache& c)
 {
 #if defined(__EMSCRIPTEN__)
-   (void)req; (void)c;
+   (void)dir; (void)req; (void)c;
 #else
    namespace fs = std::filesystem;
-   const fs::path path = PsfDiskPath();
+   const fs::path path = PsfDiskPath(dir);
    if (path.empty() || !c.valid || c.Planes().empty())
       return;
    const double bytes = static_cast<double>(c.nz) * c.sizeOversampled * c.sizeOversampled * sizeof(float);
@@ -178,22 +175,7 @@ void SaveKernelToDisk(const PsfGeneratorRequest& req, const PsfKernelCache& c)
 // or a new stack that leaves the PSF parameters alone (exposure, gain,
 // seed, ...) gets the kernel it would recompute. inFlight: the requests
 // being computed right now (a second requester waits for the first).
-struct KernelMemo
-{
-   std::mutex mutex;
-   std::condition_variable cv;
-   std::vector<std::pair<PsfGeneratorRequest, std::shared_ptr<const PsfKernelCache>>> entries; // most recent first
-   std::vector<PsfGeneratorRequest> inFlight;
-};
-
-KernelMemo& Memo()
-{
-   static KernelMemo* memo = new KernelMemo(); // never destroyed (DLL unload order)
-   return *memo;
-}
-
-// Kernels the memo keeps (SetPsfKernelMemoEntries; >= 2).
-std::atomic<size_t> g_kernelMemoEntries{2};
+typedef PsfKernelMemo KernelMemo;   // (PsfKernelCache.h)
 
 // GibsonLanniZernike: the C++ port (ZernikePsf.cpp; the Java class stays as
 // its reference). RichardsWolf / GibsonLanni: the JVM, Windows only.
@@ -238,29 +220,13 @@ bool PsfRequestsSameKernel(const PsfGeneratorRequest& a, const PsfGeneratorReque
    return SameKernel(a, b);
 }
 
-void SetPsfKernelMemoEntries(size_t n)
-{
-   g_kernelMemoEntries.store(std::max<size_t>(2, n));
-}
-
-void SetPsfKernelDiskCacheDir(const std::string& dir)
-{
-   std::lock_guard<std::mutex> g(g_psfDiskMutex);
-   g_psfDiskDir = dir;
-}
-
-std::string PsfKernelDiskCacheDir()
-{
-   std::lock_guard<std::mutex> g(g_psfDiskMutex);
-   return g_psfDiskDir;
-}
-
-bool ComputePsfKernelCache(const PsfGeneratorRequest& req, PsfKernelCache& outCache, std::string& outError,
-                            const std::function<void(const std::string&)>& logCallback)
+bool ComputePsfKernelCache(PsfKernelMemo& memo, const PsfGeneratorRequest& req, PsfKernelCache& outCache,
+                           std::string& outError, const std::function<void(const std::string&)>& logCallback)
 {
    outError.clear();
    const auto tStart = TimingClock::now();
-   KernelMemo& m = Memo();
+   KernelMemo& m = memo;
+   const std::string diskDir = m.DiskDir();
    {
       std::unique_lock<std::mutex> g(m.mutex);
       for (;;)
@@ -306,10 +272,10 @@ bool ComputePsfKernelCache(const PsfGeneratorRequest& req, PsfKernelCache& outCa
          m.cv.notify_all();
       }
    } inFlight{ m, req };
-   if (LoadKernelFromDisk(req, outCache))
+   if (LoadKernelFromDisk(diskDir, req, outCache))
    {
       if (logCallback)
-         logCallback("PSF: kernel read from the disk cache (" + PsfKernelDiskCacheDir() + ").");
+         logCallback("PSF: kernel read from the disk cache (" + diskDir + ").");
       TimingLog("psf.disk-hit", TimingSince(tStart));
    }
    else
@@ -318,13 +284,13 @@ bool ComputePsfKernelCache(const PsfGeneratorRequest& req, PsfKernelCache& outCa
          return false;
       TimingLog("psf.compute", TimingSince(tStart));
       const auto tDisk = TimingClock::now();
-      SaveKernelToDisk(req, outCache);
+      SaveKernelToDisk(diskDir, req, outCache);
       TimingLog("psf.disk-store", TimingSince(tDisk));
    }
    const auto tStore = TimingClock::now();
    std::lock_guard<std::mutex> g(m.mutex);
    m.entries.insert(m.entries.begin(), std::make_pair(req, std::make_shared<const PsfKernelCache>(outCache)));
-   const size_t keep = g_kernelMemoEntries.load();
+   const size_t keep = m.keep.load();
    if (m.entries.size() > keep)
       m.entries.resize(keep);
    TimingLog("psf.memo-store", TimingSince(tStore));
@@ -351,9 +317,9 @@ void AddPsfStackMemory(MemoryReport& r, const PsfKernelCache& c)
    r.Add("psf.splat-sums", sums);
 }
 
-void AddPsfKernelMemory(MemoryReport& r)
+void AddPsfKernelMemory(PsfKernelMemo& memo, MemoryReport& r)
 {
-   KernelMemo& m = Memo();
+   KernelMemo& m = memo;
    std::lock_guard<std::mutex> g(m.mutex);
    for (const auto& e : m.entries)
       if (e.second)

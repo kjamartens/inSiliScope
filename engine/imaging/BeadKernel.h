@@ -82,9 +82,11 @@ private:
 };
 // The halo of a request (oversampling 1, its half-width set by the caller; GibsonLanniZernike; memoized, a few
 // entries apart from the point kernels' memo, so the beads do not push the dyes' kernels out). False with err.
-bool BeadHaloFor(const PsfGeneratorRequest& req, std::shared_ptr<const BeadHalo>& out, std::string& err);
+struct BeadMemos;
+bool BeadHaloFor(BeadMemos& memos, const PsfGeneratorRequest& req, std::shared_ptr<const BeadHalo>& out,
+                 std::string& err);
 // The halos and bead kernels these memos hold (MemoryReport.h; the bead kernels' point kernel stacks once).
-void AddFiducialMemory(MemoryReport& r);
+void AddFiducialMemory(BeadMemos& memos, MemoryReport& r);
 // The halo's camera half-width for a W x H frame of pixelNm and a point kernel of camRad camera pixels (JS
 // beadHaloHalfWidthPx).
 int BeadHaloHalfWidthPx(unsigned W, unsigned H, double pixelNm, int camRad);
@@ -132,6 +134,24 @@ private:
    std::map<uint64_t, std::vector<double>> scales_;   // per halo id, per plane (NaN: not yet)
 };
 // The bead kernels of K at pixelNm (memoized with the kernel's planes and interpolation; JS beadKernel).
-std::shared_ptr<BeadKernel> BeadKernelFor(const PsfKernelCache& K, double pixelNm);
+std::shared_ptr<BeadKernel> BeadKernelFor(BeadMemos& memos, const PsfKernelCache& K, double pixelNm);
+
+// The halos (BeadHaloFor: a movie's components and the next movie's; gold: its photoluminescence and a scatter per
+// laser line; most recent first) and bead kernels (BeadKernelFor: a few recent (kernel, interpolation, pixel)
+// entries) made last. A host holds one (scope::Context).
+struct BeadMemos
+{
+   struct KernelEntry
+   {
+      uint64_t serial;
+      PsfInterpMode interp;
+      double pixelNm;
+      std::shared_ptr<BeadKernel> B;
+   };
+   std::mutex haloMu;
+   std::vector<std::pair<PsfGeneratorRequest, std::shared_ptr<const BeadHalo>>> halos;
+   std::mutex beadMu;
+   std::vector<KernelEntry> beads;
+};
 
 } // namespace sim

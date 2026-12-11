@@ -476,7 +476,7 @@ struct FluorescenceMovie::Impl
                                                 ScopeSpecGet(spec, "na"), S.p.pixelSizeNm) * um;
          for (size_t t = 0; t < terms.size(); ++t)
             if (K)
-               otfs[t] = SlideOtf(*K, terms[t].qx, terms[t].qy, S.p.pixelSizeNm);
+               otfs[t] = SlideOtf(ctx.slideOtf, *K, terms[t].qx, terms[t].qy, S.p.pixelSizeNm);
          std::vector<std::vector<std::complex<double>>> H(terms.size(),
                                                           std::vector<std::complex<double>>(static_cast<size_t>(G.nodes), 0.0));
          std::vector<double> D(static_cast<size_t>(G.nodes), 0.0);
@@ -2139,12 +2139,12 @@ std::string DefaultBlinkSplatGpuInfo()
 
 void SetBackgroundMapPrefetch(bool on)
 {
-   BgMapCache::Get().SetPrefetch(on);
+   scope::DefaultContext().State().bgMaps.SetPrefetch(on);
 }
 
 void BackgroundMapPrefetchShutdown()
 {
-   BgMapCache::Get().Shutdown();
+   scope::DefaultContext().State().bgMaps.Shutdown();
 }
 
 void DyeIndexPrefetchShutdown()
@@ -2213,7 +2213,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                shared = shared || std::fabs(KernelWavelengthNm(w.st->lambdaNm) - KernelWavelengthNm(c.lambdaNm)) <= kFiducialKernelReuseNm;
          ownKernels += shared ? 0 : 1;
       }
-   SetPsfKernelMemoEntries(wanted.size() + 1 + ownKernels);
+   m.ctx.kernels->SetEntries(wanted.size() + 1 + ownKernels);
    m.groups.resize(wanted.size());
    for (size_t i = 0; i < wanted.size(); ++i)
    {
@@ -2477,7 +2477,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             psfOk = false;
          // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
          if (psfOk && m.pinhole)
-            g.kernel = PinholeKernel(g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
+            g.kernel = PinholeKernel(m.ctx.pinhole, g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
                                      ScopeRescan(spec));
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
@@ -2495,7 +2495,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          m.pinPass.assign(m.groups.size(), PinholePass());
          for (size_t i = 0; i < m.groups.size(); ++i)
             if (m.groups[i].kernel.valid)
-               m.pinPass[i].Of(m.groups[i].kernel);
+               m.pinPass[i].Of(m.ctx.pinhole, m.groups[i].kernel);
       }
       psfSec = TimingSince(tk);
    };
@@ -2706,21 +2706,21 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             PsfGeneratorRequest fr;
             psfErr.clear();
             const bool diffraction = FiducialPsfRequest(spec, F.lambdaNm, fr, psfErr);
-            if (diffraction ? !ComputePsfKernelCache(fr, F.kernel, psfErr) : !psfErr.empty())
+            if (diffraction ? !ComputePsfKernelCache(*m.ctx.kernels, fr, F.kernel, psfErr) : !psfErr.empty())
             {
                err = psfErr;
                return false;
             }
             // (the pinhole's, as the groups': a borrowed kernel is one already)
             if (m.pinhole)
-               F.kernel = PinholeKernel(F.kernel, m.pinLight, ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
+               F.kernel = PinholeKernel(m.ctx.pinhole, F.kernel, m.pinLight, ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
                                         pixelNm, ScopeRescan(spec));
          }
          F.sigmaPx = GaussianSigmaPx(F.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
          if (F.kernel.valid)
          {
             F.kernel.PrepareSplat();   // the bead splats read the block sums in parallel bands
-            F.B = BeadKernelFor(F.kernel, pixelNm);
+            F.B = BeadKernelFor(m.ctx.beads, F.kernel, pixelNm);
             // The halo: the point PSF at the component's wavelength over a window twice the FOV, one sample per pixel.
             // (Not through a CSLM pinhole: it passes nothing that far from the spot, and the halo would rescale the
             // kernel's window to the open PSF's share; no far Gaussian either: beyond the stack the pass is ~1/z^2.)
@@ -2741,7 +2741,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             hr.kernelHalfWidthPx = BeadHaloHalfWidthPx(S.W, S.sensorH, pixelNm,
                                                        F.kernel.halfWidthOversampled / std::max(1, F.kernel.oversampling));
             const auto tHalo = TimingClock::now();
-            if (!BeadHaloFor(hr, F.halo, psfErr))
+            if (!BeadHaloFor(m.ctx.beads, hr, F.halo, psfErr))
             {
                err = psfErr;
                return false;
@@ -2774,7 +2774,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
    for (Group& g : m.groups)
       if (!g.pre && binnedPossible)
-         g.binned.Setup(g.blinkKernel.valid ? &g.blinkKernel : nullptr, g.sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
+         g.binned.Setup(m.ctx.binned, g.blinkKernel.valid ? &g.blinkKernel : nullptr, g.sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
    TimingLog("fl.setup.after-events", TimingSince(tGap));
    tPhase = TimingClock::now();
    m.eventCount = 0;
@@ -3307,10 +3307,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       doneKey.push_back(job.es.pivotUm);
       doneKey.push_back(m.varies ? 1.0 : 0.0);
       const auto tBg = TimingClock::now();
-      if (!BgDoneMemo::Get().Take(doneKey, m.bgMap, m.bgIm, m.imagerMean))
+      if (!m.ctx.bgDone->Take(doneKey, m.bgMap, m.bgIm, m.imagerMean))
       {
          std::vector<double> im, lat;
-         BlendedBgSlice(job, im, lat);
+         BlendedBgSlice(m.ctx.bgMaps, job, im, lat);
          const size_t n = static_cast<size_t>(S.W) * S.H;
          double sum = 0.0;
          for (size_t k = 0; k < n; ++k)
@@ -3321,7 +3321,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                m.bgIm[k] = static_cast<float>(im[k]);
          }
          m.imagerMean = sum / (S.W * S.H);
-         BgDoneMemo::Get().Put(std::move(doneKey), m.bgMap, m.bgIm, m.imagerMean);
+         m.ctx.bgDone->Put(std::move(doneKey), m.bgMap, m.bgIm, m.imagerMean);
       }
       TimingLog("fl.bg-blend", TimingSince(tBg));
    }
@@ -3370,7 +3370,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                std::string kErr;
                PinholePass pp;
                if (ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid)
-                  pp.Of(PinholeKernel(K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
+                  pp.Of(m.ctx.pinhole, PinholeKernel(m.ctx.pinhole, K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
                                       ScopeRescan(spec)));
                const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage;
                map.assign(n, pp.Integral(-zf, Hl - zf));
@@ -3410,7 +3410,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   job.key.push_back(job.sensorH);
                }
                std::vector<double> lat;
-               BlendedBgSlice(job, map, lat);
+               BlendedBgSlice(m.ctx.bgMaps, job, map, lat);
             }
             // The heights: TIRF's within 10 decay lengths of the glass, else the whole layer.
             double zTop = Hl;
@@ -3459,7 +3459,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             PsfGeneratorRequest req;
             std::string psfErr;
             if (ScopePsfRequest(spec, SM->lambdaNm[g], req, psfErr))
-               ComputePsfKernelCache(req, K, psfErr);
+               ComputePsfKernelCache(*m.ctx.kernels, req, K, psfErr);
             SM->kernels.push_back(K);
          }
          // (The fringes themselves per batch of frames, Render: at most kSlideFringeStates kept.)

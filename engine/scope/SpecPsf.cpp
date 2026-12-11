@@ -26,6 +26,11 @@ double KernelWavelengthNm(double lambdaNm)
    return 2 * std::floor(lambdaNm / 2 + 0.5);
 }
 
+void SetScopePsfKernelDiskCacheDir(const std::string& dir)
+{
+   scope::DefaultContext().State().kernels->SetDiskDir(dir);
+}
+
 void SetScopePsfRequestHook(ScopePsfHook hook)
 {
    scope::ContextState& ctx = scope::DefaultContext().State();
@@ -155,7 +160,7 @@ bool ScopePsfKernel(const ScopeSpec& spec, double wavelengthNm, PsfKernelCache& 
    err.clear();
    if (!ScopePsfRequest(spec, wavelengthNm, req, err))
       return err.empty(); // Gaussian: no kernel, not an error
-   return ComputePsfKernelCache(req, cache, err);
+   return ComputePsfKernelCache(*scope::DefaultContext().State().kernels, req, cache, err);
 }
 
 // The CSLM pinhole (2026-11-29, spec/ALGORITHM.md "CSLM pinhole"): its radius in the sample, um (0: none), for light of

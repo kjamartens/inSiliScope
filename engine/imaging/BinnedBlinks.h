@@ -34,6 +34,20 @@ namespace sim {
 
 struct BinnedKernelSpectra;
 
+// The last two grids' kernel spectra (an SR movie and a live session, or two dyes). A host holds one
+// (scope::Context).
+class BinnedSpectraMemo
+{
+public:
+   BinnedSpectraMemo();
+   ~BinnedSpectraMemo();
+   struct Slots;
+   Slots& Get() { return *slots_; }
+
+private:
+   std::unique_ptr<Slots> slots_;
+};
+
 class BinnedBlinkRenderer
 {
 public:
@@ -41,7 +55,8 @@ public:
    // the cells inside it are the whole kernel's), or null / invalid for the
    // in-focus Gaussian of sigmaPx. upscale: cells per camera pixel (made a
    // divisor of the kernel's oversampling, KernelPlanePsf::ValidUpscale).
-   bool Setup(const PsfKernelCache* kernel, double sigmaPx, unsigned width, unsigned height, int upscale);
+   bool Setup(BinnedSpectraMemo& memo, const PsfKernelCache* kernel, double sigmaPx, unsigned width, unsigned height,
+              int upscale);
    bool Valid() const { return spectra_ != nullptr; }
    int Upscale() const { return u_; }
    int RadiusCells() const { return R_; }

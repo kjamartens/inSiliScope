@@ -182,7 +182,8 @@ void BinnedVsSplat()
    for (int u : { 1, 2, 3 })
    {
       BinnedBlinkRenderer r;
-      r.Setup(&blink, 1.0, W, H, u);
+      BinnedSpectraMemo spectra;
+      r.Setup(spectra, &blink, 1.0, W, H, u);
       std::vector<FrameEmitter> ems;
       CollectFrameEmitters(events, 0, W, H, pixelNm, perBlink, 0.0, 0.0, &blink, zStage, nullptr, ems);
       std::vector<float> a(W * H, 0.0f), b(W * H, 0.0f);
