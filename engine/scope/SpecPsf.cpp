@@ -6,6 +6,7 @@
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"
+#include "scope/ContextState.h"
 #include "imaging/BeadKernel.h"
 #include "imaging/EmitterSplat.h"
 #include "imaging/PsfKernelCache.h"
@@ -25,15 +26,11 @@ double KernelWavelengthNm(double lambdaNm)
    return 2 * std::floor(lambdaNm / 2 + 0.5);
 }
 
-namespace {
-std::mutex g_psfHookMutex;
-ScopePsfHook g_psfHook;
-} // namespace
-
 void SetScopePsfRequestHook(ScopePsfHook hook)
 {
-   std::lock_guard<std::mutex> g(g_psfHookMutex);
-   g_psfHook = std::move(hook);
+   scope::ContextState& ctx = scope::DefaultContext().State();
+   std::lock_guard<std::mutex> g(ctx.psfHookMutex);
+   ctx.psfHook = std::move(hook);
 }
 
 bool ScopeLabelState(const ScopeSpec& spec, int structure, bool pre, ScopeStateReadout& out, std::string& err)
@@ -88,8 +85,9 @@ bool ScopePsfRequest(const ScopeSpec& spec, double wavelengthNm, PsfGeneratorReq
    {
       ScopePsfHook hook;
       {
-         std::lock_guard<std::mutex> g(g_psfHookMutex);
-         hook = g_psfHook;
+         scope::ContextState& ctx = scope::DefaultContext().State();
+         std::lock_guard<std::mutex> g(ctx.psfHookMutex);
+         hook = ctx.psfHook;
       }
       if (hook)
       {

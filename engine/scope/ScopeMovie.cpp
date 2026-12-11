@@ -18,6 +18,7 @@
 #include "scope/BrightfieldMovie.h"
 #include "scope/Setup.h"
 #include "scope/Cache.h"
+#include "scope/ContextState.h"
 
 #include "base/CacheDir.h"
 
@@ -85,11 +86,6 @@
 namespace sim {
 
 namespace {
-
-// SetLiveAsyncBasis.
-static std::atomic<bool> g_liveAsyncBasis{false};
-// SetScopeShortcuts.
-static std::atomic<bool> g_scopeShortcuts{true};
 
 constexpr double kMinDetectedFraction = 1e-4;   // a (structure, state) detected less than this is skipped (no kernel)
 
@@ -342,6 +338,7 @@ struct FluorescenceMovie::Impl
 {
    ScopeSpec spec;
    ScopeSetup S;
+   scope::ContextState& ctx;   // the state of the context this movie runs in
    MovieCache& cache;
    std::unique_lock<std::mutex> lock;
    std::vector<Group> groups;
@@ -610,7 +607,7 @@ struct FluorescenceMovie::Impl
    bool anchor = false;               // AnchorMeanField
    // The mean-field nodes (population, node) whose scene images are pending (GPU mode).
    std::vector<std::pair<Population*, size_t>> sceneQueue;
-   Impl() : cache(SharedMovieCache()), lock(cache.mutex, std::defer_lock) {}
+   explicit Impl(scope::Context& c) : ctx(c.State()), cache(ctx.movies), lock(cache.mutex, std::defer_lock) {}
 
    bool IsMeanField(const Population& p, long f) const
    {
@@ -792,7 +789,7 @@ struct FluorescenceMovie::Impl
    DriftFocusGrid driftGrid;
 };
 
-FluorescenceMovie::FluorescenceMovie() : impl_(new Impl) {}
+FluorescenceMovie::FluorescenceMovie() : impl_(new Impl(scope::DefaultContext())) {}
 void FluorescenceMovie::CarryRunningImages(bool on)
 {
    impl_->carry = on;
@@ -1551,7 +1548,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    slot.scene.SetStreamSpectra(varies && !p.meanLight);   // (a state's spectra let go after the build: made a batch at a time)
    slot.scene.SetAccelerator(cpuScene ? nullptr : accel);
    // Live (the MM adapter's, SetLiveAsyncBasis): the next bleach basis made ahead on a thread of its own.
-   slot.scene.SetAsyncBasis(cache.live && g_liveAsyncBasis.load());
+   slot.scene.SetAsyncBasis(cache.live && ctx.liveAsyncBasis.load());
    // GPU mode: the images wait for the GPU host (SetMeanFieldImages), a weighted scene's those of its basis (below; not
    // a blink population's: its weights change every frame).
    nd.deferred = gpuMode && sceneGpu && !shifts && !(p.weighted && p.state == ISC_STATE_BLINK);
@@ -1606,7 +1603,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // ~270 -> ~130 ms a frame natively, one thread; frames within the basis' tolerance of the exact ones).
    // 2026-11-13: also a plain live scene (no pattern; not the adapter's, whose async basis makes the next one on a
    // thread): its successor made a few planes per frame (PlaneConvolution::SetSuccessorOnly), not ~100-170 ms at once.
-   const bool plainLive = !varies && cache.live && !g_liveAsyncBasis.load();
+   const bool plainLive = !varies && cache.live && !ctx.liveAsyncBasis.load();
    nd.progressive = (varies || plainLive) && !p.meanLight && S.N == 1 && !shifts && !S.freshBasis;
    slot.scene.SetSuccessorOnly(nd.progressive && !varies);
    if (varies && !p.meanLight && !nd.progressive && (!slot.frame0Set || slot.frame0 != S.frame0))
@@ -2065,39 +2062,23 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
 
 void SetScopeShortcuts(bool on)
 {
-   g_scopeShortcuts = on;
+   scope::DefaultContext().State().movies.shortcuts = on;
    SetPlaneKernelsPerRect(!on);
 }
 
 bool ScopeShortcuts()
 {
-   return g_scopeShortcuts.load();
+   return scope::DefaultContext().State().movies.shortcuts.load();
 }
 
 void SetLiveAsyncBasis(bool on)
 {
-   g_liveAsyncBasis = on;
+   scope::DefaultContext().State().liveAsyncBasis = on;
 }
-
-namespace {
-struct DefaultSplat
-{
-   std::mutex mu;
-   std::function<std::unique_ptr<SplatGpuHost>(std::string&)> make;
-   std::unique_ptr<SplatGpuHost> host;
-   std::string info;
-   bool tried = false;
-   static DefaultSplat& Get()
-   {
-      static DefaultSplat* d = new DefaultSplat;   // (never destroyed: a GPU host torn down at exit may hang a driver)
-      return *d;
-   }
-};
-} // namespace
 
 void SetDefaultBlinkSplatGpu(std::function<std::unique_ptr<SplatGpuHost>(std::string& info)> make)
 {
-   DefaultSplat& d = DefaultSplat::Get();
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
    std::lock_guard<std::mutex> lock(d.mu);
    d.make = std::move(make);
    d.host.reset();
@@ -2107,7 +2088,7 @@ void SetDefaultBlinkSplatGpu(std::function<std::unique_ptr<SplatGpuHost>(std::st
 
 SplatGpuHost* DefaultBlinkSplatGpu()
 {
-   DefaultSplat& d = DefaultSplat::Get();
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
    std::lock_guard<std::mutex> lock(d.mu);
    if (!d.tried && d.make)
    {
@@ -2119,29 +2100,13 @@ SplatGpuHost* DefaultBlinkSplatGpu()
    return d.host.get();
 }
 
-namespace {
-struct DefaultLiveAccel
-{
-   std::mutex mu;
-   std::function<std::unique_ptr<PlaneAccelerator>(std::string&)> make;
-   std::unique_ptr<PlaneAccelerator> host;
-   std::string info;
-   bool tried = false;
-   static DefaultLiveAccel& Get()
-   {
-      static DefaultLiveAccel* d = new DefaultLiveAccel;   // (never destroyed, as the splat's)
-      return *d;
-   }
-};
-} // namespace
-
 void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator>(std::string& info)> make)
 {
-   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   scope::DefaultGpuHost<PlaneAccelerator>& d = *scope::DefaultContext().State().liveAccel;
    std::lock_guard<std::mutex> lock(d.mu);
    // (the scenes that hold the old host: forgotten with it)
    {
-      MovieCache& cache = SharedMovieCache();
+      MovieCache& cache = scope::DefaultContext().State().movies;
       std::lock_guard<std::mutex> cl(cache.mutex);
       cache.meanField.clear();
    }
@@ -2153,7 +2118,7 @@ void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator
 
 PlaneAccelerator* DefaultLiveWidefieldAccel()
 {
-   DefaultLiveAccel& d = DefaultLiveAccel::Get();
+   scope::DefaultGpuHost<PlaneAccelerator>& d = *scope::DefaultContext().State().liveAccel;
    std::lock_guard<std::mutex> lock(d.mu);
    if (!d.tried && d.make)
    {
@@ -2167,7 +2132,7 @@ PlaneAccelerator* DefaultLiveWidefieldAccel()
 
 std::string DefaultBlinkSplatGpuInfo()
 {
-   DefaultSplat& d = DefaultSplat::Get();
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
    std::lock_guard<std::mutex> lock(d.mu);
    return d.info;
 }
@@ -2945,7 +2910,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             if (const GroundTruth* gt = ActiveGroundTruth())
                if (gt->dyeList || phDyes)
                   mask = -1;
-            if (!ScopeShortcuts())
+            if (!m.cache.shortcuts.load())
                mask = -1;
             const bool ok = source.SetClockMap(&m.map->buffer) && source.ContinuousInMap(S.q, windows, &windowClock, mask);
             source.SetClockMap(nullptr);
@@ -4863,7 +4828,8 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
    BrightfieldSpec bs;
    if (!fm.Begin(spec, false, err) || !MakeScopeSetup(spec, S, err) || !ScopeBrightfieldSpec(spec, bs, err))
       return false;
-   MovieCache& cache = SharedMovieCache();
+   scope::ContextState& ctx = scope::DefaultContext().State();
+   MovieCache& cache = ctx.movies;
    if (!cache.brightfield.Update(cache.source, bs, cache.version, err))
       return false;
    BrightfieldPhotons lamp;
@@ -5030,10 +4996,11 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
           !MakeScopeSetup(spec, S, err) ||
           !ScopeBrightfieldSpec(spec, bs, err))
          return false;
-      MovieCache& cache = SharedMovieCache();
+      scope::ContextState& ctx = scope::DefaultContext().State();
+      MovieCache& cache = ctx.movies;
       BrightfieldPhotons lamp;
       // (a live host: the lamp's scene anchored under drift, its focus images kept -- LiveLamp)
-      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, anchorMeanField, err)
+      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchorMeanField, err)
                              : !(cache.brightfield.Update(cache.source, bs, cache.version, err) &&
                                  lamp.Begin(spec, S, cache.brightfield, err)))
          return false;
@@ -5074,13 +5041,14 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
          info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
          return true;
       }
-      MovieCache& cache = SharedMovieCache();
+      scope::ContextState& ctx = scope::DefaultContext().State();
+      MovieCache& cache = ctx.movies;
       std::lock_guard<std::mutex> lock(cache.mutex);
       if (!ConfigureShared(cache, S.cf, err))
          return false;
       BrightfieldSpec bs;
       BrightfieldPhotons lamp;
-      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, anchorMeanField, err)
+      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchorMeanField, err)
                              : !(ScopeBrightfieldSpec(spec, bs, err) &&
                                  cache.brightfield.Update(cache.source, bs, cache.version, err) &&
                                  lamp.Begin(spec, S, cache.brightfield, err)))

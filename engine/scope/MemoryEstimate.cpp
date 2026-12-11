@@ -8,6 +8,7 @@
 #include "scope/Setup.h"
 #include "scope/Cache.h"
 #include "scope/BrightfieldMovie.h"
+#include "scope/ContextState.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
 #include "base/Timing.h"
@@ -34,7 +35,7 @@ void ScopeMemoryReport(MemoryReport& r)
    AddFiducialMemory(r);
    r.Add("bg.maps", BgMapCache::Get().Bytes());
    r.Add("bg.finished", BgDoneMemo::Get().Bytes());
-   MovieCache& c = SharedMovieCache();
+   MovieCache& c = scope::DefaultContext().State().movies;
    // (A movie in progress holds it: the viewer's WebGPU session between its begin and end.)
    std::unique_lock<std::mutex> lk(c.mutex, std::try_to_lock);
    if (!lk.owns_lock())
@@ -145,23 +146,12 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
    out.fieldUm2 = std::max(0.0, x1 - x0) * std::max(0.0, y1 - y0);
    if (!(blinkMask | contMask) || !(out.fieldUm2 > 0))
       return true;
-   // A world of its own, not the shared cache's: a live frame holds that one's lock for its whole render (minutes at
-   // the largest fields), and the check is to come before. It keeps only the sample windows' cells and dyes.
-   static std::mutex estMutex;
-   static SampleSource estSource;
-   // The last count's density, kept while the world and the labels stay, and the field's size while the field is
-   // counted whole (a change of the exposure, the light or the camera, a stage move, or a strip height tried by
-   // ScopeStripRows, is checked again at no cost; the cell field is taken as uniform at the field's scale, as the
-   // sample windows take it).
-   struct DensityMemo
-   {
-      bool have = false;
-      SampleSettings cf;
-      int blinkMask = 0, contMask = 0;
-      double wUm = 0, hUm = 0, perUm2[2] = { 0, 0 };
-   };
-   static DensityMemo memo;
-   std::lock_guard<std::mutex> lock(estMutex);
+   // A world of its own, not the movie cache's (scope::EstimateState), and its memos.
+   scope::EstimateState& est = scope::DefaultContext().State().estimate;
+   SampleSource& estSource = est.source;
+   scope::EstimateState::DensityMemo& memo = est.density;
+   scope::EstimateState::EventMemo& em = est.events;
+   std::lock_guard<std::mutex> lock(est.mutex);
    const double inf = std::numeric_limits<double>::infinity();
    const double span = kEstSamplesPerAxis * kEstSampleUm;
    const bool sampled = (x1 - x0) * (y1 - y0) > span * span;
@@ -181,17 +171,6 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
             fn(cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2);
          }
    };
-   // The movie's blinks (movieEvents): counted in the sample windows over its first kEstEventSpanSec at the uniform
-   // clock (no light map: the DNA-PAINT binding runs on the sample's time alone, and a beam lights the field's middle
-   // at most at its centre's rate), in the movie's z range, scaled to the field and the movie's length.
-   struct EventMemo
-   {
-      bool have = false;
-      SampleSettings cf;
-      int blinkMask = 0;
-      double wUm = 0, hUm = 0, t0 = 0, sampled = 0, zLo = 0, zHi = 0, perUm2 = 0;
-   };
-   static EventMemo em;
    const bool wantEvents = movieEvents && blinkMask && S.N > 0 && S.q.frameSec > 0;
    const double t0 = S.q.tSec, length = S.N * S.q.frameSec, evSpan = std::min(length, kEstEventSpanSec);
    const double zLo = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : -inf;
@@ -244,7 +223,7 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
             memo.perUm2[k] = sampledUm2 > 0 ? counted[k] / sampledUm2 : 0.0;
       }
       if (needEvents)
-         em = EventMemo{ true, S.cf, blinkMask, wUm, hUm, t0, evSpan, zLo, zHi, sampledUm2 > 0 ? events / sampledUm2 : 0.0 };
+         em = scope::EstimateState::EventMemo{ true, S.cf, blinkMask, wUm, hUm, t0, evSpan, zLo, zHi, sampledUm2 > 0 ? events / sampledUm2 : 0.0 };
    }
    out.dyes = (memo.perUm2[0] + memo.perUm2[1]) * out.fieldUm2;
    out.dyeBytes = out.fieldUm2 * (memo.perUm2[0] * kEstBlinkDyeBytes + memo.perUm2[1] * kEstContinuousDyeBytes);

@@ -98,6 +98,8 @@ constexpr double kSameSizeUm = 1e-9;
 struct MovieCache
 {
    std::mutex mutex;
+   // SetScopeShortcuts (ScopeMovie.h): the stage-move shortcuts on.
+   std::atomic<bool> shortcuts{ true };
    SampleSource source;
    SampleSettings world;
    bool haveWorld = false;
@@ -599,7 +601,7 @@ struct MovieCache
    // column anew, ~220 ms. False (c untouched) when none is near, or on a core failure.
    bool MovedColumn(double x0, double y0, double x1, double y1, SlabColumn& c)
    {
-      if (!ScopeShortcuts())
+      if (!shortcuts.load())
          return false;
       const double w = x1 - x0, h = y1 - y0;
       const SlabColumn* best = nullptr;
@@ -827,7 +829,7 @@ struct MovieCache
       const bool zFinite = std::isfinite(zLo) && std::isfinite(zHi);
       const SlabCount* best = nullptr;
       double bestCost = 2.0;   // the moves as fractions of their limits
-      if (ScopeShortcuts())
+      if (shortcuts.load())
          for (const SlabCount& c : slabCounts)
          {
             // (The same size within a rounding, kSameSizeUm: x1 - x0 of a rect moved by the stage differs in its last
@@ -906,8 +908,6 @@ struct MovieCache
    };
    std::map<int, SurveyPoints> surveys;
 };
-
-MovieCache& SharedMovieCache();
 
 // Configures the shared source; bumps the versions when the world (and for
 // dyeVersion the labels) change.

@@ -49,11 +49,6 @@ struct LiveLamp
    double lastFocus = std::numeric_limits<double>::quiet_NaN(), step = 0;
    bool still = false;
    double lastImageMs = 0;
-   static LiveLamp& Get()
-   {
-      static LiveLamp l;
-      return l;
-   }
    const std::vector<float>* Find(double focus)
    {
       for (auto it = images.begin(); it != images.end(); ++it)
@@ -190,11 +185,12 @@ struct BrightfieldPhotons
    bool drift = false;
 
    // A live host's frame (LiveLamp): the scene updated there, one frame.
-   bool BeginLive(const ScopeSpec& spec, const ScopeSetup& S, MovieCache& cache, bool drifting, std::string& err)
+   bool BeginLive(const ScopeSpec& spec, const ScopeSetup& S, MovieCache& cache, LiveLamp& live, bool drifting,
+                  std::string& err)
    {
       auto tPhase = TimingClock::now();
       drift = false;
-      if (!LiveLamp::Get().Trans(cache, spec, S, drifting, trans, err))
+      if (!live.Trans(cache, spec, S, drifting, trans, err))
          return false;
       TimingLog("bf.image", TimingSince(tPhase));
       flux = std::max(0.0, ScopeSpecGet(spec, "bf-photons-per-px-per-sec")) * S.expSec;

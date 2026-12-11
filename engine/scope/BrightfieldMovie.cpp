@@ -5,6 +5,7 @@
 #include "scope/ScopeMovie.h"
 #include "scope/ScopeInternal.h"
 #include "scope/BrightfieldMovie.h"
+#include "scope/ContextState.h"
 
 #include "base/Parallel.h"
 #include "detector/Camera.h"
@@ -187,7 +188,7 @@ bool RenderBrightfieldMovie(const ScopeSpec& spec,
    ScopeSetup S;
    if (!MakeScopeSetup(spec, S, err))
       return false;
-   MovieCache& cache = SharedMovieCache();
+   MovieCache& cache = scope::DefaultContext().State().movies;
    std::lock_guard<std::mutex> lock(cache.mutex);
    if (!ConfigureShared(cache, S.cf, err))
       return false;
@@ -225,7 +226,7 @@ bool BrightfieldMovie::Begin(const ScopeSpec& spec, bool deferSources, std::stri
    m.spec = spec;
    if (!MakeScopeSetup(spec, m.S, err) || !ScopeBrightfieldSpec(spec, m.bs, err))
       return false;
-   m.cache = &SharedMovieCache();
+   m.cache = &scope::DefaultContext().State().movies;
    m.lock = std::unique_lock<std::mutex>(m.cache->mutex);
    if (!ConfigureShared(*m.cache, m.S.cf, err))
       return false;

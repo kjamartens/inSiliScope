@@ -107,6 +107,7 @@
     <ResourceCompile Include="inSiliScope.rc" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Context.cpp" />
     <ClCompile Include="..\..\engine\scope\Strips.cpp" />
     <ClCompile Include="..\..\engine\scope\Prefetch.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryEstimate.cpp" />
@@ -230,6 +231,8 @@
     <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\ContextState.h" />
+    <ClInclude Include="..\..\engine\scope\Context.h" />
     <ClInclude Include="..\..\engine\scope\BrightfieldMovie.h" />
     <ClInclude Include="..\..\engine\scope\Cache.h" />
     <ClInclude Include="..\..\engine\scope\Setup.h" />

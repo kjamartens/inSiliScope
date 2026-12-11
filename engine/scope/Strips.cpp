@@ -7,6 +7,7 @@
 
 #include "scope/Setup.h"
 #include "scope/Cache.h"
+#include "scope/ContextState.h"
 #include "scope/MemoryBudget.h"
 #include "outputs/GroundTruth.h"
 
@@ -122,7 +123,7 @@ bool RenderScopeMovieStrips(const ScopeSpec& spec, unsigned stripRows, const Sco
       ~HardCap() { Set(1e15); }
       static void Set(double dyes)
       {
-         MovieCache& cache = SharedMovieCache();
+         MovieCache& cache = scope::DefaultContext().State().movies;
          std::lock_guard<std::mutex> lock(cache.mutex);
          cache.source.SetDyeHardCap(dyes);
       }
@@ -182,7 +183,7 @@ bool RenderScopeMovieStrips(const ScopeSpec& spec, unsigned stripRows, const Sco
       // 1000-frame Record). The margin rows' blocks are made again.
       if (ok && !stopped && s + 1 < strips)
       {
-         MovieCache& cache = SharedMovieCache();
+         MovieCache& cache = scope::DefaultContext().State().movies;
          std::lock_guard<std::mutex> lock(cache.mutex);
          cache.source.TrimDyeCache(ScopeSpecGet(spec, "x"), ScopeSpecGet(spec, "y"));
       }

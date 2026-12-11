@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The movie cache's one instance of the process and its world's configuration.
+// The movie cache's world configured.
 // (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
 #include "scope/Cache.h"
 
 namespace sim {
-
-MovieCache& SharedMovieCache()
-{
-   static MovieCache c;
-   return c;
-}
 
 // Configures the shared source; bumps the versions when the world (and for
 // dyeVersion the labels) change.

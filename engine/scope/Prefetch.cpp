@@ -8,6 +8,7 @@
 #include "scope/Setup.h"
 #include "scope/Cache.h"
 #include "scope/BrightfieldMovie.h"
+#include "scope/ContextState.h"
 #include "base/Timing.h"
 #include "imaging/BackgroundMap.h"
 #include "imaging/PsfKernelCache.h"
@@ -35,7 +36,7 @@ bool PrepareScope(const ScopeSpec& spec, ScopeMovieInfo& info, std::string& err)
    ScopeSetup S;
    if (!MakeScopeSetup(spec, S, err))
       return false;
-   MovieCache& cache = SharedMovieCache();
+   MovieCache& cache = scope::DefaultContext().State().movies;
    std::lock_guard<std::mutex> lock(cache.mutex);
    if (!ConfigureShared(cache, S.cf, err))
       return false;
@@ -84,7 +85,7 @@ bool PrefetchScope(const ScopeSpec& spec, double marginUm, double budgetMs, Ligh
    std::string err;
    if (!MakeScopeSetup(spec, S, err))
       return false;
-   MovieCache& cache = SharedMovieCache();
+   MovieCache& cache = scope::DefaultContext().State().movies;
    std::unique_lock<std::mutex> lock(cache.mutex, std::try_to_lock);
    if (!lock.owns_lock() || !cache.haveWorld || !cache.world.SameWorld(S.cf))
       return false;
@@ -116,7 +117,8 @@ bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
    std::string err;
    if (!MakeScopeSetup(spec, S, err))
       return true;
-   MovieCache& cache = SharedMovieCache();
+   scope::ContextState& ctx = scope::DefaultContext().State();
+   MovieCache& cache = ctx.movies;
    std::unique_lock<std::mutex> lock(cache.mutex, std::try_to_lock);
    if (!lock.owns_lock() || !cache.haveWorld || !cache.world.SameWorld(S.cf))
       return true;
@@ -138,7 +140,7 @@ bool PrefetchScopeTiles(const ScopeSpec& spec, double marginUm, double budgetMs)
    left = budgetMs - 1000.0 * TimingSince(t0);
    if (!(left > 0))
       return false;
-   all = LiveLamp::Get().Ahead(cache, left) && all;
+   all = ctx.lamp.Ahead(cache, left) && all;
    return all;
 }
 

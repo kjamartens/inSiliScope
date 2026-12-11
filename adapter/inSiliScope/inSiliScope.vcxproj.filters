@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Context.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\Strips.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
@@ -438,6 +441,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\ContextState.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Context.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\scope\BrightfieldMovie.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
