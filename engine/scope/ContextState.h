@@ -6,6 +6,8 @@
 
 #include "gpu/SplatGpu.h"
 #include "imaging/PlaneConvolution.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
 #include "sample/Sample.h"
 #include "scope/BrightfieldMovie.h"
 #include "scope/Cache.h"
@@ -70,6 +72,9 @@ struct ContextState
    MovieCache movies;
    EstimateState estimate;
    LiveLamp lamp;
+   // The BFP light maps' images (ScopeRegisterBfpImage) and the lights made last.
+   BfpImageStore bfpImages;
+   BfpLightMemo lights;
    // SetLiveAsyncBasis.
    std::atomic<bool> liveAsyncBasis{ false };
    // SetScopePsfRequestHook.

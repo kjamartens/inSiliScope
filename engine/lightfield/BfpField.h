@@ -58,13 +58,28 @@
 #include "lightfield/BfpExpr.h"
 
 #include <cstdint>
+#include <list>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sim {
 
 class ScanLight;
+class BfpImageStore;
+class BfpLight;
+
+// The lights made last, by their content: the BFP maps' (BfpLight::Make) and the CSLM scans' (MakeScanLight).
+struct BfpLightMemo
+{
+   typedef std::list<std::pair<uint64_t, std::shared_ptr<const BfpLight>>> List;   // the newest first
+   std::mutex mapsMutex;
+   List maps;
+   std::mutex scanMutex;
+   List scan;
+};
 
 struct BfpLightParams
 {
@@ -122,16 +137,18 @@ struct BfpLightField
 class BfpLight
 {
 public:
-   // Memoised by the maps' content (the equations, the images' bytes, every parameter; the focus only when the light
-   // depends on it). err: a compile error, a missing image, a scan map that depends on the pupil position.
-   static std::shared_ptr<const BfpLight> Make(const BfpLightParams& p, std::string& err);
+   // Memoised (memo) by the maps' content (the equations, the images' bytes, every parameter; the focus only when the
+   // light depends on it). images: where img("name") is looked up. err: a compile error, a missing image, a scan map
+   // that depends on the pupil position.
+   static std::shared_ptr<const BfpLight> Make(BfpLightMemo& memo, BfpImageStore& images, const BfpLightParams& p,
+                                               std::string& err);
    // The maps alone (no field): their values on an n x n raster over [-umax, umax]^2 at slot s and line nm (for the
    // panels and figures). maps: kBfpMaps planes of n x n (row 0 at +uy).
-   static bool Rasters(const BfpLightParams& p, int n, int slot, double nm, std::vector<std::vector<float>>& maps,
-                       std::string& err);
+   static bool Rasters(BfpImageStore& images, const BfpLightParams& p, int n, int slot, double nm,
+                       std::vector<std::vector<float>>& maps, std::string& err);
    // The BFP drawing: the intensity summed over `slots` (sumI, n x n) and the first slot's maps (first). Maps that do not
    // depend on t (a scan at most) are drawn once and turned per slot.
-   static bool RasterSum(const BfpLightParams& p, int n, const std::vector<int>& slots, double nm,
+   static bool RasterSum(BfpImageStore& images, const BfpLightParams& p, int n, const std::vector<int>& slots, double nm,
                          std::vector<float>& sumI, std::vector<std::vector<float>>& first, std::string& err);
 
    uint64_t Hash() const { return hash_; }

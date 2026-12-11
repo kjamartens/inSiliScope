@@ -4,6 +4,7 @@
 // (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
 #include "scope/ScopeMovie.h"
 #include "scope/ScopeInternal.h"
+#include "scope/ContextState.h"
 
 #include "catalog/Catalog.h"
 #include "catalog/SlideDyes.h"
@@ -316,6 +317,21 @@ void AppendBeamKey(std::vector<double>& key, const ExcitationSpec& e)
          key.push_back(BeamColumn(b, c));
 }
 
+void ScopeRegisterBfpImage(const std::string& name, const uint8_t* data, size_t n)
+{
+   scope::DefaultContext().State().bfpImages.Register(name, data, n);
+}
+
+std::shared_ptr<const BfpImage> ScopeFindBfpImage(const std::string& name, std::string& err)
+{
+   return scope::DefaultContext().State().bfpImages.Find(name, err);
+}
+
+BfpImageStore& ScopeBfpImages()
+{
+   return scope::DefaultContext().State().bfpImages;
+}
+
 ExcitationSpec ScopeExcitationSpec(const ScopeSpec& spec)
 {
    auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
@@ -385,7 +401,8 @@ ExcitationSpec ScopeExcitationSpec(const ScopeSpec& spec)
          p.cycleFrames = std::max(0, static_cast<int>(O("bfp-cycle-frames")));
          p.zSampleUm = std::max(1.0, O("bfp-z-sample-um"));
          p.samplesPerPeriod = std::max(2.0, O("bfp-samples-per-period"));
-         e.maps = BfpLight::Make(p, e.mapsError);
+         scope::ContextState& ctx = scope::DefaultContext().State();
+         e.maps = BfpLight::Make(ctx.lights, ctx.bfpImages, p, e.mapsError);
       }
       if (scan)
       {
@@ -403,7 +420,7 @@ ExcitationSpec ScopeExcitationSpec(const ScopeSpec& spec)
          p.flybackSec = std::max(0.0, O("cslm-flyback-us")) * 1e-6;
          p.fill = std::min(1.0, std::max(0.01, O("cslm-fill")));
          p.zSampleUm = std::max(1.0, O("bfp-z-sample-um"));
-         e.maps = MakeScanLight(p, e.mapsError);
+         e.maps = MakeScanLight(scope::DefaultContext().State().lights, p, e.mapsError);
       }
    }
    return e;

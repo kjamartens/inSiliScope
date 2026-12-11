@@ -1131,7 +1131,7 @@ std::vector<PropDef> BuildTable()
             if (!text.empty() && !p.Compile(text, err))
                return false;
             for (const std::string& name : p.Images())   // (a map image must be there: a file by its path)
-               if (!sim::BfpFindImage(name, err))
+               if (!sim::ScopeFindBfpImage(name, err))
                   return false;
             const int type = static_cast<int>(h.State().Option("sim-type"));
             if (sim::SimTypeIsMaps(type) && sim::BfpOneLine(text) == sim::BfpOneLine(sim::BfpTypeEquations(type)))

@@ -258,7 +258,7 @@ int main()
       const bool okF = settings::ReadText(File("\"settings\":{\"values\":{\"sim-type\":\"Maps\",\"bfp-maps\":\"I = img(\\\"pupil_check.tif\\\")\"},"
                                                "\"files\":{\"pupil_check.tif\":\"" + b64 + "\",\"bad.tif\":\"%%%\"}}"), {}, lf, err);
       std::string ierr;
-      const auto im = BfpFindImage("pupil_check.tif", ierr);
+      const auto im = ScopeFindBfpImage("pupil_check.tif", ierr);
       Check(okF && im && im->w == 2 && im->h == 2 && im->v[1] > 0.99f * im->v[2] && im->v[0] == 0 &&
             ScopeSpecGetText(lf.spec, "bfp-maps") == "I = img(\"pupil_check.tif\")" && Has(lf.warnings, "bad.tif"),
             "a part's files: the map image into the store by name (" + ierr + "), a broken one warned");

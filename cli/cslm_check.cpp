@@ -75,7 +75,8 @@ std::shared_ptr<const BfpLight> Make(double na, double fill, double fieldUm, dou
    p.fill = fill;
    p.zSampleUm = 12;
    std::string err;
-   auto L = MakeScanLight(p, err);
+   static BfpLightMemo memo;   // (the check's own: a light asked for again is the one made)
+   auto L = MakeScanLight(memo, p, err);
    if (!L)
       std::printf("MakeScanLight: %s\n", err.c_str());
    return L;

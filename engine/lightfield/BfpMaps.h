@@ -25,7 +25,9 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <vector>
+#include <vector>
+#include <map>
+#include <mutex>
 
 namespace sim {
 
@@ -41,10 +43,26 @@ struct BfpImage
 // A TIFF's pages. False (err) on a compressed, tiled, multi-sample or otherwise unsupported file.
 bool BfpReadTiff(const uint8_t* data, size_t n, BfpImage& out, std::string& err);
 
-// The store: the bytes under a name (the viewer's uploads; an empty buffer removes it). Thread-safe.
-void BfpRegisterImage(const std::string& name, const uint8_t* data, size_t n);
-// The image of a name: the store's, else the file's (cached by path and modification); nullptr and err when neither.
-std::shared_ptr<const BfpImage> BfpFindImage(const std::string& name, std::string& err);
+// The map images a host has: by name, and the files read. Thread-safe.
+class BfpImageStore
+{
+public:
+   // The bytes under a name (the viewer's uploads; an empty buffer removes it).
+   void Register(const std::string& name, const uint8_t* data, size_t n);
+   // The image of a name: the store's, else the file's (cached by path and modification); nullptr and err when neither.
+   std::shared_ptr<const BfpImage> Find(const std::string& name, std::string& err);
+
+private:
+   struct FileEntry
+   {
+      long long mtime = 0, size = 0;
+      std::shared_ptr<const BfpImage> image;
+   };
+   std::mutex mutex_;
+   std::map<std::string, std::shared_ptr<const BfpImage>> store_;
+   std::map<std::string, FileEntry> files_;
+   std::map<std::string, std::string> errors_;
+};
 
 uint64_t BfpHashBytes(const void* data, size_t n, uint64_t h = 1469598103934665603ULL);
 

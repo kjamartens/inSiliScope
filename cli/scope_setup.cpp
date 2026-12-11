@@ -416,7 +416,7 @@ static void MapsPreview(const sim::Excitation& ex, const sim::ExcitationShares& 
    std::vector<float> sumI;
    std::vector<std::vector<float>> first;
    std::string err;
-   if (!sim::BfpLight::RasterSum(prm, nr, slots, nm, sumI, first, err))
+   if (!sim::BfpLight::RasterSum(sim::ScopeBfpImages(), prm, nr, slots, nm, sumI, first, err))
       return;
    const int nSlots = static_cast<int>(slots.size());
    if (nSlots > 0)

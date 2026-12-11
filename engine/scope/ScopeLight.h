@@ -6,7 +6,11 @@
 #pragma once
 
 #include "scope/ScopeSpec.h"
+#include "lightfield/BfpMaps.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -38,6 +42,12 @@ double ScopePresetBfpPosition(const ScopeSpec& spec, double presetBfp);
 // position, the objective and the medium; the HILO sheet pivots at the focal plane (focus-um + z).
 struct ExcitationSpec;
 ExcitationSpec ScopeExcitationSpec(const ScopeSpec& spec);
+// The images of img("name") in bfp-maps (lightfield/BfpMaps.h BfpImageStore; the default context's): a TIFF's bytes
+// under a name (an empty buffer removes it); the image of a name (the store's, else the file's), nullptr and err when
+// neither; the store itself, for the maps' rasters (BfpLight::RasterSum).
+void ScopeRegisterBfpImage(const std::string& name, const uint8_t* data, size_t n);
+std::shared_ptr<const BfpImage> ScopeFindBfpImage(const std::string& name, std::string& err);
+BfpImageStore& ScopeBfpImages();
 // The CSLM pinhole's radius in the sample for light of lambdaNm, um: half of cslm-pinhole-au x 1.22 lambda / NA; 0 without
 // one (cslm-pinhole-au 0 or not CSLM; spec/ALGORITHM.md "CSLM pinhole").
 double ScopePinholeRadiusUm(const ScopeSpec& spec, double lambdaNm);

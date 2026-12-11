@@ -237,65 +237,37 @@ bool BfpReadTiff(const uint8_t* data, size_t n, BfpImage& out, std::string& err)
    return true;
 }
 
-namespace {
-std::mutex& StoreMutex()
+void BfpImageStore::Register(const std::string& name, const uint8_t* data, size_t n)
 {
-   static std::mutex m;
-   return m;
-}
-std::map<std::string, std::shared_ptr<const BfpImage>>& Store()
-{
-   static std::map<std::string, std::shared_ptr<const BfpImage>> s;
-   return s;
-}
-struct FileEntry
-{
-   long long mtime = 0, size = 0;
-   std::shared_ptr<const BfpImage> image;
-};
-std::map<std::string, FileEntry>& FileCache()
-{
-   static std::map<std::string, FileEntry> c;
-   return c;
-}
-std::map<std::string, std::string>& StoreErrors()
-{
-   static std::map<std::string, std::string> e;
-   return e;
-}
-} // namespace
-
-void BfpRegisterImage(const std::string& name, const uint8_t* data, size_t n)
-{
-   std::lock_guard<std::mutex> g(StoreMutex());
+   std::lock_guard<std::mutex> g(mutex_);
    if (!data || n == 0)
    {
-      Store().erase(name);
-      StoreErrors().erase(name);
+      store_.erase(name);
+      errors_.erase(name);
       return;
    }
    auto im = std::make_shared<BfpImage>();
    std::string err;
    if (BfpReadTiff(data, n, *im, err))
    {
-      Store()[name] = im;
-      StoreErrors().erase(name);
+      store_[name] = im;
+      errors_.erase(name);
    }
    else
    {
-      Store().erase(name);
-      StoreErrors()[name] = err;
+      store_.erase(name);
+      errors_[name] = err;
    }
 }
 
-std::shared_ptr<const BfpImage> BfpFindImage(const std::string& name, std::string& err)
+std::shared_ptr<const BfpImage> BfpImageStore::Find(const std::string& name, std::string& err)
 {
-   std::lock_guard<std::mutex> g(StoreMutex());
-   auto it = Store().find(name);
-   if (it != Store().end())
+   std::lock_guard<std::mutex> g(mutex_);
+   auto it = store_.find(name);
+   if (it != store_.end())
       return it->second;
-   auto e = StoreErrors().find(name);
-   if (e != StoreErrors().end())
+   auto e = errors_.find(name);
+   if (e != errors_.end())
    {
       err = "img(\"" + name + "\"): " + e->second;
       return nullptr;
@@ -306,7 +278,7 @@ std::shared_ptr<const BfpImage> BfpFindImage(const std::string& name, std::strin
       err = "img(\"" + name + "\"): no such file (and none loaded under that name)";
       return nullptr;
    }
-   FileEntry& fe = FileCache()[name];
+   FileEntry& fe = files_[name];
    if (fe.image && fe.mtime == static_cast<long long>(st.st_mtime) && fe.size == static_cast<long long>(st.st_size))
       return fe.image;
    std::ifstream f(name, std::ios::binary);
@@ -316,7 +288,7 @@ std::shared_ptr<const BfpImage> BfpFindImage(const std::string& name, std::strin
    if (!BfpReadTiff(bytes.data(), bytes.size(), *im, e2))
    {
       err = "img(\"" + name + "\"): " + e2;
-      FileCache().erase(name);
+      files_.erase(name);
       return nullptr;
    }
    fe.mtime = static_cast<long long>(st.st_mtime);

@@ -234,7 +234,7 @@ ISC_API int32_t isc_scope_options(char* out, int32_t cap)
 // Returns 0.
 ISC_API int32_t isc_bfp_map_file(const char* name, const uint8_t* data, int32_t n)
 {
-   sim::BfpRegisterImage(name ? name : "", data, n > 0 ? static_cast<size_t>(n) : 0);
+   sim::ScopeRegisterBfpImage(name ? name : "", data, n > 0 ? static_cast<size_t>(n) : 0);
    return 0;
 }
 

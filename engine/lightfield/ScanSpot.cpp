@@ -1102,16 +1102,6 @@ struct ScanLightBuilder
 };
 
 namespace {
-std::mutex& ScanMemoMutex()
-{
-   static std::mutex m;
-   return m;
-}
-std::list<std::pair<uint64_t, std::shared_ptr<const BfpLight>>>& ScanMemo()
-{
-   static std::list<std::pair<uint64_t, std::shared_ptr<const BfpLight>>> l;
-   return l;
-}
 constexpr size_t kScanMemo = 4;
 
 uint64_t ScanHash(const ScanLightParams& p)
@@ -1128,7 +1118,7 @@ uint64_t ScanHash(const ScanLightParams& p)
 }
 } // namespace
 
-std::shared_ptr<const BfpLight> MakeScanLight(const ScanLightParams& p, std::string& err)
+std::shared_ptr<const BfpLight> MakeScanLight(BfpLightMemo& memo, const ScanLightParams& p, std::string& err)
 {
    err.clear();
    if (!(p.pixelUm > 0.0) || !(p.dwellSec > 0.0) || !(p.fill > 0.0) || !(p.na > 0.0))
@@ -1138,21 +1128,21 @@ std::shared_ptr<const BfpLight> MakeScanLight(const ScanLightParams& p, std::str
    }
    const uint64_t h = ScanHash(p);
    {
-      std::lock_guard<std::mutex> g(ScanMemoMutex());
-      for (auto it = ScanMemo().begin(); it != ScanMemo().end(); ++it)
+      std::lock_guard<std::mutex> g(memo.scanMutex);
+      for (auto it = memo.scan.begin(); it != memo.scan.end(); ++it)
          if (it->first == h)
          {
             auto r = it->second;
-            ScanMemo().splice(ScanMemo().begin(), ScanMemo(), it);
+            memo.scan.splice(memo.scan.begin(), memo.scan, it);
             return r;
          }
    }
    auto L = ScanLightBuilder::Build(p, h);
    TimingLog("fl.cslm-light", L->ComputeSec(), L->Info().c_str());
-   std::lock_guard<std::mutex> g(ScanMemoMutex());
-   ScanMemo().emplace_front(h, L);
-   while (ScanMemo().size() > kScanMemo)
-      ScanMemo().pop_back();
+   std::lock_guard<std::mutex> g(memo.scanMutex);
+   memo.scan.emplace_front(h, L);
+   while (memo.scan.size() > kScanMemo)
+      memo.scan.pop_back();
    return L;
 }
 

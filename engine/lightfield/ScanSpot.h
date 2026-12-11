@@ -54,6 +54,7 @@
 namespace sim {
 
 class BfpLight;
+struct BfpLightMemo;
 
 struct ScanLightParams
 {
@@ -247,8 +248,8 @@ private:
    mutable std::list<std::pair<uint64_t, std::shared_ptr<const std::vector<float>>>> sweeps_;
 };
 
-// The CSLM light as a BfpLight (memoised by the parameters): its cycle mean a volume per line (relative to the focal
+// The CSLM light as a BfpLight (memoised in memo by the parameters): its cycle mean a volume per line (relative to the focal
 // plane) for the kinetics, the history and the imager background, and its ScanLight (BfpLight::Scan) for the frames.
-std::shared_ptr<const BfpLight> MakeScanLight(const ScanLightParams& p, std::string& err);
+std::shared_ptr<const BfpLight> MakeScanLight(BfpLightMemo& memo, const ScanLightParams& p, std::string& err);
 
 } // namespace sim

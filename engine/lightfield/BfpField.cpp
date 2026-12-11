@@ -410,7 +410,8 @@ struct BfpBuilder
    double Wh = 10;
    std::string err;
 
-   BfpBuilder(const BfpLightParams& p, BfpLight& o) : P(p), out(o) {}
+   BfpImageStore& images;   // img("name")
+   BfpBuilder(BfpImageStore& im, const BfpLightParams& p, BfpLight& o) : P(p), out(o), images(im) {}
 
    double SlotT(int s) const { return (s + 0.5) / S; }
    int StateOf(int s) const { return C >= 1 && S > 1 ? static_cast<int>(static_cast<long long>(s) * C / S) : 0; }
@@ -476,7 +477,7 @@ struct BfpBuilder
       for (const std::string& name : prog.Images())
       {
          std::string e;
-         auto im = BfpFindImage(name, e);
+         auto im = images.Find(name, e);
          if (!im)
          {
             err = e;
@@ -1720,16 +1721,6 @@ struct BfpBuilder
 };
 
 namespace {
-std::mutex& MemoMutex()
-{
-   static std::mutex m;
-   return m;
-}
-std::list<std::pair<uint64_t, std::shared_ptr<const BfpLight>>>& Memo()
-{
-   static std::list<std::pair<uint64_t, std::shared_ptr<const BfpLight>>> l;
-   return l;
-}
 constexpr size_t kMemo = 6;
 #ifdef __EMSCRIPTEN__
 constexpr size_t kMemoBytes = size_t(512) << 20;   // (the viewer's heap: 4 GB for everything)
@@ -1737,7 +1728,7 @@ constexpr size_t kMemoBytes = size_t(512) << 20;   // (the viewer's heap: 4 GB f
 constexpr size_t kMemoBytes = size_t(2048) << 20;
 #endif
 
-uint64_t KeyOf(const BfpLightParams& p, const BfpProgram& prog, bool withPivot, std::string& err)
+uint64_t KeyOf(BfpImageStore& images, const BfpLightParams& p, const BfpProgram& prog, bool withPivot, std::string& err)
 {
    uint64_t h = Mix(1469598103934665603ULL, p.text);
    for (double nm : p.lines)
@@ -1750,7 +1741,7 @@ uint64_t KeyOf(const BfpLightParams& p, const BfpProgram& prog, bool withPivot, 
    for (const std::string& name : prog.Images())
    {
       std::string e;
-      auto im = BfpFindImage(name, e);
+      auto im = images.Find(name, e);
       if (!im)
       {
          if (err.empty())
@@ -1765,28 +1756,29 @@ uint64_t KeyOf(const BfpLightParams& p, const BfpProgram& prog, bool withPivot, 
 }
 } // namespace
 
-std::shared_ptr<const BfpLight> BfpLight::Make(const BfpLightParams& p, std::string& err)
+std::shared_ptr<const BfpLight> BfpLight::Make(BfpLightMemo& memo, BfpImageStore& images, const BfpLightParams& p,
+                                               std::string& err)
 {
    BfpProgram prog;
    if (!prog.Compile(p.text, err))
       return nullptr;
-   const uint64_t k0 = KeyOf(p, prog, false, err);
+   const uint64_t k0 = KeyOf(images, p, prog, false, err);
    if (!err.empty())
       return nullptr;
-   const uint64_t k1 = KeyOf(p, prog, true, err);
+   const uint64_t k1 = KeyOf(images, p, prog, true, err);
    {
-      std::lock_guard<std::mutex> g(MemoMutex());
-      for (auto it = Memo().begin(); it != Memo().end(); ++it)
+      std::lock_guard<std::mutex> g(memo.mapsMutex);
+      for (auto it = memo.maps.begin(); it != memo.maps.end(); ++it)
          if ((it->first == k0 && !it->second->PivotDependent()) || (it->first == k1 && it->second->PivotDependent()))
          {
             auto r = it->second;
-            Memo().splice(Memo().begin(), Memo(), it);
+            memo.maps.splice(memo.maps.begin(), memo.maps, it);
             return r;
          }
    }
    auto L = std::make_shared<BfpLight>();
    L->params_ = p;
-   BfpBuilder b(p, *L);
+   BfpBuilder b(images, p, *L);
    if (!b.Build())
    {
       err = b.err;
@@ -1794,17 +1786,17 @@ std::shared_ptr<const BfpLight> BfpLight::Make(const BfpLightParams& p, std::str
    }
    L->hash_ = L->pivotDependent_ ? k1 : k0;
    TimingLog("fl.bfp-maps", L->ComputeSec(), L->Info().c_str());
-   std::lock_guard<std::mutex> g(MemoMutex());
-   Memo().emplace_front(L->hash_, L);
+   std::lock_guard<std::mutex> g(memo.mapsMutex);
+   memo.maps.emplace_front(L->hash_, L);
    // At most kMemo lights and kMemoBytes of volumes (the newest always kept): a light-sheet's field is ~1 MB, a coherent
    // full pupil's or a lattice's 100-200 MB.
    size_t bytes = 0;
-   for (const auto& m : Memo())
+   for (const auto& m : memo.maps)
       bytes += m.second->Bytes();
-   while (Memo().size() > kMemo || (Memo().size() > 1 && bytes > kMemoBytes))
+   while (memo.maps.size() > kMemo || (memo.maps.size() > 1 && bytes > kMemoBytes))
    {
-      bytes -= Memo().back().second->Bytes();
-      Memo().pop_back();
+      bytes -= memo.maps.back().second->Bytes();
+      memo.maps.pop_back();
    }
    return L;
 }
@@ -1834,11 +1826,11 @@ void MapsRaster(const BfpBuilder& b, int n, double t, double rot, std::vector<st
 }
 } // namespace
 
-bool BfpLight::Rasters(const BfpLightParams& p, int n, int slot, double nm, std::vector<std::vector<float>>& maps,
-                       std::string& err)
+bool BfpLight::Rasters(BfpImageStore& images, const BfpLightParams& p, int n, int slot, double nm,
+                       std::vector<std::vector<float>>& maps, std::string& err)
 {
    BfpLight tmp;
-   BfpBuilder b(p, tmp);
+   BfpBuilder b(images, p, tmp);
    if (!b.Setup())
    {
       err = b.err;
@@ -1855,7 +1847,7 @@ bool BfpLight::Rasters(const BfpLightParams& p, int n, int slot, double nm, std:
    return true;
 }
 
-bool BfpLight::RasterSum(const BfpLightParams& p, int n, const std::vector<int>& slots, double nm,
+bool BfpLight::RasterSum(BfpImageStore& images, const BfpLightParams& p, int n, const std::vector<int>& slots, double nm,
                          std::vector<float>& sumI, std::vector<std::vector<float>>& first, std::string& err)
 {
    sumI.assign(static_cast<size_t>(n) * n, 0.0f);
@@ -1863,7 +1855,7 @@ bool BfpLight::RasterSum(const BfpLightParams& p, int n, const std::vector<int>&
    if (slots.empty())
       return true;
    BfpLight tmp;
-   BfpBuilder b(p, tmp);
+   BfpBuilder b(images, p, tmp);
    if (!b.Setup())
    {
       err = b.err;
