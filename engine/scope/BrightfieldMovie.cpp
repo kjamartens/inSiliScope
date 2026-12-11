@@ -9,6 +9,7 @@
 
 #include "base/Parallel.h"
 #include "detector/Camera.h"
+#include "detector/CameraStage.h"
 #include "detector/NoiseMaps.h"
 #include "motion/Drift.h"
 
@@ -149,8 +150,8 @@ bool BrightfieldFrames(const ScopeSpec& spec, const ScopeSetup& S, const Brightf
                  bs.absorptionPerUm, flux, p.drift.xyNmPerSqrtSec, p.drift.zNmPerSqrtSec);
    info.description = desc;
    DriftInfo(S, info);
-   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, p);
-   const NoiseSetup& noise = *noiseKept;
+   const std::unique_ptr<detector::Camera> camera =
+      detector::MakeCamera(S.seed, W, H, S.sensorH, S.rowY0, S.window, p);
    std::vector<uint16_t> adu;
    TimingSum tNoise, tWrite;
    for (long f = 0; f < N; f++)
@@ -158,8 +159,7 @@ bool BrightfieldFrames(const ScopeSpec& spec, const ScopeSetup& S, const Brightf
       const std::vector<float>& photons = lamp.At(scene, S, f);
       tNoise.Start();
       // (The frames go one by one: each one's noise in row bands on all cores; the draws are per pixel, the same.)
-      ApplyNoiseChain(photons, adu, W, H, p.Camera(), noise.offsetMap, noise.gainMap, noise.rnMap, noise.noiseSeed,
-                      static_cast<uint32_t>(f), true, noise.pixelBase);
+      camera->Frame(photons, static_cast<uint32_t>(f), true, adu);
       tNoise.Stop();
       tWrite.Start();
       GroundTruthPlainFrame(S, spec, f);

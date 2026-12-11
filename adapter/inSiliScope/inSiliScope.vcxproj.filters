@@ -139,6 +139,9 @@
     <ClCompile Include="..\..\engine\detector\NoiseMaps.cpp">
       <Filter>engine\detector</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\detector\CameraStage.cpp">
+      <Filter>engine\detector</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\LiveScope.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
@@ -475,6 +478,9 @@
       <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\detector\NoiseMaps.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\detector\CameraStage.h">
       <Filter>engine\detector</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\scope\LiveScope.h">

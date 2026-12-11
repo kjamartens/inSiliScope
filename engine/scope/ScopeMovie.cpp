@@ -50,6 +50,7 @@
 #include "imaging/UnitSplat.h"
 #include "imaging/ZernikeModes.h"
 #include "detector/Camera.h"
+#include "detector/CameraStage.h"
 #include "detector/NoiseMaps.h"
 #include "imaging/EmitterSplat.h"
 #include "gpu/SplatGpu.h"
@@ -3739,13 +3740,13 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // onPhotons adds its own: a live frame skips building three maps).
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
    const bool noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
-   std::shared_ptr<const NoiseSetup> noisePtr;
+   std::unique_ptr<detector::Camera> camera;
    // (hostAdu: a host with its own noise whose GPU-splatted frames take it on the GPU, FluorescenceFrameOptions::
    // HostNoise: the maps are needed there)
    const bool hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
                         DefaultBlinkSplatGpu();
    if ((!opt.onPhotons || hostAdu) && !noPixels)
-      noisePtr = SharedNoise(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
+      camera = detector::MakeCamera(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
    const CameraNoiseParams cam = S.p.Camera();
    TimingSum tBlinks, tPops, tNoise, tWrite;
    double tFid = 0;   // the beads' part of tPops
@@ -3758,7 +3759,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // noise run on the viewer's WebGPU (cli/gpu_js_backend.cpp): each call waits for its read-back, ~5-10 ms
    // (2026-11-24). The frames do not depend on the batch (natively it is 32 or more).
    long batch = 1;
-   if (noisePtr && !ActiveGroundTruth() && DefaultBlinkSplatGpu())
+   if (camera && !ActiveGroundTruth() && DefaultBlinkSplatGpu())
       batch = std::max(1L, std::min(32L, static_cast<long>((size_t(32) << 20) / std::max<size_t>(1, 4 * n))));
 #else
    const long batch = std::max(32L, 4L * static_cast<long>(std::thread::hardware_concurrency()));
@@ -3925,7 +3926,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    // the CPU's.
    SplatGpuHost* gpuSplat = nullptr;
    std::vector<int> gpuKernelOf(m.groups.size(), -1);
-   if (noisePtr && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
+   if (camera && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
    {
       std::vector<const PsfKernelCache*> ks;
       for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
@@ -3955,8 +3956,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          std::string e;
          const auto tg = TimingClock::now();
          if (h->SetKernels(ks, e) &&
-             h->SetStatic(W, H, noisePtr->pixelBase, noisePtr->offsetMap.offset, noisePtr->gainMap.gainPhotonsPerAdu,
-                          noisePtr->rnMap.readNoiseElectrons, cam, key | 1, e))
+             h->SetStatic(W, H, camera->Maps().pixelBase, camera->Maps().offsetMap.offset,
+                          camera->Maps().gainMap.gainPhotonsPerAdu,
+                          camera->Maps().rnMap.readNoiseElectrons, cam, key | 1, e))
             gpuSplat = h;
          TimingLog("gpu.splat-setup", TimingSince(tg), gpuSplat ? nullptr : e.c_str());
       }
@@ -4670,7 +4672,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          std::string e;
          const auto tg = TimingClock::now();
          const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam,
-                                                hostAdu ? opt.hostNoise.seed : noisePtr->noiseSeed, os, e);
+                                                hostAdu ? opt.hostNoise.seed : camera->Maps().noiseSeed, os, e);
          TimingLog("gpu.splat-frames", TimingSince(tg), ok ? nullptr : e.c_str());
          batchAdu = ok && hostAdu;
          if (!ok)
@@ -4682,20 +4684,16 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             // (a host with its own noise: the photons go to it, below)
             if (!opt.onPhotons)
             ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
-               ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
-                               noisePtr->noiseSeed, static_cast<uint32_t>(f0 + static_cast<long>(k)), false,
-                               noisePtr->pixelBase);
+               camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
             });
          }
       }
       else if (!opt.onPhotons && nb == 1)
          // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
-         ApplyNoiseChain(photons[0], adu[0], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
-                         noisePtr->noiseSeed, static_cast<uint32_t>(f0), true, noisePtr->pixelBase);
+         camera->Frame(photons[0], static_cast<uint32_t>(f0), true, adu[0]);
       else if (!opt.onPhotons)
          ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
-            ApplyNoiseChain(photons[k], adu[k], W, H, cam, noisePtr->offsetMap, noisePtr->gainMap, noisePtr->rnMap,
-                            noisePtr->noiseSeed, static_cast<uint32_t>(f0 + static_cast<long>(k)), false, noisePtr->pixelBase);
+            camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
          });
       tNoise.Stop();
       tWrite.Start();
@@ -4790,9 +4788,9 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
                  S.seed, S.W, S.p.pixelSizeNm, S.expSec * 1000, S.N);
    info.description = desc;
    const bool noPixels = GroundTruthNoPixels();
-   std::shared_ptr<const NoiseSetup> noise;
+   std::unique_ptr<detector::Camera> camera;
    if (!noPixels)
-      noise = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
+      camera = detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
    const std::vector<float> photons(static_cast<size_t>(S.W) * S.H, 0.0f);
    std::vector<uint16_t> adu;
    if (noPixels)
@@ -4800,8 +4798,7 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
    for (long f = 0; f < S.N; f++)
    {
       if (!noPixels)
-         ApplyNoiseChain(photons, adu, S.W, S.H, S.p.Camera(), noise->offsetMap, noise->gainMap, noise->rnMap,
-                         noise->noiseSeed, static_cast<uint32_t>(f), false, noise->pixelBase);
+         camera->Frame(photons, static_cast<uint32_t>(f), false, adu);
       GroundTruthPlainFrame(S, spec, f);
       if (!onFrame(f, adu))
          break;
@@ -4835,9 +4832,8 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
    if (!lamp.Begin(spec, S, cache.brightfield, err))
       return false;
    const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
-   const std::shared_ptr<const NoiseSetup> noiseKept = SharedNoise(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
-   const NoiseSetup& noise = *noiseKept;
-   const CameraNoiseParams cam = S.p.Camera();
+   const std::unique_ptr<detector::Camera> camera =
+      detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
    std::vector<float> sum;
    std::vector<uint16_t> adu;
    FluorescenceFrameOptions opt;
@@ -4846,8 +4842,7 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
       sum.resize(fl.size());
       for (size_t i = 0; i < fl.size(); ++i)
          sum[i] = fl[i] + static_cast<float>(bf[i] * qeLamp);
-      ApplyNoiseChain(sum, adu, S.W, S.H, cam, noise.offsetMap, noise.gainMap, noise.rnMap, noise.noiseSeed,
-                      static_cast<uint32_t>(f), false, noise.pixelBase);
+      camera->Frame(sum, static_cast<uint32_t>(f), false, adu);
       return onFrame(f, adu);
    };
    if (!fm.Render(onFrame, info, err, progress, &opt))
