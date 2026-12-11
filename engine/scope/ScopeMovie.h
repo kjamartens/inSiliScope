@@ -228,20 +228,20 @@ struct FluorescenceFrameOptions
 // The shaped background maps (FluorescenceMovie::Begin): made at foci on a kBackgroundFocusStepUm grid and blended
 // between the two around the focus, the grid's maps kept in a small cache. A host that moves the focus a lot (the MM
 // adapter's live mode) turns the prefetch on: a worker thread then also makes the grid's neighbouring maps (native
-// builds; the WASM viewer has no threads). Hosts that unload call BackgroundMapPrefetchShutdown (it joins the worker).
+// builds; the WASM viewer has no threads). Hosts that unload call ScopeShutdown (it joins the worker).
 // (The grid's step kBackgroundFocusStepUm: imaging/BackgroundMap.h.)
 // FluorescenceMovie::AnchorMeanField: how far the FOV may move from a mean-field scene's anchor (um; the scene's
 // margin is 2 um).
 constexpr double kMeanFieldAnchorUm = 1.0;
 void SetBackgroundMapPrefetch(bool on);
-void BackgroundMapPrefetchShutdown();
+// Stops and joins the engine's worker threads (scope::Context::Shutdown of the default context: the background maps'
+// prefetch, the dye indexes made ahead, the bases made ahead and the thread that frees what the scenes drop). A host
+// that unloads this code (the Micro-Manager DLL) calls it once its render threads are done, then ParallelPoolShutdown.
+void ScopeShutdown();
 // Live mean-field scenes make their next bleach basis ahead on a thread of their own (PlaneConvolution::SetAsyncBasis;
 // the MM adapter's live mode, 2026-10-29). Off by default: the viewer's and the cli's live frames (LiveScope) stay a
-// function of their requests (a session replayed = the same next frame). Hosts that unload call
-// AsyncBasisShutdown: it stops and joins every scene's basis thread, its workers and the thread that frees what the
-// scenes drop (PlaneBackground::Shutdown; first, as ParallelPoolShutdown).
+// function of their requests (a session replayed = the same next frame). Hosts that unload call ScopeShutdown.
 void SetLiveAsyncBasis(bool on);
-void AsyncBasisShutdown();
 // The shortcuts a moving live FOV takes, each leaving every frame the same (2026-11-13): a moved rect's dye counts from
 // the last count of its size (strips left and entered), the WideField kernel spectra kept across a rect move, and the
 // per-dye windows fetched only for the structures that need them. On by default; off = the whole-rect counts, kernels
@@ -262,8 +262,6 @@ std::string DefaultBlinkSplatGpuInfo();
 // pattern's states and scenes too large for it stay on the CPU, as with the adapter's Direct3D 11 host.
 void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator>(std::string& info)> make);
 PlaneAccelerator* DefaultLiveWidefieldAccel();
-// Live dye counts: the dye index made ahead on a thread of its own (native builds); hosts that unload join it here.
-void DyeIndexPrefetchShutdown();
 class MemoryReport;
 // What the engine's caches hold (MemoryReport.h): the PSF kernel stacks (the memo's, the mean-field scenes', the
 // beads'), the mean-field scenes, the background and slide maps, the dye indexes, the live running images. Between

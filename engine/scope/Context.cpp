@@ -9,6 +9,15 @@ namespace scope {
 Context::Context() : state_(new ContextState) {}
 Context::~Context() = default;
 
+void Context::Shutdown()
+{
+   state_->bgMaps.Shutdown();
+#if !defined(__EMSCRIPTEN__)
+   state_->dyeIndexAhead.Shutdown();
+#endif
+   state_->background->Shutdown();
+}
+
 Context& DefaultContext()
 {
    static Context c;

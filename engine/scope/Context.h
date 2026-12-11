@@ -19,6 +19,11 @@ public:
    Context(const Context&) = delete;
    Context& operator=(const Context&) = delete;
    ContextState& State() { return *state_; }
+   // Stops and joins the context's worker threads, in this order: the background maps' prefetch, the dye indexes
+   // made ahead, the scenes' bases made ahead with the thread that frees what they drop. The context stays usable
+   // (a worker starts again when asked for). A host that unloads this code calls it (ScopeShutdown) after its render
+   // threads are done and before ParallelPoolShutdown.
+   void Shutdown();
 
 private:
    std::unique_ptr<ContextState> state_;

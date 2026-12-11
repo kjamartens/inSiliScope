@@ -317,9 +317,7 @@ int CInSiliScopeCamera::Shutdown()
       stackGenThread_.join();
    // The render threads are done: join the ParallelFor pool's workers (the
    // DLL may be unloaded next).
-   sim::BackgroundMapPrefetchShutdown();
-   sim::DyeIndexPrefetchShutdown();
-   sim::AsyncBasisShutdown();
+   sim::ScopeShutdown();
    sim::ParallelPoolShutdown();
    sim::SetScopePsfRequestHook(nullptr);
    if (Hub())

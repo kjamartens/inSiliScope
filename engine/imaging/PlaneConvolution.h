@@ -59,7 +59,7 @@ public:
    // every rect change, as before 2026-11-13 (the same frames: ctest live_scope's reference, SetScopeShortcuts).
    std::atomic<bool> kernelsPerRect{ false };
    // Stops and joins every scene's basis thread (PlaneConvolution::SetAsyncBasis) and its workers, and the trash; a
-   // host that unloads this code (the Micro-Manager DLL) calls it first, as ParallelPoolShutdown (AsyncBasisShutdown).
+   // host that unloads this code (the Micro-Manager DLL) calls it first, as ParallelPoolShutdown (scope::Context::Shutdown).
    void Shutdown();
 
    // (PlaneConvolutionFrames.cpp: every basis being made)

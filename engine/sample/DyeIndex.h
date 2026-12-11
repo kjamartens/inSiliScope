@@ -119,7 +119,7 @@ void SortHeights(std::vector<double>& v);
 // Live (2026-10-29): a dye index made ahead, on a thread and a world of their own (a world is not thread-safe; the same
 // settings give the same dyes, every dye a function of its address), so neither a focus step nor a drift waits for
 // one. The world has no packed-block store (two worlds would write one file) and a small dye cache; the latest request
-// replaces one not begun. A host holds one (scope::Context); hosts that unload call DyeIndexPrefetchShutdown (it joins
+// replaces one not begun. A host holds one (scope::Context); hosts that unload call ScopeShutdown (it joins
 // the thread, frees the world).
 class DyeIndexPrefetch
 {

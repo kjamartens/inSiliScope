@@ -107,7 +107,7 @@ struct ContextState
    DefaultGpuHost<SplatGpuHost>* splat = new DefaultGpuHost<SplatGpuHost>;
    DefaultGpuHost<PlaneAccelerator>* liveAccel = new DefaultGpuHost<PlaneAccelerator>;
    // The mean-field scenes' background work (never destroyed, as before: the scenes use it as they end, and its
-   // threads are joined by AsyncBasisShutdown).
+   // threads are joined by Context::Shutdown).
    PlaneBackground* background = new PlaneBackground;
 
    ContextState()

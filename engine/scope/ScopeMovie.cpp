@@ -2148,21 +2148,9 @@ void SetBackgroundMapPrefetch(bool on)
    scope::DefaultContext().State().bgMaps.SetPrefetch(on);
 }
 
-void BackgroundMapPrefetchShutdown()
+void ScopeShutdown()
 {
-   scope::DefaultContext().State().bgMaps.Shutdown();
-}
-
-void AsyncBasisShutdown()
-{
-   scope::DefaultContext().State().background->Shutdown();
-}
-
-void DyeIndexPrefetchShutdown()
-{
-#if !defined(__EMSCRIPTEN__)
-   scope::DefaultContext().State().dyeIndexAhead.Shutdown();
-#endif
+   scope::DefaultContext().Shutdown();
 }
 
 bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
