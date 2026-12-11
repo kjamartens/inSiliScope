@@ -28,6 +28,7 @@
 #include "base/Fft2d.h"
 #include "imaging/ZernikeModes.h"
 #include "sample/IndexVolume.h"
+#include "fieldprop/ExitFields.h"
 #include "fieldprop/Multislice.h"
 #include "imaging/TransmittedImage.h"
 
@@ -175,6 +176,8 @@ private:
    // condenser source (fieldprop/Multislice.h) and the image at the camera (imaging/TransmittedImage.h).
    IndexVolume vol_;
    Multislice ms_;
+   // What the image formation reads of them (fieldprop/ExitFields.h).
+   fieldprop::ExitFields Exit() const { return fieldprop::ExitFields(ms_, vol_); }
    TransmittedImage img_;
    bool haveImage_ = false;
    double imageFocus_ = 0.0;

@@ -180,7 +180,7 @@ void BrightfieldScene::Finish(bool deferSources)
 {
    const BrightfieldQuality q = spec_.Resolved();
    ms_.Setup(nx_, ny_, pitch_, k0_, spec_.nMedium);
-   img_.Setup(ms_, k0_, spec_.na, spec_.zernike, spec_.width, spec_.height, up_, margin_);
+   img_.Setup(Exit(), k0_, spec_.na, spec_.zernike, spec_.width, spec_.height, up_, margin_);
    ms_.SetObject(vol_, CondenserSources(q.sources, spec_.condenserNa, k0_, ms_.LxUm(), ms_.LyUm()), deferSources);
    valid_ = true;
    ++version_;
@@ -196,7 +196,7 @@ bool BrightfieldScene::FineSpectrum(double focusUm, std::vector<cfloat>& spec, s
    if (fineFft_.Nx() != nx_ || fineFft_.Ny() != ny_)
       fineFft_ = RealFft2d(nx_, ny_);
    ms_.EnsureExitFields(vol_);
-   img_.FineSpectrum(ms_, vol_, vol_.objectZUm - focusUm, fineFft_, spec);
+   img_.FineSpectrum(Exit(), vol_.objectZUm - focusUm, fineFft_, spec);
    return true;
 }
 
@@ -236,7 +236,7 @@ bool BrightfieldScene::ComputeImage(double focusUm, std::vector<float>& out, con
 {
    if (!valid_)
       return false;
-   return img_.ComputeImage(ms_, vol_, vol_.objectZUm - focusUm, out, cancel, pool);
+   return img_.ComputeImage(Exit(), vol_.objectZUm - focusUm, out, cancel, pool);
 }
 
 bool BrightfieldScene::SourceImageAt(double focusUm, int s, std::vector<float>& out, std::string& err)
@@ -253,9 +253,9 @@ bool BrightfieldScene::SourceImageAt(double focusUm, int s, std::vector<float>& 
    }
    ms_.EnsureExitField(vol_, s);
    std::vector<cfloat> defocus, u, work;
-   img_.Defocus(ms_, vol_.objectZUm - focusUm, defocus);
+   img_.Defocus(Exit(), vol_.objectZUm - focusUm, defocus);
    out.assign(static_cast<size_t>(spec_.width) * spec_.height, 0.0f);
-   img_.SourceImage(ms_, vol_, s, defocus, u, work, out.data());
+   img_.SourceImage(Exit(), s, defocus, u, work, out.data());
    return true;
 }
 

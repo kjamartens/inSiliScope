@@ -9,7 +9,7 @@
 #pragma once
 
 #include "base/Fft2d.h"
-#include "fieldprop/Multislice.h"
+#include "fieldprop/ExitFields.h"
 #include "imaging/ImageShift.h"
 #include "imaging/ZernikeModes.h"
 #include "motion/Drift.h"
@@ -27,28 +27,28 @@ class ParallelPool;
 class TransmittedImage
 {
 public:
-   // The detection pupil (aperture NA `na` + aberration, per k of ms's grid; k0 = 2 pi / lambda, rad per um) and the
-   // camera: width x height pixels of `up` cells each, `marginCells` in from the grid's corner.
-   void Setup(const Multislice& ms, double k0, double na, const ZernikeCoefficients& zernike, unsigned width,
+   // The detection pupil (aperture NA `na` + aberration, per k of the exit fields' grid; k0 = 2 pi / lambda, rad per
+   // um) and the camera: width x height pixels of `up` cells each, `marginCells` in from the grid's corner.
+   void Setup(const fieldprop::ExitFields& ex, double k0, double na, const ZernikeCoefficients& zernike, unsigned width,
               unsigned height, unsigned up, unsigned marginCells);
    // Pupil x the propagation over distanceUm (from the lowest screen down to the focal plane: its height - the
    // focus), per k. Shared by every source.
-   void Defocus(const Multislice& ms, double distanceUm, std::vector<cfloat>& defocus,
+   void Defocus(const fieldprop::ExitFields& ex, double distanceUm, std::vector<cfloat>& defocus,
                 ParallelPool* pool = nullptr) const;
    // Source s's field spectrum at the focal plane (pupil and defocus applied).
-   void SourceFocalSpectrum(const Multislice& ms, const IndexVolume& vol, int s, const std::vector<cfloat>& defocus,
+   void SourceFocalSpectrum(const fieldprop::ExitFields& ex, int s, const std::vector<cfloat>& defocus,
                             std::vector<cfloat>& u, std::vector<cfloat>& work) const;
    // Source s's transmitted intensity per camera pixel.
-   void SourceImage(const Multislice& ms, const IndexVolume& vol, int s, const std::vector<cfloat>& defocus,
+   void SourceImage(const fieldprop::ExitFields& ex, int s, const std::vector<cfloat>& defocus,
                     std::vector<cfloat>& u, std::vector<cfloat>& work, float* camOut) const;
    // Transmitted intensity per camera pixel (1 = the empty field): the sources in order, then the mean. Touches
    // nothing, so several threads may call it at once. cancel() is asked before each source, on any thread (true: the
    // image is dropped, false returned). pool: the threads to use (nullptr: the shared ParallelFor pool).
-   bool ComputeImage(const Multislice& ms, const IndexVolume& vol, double distanceUm, std::vector<float>& out,
+   bool ComputeImage(const fieldprop::ExitFields& ex, double distanceUm, std::vector<float>& out,
                      const std::function<bool()>& cancel = nullptr, ParallelPool* pool = nullptr) const;
    // The transmitted intensity on the whole grid (margins included; mean of the sources, summed in source order),
    // as its spectrum (fft's layout; fft of the grid's size).
-   void FineSpectrum(const Multislice& ms, const IndexVolume& vol, double distanceUm, const RealFft2d& fft,
+   void FineSpectrum(const fieldprop::ExitFields& ex, double distanceUm, const RealFft2d& fft,
                      std::vector<cfloat>& spec) const;
 
 private:

@@ -257,6 +257,7 @@
     <ClInclude Include="..\..\engine\sample\DensityPlanes.h" />
     <ClInclude Include="..\..\engine\imaging\TransmittedImage.h" />
     <ClInclude Include="..\..\engine\fieldprop\Multislice.h" />
+    <ClInclude Include="..\..\engine\fieldprop\ExitFields.h" />
     <ClInclude Include="..\..\engine\lightfield\Condenser.h" />
     <ClInclude Include="..\..\engine\sample\IndexVolume.h" />
     <ClInclude Include="..\..\engine\photons\ClockMapView.h" />

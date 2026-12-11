@@ -20,17 +20,17 @@ inline int Freq(unsigned i, unsigned n) { return i <= n / 2 ? static_cast<int>(i
 
 } // namespace
 
-void TransmittedImage::Setup(const Multislice& ms, double k0, double na, const ZernikeCoefficients& zernike,
+void TransmittedImage::Setup(const fieldprop::ExitFields& ex, double k0, double na, const ZernikeCoefficients& zernike,
                              unsigned width, unsigned height, unsigned up, unsigned marginCells)
 {
    width_ = width;
    height_ = height;
    up_ = up;
    margin_ = marginCells;
-   const unsigned nx_ = ms.Nx(), ny_ = ms.Ny();
+   const unsigned nx_ = ex.Nx(), ny_ = ex.Ny();
    const size_t N = static_cast<size_t>(nx_) * ny_;
-   const double Lx = ms.LxUm(), Ly = ms.LyUm();
-   const std::vector<float>& kz_ = ms.Kz();
+   const double Lx = ex.LxUm(), Ly = ex.LyUm();
+   const std::vector<float>& kz_ = ex.Kz();
 
    // Detection pupil (rows in parallel: per element).
    pupil_.assign(N, cfloat(0, 0));
@@ -61,11 +61,11 @@ void TransmittedImage::Setup(const Multislice& ms, double k0, double na, const Z
          }
 }
 
-void TransmittedImage::Defocus(const Multislice& ms, double distanceUm, std::vector<cfloat>& defocus,
+void TransmittedImage::Defocus(const fieldprop::ExitFields& ex, double distanceUm, std::vector<cfloat>& defocus,
                                ParallelPool* pool) const
 {
-   const unsigned nx_ = ms.Nx(), ny_ = ms.Ny();
-   const std::vector<float>& kz_ = ms.Kz();
+   const unsigned nx_ = ex.Nx(), ny_ = ex.Ny();
+   const std::vector<float>& kz_ = ex.Kz();
    const size_t N = static_cast<size_t>(nx_) * ny_;
    const double d = distanceUm;
    defocus.resize(N);
@@ -75,24 +75,24 @@ void TransmittedImage::Defocus(const Multislice& ms, double distanceUm, std::vec
    });
 }
 
-void TransmittedImage::SourceFocalSpectrum(const Multislice& ms, const IndexVolume& vol, int s,
+void TransmittedImage::SourceFocalSpectrum(const fieldprop::ExitFields& ex, int s,
                                            const std::vector<cfloat>& defocus, std::vector<cfloat>& u,
                                            std::vector<cfloat>& work) const
 {
-   const size_t N = static_cast<size_t>(ms.Nx()) * ms.Ny();
-   ms.ExitSpectrum(vol, s, u, work);
+   const size_t N = static_cast<size_t>(ex.Nx()) * ex.Ny();
+   ex.Spectrum(s, u, work);
    // Pupil and defocus to the focal plane (Image), zero outside the band.
    MulInPlace(u.data(), defocus.data(), N);
 }
 
-void TransmittedImage::SourceImage(const Multislice& ms, const IndexVolume& vol, int s,
+void TransmittedImage::SourceImage(const fieldprop::ExitFields& ex, int s,
                                    const std::vector<cfloat>& defocus, std::vector<cfloat>& u,
                                    std::vector<cfloat>& work, float* camOut) const
 {
-   SourceFocalSpectrum(ms, vol, s, defocus, u, work);
-   const unsigned nx_ = ms.Nx();
+   SourceFocalSpectrum(ex, s, defocus, u, work);
+   const unsigned nx_ = ex.Nx();
    const unsigned W = width_, H = height_;
-   ms.FftInverse(u.data(), work, margin_, margin_ + H * up_, &pupilCols_);
+   ex.FftInverse(u.data(), work, margin_, margin_ + H * up_, &pupilCols_);
    const float norm = 1.0f / static_cast<float>(up_ * up_);
    for (unsigned j = 0; j < H; ++j)
       for (unsigned i = 0; i < W; ++i)
@@ -108,14 +108,14 @@ void TransmittedImage::SourceImage(const Multislice& ms, const IndexVolume& vol,
       }
 }
 
-bool TransmittedImage::ComputeImage(const Multislice& ms, const IndexVolume& vol, double distanceUm,
+bool TransmittedImage::ComputeImage(const fieldprop::ExitFields& ex, double distanceUm,
                                     std::vector<float>& out, const std::function<bool()>& cancel,
                                     ParallelPool* pool) const
 {
    const size_t P = static_cast<size_t>(width_) * height_;
    std::vector<cfloat> defocus;
-   Defocus(ms, distanceUm, defocus, pool);
-   const unsigned S = static_cast<unsigned>(ms.Sources());
+   Defocus(ex, distanceUm, defocus, pool);
+   const unsigned S = static_cast<unsigned>(ex.Sources());
    std::vector<float> slots(P * S);
    std::atomic<bool> stopped{false};
    ParallelForOn(pool, S, [&](unsigned s) {
@@ -125,7 +125,7 @@ bool TransmittedImage::ComputeImage(const Multislice& ms, const IndexVolume& vol
          return;
       }
       std::vector<cfloat> u, work;
-      SourceImage(ms, vol, static_cast<int>(s), defocus, u, work, &slots[s * P]);
+      SourceImage(ex, static_cast<int>(s), defocus, u, work, &slots[s * P]);
    });
    if (stopped.load())
       return false;
@@ -140,23 +140,23 @@ bool TransmittedImage::ComputeImage(const Multislice& ms, const IndexVolume& vol
    return true;
 }
 
-void TransmittedImage::FineSpectrum(const Multislice& ms, const IndexVolume& vol, double distanceUm,
+void TransmittedImage::FineSpectrum(const fieldprop::ExitFields& ex, double distanceUm,
                                     const RealFft2d& fft, std::vector<cfloat>& spec) const
 {
-   const unsigned nx_ = ms.Nx(), ny_ = ms.Ny();
+   const unsigned nx_ = ex.Nx(), ny_ = ex.Ny();
    const size_t N = static_cast<size_t>(nx_) * ny_;
    std::vector<cfloat> defocus;
-   Defocus(ms, distanceUm, defocus);
+   Defocus(ex, distanceUm, defocus);
    // Sources in blocks (parallel within a block), summed in source order.
-   const unsigned S = static_cast<unsigned>(ms.Sources()), B = 8;
+   const unsigned S = static_cast<unsigned>(ex.Sources()), B = 8;
    std::vector<float> slots(N * std::min(B, S)), img(N, 0.0f);
    for (unsigned s0 = 0; s0 < S; s0 += B)
    {
       const unsigned nb = std::min(B, S - s0);
       ParallelFor(nb, [&](unsigned k) {
          std::vector<cfloat> u, work;
-         SourceFocalSpectrum(ms, vol, static_cast<int>(s0 + k), defocus, u, work);
-         ms.FftInverse(u.data(), work, 0, ny_, &pupilCols_);
+         SourceFocalSpectrum(ex, static_cast<int>(s0 + k), defocus, u, work);
+         ex.FftInverse(u.data(), work, 0, ny_, &pupilCols_);
          float* o = &slots[k * N];
          for (size_t i = 0; i < N; ++i)
             o[i] = u[i].real() * u[i].real() + u[i].imag() * u[i].imag();

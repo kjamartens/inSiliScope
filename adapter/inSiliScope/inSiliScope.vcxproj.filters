@@ -525,6 +525,9 @@
     <ClInclude Include="..\..\engine\fieldprop\Multislice.h">
       <Filter>engine\fieldprop</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\ExitFields.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\Condenser.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>

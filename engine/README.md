@@ -16,7 +16,7 @@ flowchart TD
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>9 files"]
   photons["4a Photon generation<br/>12 files"]
-  fieldprop["4b Field propagation<br/>2 files"]
+  fieldprop["4b Field propagation<br/>3 files"]
   imaging["5 Image formation<br/>51 files"]
   detector["6 Detector<br/>7 files"]
   gpu["GPU backend<br/>11 files"]
@@ -241,6 +241,7 @@ Folder: `engine/fieldprop/`. May use: `base`, `catalog`, `motion`, `lightfield`,
 
 | File | What it is |
 |---|---|
+| [`ExitFields`](../engine/fieldprop/ExitFields.h) .h | The field propagation's stage interface: the exit fields of a sample, one spectrum per condenser source, on their grid |
 | [`Multislice`](../engine/fieldprop/Multislice.h) .cpp .h | Multislice propagation of the condenser's plane waves through the sample's index screens: the exit spectrum per source (spec/BRIGHTFIELD.md) |
 
 ## 5 Image formation
