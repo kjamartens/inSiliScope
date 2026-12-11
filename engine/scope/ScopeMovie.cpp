@@ -2150,7 +2150,7 @@ void BackgroundMapPrefetchShutdown()
 void DyeIndexPrefetchShutdown()
 {
 #if !defined(__EMSCRIPTEN__)
-   DyeIndexPrefetch::Get().Shutdown();
+   scope::DefaultContext().State().dyeIndexAhead.Shutdown();
 #endif
 }
 

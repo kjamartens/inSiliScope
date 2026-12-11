@@ -14,6 +14,7 @@
 #include "imaging/SlideImage.h"
 #include "lightfield/BfpField.h"
 #include "lightfield/BfpMaps.h"
+#include "sample/DyeIndex.h"
 #include "sample/Sample.h"
 #include "scope/BrightfieldMovie.h"
 #include "scope/Cache.h"
@@ -74,7 +75,12 @@ struct DefaultGpuHost
 
 struct ContextState
 {
-   // (Members end in the reverse of this order: the movie cache, which the others' scenes refer to, last.)
+   // (Members end in the reverse of this order: the movie cache, which the others' scenes refer to, last but for
+   // what it points to.)
+#if !defined(__EMSCRIPTEN__)
+   // The dye indexes made ahead in live (a thread and a world of its own).
+   DyeIndexPrefetch dyeIndexAhead;
+#endif
    MovieCache movies;
    EstimateState estimate;
    LiveLamp lamp;
@@ -100,6 +106,13 @@ struct ContextState
    // driver).
    DefaultGpuHost<SplatGpuHost>* splat = new DefaultGpuHost<SplatGpuHost>;
    DefaultGpuHost<PlaneAccelerator>* liveAccel = new DefaultGpuHost<PlaneAccelerator>;
+
+   ContextState()
+   {
+#if !defined(__EMSCRIPTEN__)
+      movies.dyeAhead = &dyeIndexAhead;
+#endif
+   }
 };
 
 } // namespace scope

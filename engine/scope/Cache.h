@@ -100,6 +100,10 @@ struct MovieCache
    std::mutex mutex;
    // SetScopeShortcuts (ScopeMovie.h): the stage-move shortcuts on.
    std::atomic<bool> shortcuts{ true };
+#if !defined(__EMSCRIPTEN__)
+   // The dye indexes made ahead (the context's; none: no index is made ahead).
+   DyeIndexPrefetch* dyeAhead = nullptr;
+#endif
    SampleSource source;
    SampleSettings world;
    bool haveWorld = false;
@@ -179,7 +183,7 @@ struct MovieCache
    bool IndexAhead(double x0, double y0, double x1, double y1)
    {
 #if !defined(__EMSCRIPTEN__)
-      return live && DyeIndexPrefetch::Get().Ahead(world, x0, y0, x1, y1);
+      return live && dyeAhead && dyeAhead->Ahead(world, x0, y0, x1, y1);
 #else
       (void)x0, (void)y0, (void)x1, (void)y1;
       return false;
@@ -188,18 +192,18 @@ struct MovieCache
    void PrefetchAround(double x0, double y0, double x1, double y1)
    {
 #if !defined(__EMSCRIPTEN__)
-      if (!live)
+      if (!live || !dyeAhead)
          return;
       for (const DyeIndex& ix : dyeIndexes)
          if (ix.version == dyeVersion && ix.Margin(x0, y0, x1, y1) >= kDyeIndexLowUm)
             return;
       const double l = kDyeIndexLowUm, a = kDyeIndexAheadUm;
-      if (DyeIndexPrefetch::Get().Ahead(world, x0 - l, y0 - l, x1 + l, y1 + l))
+      if (dyeAhead->Ahead(world, x0 - l, y0 - l, x1 + l, y1 + l))
          return;
       long box[4] = { static_cast<long>(std::floor(x0 - a)), static_cast<long>(std::floor(y0 - a)), 0, 0 };
       box[2] = static_cast<long>(std::ceil(x1 + a)) - box[0];
       box[3] = static_cast<long>(std::ceil(y1 + a)) - box[1];
-      DyeIndexPrefetch::Get().Request(world, box);
+      dyeAhead->Request(world, box);
 #else
       (void)x0, (void)y0, (void)x1, (void)y1;
 #endif
@@ -213,10 +217,10 @@ struct MovieCache
          if (ix.version == dyeVersion && ix.Covers(x0, y0, x1, y1))
             return &ix;
 #if !defined(__EMSCRIPTEN__)
-      if (live)
+      if (live && dyeAhead)
       {
          DyeIndex ix;
-         if (DyeIndexPrefetch::Get().Take(world, x0, y0, x1, y1, make, ix))
+         if (dyeAhead->Take(world, x0, y0, x1, y1, make, ix))
          {
             const DyeIndex& kept = KeepIndex(std::move(ix));
             PrefetchAround(x0, y0, x1, y1);
