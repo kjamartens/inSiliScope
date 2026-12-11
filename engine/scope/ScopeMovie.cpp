@@ -31,6 +31,7 @@
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
 #include "photons/PopulationClock.h"
+#include "photons/Emission.h"
 #include "photons/States.h"
 #include "lightfield/LightField.h"
 #include "lightfield/LightPath.h"
@@ -91,7 +92,6 @@ namespace sim {
 
 namespace {
 
-constexpr double kMinDetectedFraction = 1e-4;   // a (structure, state) detected less than this is skipped (no kernel)
 
 } // namespace
 
@@ -100,20 +100,16 @@ namespace {
 // A (structure, state) with its PSF and detected photons per frame.
 struct Group
 {
-   int structure = 0;
-   bool pre = false;       // role 'pre' (PALM pre state), else 'main'
-   double lambdaNm = 0;
+   // What it emits (photons/Emission.h): the structure and state, the detected light's PSF wavelength, the detected
+   // photons per frame, the state's excitation rate and lifetime, its excitation per laser line.
+   photons::EmitterGroup em;
    PsfKernelCache kernel;  // !valid: the Gaussian of sigmaPx
    // kernel with the halo cut (psf-halo-cut): the blinks' splats. The
    // continuous populations keep kernel (spec/ALGORITHM.md "PSF halo cut").
    PsfKernelCache blinkKernel;
    double sigmaPx = 1;
-   double detectedFraction = 0, detectedPerSec = 0, perFrame = 0;
-   // The photon arrivals (PhotonArrivals.h): the state's excitation rate and fluorescence lifetime (its single-photon
-   // cycle) and its detected spectrum (a photon's wavelength).
-   double excitationPerSec = 0, lifetimeSec = 0;
+   // The photon arrivals (PhotonArrivals.h): the state's detected spectrum (a photon's wavelength).
    WavelengthSampler colour;
-   ExcitationShares shares;   // its state's excitation per laser line (Excitation.h)
    // The binned blink regime's grid and kernel spectra (main groups).
    BinnedBlinkRenderer binned;
    // The blink mean-field regime (main groups of a blinking label; photons/States.h).
@@ -125,20 +121,20 @@ struct Group
 GroundTruth::Label GroundTruthLabel(const ScopeSetup& S, const Group& g)
 {
    GroundTruth::Label l;
-   l.structure = g.structure;
-   l.pre = g.pre;
+   l.structure = g.em.structure;
+   l.pre = g.em.pre;
    for (int t = 0; t < TargetCount(); ++t)
-      if (TargetAt(t).structure == g.structure)
+      if (TargetAt(t).structure == g.em.structure)
          l.target = TargetAt(t).name;
-   if (g.structure >= 0 && g.structure < static_cast<int>(S.labels.size()))
+   if (g.em.structure >= 0 && g.em.structure < static_cast<int>(S.labels.size()))
    {
-      const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
+      const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
       l.dye = L.eff.dye.name ? L.eff.dye.name : "";
       l.mode = DyeModeNames()[static_cast<size_t>(L.mode)];
-      const StatePhysics& st = g.pre ? L.pre : L.main;
+      const StatePhysics& st = g.em.pre ? L.pre : L.main;
       l.emittedPerDetected = st.detectedPerSec > 0 ? st.emissionPerSec / st.detectedPerSec : 0;
    }
-   l.wavelengthNm = g.lambdaNm;
+   l.wavelengthNm = g.em.lambdaNm;
    return l;
 }
 
@@ -1012,7 +1008,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
       key.insert(key.end(), ek.begin(), ek.end());
       // (The lit test reads the first frame's pattern state: not in exciteKey without a phase drift.)
       key.push_back(static_cast<double>(light.StateOf(0)));
-      for (const ExcitationLine& l : g.shares)
+      for (const ExcitationLine& l : g.em.shares)
       {
          key.push_back(l.nm);
          key.push_back(l.share);
@@ -1042,7 +1038,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
          for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
          {
             const double x = xs[i / nz], y = ys[i / nz], z = zs[i % nz];
-            if (shaped && !(light.At(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
+            if (shaped && !(light.At(g.em.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
                continue;
             double a = 0, b = 0;
             ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
@@ -1295,7 +1291,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          const Excitation::Component& c = light.Base().ComponentAt(j);
          if (!c.tirf || c.clipped)
             continue;
-         for (const ExcitationLine& l : g.shares)
+         for (const ExcitationLine& l : g.em.shares)
          {
             const double d = light.Base().ComponentDecayUm(j, l.nm);
             if (d > 0.0 && (dMin == 0.0 || d < dMin))
@@ -1304,7 +1300,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       }
       // The BFP light maps: their shortest evanescent decay (any evanescent part, also beside propagating light).
       if (light.Base().Mapped() && light.Base().Maps() && light.Base().Maps()->Evanescent())
-         for (const ExcitationLine& l : g.shares)
+         for (const ExcitationLine& l : g.em.shares)
          {
             const double d = light.Base().Maps()->DecayPerNm() * l.nm;
             if (d > 0.0 && (dMin == 0.0 || d < dMin))
@@ -1333,7 +1329,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // The PlanePsf (and with it the scene's kernel spectra) is kept across
    // movies while the kernel stack (its serial) and the grid pitch, or the
    // Gaussian's parameters, are unchanged.
-   const double gauss[4] = { um / ws.grid.upscale, g.lambdaNm, O("na"), O("immersion-index") };
+   const double gauss[4] = { um / ws.grid.upscale, g.em.lambdaNm, O("na"), O("immersion-index") };
    const bool samePsf = slot.psf && slot.psfCache.valid == g.kernel.valid &&
                         (g.kernel.valid ? (slot.psfCache.Serial() == g.kernel.Serial() && slot.upscale == ws.grid.upscale)
                                         : std::equal(gauss, gauss + 4, slot.gauss));
@@ -1427,7 +1423,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       auto pf = std::make_shared<ExcitePlaneFactor>();
       pf->ex = stateIdx < 0 ? light.Base() : light.Of(stateIdx);
       pf->cycleMean = stateIdx < 0;
-      pf->shares = g.shares;
+      pf->shares = g.em.shares;
       pf->pitchUm = um / ws.grid.upscale;
       if (anchor)
       {
@@ -1449,7 +1445,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       pf->key.push_back(pf->offY);
       pf->key.push_back(static_cast<double>(stateIdx));
       pf->key.push_back(pf->pitchUm);
-      for (const ExcitationLine& l : g.shares)
+      for (const ExcitationLine& l : g.em.shares)
       {
          pf->key.push_back(l.nm);
          pf->key.push_back(l.share);
@@ -2027,17 +2023,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    auto tGap = TimingClock::now();   // (the stretches between the named phases: fl.setup.*)
 
    // ---- groups: (structure, state) with their PSF and detected photons per frame ----
-   struct Want { int s; bool pre; const StatePhysics* st; };
-   std::vector<Want> wanted;
-   for (int s = 0; s < static_cast<int>(S.labels.size()); ++s)
-      for (bool pre : { false, true })
-      {
-         if (!S.Mounted(s))
-            continue;
-         const StatePhysics& st = pre ? S.labels[static_cast<size_t>(s)].pre : S.labels[static_cast<size_t>(s)].main;
-         if (st.emits && st.detectedFraction >= kMinDetectedFraction && st.detectedPerSec > 0)
-            wanted.push_back({ s, pre, &st });
-      }
+   std::vector<char> mountedMask(S.labels.size(), 0);
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      mountedMask[s] = S.Mounted(static_cast<int>(s)) ? 1 : 0;
+   const std::vector<photons::EmittingState> wanted = photons::EmittingStates(S.labels, mountedMask);
    // The beads' components whose PSF no group's kernel serves need one of their own (at most): a group's serves within
    // kFiducialKernelReuseNm when its z span covers the beads' (fid-psf-z-range-um).
    const bool groupSpanServes = ScopeSpecGet(spec, "psf-z-range-um") >= ScopeSpecGet(spec, "fid-psf-z-range-um");
@@ -2047,7 +2036,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       {
          bool shared = false;
          if (groupSpanServes)
-            for (const Want& w : wanted)
+            for (const photons::EmittingState& w : wanted)
                shared = shared || std::fabs(KernelWavelengthNm(w.st->lambdaNm) - KernelWavelengthNm(c.lambdaNm)) <= kFiducialKernelReuseNm;
          ownKernels += shared ? 0 : 1;
       }
@@ -2056,30 +2045,21 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    for (size_t i = 0; i < wanted.size(); ++i)
    {
       Group& g = m.groups[i];
-      g.structure = wanted[i].s;
-      g.pre = wanted[i].pre;
-      g.lambdaNm = KernelWavelengthNm(wanted[i].st->lambdaNm);
-      g.sigmaPx = GaussianSigmaPx(g.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
-      g.detectedFraction = wanted[i].st->detectedFraction;
-      g.detectedPerSec = wanted[i].st->detectedPerSec;
-      g.perFrame = wanted[i].st->detectedPerSec * S.expSec;
-      g.excitationPerSec = wanted[i].st->excitationPerSec;
-      g.lifetimeSec = wanted[i].st->lifetimeSec;
+      g.em = photons::MakeEmitterGroup(wanted[i], KernelWavelengthNm(wanted[i].st->lambdaNm), S.expSec);
+      g.sigmaPx = GaussianSigmaPx(g.em.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
       if (ActiveGroundTruth() && ActiveGroundTruth()->photons.opt.on)
       {
-         const DyeData& dd = S.labels[static_cast<size_t>(g.structure)].eff.dye;
+         const DyeData& dd = S.labels[static_cast<size_t>(g.em.structure)].eff.dye;
          Spectrum ex, em;
          std::string e;
-         if (StateSpectra(g.pre ? dd.pre : dd.main, ex, em, e))
+         if (StateSpectra(g.em.pre ? dd.pre : dd.main, ex, em, e))
             g.colour.Mix(em, { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe });
          g.colour.Finish();
       }
-      for (const StatePhysics::LineShare& l : wanted[i].st->lineShares)
-         g.shares.push_back({ l.nm, l.share });
    }
    auto groupOf = [&](int s, bool pre) -> int {
       for (size_t i = 0; i < m.groups.size(); ++i)
-         if (m.groups[i].structure == s && m.groups[i].pre == pre)
+         if (m.groups[i].em.structure == s && m.groups[i].em.pre == pre)
             return static_cast<int>(i);
       return -1;
    };
@@ -2120,8 +2100,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       double lam = 0, wsum = 0;
       for (const Group& g : m.groups)
       {
-         lam += g.detectedPerSec * g.lambdaNm;
-         wsum += g.detectedPerSec;
+         lam += g.em.detectedPerSec * g.em.lambdaNm;
+         wsum += g.em.detectedPerSec;
       }
       // (re-scanned M times: the camera's sweep of the pinhole's disk is a / M in the sample's units)
       m.light.SetSpotRadiusUm(ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640) / ScopeRescan(spec));
@@ -2233,11 +2213,11 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    const bool blinkMfPossible = S.blinkMeanFieldDensityPerUm2 < 1e9 || S.blinkMeanFieldMaxEmitters < 1e9;
    for (Group& g : m.groups)
    {
-      const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
-      if (g.pre || L.mode == MODE_WIDEFIELD)
+      const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
+      if (g.em.pre || L.mode == MODE_WIDEFIELD)
          continue;
       g.regime.mode = L.mode;
-      if (blinkMfPossible && !(S.driftOn && !m.states.GlobalClock(g.structure)))
+      if (blinkMfPossible && !(S.driftOn && !m.states.GlobalClock(g.em.structure)))
       {
          const double inf = std::numeric_limits<double>::infinity();
          const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
@@ -2247,8 +2227,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          const SampleQuery& Q = S.qWhole;
          const double ox = Q.originXUm, oy = Q.originYUm;
          const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
-         g.regime.nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << g.structure);
-         g.regime.nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << g.structure) : 0;
+         g.regime.nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << g.em.structure);
+         g.regime.nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << g.em.structure) : 0;
          if (g.regime.nZ < 0 || g.regime.nSlab < 0)
          {
             err = "cell-field dye count failed";
@@ -2259,15 +2239,15 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          if (m.states.Mapped())
          {
             // At the FOV centre and the focal plane (the slab the switch counts).
-            const MapClock& mc = m.states.map->s[static_cast<size_t>(g.structure)];
+            const MapClock& mc = m.states.map->s[static_cast<size_t>(g.em.structure)];
             std::vector<double> bd(mc.bound.size());
             double a = 0, b = 0;
-            ClockPairAt(*m.states.map, g.structure, true, S.qWhole.originXUm + (S.W - 1) * um / 2,
+            ClockPairAt(*m.states.map, g.em.structure, true, S.qWhole.originXUm + (S.W - 1) * um / 2,
                         S.qWhole.originYUm + (S.sensorH - 1) * um / 2, focus, a, b, bd.data());
             BlinkClockAt(mc, a, b, bd.data(), S.t0Sec, g.regime.refClock, g.regime.refRate, g.regime.refSegs);
          }
          else
-            m.LabelSegments(g.structure, g.regime.refSegs);
+            m.LabelSegments(g.em.structure, g.regime.refSegs);
          g.regime.mfFrame.assign(static_cast<size_t>(S.N), 0);
          g.regime.allMf = g.regime.nZ > 0;
          for (long f = 0; f < S.N; ++f)
@@ -2291,7 +2271,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    m.gtNoImages = ActiveGroundTruth() && ActiveGroundTruth()->framesUnused && ScopeSpecimen(spec) <= 1 &&
                   !(ScopeSpecGet(spec, "fid-density") > 0) && !m.groups.empty();
    for (const Group& g : m.groups)
-      if (g.pre || S.labels[static_cast<size_t>(g.structure)].mode != MODE_WIDEFIELD)
+      if (g.em.pre || S.labels[static_cast<size_t>(g.em.structure)].mode != MODE_WIDEFIELD)
          m.gtNoImages = false;
    // The photon arrivals of the dyes (PhotonArrivals.h): every continuous dye's windows, and the kernels their
    // photons' landing points are drawn from (also in a run that reads no image).
@@ -2307,16 +2287,16 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       for (Group& g : m.groups)
          if (!m.gtNoImages || phDyes)
       {
-         if (psfOk && !ScopePsfKernel(spec, g.lambdaNm, g.kernel, psfErr))
+         if (psfOk && !ScopePsfKernel(spec, g.em.lambdaNm, g.kernel, psfErr))
             psfOk = false;
          // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
          if (psfOk && m.pinhole)
-            g.kernel = PinholeKernel(m.ctx.pinhole, g.kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
+            g.kernel = PinholeKernel(m.ctx.pinhole, g.kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.em.lambdaNm), g.em.shares, pixelNm,
                                      ScopeRescan(spec));
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
-         const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
-         if (psfOk && !g.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
+         const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
+         if (psfOk && !g.em.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
          {
             g.kernel.PrepareSplat();
             g.blinkKernel = WithHaloCut(g.kernel, ScopeSpecGet(spec, "psf-halo-cut"));
@@ -2351,7 +2331,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          if (gi < 0)
             continue;
          if (m.shaped)
-            e.excite = m.light.At(m.groups[static_cast<size_t>(gi)].shares, e.xUm, e.yUm, e.zNm);
+            e.excite = photons::Factor(m.light, m.groups[static_cast<size_t>(gi)].em.shares, e);
          got[kept++] = e;
       }
       got.resize(kept);
@@ -2520,7 +2500,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          double best = std::numeric_limits<double>::infinity();
          for (const Group& g : m.groups)
          {
-            const double dl = std::fabs(g.lambdaNm - F.lambdaNm);
+            const double dl = std::fabs(g.em.lambdaNm - F.lambdaNm);
             if (groupSpanServes && g.kernel.valid && dl <= kFiducialKernelReuseNm && dl < best)
             {
                best = dl;
@@ -2599,7 +2579,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    // The binned blink regime (its kernel spectra are made on first use).
    const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
    for (Group& g : m.groups)
-      if (!g.pre && binnedPossible)
+      if (!g.em.pre && binnedPossible)
          g.binned.Setup(m.ctx.binned, g.blinkKernel.valid ? &g.blinkKernel : nullptr, g.sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
    TimingLog("fl.setup.after-events", TimingSince(tGap));
    tPhase = TimingClock::now();
@@ -2607,7 +2587,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       // (a main group's structure has a group: the blinks kept above, in their order)
       std::vector<int> mainStructure;
       for (const Group& g : m.groups)
-         mainStructure.push_back(g.pre ? -1 : g.structure);
+         mainStructure.push_back(g.em.pre ? -1 : g.em.structure);
       sample::GroupEvents(all, mainStructure, S.N, m.blinks);
    }
    std::vector<BlinkEvent>().swap(all);
@@ -2749,8 +2729,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             if (dose && !(windowClock[2 * wi + 1] > 0))
                continue;   // frozen: no light
             const double a = !m.shaped ? 1.0
-                             : p.meanLight ? m.light.MeanAt(g.shares, e.xUm, e.yUm, e.zNm)
-                                           : m.light.At(g.shares, e.xUm, e.yUm, e.zNm);
+                             : p.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
+                                           : photons::Factor(m.light, g.em.shares, e);
             if (!(a > 0))
                continue;
             if (e.tEnd > 0)
@@ -2825,12 +2805,12 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          long phSince = 0;
          const auto dyePhotons = [&](const BlinkEvent& e, const Population& p, const Group& g, double a, double tOn,
                                      double tOff) {
-            if (!ps.Active() || !(g.excitationPerSec > 0))
+            if (!ps.Active() || !(g.em.excitationPerSec > 0))
                return;
             const double w0 = std::max(t0, tOn), w1 = std::min(t1, tOff);
             if (!(w1 > w0))
                return;
-            const double pd = PhotonRound(g.detectedPerSec / g.excitationPerSec), tau = g.lifetimeSec;
+            const double pd = PhotonRound(g.em.detectedPerSec / g.em.excitationPerSec), tau = g.em.lifetimeSec;
             const uint32_t key = PhotonEmitterKey(e.id, e.structure, e.state);
             const bool ab = ps.opt.antibunch;
             const double xPx = e.xUm * 1000.0 / S.p.pixelSizeNm, yPx = e.yUm * 1000.0 / S.p.pixelSizeNm;
@@ -2879,12 +2859,12 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                const double s0 = std::max(w0, t0 + f * S.expSec), s1 = std::min(w1, t0 + (f + 1) * S.expSec);
                if (!(s1 > s0))
                   continue;
-               const double af = !stepping ? a : a > 0 ? m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm) : 0.0;
+               const double af = !stepping ? a : a > 0 ? photons::FrameFactor(m.light, f, g.em.shares, e) : 0.0;
                if (!(af > 0))
                   continue;
                PhotonRng u(phSeed, static_cast<uint32_t>(phBase + f), key);
                phTimes.clear();
-               const double kx = PhotonRound(g.excitationPerSec * af);   // (single precision: as a blink's)
+               const double kx = PhotonRound(g.em.excitationPerSec * af);   // (single precision: as a blink's)
                EmitterTrain(u, s0, s1, kx, pd, tau, ab, phTimes);
                phExp += p.rate * af * (s1 - s0);
                phSat += (p.rate * af - EmitterRate(kx, pd, tau, ab)) * (s1 - s0);
@@ -2938,8 +2918,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                d.yUm = e.yUm + S.q.originYUm;
                d.zUm = e.zNm / 1000.0 + S.q.zRefUm;
                double a = !m.shaped ? 1.0
-                          : p.meanLight ? m.light.MeanAt(g.shares, e.xUm, e.yUm, e.zNm)
-                                        : m.light.At(g.shares, e.xUm, e.yUm, e.zNm);
+                          : p.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
+                                        : photons::Factor(m.light, g.em.shares, e);
                if (dose && !(windowClock[2 * wi + 1] > 0))
                   a = 0;   // frozen: no light reaches it
                d.tOnSec = sec(e.tStart);
@@ -2995,10 +2975,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       if (!g.regime.anyMf)
          continue;
       Population p;
-      p.structure = g.structure;
+      p.structure = g.em.structure;
       p.state = ISC_STATE_BLINK;
       p.group = gi;
-      p.rate = g.detectedPerSec;
+      p.rate = g.em.detectedPerSec;
       p.nZ = g.regime.nZ;
       p.survival.nZLit = g.regime.nZ;
       p.nSlab = g.regime.nSlab;
@@ -3023,27 +3003,25 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                if (p.mf[j].slot->gpuMode && (!p.weighted || p.mf[j].deferred))
                   m.sceneQueue.push_back({ &p, j });
       }
-   m.imagerPerFrame = 0;
-   for (size_t s = 0; s < S.labels.size(); ++s)
-      if (S.Mounted(static_cast<int>(s)))
-         m.imagerPerFrame = m.imagerPerFrame + S.labels[s].ImagerBackgroundPerPxPerSec(um);
-   m.imagerPerFrame *= S.expSec;
+   m.imagerPerFrame = photons::ImagerPerFrame(S.labels, mountedMask, um, S.expSec);
    if (m.pinhole)
    {
       // The CSLM pinhole: each free imager's column through the pinhole, sum over the chamber's heights of its pass at
       // their defocus (PinholePass::Integral; the label's main kernel), at the movie's focus.
       const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage, H0 = S.layers.chamberHeightUm;
-      m.imagerPerFrame = 0;
+      // (each label's column integral is image formation's; the photons through it are the emission's)
+      std::vector<double> column(S.labels.size(), 0.0);
       for (size_t s = 0; s < S.labels.size(); ++s)
          if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
          {
             const int gi = groupOf(static_cast<int>(s), false);
             const PinholePass none;
             const PinholePass& pp = gi >= 0 && static_cast<size_t>(gi) < m.pinPass.size() ? m.pinPass[static_cast<size_t>(gi)] : none;
-            m.imagerPerFrame += S.labels[s].ImagerPerPxPerUmPerSec(um) * pp.Integral(-zf, H0 - zf) * S.expSec;
+            column[s] = pp.Integral(-zf, H0 - zf);
          }
+      m.imagerPerFrame = photons::ImagerPerFrameThrough(S.labels, mountedMask, um, S.expSec, column);
    }
-   m.bg = S.p.backgroundPhotons + m.imagerPerFrame;
+   m.bg = photons::FlatBackground(S.p.backgroundPhotons, m.imagerPerFrame);
    // A shaped excitation: the background per pixel -- the flat background x
    // the beam's footprint on the coverslip (no field factor; it includes
    // stray light), plus each DNA-PAINT label's free imager x the excitation's
@@ -3380,11 +3358,11 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
    for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {
       const Group& g = m.groups[gi];
-      if (g.pre || m.S.labels[static_cast<size_t>(g.structure)].mode == MODE_WIDEFIELD)
+      if (g.em.pre || m.S.labels[static_cast<size_t>(g.em.structure)].mode == MODE_WIDEFIELD)
          continue;
       FluorescenceSimpleGroup sg;
       sg.kernel = g.blinkKernel.valid ? &g.blinkKernel : nullptr;
-      sg.photonsPerBlink = g.perFrame;
+      sg.photonsPerBlink = g.em.perFrame;
       sg.minPhotons = m.S.blinkMinPhotons;
       sg.sigmaPx = g.sigmaPx;
       sg.events = &m.blinks.byGroup[gi];
@@ -3491,13 +3469,13 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       }
       for (const Group& g : m.groups)
       {
-         std::snprintf(b, sizeof b, " group=%d:%s:%gnm:%.4g_photons_per_frame:%.4g_detected", g.structure,
-                       g.pre ? "pre" : "main", g.lambdaNm, g.perFrame, g.detectedFraction);
+         std::snprintf(b, sizeof b, " group=%d:%s:%gnm:%.4g_photons_per_frame:%.4g_detected", g.em.structure,
+                       g.em.pre ? "pre" : "main", g.em.lambdaNm, g.em.perFrame, g.em.detectedFraction);
          d += b;
       }
       std::snprintf(b, sizeof b, " illum=%s:bfp=%.4g:F=%.4g:depth_nm=%.4g",
                     IlluminationRegimeNames()[static_cast<size_t>(m.light.Base().Regime())].c_str(), m.light.Base().U(),
-                    m.light.Base().F(), m.light.Base().DepthNm(!m.groups.empty() && !m.groups[0].shares.empty() ? m.groups[0].shares[0].nm : 640));
+                    m.light.Base().F(), m.light.Base().DepthNm(!m.groups.empty() && !m.groups[0].em.shares.empty() ? m.groups[0].em.shares[0].nm : 640));
       d += b;
       std::snprintf(b, sizeof b, " imager_per_px_per_frame=%.4g psf=%s", m.imagerMean,
                     !m.groups.empty() && m.groups[0].kernel.valid ? "GibsonLanniZernike" : "Gaussian");
@@ -3741,7 +3719,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
       {
          const Group& g = m.groups[gi];
-         if (g.pre || !g.blinkKernel.valid || g.blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
+         if (g.em.pre || !g.blinkKernel.valid || g.blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
             continue;
          gpuKernelOf[gi] = static_cast<int>(ks.size());
          ks.push_back(&g.blinkKernel);
@@ -3799,8 +3777,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             ev.push_back(m.blinks.byGroup[gi][i]);
          if (m.light.Varies())
             for (BlinkEvent& e : ev)
-               e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
-         RenderPhotonImage(photons[static_cast<size_t>(k)], W, H, ev, f, pixelNm, g.sigmaPx, g.perFrame, 0.0, dx, dy,
+               e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
+         RenderPhotonImage(photons[static_cast<size_t>(k)], W, H, ev, f, pixelNm, g.sigmaPx, g.em.perFrame, 0.0, dx, dy,
                            &g.blinkKernel, zAt(f), nullptr, nullptr, &ex);
       }
    };
@@ -3892,7 +3870,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          for (size_t gi = 0; gi < m.groups.size(); ++gi)
          {
             const Group& g = m.groups[gi];
-            if (g.pre)
+            if (g.em.pre)
                continue;
             if (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)])
             {
@@ -3907,7 +3885,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                fe[k].push_back(m.blinks.byGroup[gi][i]);
             if (m.light.Varies())
                for (BlinkEvent& e : fe[k])
-                  e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
+                  e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
             frameBlinks[k] += static_cast<long>(fe[k].size());
             if (gt)
             {
@@ -3920,7 +3898,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                if (noPixels)
                   continue;   // (the ground truth takes the events, not the frame)
                std::vector<FrameEmitter> ems;
-               CollectFrameEmitters(fe[k], f, W, H, pixelNm, g.perFrame, dx, dy,
+               CollectFrameEmitters(fe[k], f, W, H, pixelNm, g.em.perFrame, dx, dy,
                                     g.blinkKernel.valid ? &g.blinkKernel : nullptr, zf, blinkInto.illumField, ems);
                g.binned.Render(ems, photons[k], nullptr);
                continue;
@@ -3928,10 +3906,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             if (noPixels)
                continue;
             if (gpuKernelOf[gi] >= 0)
-               CollectGpuEmitters(fe[k], f, W, H, pixelNm, g.perFrame, dx, dy, g.blinkKernel, zf, &blinkInto, gpuEms[k],
+               CollectGpuEmitters(fe[k], f, W, H, pixelNm, g.em.perFrame, dx, dy, g.blinkKernel, zf, &blinkInto, gpuEms[k],
                                   nullptr, nullptr, gpuKernelOf[gi], m.S.blinkMinPhotons);
             else
-               RenderPhotonImage(photons[k], W, H, fe[k], f, pixelNm, g.sigmaPx, g.perFrame, 0.0, dx, dy,
+               RenderPhotonImage(photons[k], W, H, fe[k], f, pixelNm, g.sigmaPx, g.em.perFrame, 0.0, dx, dy,
                                  g.blinkKernel.valid ? &g.blinkKernel : nullptr, zf, nullptr, nullptr, &blinkInto);
          }
       };
@@ -4054,7 +4032,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                {
                   // The pattern of this frame at every dye: the running image made afresh.
                   for (BlinkEvent& e : p.wins)
-                     e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
+                     e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
                   p.accFrame = -1;
                }
                m.AdvanceAcc(p, f, zf, ddx, ddy);
@@ -4257,7 +4235,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                   const BlinkEvent& e = ev[ei];
                   single[0] = e;
                   one.clear();
-                  CollectFrameEmitters(single, f, W, H, pixelNm, g.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
+                  CollectFrameEmitters(single, f, W, H, pixelNm, g.em.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
                   if (one.empty())
                      continue;
                   const FrameEmitter& em = one[0];
@@ -4371,10 +4349,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                {
                   const std::vector<BlinkEvent>& ev = gtEv[static_cast<size_t>(k)][gj];
                   const Group& g = m.groups[gj];
-                  if (ev.empty() || !(g.excitationPerSec > 0))
+                  if (ev.empty() || !(g.em.excitationPerSec > 0))
                      continue;
                   const PsfKernelCache* kern = g.kernel.valid ? &g.kernel : nullptr;
-                  const double pd0 = g.detectedPerSec / g.excitationPerSec;
+                  const double pd0 = g.em.detectedPerSec / g.em.excitationPerSec;
                   const unsigned chunks = static_cast<unsigned>(std::min<size_t>(ev.size(), 16));
                   std::vector<std::vector<Photon>> parts(chunks);
                   std::vector<double> exps(chunks, 0.0), sats(chunks, 0.0);
@@ -4387,7 +4365,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                         const BlinkEvent& e = ev[ei];
                         single[0] = e;
                         one.clear();
-                        CollectFrameEmitters(single, f, W, H, pixelNm, g.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
+                        CollectFrameEmitters(single, f, W, H, pixelNm, g.em.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
                         if (one.empty())
                            continue;
                         const FrameEmitter& em = one[0];
@@ -4396,19 +4374,19 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                         // Its light (the excitation's factor: the rate of its cycles) and its brightness (the
                         // blink's own factor: the chance a cycle is detected).
                         const double bright = e.brightness > 0 ? e.brightness : 1.0;
-                        const double light = em.photons / (g.perFrame * em.overlap * bright);
+                        const double light = em.photons / (g.em.perFrame * em.overlap * bright);
                         // (to single precision: the excitation factor comes through the system's exp, whose last bit
                         // differs between platforms; the list must not)
-                        const double kx = PhotonRound(g.excitationPerSec * light), pd = PhotonRound(pd0 * bright);
+                        const double kx = PhotonRound(g.em.excitationPerSec * light), pd = PhotonRound(pd0 * bright);
                         const double a = std::max(static_cast<double>(f), e.tStart), b = std::min(f + 1.0, e.tEnd);
                         const double s0 = S.t0Sec + a * S.expSec, s1 = S.t0Sec + b * S.expSec;
                         PhotonRng u(phSeed, static_cast<uint32_t>(gtBase + f),
                                     PhotonEmitterKey(e.id, e.structure, e.state) ^
                                        static_cast<uint32_t>(std::llround((S.t0Sec + e.tStart * S.expSec) * 1e6)));
                         times.clear();
-                        EmitterTrain(u, s0, s1, kx, pd, g.lifetimeSec, ps->opt.antibunch, times);
+                        EmitterTrain(u, s0, s1, kx, pd, g.em.lifetimeSec, ps->opt.antibunch, times);
                         exps[c] += em.photons;
-                        sats[c] += em.photons - EmitterRate(kx, pd, g.lifetimeSec, ps->opt.antibunch) * (s1 - s0);
+                        sats[c] += em.photons - EmitterRate(kx, pd, g.em.lifetimeSec, ps->opt.antibunch) * (s1 - s0);
                         std::shared_ptr<const PsfSampler::Table> table = kern ? ps->sampler.For(*kern, em.zIndex) : nullptr;
                         if (kern && !table)
                            continue;

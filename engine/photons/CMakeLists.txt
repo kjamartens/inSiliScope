@@ -3,6 +3,7 @@ isc_engine_library(photons
   SOURCES
     BeadEmission.cpp
     ClockMapView.cpp
+    Emission.cpp
     LabelPhysics.cpp
     States.cpp
     PopulationClock.cpp

@@ -176,6 +176,7 @@
     <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
     <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp" />
     <ClCompile Include="..\..\engine\photons\States.cpp" />
+    <ClCompile Include="..\..\engine\photons\Emission.cpp" />
     <ClCompile Include="..\..\engine\lightfield\LightPath.cpp" />
     <ClCompile Include="..\..\engine\lightfield\Excitation.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp" />
@@ -297,6 +298,7 @@
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\photons\States.h" />
+    <ClInclude Include="..\..\engine\photons\Emission.h" />
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />
     <ClInclude Include="..\..\engine\lightfield\Excitation.h" />
     <ClInclude Include="..\..\engine\lightfield\LightField.h" />

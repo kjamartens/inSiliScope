@@ -15,7 +15,7 @@ flowchart TD
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>11 files"]
-  photons["4a Photon generation<br/>14 files"]
+  photons["4a Photon generation<br/>16 files"]
   fieldprop["4b Field propagation<br/>3 files"]
   imaging["5 Image formation<br/>51 files"]
   detector["6 Detector<br/>7 files"]
@@ -40,6 +40,7 @@ flowchart TD
   photons --> base
   photons --> catalog
   photons --> lightfield
+  photons --> structure
   photons --> photophysics
   photons --> world_abi
   fieldprop --> base
@@ -233,6 +234,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 |---|---|
 | [`BeadEmission`](../engine/photons/BeadEmission.h) .cpp .h | A fiducial bead's light: each component of a bead type through a light path, per equivalent dye and at excitation 1 |
 | [`ClockMapView`](../engine/photons/ClockMapView.h) .cpp .h | The host's copy of a clock map (core ABI 14, isc_world_set_clock_map; structure-side arithmetic: photophysics/clockmap.h): per structure the dyes' clocks as fields... |
+| [`Emission`](../engine/photons/Emission.h) .cpp .h | The photon generation's stage interface: the dye states that emit and their detected photons per frame, an emitter's excitation factor in the movie's light, and the... |
 | [`LabelPhysics`](../engine/photons/LabelPhysics.h) .cpp .h | A structure's label in a light path: its dye in a mode, as the world label's kinetics vector (isc_world_set_label: dSTORM times scaled by the excitation relative to... |
 | [`PopulationClock`](../engine/photons/PopulationClock.h) .cpp .h | A continuous population's and a blink population's clocks on a host's clock map: the clock pair at a place, the epochs' decay rates, survival, and the mean photons... |
 | [`SlideEmission`](../engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
