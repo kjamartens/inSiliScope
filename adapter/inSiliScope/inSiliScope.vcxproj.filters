@@ -825,6 +825,9 @@
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\Imager.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\detector\Camera.h">
       <Filter>engine\detector</Filter>
     </ClInclude>

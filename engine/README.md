@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>11 files"]
   photons["4a Photon generation<br/>16 files"]
   fieldprop["4b Field propagation<br/>3 files"]
-  imaging["5 Image formation<br/>51 files"]
+  imaging["5 Image formation<br/>52 files"]
   detector["6 Detector<br/>7 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
@@ -262,6 +262,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`BinnedBlinks`](../engine/imaging/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
 | [`EmitterSplat`](../engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
+| [`Imager`](../engine/imaging/Imager.h) .h | Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the... |
 | [`KernelBoxPart`](../engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`KernelSplat`](../engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
 | [`LayerCollection`](../engine/imaging/LayerCollection.cpp) .cpp | The light collected from a fluorescent layer above the coverslip (the free DNA-PAINT imager, the slide): the collection rings of the objective, the depth intervals... |
