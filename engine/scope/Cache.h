@@ -5,6 +5,7 @@
 #pragma once
 
 #include "base/Parallel.h"
+#include "photons/States.h"
 #include "base/Timing.h"
 #include "imaging/PlaneConvolution.h"
 #include "imaging/PlanePsf.h"
@@ -34,30 +35,6 @@
 #include <vector>
 
 namespace sim {
-
-// A population's weight entries on its mean-field scene under a host's clock map (MapEntriesFor, 2026-10-15): on the
-// lattice of the structure's map (its finest grid's nodes, ((tx + 1/2) h, (ty + 1/2) h), h <= kLightTileUm) over the
-// scene's grid and one node beyond (the slot's cellMap: each grid cell reads them log-bilinearly, as a dye reads the
-// map), per height band when the map changes with height (edges: world um between the bands, SetWeightBands), each
-// entry's clock pair (ClockPairAt) at its node and its band's middle dye plane, band-major ((band x nty + ty) x ntx +
-// tx). A rate population's decay per entry (rates; null when it is the same everywhere: decay0) is fixed while the map
-// is.
-struct MapEntries
-{
-   size_t ntx = 0, nty = 0, nb = 1;
-   std::vector<double> edges;
-   std::vector<double> a, b;
-   size_t nBounds = 0;   // DOSE: its epochs' bounds per entry (epochs - 1)
-   std::vector<double> bounds;
-   std::shared_ptr<const std::vector<float>> rates;
-   double decay0 = 0;
-   // The map changes with height (zDep): the bands hold for [tqSec, tqSec + 2 span], the next window's entries are
-   // those of tqSec + span (a live state's next basis is made ahead for them, 2026-11-11).
-   bool zDep = false;
-   double tqSec = 0.0;
-   size_t Count() const { return a.size(); }
-   const double* Bounds(size_t i) const { return nBounds ? &bounds[i * nBounds] : nullptr; }
-};
 
 // Movies made by one process (the cli; the viewer's worker, one after the
 // other) share one world, one BrightField scene and the mean-field scenes,

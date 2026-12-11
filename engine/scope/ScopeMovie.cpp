@@ -31,6 +31,7 @@
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
 #include "photons/PopulationClock.h"
+#include "photons/States.h"
 #include "lightfield/LightField.h"
 #include "lightfield/LightPath.h"
 #include "scope/MemoryBudget.h"
@@ -115,17 +116,8 @@ struct Group
    ExcitationShares shares;   // its state's excitation per laser line (Excitation.h)
    // The binned blink regime's grid and kernel spectra (main groups).
    BinnedBlinkRenderer binned;
-   // The blink mean-field regime (main groups of a blinking label): the label
-   // mode, its dyes in the z range / focal slab, the kinetics on the reference
-   // clock (start-sec, or a host's map at the FOV centre: the clock at frame 0
-   // and its rate, clock seconds per second) and which frames render
-   // mean-field (no events drawn for them).
-   int mode = 0;
-   long nZ = 0, nSlab = 0;
-   std::vector<BlinkKineticsSegment> refSegs;
-   double refClock = 0, refRate = 1;
-   std::vector<char> mfFrame;
-   bool anyMf = false, allMf = false;
+   // The blink mean-field regime (main groups of a blinking label; photons/States.h).
+   photons::BlinkRegime regime;
 };
 
 // A group as the ground truth names it (GroundTruth.h): its target, dye, mode, the detected light's wavelength and
@@ -189,12 +181,10 @@ struct Population
    size_t group = 0;
    double lambda = 0, budget = 0, emissionPerSec = 0, rate = 0;
    long nZ = 0, nSlab = 0;
-   long nZLit = 0;   // nZ at the places the light reaches (a host's map: Survey; the mean-field switch)
    bool meanFieldAt0 = false, needWindows = false;
    // A host's map (Survey): the survival at frame 0 averaged over the places the light reaches, and the decay rate
    // averaged with the survival as its weight (the mean-field switch: meanSurvival exp(-surveyRate t)).
-   bool surveyed = false;
-   double meanSurvival = 1.0, surveyRate = 0.0;
+   photons::Survival survival;
    // A map: the mean-field image is frame 0's photons with each weight entry at its own clock (ent; wb0: mean photons
    // per dye); frame f is it x exp(-decay f exposure), or with rates each entry at its own (RateWeightedFrame). lam:
    // each epoch's decay rate per clock second (PopulationLambda under the epoch's labels).
@@ -500,10 +490,8 @@ struct FluorescenceMovie::Impl
    // the movie's own (the past start-sec under the movie's light, then the movie); every blink and per-dye window on
    // its own dye's clock (isc_events_in_map, isc_continuous_in_map), the mean-field populations per weight entry
    // (MapEntries; mapped). None: start-sec everywhere.
-   std::shared_ptr<const ClockMapView> map;
-   bool mapped = false;
-   // A structure whose clock is the same everywhere (no map, or the map's GLOBAL: DNA-PAINT, a target no light excites).
-   bool GlobalClock(int s) const { return !mapped || map->s[static_cast<size_t>(s)].mode == ISC_CLOCK_GLOBAL; }
+   // (photons/States.h: the map, the start time and the exposure; GlobalClock(structure).)
+   photons::States states;
    bool carry = false;                // CarryRunningImages
    bool anchor = false;               // AnchorMeanField
    // The mean-field nodes (population, node) whose scene images are pending (GPU mode).
@@ -512,9 +500,9 @@ struct FluorescenceMovie::Impl
 
    bool IsMeanField(const Population& p, long f) const
    {
-      const double P = p.surveyed ? p.meanSurvival * std::exp(-p.surveyRate * ((f + 0.5) * S.expSec))
+      const double P = p.survival.surveyed ? p.survival.meanSurvival * std::exp(-p.survival.surveyRate * ((f + 0.5) * S.expSec))
                                   : std::exp(-p.lambda * (S.t0Sec + (f + 0.5) * S.expSec));
-      return p.nSlab * P / fovArea > S.meanFieldDensityPerUm2 || p.nZLit * P > S.meanFieldMaxEmitters;
+      return p.nSlab * P / fovArea > S.meanFieldDensityPerUm2 || p.survival.nZLit * P > S.meanFieldMaxEmitters;
    }
    bool BuildMeanField(Population& p, std::string& err);
    bool BuildMeanFieldNode(Population& p, size_t ni, std::string& err);
@@ -544,12 +532,12 @@ struct FluorescenceMovie::Impl
    bool SplatFrame(size_t gi, long f) const
    {
       const Group& g = groups[gi];
-      return !(!g.mfFrame.empty() && g.mfFrame[static_cast<size_t>(f)]) && !BinnedFrame(gi, f);
+      return !(!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)]) && !BinnedFrame(gi, f);
    }
    // A structure's blink kinetics on start-sec's clock (no map): the label's, from 0.
    void LabelSegments(int structure, std::vector<BlinkKineticsSegment>& out) const
    {
-      out.assign(1, KinSegment(&S.labels[static_cast<size_t>(structure)].label[ISC_LABEL_ACTIVATION_RATE], 0.0));
+      photons::LabelSegments(S.labels[static_cast<size_t>(structure)], out);
    }
    // A host's map over a population: the share of its dyes the light reaches, their survival and decay (Survey).
    void Survey(Population& p, double zMin, double zMax);
@@ -557,34 +545,7 @@ struct FluorescenceMovie::Impl
    // others 0), in chunks on the pool (consecutive entries with the same clock share the value).
    void BlinkWeights(const Population& p, long f, std::vector<float>& wb) const
    {
-      const MapEntries& E = *p.ent;
-      const MapClock& mc = map->s[static_cast<size_t>(p.structure)];
-      const size_t n = E.Count();
-      wb.assign(n, 0.0f);
-      constexpr size_t kChunk = 2048;
-      const bool all = p.used.size() != n;
-      ParallelFor(static_cast<unsigned>((n + kChunk - 1) / kChunk), [&](unsigned c) {
-         std::vector<BlinkKineticsSegment> segs;
-         double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
-         const double* lbd = nullptr;
-         float lv = 0.0f;
-         for (size_t i = c * kChunk, e = std::min(n, i + kChunk); i < e; ++i)
-         {
-            if (!all && !p.used[i])
-               continue;
-            const double* bd = E.Bounds(i);
-            if (!(E.a[i] == la && E.b[i] == lb && (!bd || std::equal(bd, bd + E.nBounds, lbd))))
-            {
-               double t = 0, r = 0;
-               BlinkClockAt(mc, E.a[i], E.b[i], bd, S.t0Sec, t, r, segs);
-               lv = static_cast<float>(BlinkPhotons(p.mode, p.rate, segs, t + r * (f * S.expSec), r, S.expSec));
-               la = E.a[i];
-               lb = E.b[i];
-               lbd = bd;
-            }
-            wb[i] = lv;
-         }
-      });
+      photons::BlinkEntryWeights(states, *p.ent, p.structure, p.mode, p.rate, p.used, f, wb);
    }
    // ... and its frame f at stage z into img (+=): the scene refocused if z
    // moved, rendered with the frame's weights.
@@ -1027,7 +988,7 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
 void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
 {
    const auto tSurvey = TimingClock::now();
-   const ClockMapView& mp = *map;
+   const ClockMapView& mp = *states.map;
    const int st = p.structure;
    const MapClock& mc = mp.s[static_cast<size_t>(st)];
    const Group& g = groups[p.group];
@@ -1125,12 +1086,12 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
          sumSH += sh[i];
       }
    }
-   p.surveyed = true;
-   p.nZLit = sp.n ? static_cast<long>(std::llround(static_cast<double>(p.nZ) * static_cast<double>(lit) /
+   p.survival.surveyed = true;
+   p.survival.nZLit = sp.n ? static_cast<long>(std::llround(static_cast<double>(p.nZ) * static_cast<double>(lit) /
                                                    static_cast<double>(sp.n)))
                   : 0;
-   p.meanSurvival = lit ? sumS / static_cast<double>(lit) : 0.0;
-   p.surveyRate = sumS > 0 ? sumSH / sumS : 0.0;
+   p.survival.meanSurvival = lit ? sumS / static_cast<double>(lit) : 0.0;
+   p.survival.surveyRate = sumS > 0 ? sumSH / sumS : 0.0;
    TimingLog("fl.survey", TimingSince(tSurvey));
 }
 
@@ -1363,7 +1324,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // weight per entry (MapEntries); else unit weights. A blink population on a
    // clock the same everywhere (GlobalClock) renders unweighted: the image x
    // its photons per dye in the frame (FramePhotons; it follows a drift).
-   p.weighted = mapped && !(p.state == ISC_STATE_BLINK && GlobalClock(p.structure));
+   p.weighted = states.Mapped() && !(p.state == ISC_STATE_BLINK && states.GlobalClock(p.structure));
    ws.bleachingMask = p.weighted ? 1 << p.structure : 0;
    ws.persistentMask = p.weighted ? 0 : 1 << p.structure;
    ws.worldVersion = static_cast<long>(cache.dyeVersion);
@@ -1527,33 +1488,13 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       auto tW = TimingClock::now();
       const DensityGridSpec& gr = slot.scene.Grid();
       const double spanSec = nd.progressive && light.Varies() ? kLiveStateSpanSec : std::max(kBasisSpanSec, S.N * S.expSec);
-      p.ent = MapEntriesFor(*map, p, gr, slot, S.t0Sec, spanSec, S.expSec, &cache);
+      p.ent = MapEntriesFor(*states.map, p, gr, slot, S.t0Sec, spanSec, S.expSec, &cache);
       const MapEntries& E = *p.ent;
-      const MapClock& mc = map->s[static_cast<size_t>(p.structure)];
+      const MapClock& mc = states.map->s[static_cast<size_t>(p.structure)];
       // Each entry's photons per dye in the frame at tSec (PopulationPhotons, an entry like the one before it: its
       // value).
       auto weightsAt = [&](const MapEntries& En, double tSec, std::vector<float>& wb) {
-         const size_t n = En.Count();
-         wb.assign(n, 0.0f);
-         // (In runs on all cores, 2026-11-29: an entry's value is its clock pair's alone, so a run's first entry is
-         // made afresh and the values are the serial loop's.)
-         constexpr size_t kRun = 1 << 13;
-         ParallelFor(static_cast<unsigned>((n + kRun - 1) / kRun), [&](unsigned c) {
-            double la = std::numeric_limits<double>::quiet_NaN(), lb = la;
-            float lv = 0.0f;
-            const size_t i0 = static_cast<size_t>(c) * kRun, i1 = std::min(n, i0 + kRun);
-            for (size_t i = i0; i < i1; ++i)
-            {
-               const double* bd = En.Bounds(i);
-               if (!(i > i0 && En.a[i] == la && En.b[i] == lb && (!bd || std::equal(bd, bd + En.nBounds, En.Bounds(i - 1)))))
-               {
-                  lv = static_cast<float>(PopulationPhotons(mc, p.lam, p.rate, En.a[i], En.b[i], bd, tSec, S.expSec));
-                  la = En.a[i];
-                  lb = En.b[i];
-               }
-               wb[i] = lv;
-            }
-         });
+         photons::EntryWeights(states, En, p.structure, p.lam, p.rate, tSec, wb);
       };
       // A live state's window changed to the one its next basis was made for: that basis (no pause).
       if (nd.progressive && light.Varies() && p.state != ISC_STATE_BLINK)
@@ -1583,7 +1524,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          if (nd.progressive && light.Varies() && E.zDep && S.t0Sec >= E.tqSec + 0.5 * spanSec)
          {
             const double tNext = E.tqSec + spanSec;
-            auto En = MapEntriesFor(*map, p, gr, slot, tNext, spanSec, S.expSec, &cache, false);
+            auto En = MapEntriesFor(*states.map, p, gr, slot, tNext, spanSec, S.expSec, &cache, false);
             if (En->zDep && En->tqSec == tNext && !slot.scene.Prepared(En->edges, slot.cellMap, En->rates, tNext))
             {
                std::vector<float> wbNext;
@@ -1662,11 +1603,8 @@ void FluorescenceMovie::Impl::WeightedImage(Population& p, size_t j, std::vector
 
 double FluorescenceMovie::Impl::FramePhotons(const Population& p, long f) const
 {
-   if (p.state == ISC_STATE_BLINK)
-      return BlinkPhotons(p.mode, p.rate, p.blinkSegs, p.blinkClock + p.blinkRate * (f * S.expSec), p.blinkRate,
-                          S.expSec);
-   const double tf0 = S.t0Sec + f * S.expSec;
-   return MeanPhotons(p.rate, p.lambda, tf0, tf0 + S.expSec);
+   return p.state == ISC_STATE_BLINK ? photons::BlinkFramePhotons(states, p.mode, p.rate, p.blinkSegs, p.blinkClock, p.blinkRate, f)
+                                     : photons::RateFramePhotons(states, p.rate, p.lambda, f);
 }
 
 const std::vector<float>& FluorescenceMovie::Impl::ImageAt(Population& p, size_t j, double z)
@@ -2246,7 +2184,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       m.light.Make(S.excite, S.q.zRefUm, static_cast<long long>(S.frame0), S.N,
                    es.beams.driftTurnsPerSqrtSec > 0 || es.beams.driftTurnsPerSec != 0 || S.excite.PerFrameStates());
    }
-   m.map.reset();
+   m.states = photons::States();
+   m.states.t0Sec = S.t0Sec;
+   m.states.expSec = S.expSec;
    if (hostMap || m.shaped || m.pinhole)
    {
       tPhase = TimingClock::now();
@@ -2264,7 +2204,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          y0 = std::floor(y0);
          x1 = std::ceil(x1);
          y1 = std::ceil(y1);
-         m.map = history->BuildMap(spec, *light, x0, y0, x1, y1, zLo, zHi, err);
+         m.states.map = history->BuildMap(spec, *light, x0, y0, x1, y1, zLo, zHi, err);
       }
       else
       {
@@ -2274,13 +2214,12 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          GrowFieldStop(own, x0, y0, x1, y1);
          LightHistory past;
          past.Advance(S.t0Sec, own);
-         m.map = past.BuildMap(spec, own, x0, y0, x1, y1, zLo, zHi, err);
+         m.states.map = past.BuildMap(spec, own, x0, y0, x1, y1, zLo, zHi, err);
       }
-      if (!m.map)
+      if (!m.states.map)
          return false;
-      TimingLog("fl.clock-map", TimingSince(tPhase), std::to_string(m.map->buffer.size()).c_str());
+      TimingLog("fl.clock-map", TimingSince(tPhase), std::to_string(m.states.map->buffer.size()).c_str());
    }
-   m.mapped = m.map != nullptr;
 
    // ---- blink mean-field frames (spec/ALGORITHM.md "Blink render regimes") ----
    // Decided before the events query from the expected ON emitters on the
@@ -2297,8 +2236,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
       if (g.pre || L.mode == MODE_WIDEFIELD)
          continue;
-      g.mode = L.mode;
-      if (blinkMfPossible && !(S.driftOn && !m.GlobalClock(g.structure)))
+      g.regime.mode = L.mode;
+      if (blinkMfPossible && !(S.driftOn && !m.states.GlobalClock(g.structure)))
       {
          const double inf = std::numeric_limits<double>::infinity();
          const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
@@ -2308,41 +2247,41 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          const SampleQuery& Q = S.qWhole;
          const double ox = Q.originXUm, oy = Q.originYUm;
          const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
-         g.nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << g.structure);
-         g.nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << g.structure) : 0;
-         if (g.nZ < 0 || g.nSlab < 0)
+         g.regime.nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << g.structure);
+         g.regime.nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << g.structure) : 0;
+         if (g.regime.nZ < 0 || g.regime.nSlab < 0)
          {
             err = "cell-field dye count failed";
             return false;
          }
-         g.refClock = S.t0Sec;
-         g.refRate = 1.0;
-         if (m.mapped)
+         g.regime.refClock = S.t0Sec;
+         g.regime.refRate = 1.0;
+         if (m.states.Mapped())
          {
             // At the FOV centre and the focal plane (the slab the switch counts).
-            const MapClock& mc = m.map->s[static_cast<size_t>(g.structure)];
+            const MapClock& mc = m.states.map->s[static_cast<size_t>(g.structure)];
             std::vector<double> bd(mc.bound.size());
             double a = 0, b = 0;
-            ClockPairAt(*m.map, g.structure, true, S.qWhole.originXUm + (S.W - 1) * um / 2,
+            ClockPairAt(*m.states.map, g.structure, true, S.qWhole.originXUm + (S.W - 1) * um / 2,
                         S.qWhole.originYUm + (S.sensorH - 1) * um / 2, focus, a, b, bd.data());
-            BlinkClockAt(mc, a, b, bd.data(), S.t0Sec, g.refClock, g.refRate, g.refSegs);
+            BlinkClockAt(mc, a, b, bd.data(), S.t0Sec, g.regime.refClock, g.regime.refRate, g.regime.refSegs);
          }
          else
-            m.LabelSegments(g.structure, g.refSegs);
-         g.mfFrame.assign(static_cast<size_t>(S.N), 0);
-         g.allMf = g.nZ > 0;
+            m.LabelSegments(g.structure, g.regime.refSegs);
+         g.regime.mfFrame.assign(static_cast<size_t>(S.N), 0);
+         g.regime.allMf = g.regime.nZ > 0;
          for (long f = 0; f < S.N; ++f)
          {
-            const double t = g.refClock + g.refRate * (f * S.expSec);
-            const double on = BlinkPhotons(L.mode, 1.0, g.refSegs, t, g.refRate, S.expSec) / S.expSec;
-            const bool mf = g.nZ > 0 && (g.nSlab * on / m.fovArea > S.blinkMeanFieldDensityPerUm2 ||
-                                         g.nZ * on > S.blinkMeanFieldMaxEmitters);
-            g.mfFrame[static_cast<size_t>(f)] = mf;
-            g.anyMf = g.anyMf || mf;
-            g.allMf = g.allMf && mf;
+            const double t = g.regime.refClock + g.regime.refRate * (f * S.expSec);
+            const double on = BlinkPhotons(L.mode, 1.0, g.regime.refSegs, t, g.regime.refRate, S.expSec) / S.expSec;
+            const bool mf = g.regime.nZ > 0 && (g.regime.nSlab * on / m.fovArea > S.blinkMeanFieldDensityPerUm2 ||
+                                         g.regime.nZ * on > S.blinkMeanFieldMaxEmitters);
+            g.regime.mfFrame[static_cast<size_t>(f)] = mf;
+            g.regime.anyMf = g.regime.anyMf || mf;
+            g.regime.allMf = g.regime.allMf && mf;
          }
       }
-      queryBlinks = queryBlinks || !g.allMf;
+      queryBlinks = queryBlinks || !g.regime.allMf;
    }
 
    // A ground truth's run that drops the frames, with WideField labels alone and no beads or slide (GroundTruth.h):
@@ -2377,7 +2316,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
          const LabelPhysics& L = S.labels[static_cast<size_t>(g.structure)];
-         if (psfOk && !g.pre && L.mode != MODE_WIDEFIELD && !g.allMf)
+         if (psfOk && !g.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
          {
             g.kernel.PrepareSplat();
             g.blinkKernel = WithHaloCut(g.kernel, ScopeSpecGet(spec, "psf-halo-cut"));
@@ -2401,7 +2340,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    double evMapSetSec = 0, evExciteSec = 0, evCore[11] = {};
    auto mapEvents = [&]() -> bool {
       std::vector<BlinkEvent> got;
-      if (!sample::Events(source, S.q, &m.map->buffer, got, &evMapSetSec))
+      if (!sample::Events(source, S.q, &m.states.map->buffer, got, &evMapSetSec))
          return false;
       isc::QueryTimesOut(evCore, 11);   // (this thread's last block walk: the events query's)
       const auto tPart = TimingClock::now();
@@ -2423,7 +2362,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       evExciteSec = TimingSince(tPart);
       return true;
    };
-   auto queryEvents = [&]() { return m.map ? mapEvents() : sample::Events(source, S.q, nullptr, all); };
+   auto queryEvents = [&]() { return m.states.map ? mapEvents() : sample::Events(source, S.q, nullptr, all); };
    TimingLog("fl.setup.before-events", TimingSince(tGap));
    tPhase = TimingClock::now();
 #if defined(__EMSCRIPTEN__)
@@ -2442,7 +2381,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    TimingLog("fl.psf-kernels", psfSec, std::to_string(m.groups.size()).c_str());
    TimingLog("fl.events-query", eventsSec);
    tGap = TimingClock::now();
-   if (queryBlinks && m.map)
+   if (queryBlinks && m.states.map)
    {
       // Where the query's time goes (2026-11-27): the map handed to the core, the core's query (its calls: 2 = the
       // row buffer was too small and the whole query ran twice), the rows as BlinkEvents, the factor per event; and
@@ -2737,12 +2676,12 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          p.nZ = nZ;
          p.nSlab = nSlab;
          // A map: each epoch's decay rate, and the share of the dyes the light reaches, their survival.
-         p.nZLit = nZ;
+         p.survival.nZLit = nZ;
          p.meanLight = m.light.Varies() && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
                        (state == ISC_STATE_INITIAL_ON || state == ISC_STATE_PRE);
-         if (m.mapped)
+         if (m.states.Mapped())
          {
-            p.lam = EpochLambdas(m.map->s[static_cast<size_t>(s)], S.labels, s, state);
+            p.lam = EpochLambdas(m.states.map->s[static_cast<size_t>(s)], S.labels, s, state);
             m.Survey(p, zMin, zMax);
          }
          m.pops.push_back(std::move(p));
@@ -2762,7 +2701,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       p.needWindows = !m.IsMeanField(p, S.N - 1);
       // A host's map where no dye is likely still in the state (Survey: the initial ON's ends, long gone after a few
       // seconds of light): no windows, no query.
-      if (p.needWindows && p.surveyed && static_cast<double>(p.nZLit) * p.meanSurvival < kWindowAliveMin)
+      if (p.needWindows && p.survival.surveyed && static_cast<double>(p.survival.nZLit) * p.survival.meanSurvival < kWindowAliveMin)
          p.needWindows = false;
    }
    for (Population& p : m.pops)
@@ -2771,7 +2710,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          continue;   // mean-field to the end (or no dye left): no windows needed
       if (!m.gtNoImages)
          m.groups[p.group].kernel.PrepareSplat();   // (per-dye frames splat its dyes)
-      if (m.map)
+      if (m.states.map)
       {
          // The map's windows in T (the initial ON ends on its dye's dose, the pre state at its activation; a DOSE dye
          // the light does not reach is frozen: dark), a photon budget's end where the dye's bleach hazard reaches its
@@ -2791,7 +2730,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   mask = -1;
             if (!m.cache.shortcuts.load())
                mask = -1;
-            const bool ok = sample::Continuous(source, S.q, &m.map->buffer, mask, windows, &windowClock);
+            const bool ok = sample::Continuous(source, S.q, &m.states.map->buffer, mask, windows, &windowClock);
             TimingLog("fl.windows-query", TimingSince(tq), std::to_string(windows.size()).c_str());
             if (!ok)
             {
@@ -2801,7 +2740,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             haveWindows = true;
          }
          const Group& g = m.groups[p.group];
-         const bool dose = m.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
+         const bool dose = m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
          for (size_t wi = 0; wi < windows.size(); ++wi)
          {
             const BlinkEvent& e = windows[wi];
@@ -2982,7 +2921,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             const Group& g = m.groups[p.group];
             const GroundTruth::Label lab = GroundTruthLabel(S, g);
             const int label = gt->LabelOf(lab);
-            const bool dose = m.map && m.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
+            const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
             for (size_t wi = 0; wi < windows.size(); ++wi)
             {
                const BlinkEvent& e = windows[wi];
@@ -3005,7 +2944,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   a = 0;   // frozen: no light reaches it
                d.tOnSec = sec(e.tStart);
                d.tOffSec = sec(e.tEnd);
-               if (!m.map && p.budget > 0)
+               if (!m.states.map && p.budget > 0)
                   d.tOffSec = std::min(d.tOffSec, e.aux * p.budget / p.emissionPerSec);   // its photon budget used up
                if (!(d.tOffSec > t0))
                   continue;   // over before the movie
@@ -3038,7 +2977,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                sq.x1Um = k + 1 == strips ? S.q.x1Um : S.q.x0Um + (k + 1) * stripUm;
                part.clear();
                partClock.clear();
-               if (!sample::Continuous(source, sq, m.map ? &m.map->buffer : nullptr, -1, part, &partClock))
+               if (!sample::Continuous(source, sq, m.states.map ? &m.states.map->buffer : nullptr, -1, part, &partClock))
                {
                   err = "cell-field window query failed";
                   return false;
@@ -3053,20 +2992,20 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {
       const Group& g = m.groups[gi];
-      if (!g.anyMf)
+      if (!g.regime.anyMf)
          continue;
       Population p;
       p.structure = g.structure;
       p.state = ISC_STATE_BLINK;
       p.group = gi;
       p.rate = g.detectedPerSec;
-      p.nZ = g.nZ;
-      p.nZLit = g.nZ;
-      p.nSlab = g.nSlab;
-      p.mode = g.mode;
-      p.blinkSegs = g.refSegs;
-      p.blinkClock = g.refClock;
-      p.blinkRate = g.refRate;
+      p.nZ = g.regime.nZ;
+      p.survival.nZLit = g.regime.nZ;
+      p.nSlab = g.regime.nSlab;
+      p.mode = g.regime.mode;
+      p.blinkSegs = g.regime.refSegs;
+      p.blinkClock = g.regime.refClock;
+      p.blinkRate = g.regime.refRate;
       p.meanFieldAt0 = true;
       m.pops.push_back(std::move(p));
    }
@@ -3853,7 +3792,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       for (size_t gi = 0; gi < m.groups.size(); ++gi)
       {
          const Group& g = m.groups[gi];
-         if (gpuKernelOf[gi] < 0 || (!g.mfFrame.empty() && g.mfFrame[static_cast<size_t>(f)]) || m.BinnedFrame(gi, f))
+         if (gpuKernelOf[gi] < 0 || (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)]) || m.BinnedFrame(gi, f))
             continue;
          ev.clear();
          for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
@@ -3955,7 +3894,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             const Group& g = m.groups[gi];
             if (g.pre)
                continue;
-            if (!g.mfFrame.empty() && g.mfFrame[static_cast<size_t>(f)])
+            if (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)])
             {
                frameMf[k] = 1;   // the blink population draws it
                continue;
@@ -4032,7 +3971,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             };
             if (p.state == ISC_STATE_BLINK)
             {
-               if (!g.mfFrame[static_cast<size_t>(f)])
+               if (!g.regime.mfFrame[static_cast<size_t>(f)])
                   continue;   // drawn from its events (splat or binned)
                if (p.weighted)
                   m.BlinkWeightedFrame(p, f, zf, img, img2);

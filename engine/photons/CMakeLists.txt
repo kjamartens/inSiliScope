@@ -4,6 +4,7 @@ isc_engine_library(photons
     BeadEmission.cpp
     ClockMapView.cpp
     LabelPhysics.cpp
+    States.cpp
     PopulationClock.cpp
     SlideEmission.cpp
     StatePhysics.cpp

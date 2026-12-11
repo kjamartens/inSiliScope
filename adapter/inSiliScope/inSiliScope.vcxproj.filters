@@ -214,6 +214,9 @@
     <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp">
       <Filter>engine\photons</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\photons\States.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\photons\StatePhysics.cpp">
       <Filter>engine\photons</Filter>
     </ClCompile>
@@ -565,6 +568,9 @@
       <Filter>engine\catalog</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\States.h">
       <Filter>engine\photons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\photons\StatePhysics.h">

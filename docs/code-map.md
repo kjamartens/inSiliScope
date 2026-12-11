@@ -15,7 +15,7 @@ flowchart TD
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>11 files"]
-  photons["4a Photon generation<br/>12 files"]
+  photons["4a Photon generation<br/>14 files"]
   fieldprop["4b Field propagation<br/>3 files"]
   imaging["5 Image formation<br/>51 files"]
   detector["6 Detector<br/>7 files"]
@@ -37,6 +37,7 @@ flowchart TD
   sample --> base
   sample --> structure
   sample --> world_abi
+  photons --> base
   photons --> catalog
   photons --> lightfield
   photons --> photophysics
@@ -236,6 +237,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 | [`PopulationClock`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/PopulationClock.h) .cpp .h | A continuous population's and a blink population's clocks on a host's clock map: the clock pair at a place, the epochs' decay rates, survival, and the mean photons... |
 | [`SlideEmission`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
+| [`States`](https://github.com/kjamartens/inSiliScope/blob/main/engine/photons/States.h) .cpp .h | The photophysical states' stage interface: the clock map as a movie reads it, a group's blink mean-field regime, a population's survey result, its weight entries on... |
 
 ## 4b Field propagation
 
