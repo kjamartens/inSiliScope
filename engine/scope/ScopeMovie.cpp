@@ -31,6 +31,7 @@
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
 #include "photons/PopulationClock.h"
+#include "lightfield/LightField.h"
 #include "lightfield/LightPath.h"
 #include "scope/MemoryBudget.h"
 #include "base/MemoryReport.h"
@@ -269,46 +270,6 @@ std::string JsonEscape(const std::string& s)
 
 } // namespace
 
-// The mean-field scenes' plane factor of a shaped excitation (JS widefield.js
-// planeFactor): the factor a at the cell centre = min(F, F x the footprint at
-// the plane centre (at least 0: a plane below the coverslip, dyes of a label
-// offset, at z = 0's) x the plane's mean depth factor); the weights carry the
-// clocks (photons per dye at a factor of 1).
-struct ExcitePlaneFactor : PlaneLightFactor
-{
-   Excitation ex;
-   ExcitationShares shares;
-   double offX = 0, offY = 0;   // the beam's axis from the scene's (AnchorMeanField), um
-   double pitchUm = 0;          // a beam set: the pattern's exact mean over the cell (0: at the cell's centre)
-   bool cycleMean = false;      // a beam set: the cycle's mean light (Population::meanLight), not the state's
-   float At(long, double z0, double z1, double x, double y) const override
-   {
-      if (ex.Clipped())
-         return 0.0f;
-      x += offX;
-      y += offY;
-      if (ex.Patterned())
-         return static_cast<float>(cycleMean ? ex.MeanPlaneMean(x, y, z0, z1, shares)
-                                             : ex.PlaneMean(x, y, z0, z1, pitchUm, shares));
-      const double dm = ex.DepthMean(z0, z1, shares), zc = std::max(0.0, (z0 + z1) / 2);
-      return static_cast<float>(std::min(ex.F(), ex.F() * ex.Lateral(x, y, zc) * dm));
-   }
-   // A state's pattern: the plane's parts once (Excitation::PreparePlaneMean; = At bit for bit). LatticeSIM3D's
-   // cells took 2/3 of a live WideField frame (2026-11-11).
-   void AtCells(long k, double z0, double z1, const double* x, const double* y, size_t n, float* out) const override
-   {
-      if (ex.Clipped() || !ex.Patterned() || cycleMean)
-      {
-         PlaneLightFactor::AtCells(k, z0, z1, x, y, n, out);
-         return;
-      }
-      Excitation::PlaneMeanPrep prep;
-      ex.PreparePlaneMean(z0, z1, pitchUm, shares, prep);
-      for (size_t i = 0; i < n; ++i)
-         out[i] = static_cast<float>(ex.PlaneMeanAt(x[i] + offX, y[i] + offY, prep));
-   }
-};
-
 // The test specimen's chrome (specimen 4, its target unlabelled): per TetraSpeck component one mean-field image of the
 // chrome's equivalent dyes (the core's ISC_DENSITY_TT_CHROME), the same every frame: the chrome neither blinks nor
 // bleaches. Under a pattern that steps (SIM) one image per pattern state the movie's frames take, under the state's
@@ -358,70 +319,23 @@ struct FluorescenceMovie::Impl
    // yUm, zNm) in the FOV frame, the per-pixel background (empty: m.bg) and
    // its imager part's mean.
    bool shaped = false;
-   double axisX = 0, axisY = 0;
-   // The CSLM pinhole (cslm-pinhole-au > 0; spec/ALGORITHM.md "CSLM pinhole"): the scan's light kept here, S.excite the
-   // setting's uniform light (a dye emits at the setting's rate: the scan's frame light reaches the camera through the
-   // frame's sweep map instead, PinSweep, and its light at other heights through the pinhole kernels); the sweep map's
-   // radius (um) and each group's pass.
+   // The movie's light (lightfield/LightField.h): the excitation in the FOV's frame, its pattern states per frame and
+   // the CSLM scan's sweep maps.
+   lightfield::LightField light;
+   // The CSLM pinhole (cslm-pinhole-au > 0; spec/ALGORITHM.md "CSLM pinhole"): the scan's light kept in `light`
+   // (LightField::Scan), its excitation the setting's uniform light (a dye emits at the setting's rate: the scan's
+   // frame light reaches the camera through the frame's sweep map instead, LightField::Spot, and its light at other
+   // heights through the pinhole kernels); each group's pass.
    bool pinhole = false;
-   std::shared_ptr<const BfpLight> pinLight;
-   double pinSweepUm = 0;
    std::vector<PinholePass> pinPass;   // per group
-   // The frame's sweep map on the camera pixels (ScanLight::SweepImageOf: 1 inside a whole scan, its share in a band).
-   std::shared_ptr<const std::vector<float>> PinSweep(long f) const
-   {
-      std::vector<ScanRun> runs;
-      double norm = 0;
-      const ScanLight& sc = *pinLight->Scan();
-      sc.FrameRuns(static_cast<long long>(S.frame0) + f, S.expSec, runs, norm);
-      const double um = S.p.pixelSizeNm / 1000.0;
-      return sc.SweepImageOf(pinSweepUm, runs, norm, -axisX, -axisY, um, static_cast<int>(S.W), static_cast<int>(S.H));
-   }
    std::vector<float> bgMap;
    double imagerMean = 0;
    std::vector<double> exciteKey;
-   double ExciteAt(const ExcitationShares& sh, double xUm, double yUm, double zNm) const
-   {
-      return S.excite.At(xUm - axisX, yUm - axisY, zNm / 1000.0 + S.q.zRefUm, sh);
-   }
-   // A structured pattern stepping with the frame (Excitation::Varies): each frame's state (the program's index, or
-   // every frame its own under a phase drift), its Excitation (memoized per state) and the factor at a site in it.
-   bool varies = false;
    // A ground truth's run that reads no image (Begin): no PSF kernel, mean-field scene or continuous light per frame.
    bool gtNoImages = false;
    // The photon arrivals' wavelengths of the light with no emitter: the background and free imager, the slide, the
    // beads (each a mix of its parts' detected spectra, weighted by their light).
    WavelengthSampler phBgColour, phSlideColour, phBeadColour;
-   bool driftsPhase = false;
-   long period = 1;
-   std::map<long, std::shared_ptr<const Excitation>> excStates;
-   long StateOf(long f) const
-   {
-      if (!varies)
-         return 0;
-      const long long fr = static_cast<long long>(S.frame0) + f;
-      return driftsPhase ? f : static_cast<long>(((fr % period) + period) % period);
-   }
-   const Excitation& ExciteFor(long state)
-   {
-      if (!varies)
-         return S.excite;
-      auto it = excStates.find(state);
-      if (it != excStates.end())
-         return *it->second;
-      auto ex = std::make_shared<Excitation>(S.excite);
-      ex->SetFrame(driftsPhase ? static_cast<long long>(S.frame0) + state : static_cast<long long>(state));
-      excStates[state] = ex;
-      return *ex;
-   }
-   double ExciteAtFrame(long f, const ExcitationShares& sh, double xUm, double yUm, double zNm)
-   {
-      return ExciteFor(StateOf(f)).At(xUm - axisX, yUm - axisY, zNm / 1000.0 + S.q.zRefUm, sh);
-   }
-   double MeanExciteAt(const ExcitationShares& sh, double xUm, double yUm, double zNm) const
-   {
-      return S.excite.MeanAt(xUm - axisX, yUm - axisY, zNm / 1000.0 + S.q.zRefUm, sh);
-   }
    // The slide's fringes in pattern state `state` (SlideFringes; spec/ALGORITHM.md "Structured illumination", the
    // slide): per geometry and fringe term, per pixel c = sum over heights of the term's amplitude (the line's share,
    // its decay, over the beams' incoherent sum at that height) x the PSF's OTF at the term's q and the height's
@@ -433,9 +347,9 @@ struct FluorescenceMovie::Impl
       auto out = std::make_shared<SlideFringes>();
       const double um = S.p.pixelSizeNm / 1000.0;
       out->pxUm = um;
-      out->x0Um = -axisX;
-      out->y0Um = -axisY;
-      const Excitation& ex = ExciteFor(state);
+      out->x0Um = -light.AxisX();
+      out->y0Um = -light.AxisY();
+      const Excitation& ex = light.Of(state);
       const size_t n = static_cast<size_t>(S.W) * S.H;
       out->geos.resize(SM.geos.size());
       for (size_t g = 0; g < SM.geos.size(); ++g)
@@ -538,26 +452,12 @@ struct FluorescenceMovie::Impl
       }
       return out;
    }
-   // The pattern states the movie's frames take (distinct, in order of first use), and a population's mean-field
-   // node of frame f.
-   std::vector<long> PatternStates() const
-   {
-      std::vector<long> v;
-      for (long f = 0; f < S.N; ++f)
-      {
-         const long st = StateOf(f);
-         if (std::find(v.begin(), v.end(), st) == v.end())
-            v.push_back(st);
-      }
-      if (v.empty())
-         v.push_back(0);
-      return v;
-   }
+   // A population's mean-field node of frame f.
    size_t NodeOf(const Population& p, long f) const
    {
       if (p.mf.size() <= 1)
          return 0;
-      const long st = StateOf(f);
+      const long st = light.StateOf(f);
       for (size_t j = 0; j < p.mf.size(); ++j)
          if (p.mf[j].patternState == st)
             return j;
@@ -569,15 +469,15 @@ struct FluorescenceMovie::Impl
    std::map<long, std::vector<float>> bgStates;
    const std::vector<float>& BgMapFor(long f)
    {
-      if (!varies || bgMap.empty())
+      if (!light.Varies() || bgMap.empty())
          return bgMap;
-      const long st = StateOf(f);
+      const long st = light.StateOf(f);
       auto it = bgStates.find(st);
       if (it != bgStates.end())
          return it->second;
       if (bgStates.size() > static_cast<size_t>(kPatternSlots) + 64)
          bgStates.clear();
-      const Excitation& ex = ExciteFor(st);
+      const Excitation& ex = light.Of(st);
       const double um = S.p.pixelSizeNm / 1000.0;
       const ExcitationShares sh = { { ex.Spec().lambdaRefNm, 1.0 } };
       std::vector<float>& out = bgStates[st];
@@ -587,7 +487,7 @@ struct FluorescenceMovie::Impl
          for (unsigned x = 0; x < S.W; ++x)
          {
             const size_t k = static_cast<size_t>(y) * S.W + x;
-            out[k] = static_cast<float>(bgIm[k] + S.p.backgroundPhotons * ex.At(x * um - axisX, y * um - axisY, 0.0, sh));
+            out[k] = static_cast<float>(bgIm[k] + S.p.backgroundPhotons * ex.At(x * um - light.AxisX(), y * um - light.AxisY(), 0.0, sh));
          }
       });
       return out;
@@ -1146,11 +1046,11 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
    {
       // (Not the focus, nor the pivot of a beam that is not tilted: the plane factor's key.)
       std::vector<double> ek(exciteKey.begin(), exciteKey.end() - 1);
-      if (!S.excite.Tilted())
+      if (!light.Base().Tilted())
          ek[kExciteKeyPivot] = 0.0;
       key.insert(key.end(), ek.begin(), ek.end());
       // (The lit test reads the first frame's pattern state: not in exciteKey without a phase drift.)
-      key.push_back(static_cast<double>(StateOf(0)));
+      key.push_back(static_cast<double>(light.StateOf(0)));
       for (const ExcitationLine& l : g.shares)
       {
          key.push_back(l.nm);
@@ -1181,7 +1081,7 @@ void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
          for (size_t i = static_cast<size_t>(c) * kRun; i < i1; ++i)
          {
             const double x = xs[i / nz], y = ys[i / nz], z = zs[i % nz];
-            if (shaped && !(ExciteAt(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
+            if (shaped && !(light.At(g.shares, x - S.q.originXUm, y - S.q.originYUm, (z - S.q.zRefUm) * 1000.0) > 0))
                continue;
             double a = 0, b = 0;
             ClockPairAt(mp, st, false, x, y, z, a, b, bd.data());
@@ -1245,7 +1145,7 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
    // One node per pattern state the movie's frames take (one without a varying pattern): each its own scene under
    // that state's plane factor, so a state's plane spectra and bleach basis stay cached while the pattern steps.
    p.mfBuilt = true;
-   const std::vector<long> states = p.meanLight ? std::vector<long>{ -1 } : PatternStates();
+   const std::vector<long> states = p.meanLight ? std::vector<long>{ -1 } : light.States();
    p.mf.assign(states.size(), MeanFieldNode());
    for (size_t j = 0; j < states.size(); ++j)
    {
@@ -1256,10 +1156,10 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
    // The population's slots no state of the pattern now takes (2026-10-31): a pattern's states after it was switched
    // off, or beyond a pattern with fewer states (a phase drift's may take any slot: kept). Freed after the build, so
    // the new scenes could share their kernel spectra and dye tiles first.
-   if (!driftsPhase)
+   if (!light.DriftsPhase())
    {
       const int base = (p.structure * 4 + p.state) * kPatternSlots;
-      const long keep = varies && !p.meanLight ? period : 1;
+      const long keep = light.Varies() && !p.meanLight ? light.Period() : 1;
       for (int k = static_cast<int>(std::min<long>(keep, kPatternSlots)); k < kPatternSlots; ++k)
       {
          auto it = cache.meanField.find(base + k);
@@ -1280,7 +1180,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
    const double um = S.p.pixelSizeNm / 1000.0;
    const auto t0 = TimingClock::now();
    std::unique_ptr<TtMovie> T(new TtMovie());
-   T->states = varies ? PatternStates() : std::vector<long>{ -1 };
+   T->states = light.Varies() ? light.States() : std::vector<long>{ -1 };
    std::set<int> used;
    for (size_t ci = 0; ci < S.ttComps.size(); ++ci)
    {
@@ -1350,14 +1250,14 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       if (shaped)
       {
          auto pf = std::make_shared<ExcitePlaneFactor>();
-         pf->ex = stateIdx < 0 ? S.excite : ExciteFor(stateIdx);
+         pf->ex = stateIdx < 0 ? light.Base() : light.Of(stateIdx);
          pf->cycleMean = stateIdx < 0;
          pf->shares = c.lineShares;
          pf->pitchUm = um / ws.grid.upscale;
          if (S.window)
             pf->offY += ((S.H - 1) / 2.0 - (S.sensorH - 1) / 2.0 + S.rowY0) * um;
          pf->key.assign(exciteKey.begin(), exciteKey.end() - 1);
-         if (!S.excite.Tilted())
+         if (!light.Base().Tilted())
             pf->key[kExciteKeyPivot] = 0.0;
          pf->key.push_back(pf->offX);
          pf->key.push_back(pf->offY);
@@ -1429,23 +1329,23 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // 100 nm 3.7 % (20 % on bright pixels); epi and HILO at 100 nm 0.4 %).
    {
       double dMin = 0.0;
-      for (int j = 0; j < S.excite.ComponentCount(); ++j)
+      for (int j = 0; j < light.Base().ComponentCount(); ++j)
       {
-         const Excitation::Component& c = S.excite.ComponentAt(j);
+         const Excitation::Component& c = light.Base().ComponentAt(j);
          if (!c.tirf || c.clipped)
             continue;
          for (const ExcitationLine& l : g.shares)
          {
-            const double d = S.excite.ComponentDecayUm(j, l.nm);
+            const double d = light.Base().ComponentDecayUm(j, l.nm);
             if (d > 0.0 && (dMin == 0.0 || d < dMin))
                dMin = d;
          }
       }
       // The BFP light maps: their shortest evanescent decay (any evanescent part, also beside propagating light).
-      if (S.excite.Mapped() && S.excite.Maps() && S.excite.Maps()->Evanescent())
+      if (light.Base().Mapped() && light.Base().Maps() && light.Base().Maps()->Evanescent())
          for (const ExcitationLine& l : g.shares)
          {
-            const double d = S.excite.Maps()->DecayPerNm() * l.nm;
+            const double d = light.Base().Maps()->DecayPerNm() * l.nm;
             if (d > 0.0 && (dMin == 0.0 || d < dMin))
                dMin = d;
          }
@@ -1500,7 +1400,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // per plane factor (a state's fringes would be another state's; M4 makes the states resident). In GPU mode (the
    // viewer's WebGPU movie) too (2026-10-31): a state's images made at once and its spectra let go, as live does --
    // deferred, every state kept its spectra for the host, and the CPU's images of 13-15 states passed the 2 GB heap.
-   const bool patterned = S.excite.Patterned();
+   const bool patterned = light.Base().Patterned();
    const bool cpuScene = shifts || slot.accelTooBig || patterned;   // (an accelerator the scene does not use)
    const bool sceneGpu = (gpuMode && !patterned) || (accel != nullptr && !cpuScene);
    if (!slot.has || slot.gpuMode != sceneGpu)
@@ -1516,7 +1416,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // store of kernel spectra (the same PSF and grid), from any built slot of this population; and a state's scene
    // keeps its images, not its plane spectra (below). 13 full scenes at a 40 nm pixel passed the viewer's heap
    // (2026-10-31); a focus change re-makes a state's spectra.
-   if (varies)
+   if (light.Varies())
    {
       const int base = (p.structure * 4 + p.state) * kPatternSlots;
       for (int k = 0; k < kPatternSlots; ++k)
@@ -1552,7 +1452,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       nd.shifted = nd.shiftX != 0.0 || nd.shiftY != 0.0;
    }
    slot.scene.SetKeepSpectra(shifts);
-   slot.scene.SetStreamSpectra(varies && !p.meanLight);   // (a state's spectra let go after the build: made a batch at a time)
+   slot.scene.SetStreamSpectra(light.Varies() && !p.meanLight);   // (a state's spectra let go after the build: made a batch at a time)
    slot.scene.SetAccelerator(cpuScene ? nullptr : accel);
    // Live (the MM adapter's, SetLiveAsyncBasis): the next bleach basis made ahead on a thread of its own.
    slot.scene.SetAsyncBasis(cache.live && ctx.liveAsyncBasis.load());
@@ -1564,7 +1464,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    if (shaped)
    {
       auto pf = std::make_shared<ExcitePlaneFactor>();
-      pf->ex = stateIdx < 0 ? S.excite : ExciteFor(stateIdx);
+      pf->ex = stateIdx < 0 ? light.Base() : light.Of(stateIdx);
       pf->cycleMean = stateIdx < 0;
       pf->shares = g.shares;
       pf->pitchUm = um / ws.grid.upscale;
@@ -1582,7 +1482,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       // unless the beam is tilted: with them every focus step re-made the scene's weights and its bleach basis, 170 ms
       // per z step of a live WideField scrub (2026-10-14). A HILO sheet does move with the focus.
       pf->key.assign(exciteKey.begin(), exciteKey.end() - 1);
-      if (!S.excite.Tilted())
+      if (!light.Base().Tilted())
          pf->key[kExciteKeyPivot] = 0.0;
       pf->key.push_back(pf->offX);
       pf->key.push_back(pf->offY);
@@ -1610,10 +1510,10 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // ~270 -> ~130 ms a frame natively, one thread; frames within the basis' tolerance of the exact ones).
    // 2026-11-13: also a plain live scene (no pattern; not the adapter's, whose async basis makes the next one on a
    // thread): its successor made a few planes per frame (PlaneConvolution::SetSuccessorOnly), not ~100-170 ms at once.
-   const bool plainLive = !varies && cache.live && !ctx.liveAsyncBasis.load();
-   nd.progressive = (varies || plainLive) && !p.meanLight && S.N == 1 && !shifts && !S.freshBasis;
-   slot.scene.SetSuccessorOnly(nd.progressive && !varies);
-   if (varies && !p.meanLight && !nd.progressive && (!slot.frame0Set || slot.frame0 != S.frame0))
+   const bool plainLive = !light.Varies() && cache.live && !ctx.liveAsyncBasis.load();
+   nd.progressive = (light.Varies() || plainLive) && !p.meanLight && S.N == 1 && !shifts && !S.freshBasis;
+   slot.scene.SetSuccessorOnly(nd.progressive && !light.Varies());
+   if (light.Varies() && !p.meanLight && !nd.progressive && (!slot.frame0Set || slot.frame0 != S.frame0))
       slot.scene.ForgetBleachBasis();
    slot.frame0 = S.frame0;
    slot.frame0Set = true;
@@ -1626,7 +1526,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       // RateWeightedFrame; the same everywhere: one decay).
       auto tW = TimingClock::now();
       const DensityGridSpec& gr = slot.scene.Grid();
-      const double spanSec = nd.progressive && varies ? kLiveStateSpanSec : std::max(kBasisSpanSec, S.N * S.expSec);
+      const double spanSec = nd.progressive && light.Varies() ? kLiveStateSpanSec : std::max(kBasisSpanSec, S.N * S.expSec);
       p.ent = MapEntriesFor(*map, p, gr, slot, S.t0Sec, spanSec, S.expSec, &cache);
       const MapEntries& E = *p.ent;
       const MapClock& mc = map->s[static_cast<size_t>(p.structure)];
@@ -1656,11 +1556,11 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          });
       };
       // A live state's window changed to the one its next basis was made for: that basis (no pause).
-      if (nd.progressive && varies && p.state != ISC_STATE_BLINK)
+      if (nd.progressive && light.Varies() && p.state != ISC_STATE_BLINK)
          slot.scene.AdoptPrepared(E.edges, slot.cellMap, E.rates, spanSec, E.tqSec);
       // A live stepping pattern's state holds its basis to kLiveStateBasisTol (fewer images per window); any other
       // scene to the default.
-      slot.scene.SetBasisTolerance(nd.progressive && varies ? kLiveStateBasisTol : PlaneConvolution::kBasisTolerance);
+      slot.scene.SetBasisTolerance(nd.progressive && light.Varies() ? kLiveStateBasisTol : PlaneConvolution::kBasisTolerance);
       slot.scene.SetWeightBands(E.edges);
       slot.scene.SetWeightMap(slot.cellMap);
       nd.sceneZ = zStage;
@@ -1679,8 +1579,8 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          slot.scene.SetWeightRates(p.rates, spanSec);
          // A live state under a map that changes with height: from half its window on, the next window's entries and
          // their weights at its start, for the scene's next basis (made a part per frame, taken at the change).
-         slot.scene.SetWindowed(nd.progressive && varies && E.zDep);
-         if (nd.progressive && varies && E.zDep && S.t0Sec >= E.tqSec + 0.5 * spanSec)
+         slot.scene.SetWindowed(nd.progressive && light.Varies() && E.zDep);
+         if (nd.progressive && light.Varies() && E.zDep && S.t0Sec >= E.tqSec + 0.5 * spanSec)
          {
             const double tNext = E.tqSec + spanSec;
             auto En = MapEntriesFor(*map, p, gr, slot, tNext, spanSec, S.expSec, &cache, false);
@@ -1697,11 +1597,11 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          nd.anchored = false;
          // A stepping pattern's state in few of the movie's frames: those frames alone (kStateBasisImages).
          nd.perFrame = false;
-         if (varies && !p.meanLight && !shifts && !nd.deferred && S.N > 1)
+         if (light.Varies() && !p.meanLight && !shifts && !nd.deferred && S.N > 1)
          {
             long uses = 0;
             for (long f = 0; f < S.N; ++f)
-               uses += StateOf(f) == nd.patternState ? 1 : 0;
+               uses += light.StateOf(f) == nd.patternState ? 1 : 0;
             nd.perFrame = uses < kStateBasisImages;
          }
          if ((S.N > 1 || nd.deferred) && !nd.perFrame && S.freshBasis)
@@ -1737,7 +1637,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    }
    else if (!gpuMode || !sceneGpu || anchor)
       TakeImage(p, ni);
-   if (varies && !nd.deferred)
+   if (light.Varies() && !nd.deferred)
       slot.scene.ReleaseSpectra();   // (a stepping pattern: the images stay, the spectra go; above)
    return true;
 }
@@ -1751,7 +1651,7 @@ void FluorescenceMovie::Impl::WeightedImage(Population& p, size_t j, std::vector
    else if (nd.perFrame)
    {
       // (Only frame 0 reads this image, RateWeightedFrame: another state's node leaves it dark.)
-      if (nd.patternState == StateOf(0))
+      if (nd.patternState == light.StateOf(0))
          nd.slot->scene.RenderExact(p.wb0, img);
    }
    else if (nd.progressive)
@@ -1968,7 +1868,7 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
       // dyes that entered or left it.
       std::vector<uint64_t> key;
       MovieCache::RunningImage* run = nullptr;
-      if (carry && (!varies || p.meanLight))
+      if (carry && (!light.Varies() || p.meanLight))
       {
          auto bits = [&](double v) {
             uint64_t b;
@@ -2265,12 +2165,12 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    // The CSLM pinhole: the scan's light kept for the sweep maps and the kernels, the emission at the setting's
    // uniform light (the kinetics keep the scan's mean through the clock map, made from the spec).
    m.pinhole = false;
-   m.pinLight.reset();
+   m.light = lightfield::LightField();
    m.pinPass.clear();
    if (S.excite.Scan() && ScopePinholeRadiusUm(spec, 600) > 0)
    {
       m.pinhole = true;
-      m.pinLight = S.excite.Spec().maps;
+      m.light.SetScan(S.excite.Spec().maps);
       ExcitationSpec u = S.excite.Spec();
       u.maps.reset();
       u.beams = BeamSet();
@@ -2286,24 +2186,23 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          wsum += g.detectedPerSec;
       }
       // (re-scanned M times: the camera's sweep of the pinhole's disk is a / M in the sample's units)
-      m.pinSweepUm = ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640) / ScopeRescan(spec);
+      m.light.SetSpotRadiusUm(ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640) / ScopeRescan(spec));
    }
    m.shaped = !S.excite.Uniform();
    const bool hostMap = history != nullptr && light != nullptr;
-   m.axisX = (S.W - 1) / 2.0 * um;
    // (a window: the sensor's centre row, in the window's frame)
-   m.axisY = S.window ? ((S.sensorH - 1) / 2.0 - S.rowY0) * um : (S.H - 1) / 2.0 * um;
+   m.light.SetAxis((S.W - 1) / 2.0 * um, S.window ? ((S.sensorH - 1) / 2.0 - S.rowY0) * um : (S.H - 1) / 2.0 * um);
    {
       const ExcitationSpec es = ScopeExcitationSpec(spec);
       // (The pivot at kExciteKeyPivot, the focus last: the plane factor's key leaves the focus out.)
       m.exciteKey = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
-                      es.pivotUm, m.axisX, m.axisY, S.q.zRefUm };
+                      es.pivotUm, m.light.AxisX(), m.light.AxisY(), S.q.zRefUm };
       // A beam set: its program and beams (before the focus, which stays last).
       if (!es.beams.beams.empty())
       {
          const BeamSet& b = es.beams;
          // The first frame's index only under a phase drift: otherwise a state's light is its program index's
-         // (ExciteFor), whatever frame the movie starts at, so a live producer's next frame finds its caches (the
+         // (LightField::Of), whatever frame the movie starts at, so a live producer's next frame finds its caches (the
          // background map, plane factors, mean-field scenes). The survey keys its base state itself (Survey).
          const bool drifts = b.driftTurnsPerSqrtSec > 0 || b.driftTurnsPerSec != 0;
          std::vector<double> k = { static_cast<double>(b.type), static_cast<double>(b.polarization),
@@ -2342,14 +2241,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          }
          m.exciteKey.insert(m.exciteKey.end() - 1, k.begin(), k.end());
       }
-      m.varies = S.excite.Varies();
-      m.driftsPhase = es.beams.driftTurnsPerSqrtSec > 0 || es.beams.driftTurnsPerSec != 0 || S.excite.PerFrameStates();
-      m.period = S.excite.Period();
-      // Every state's Excitation made here (ExciteFor memoizes lazily; frames render in parallel batches and the
-      // beads' frame scale reads it per frame).
-      if (m.varies)
-         for (long st : m.PatternStates())
-            m.ExciteFor(st);
+      // The light as the movie reads it, every state's Excitation made here (LightField::Of memoizes lazily; frames
+      // render in parallel batches and the beads' frame scale reads it per frame).
+      m.light.Make(S.excite, S.q.zRefUm, static_cast<long long>(S.frame0), S.N,
+                   es.beams.driftTurnsPerSqrtSec > 0 || es.beams.driftTurnsPerSec != 0 || S.excite.PerFrameStates());
    }
    m.map.reset();
    if (hostMap || m.shaped || m.pinhole)
@@ -2477,7 +2372,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             psfOk = false;
          // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
          if (psfOk && m.pinhole)
-            g.kernel = PinholeKernel(m.ctx.pinhole, g.kernel, m.pinLight, ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
+            g.kernel = PinholeKernel(m.ctx.pinhole, g.kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.lambdaNm), g.shares, pixelNm,
                                      ScopeRescan(spec));
          // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
          // a WideField label's mean field reads the planes alone; per-dye populations: below).
@@ -2522,7 +2417,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          if (gi < 0)
             continue;
          if (m.shaped)
-            e.excite = m.ExciteAt(m.groups[static_cast<size_t>(gi)].shares, e.xUm, e.yUm, e.zNm);
+            e.excite = m.light.At(m.groups[static_cast<size_t>(gi)].shares, e.xUm, e.yUm, e.zNm);
          got[kept++] = e;
       }
       got.resize(kept);
@@ -2628,7 +2523,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          history->DosesAt(*light, xy, dose, doseOther, rate, peak);
          pasts.resize(sites.size());
          for (size_t i = 0; i < sites.size(); ++i)
-            pasts[i] = LightPastAt(dose[i], doseOther[i], rate[i], peak, S.excite.F());
+            pasts[i] = LightPastAt(dose[i], doseOther[i], rate[i], peak, m.light.Base().F());
       }
       // site k's start for an excitation a > 0 now
       auto T0 = [&](size_t k, double a) {
@@ -2653,8 +2548,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             {
                const double* b = sites[k];
                const double xUm = b[3] - S.q.originXUm, yUm = b[4] - S.q.originYUm, zNm = (b[5] - S.q.zRefUm) * 1000.0;
-               const double a = m.shaped ? (m.varies ? m.MeanExciteAt(c.lineShares, xUm, yUm, zNm)
-                                                     : m.ExciteAt(c.lineShares, xUm, yUm, zNm))
+               const double a = m.shaped ? (m.light.Varies() ? m.light.MeanAt(c.lineShares, xUm, yUm, zNm)
+                                                     : m.light.At(c.lineShares, xUm, yUm, zNm))
                                          : 1.0,
                             rate = BeadRatePerSec(c, b[6]) * a;
                if (!(rate > 0))
@@ -2713,7 +2608,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             }
             // (the pinhole's, as the groups': a borrowed kernel is one already)
             if (m.pinhole)
-               F.kernel = PinholeKernel(m.ctx.pinhole, F.kernel, m.pinLight, ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
+               F.kernel = PinholeKernel(m.ctx.pinhole, F.kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
                                         pixelNm, ScopeRescan(spec));
          }
          F.sigmaPx = GaussianSigmaPx(F.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
@@ -2761,11 +2656,11 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       // A pattern stepping with the frame: each bead's frame x the frame's pattern over the beams' incoherent sum,
       // both averaged over the bead's volume (Pattern::BallMean, the user's choice 2026-10-31: a bead wider than a
       // fringe is never dark; its rate and bleaching run on the mean).
-      if (m.varies && m.fid)
+      if (m.light.Varies() && m.fid)
          m.fid->frameScale = [&m](long f, const FiducialMovieComponent& c, const FiducialBeadSite& e) {
             const double r = std::max(0.0, e.d) / 2000.0;
-            const Excitation& ex = m.ExciteFor(m.StateOf(f));
-            const double x = e.xUm - m.axisX, y = e.yUm - m.axisY, z = e.zNm / 1000.0 + m.S.q.zRefUm;
+            const Excitation& ex = m.light.Of(m.light.StateOf(f));
+            const double x = e.xUm - m.light.AxisX(), y = e.yUm - m.light.AxisY(), z = e.zNm / 1000.0 + m.S.q.zRefUm;
             const double dc = ex.DcAtBall(x, y, z, r, c.c.lineShares);
             return dc > 0 ? ex.AtBall(x, y, z, r, c.c.lineShares) / dc : 0.0;
          };
@@ -2859,7 +2754,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          p.nSlab = nSlab;
          // A map: each epoch's decay rate, and the share of the dyes the light reaches, their survival.
          p.nZLit = nZ;
-         p.meanLight = m.varies && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
+         p.meanLight = m.light.Varies() && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
                        (state == ISC_STATE_INITIAL_ON || state == ISC_STATE_PRE);
          if (m.mapped)
          {
@@ -2932,8 +2827,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             if (dose && !(windowClock[2 * wi + 1] > 0))
                continue;   // frozen: no light
             const double a = !m.shaped ? 1.0
-                             : p.meanLight ? m.MeanExciteAt(g.shares, e.xUm, e.yUm, e.zNm)
-                                           : m.ExciteAt(g.shares, e.xUm, e.yUm, e.zNm);
+                             : p.meanLight ? m.light.MeanAt(g.shares, e.xUm, e.yUm, e.zNm)
+                                           : m.light.At(g.shares, e.xUm, e.yUm, e.zNm);
             if (!(a > 0))
                continue;
             if (e.tEnd > 0)
@@ -3052,7 +2947,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             };
             // A train per frame (as a blink's: the list is the same however a recording is cut into movies -- a live
             // sample's runs, a movie frame by frame), at that frame's light under a pattern stepping with the frame.
-            const bool stepping = m.varies && !p.meanLight;
+            const bool stepping = m.light.Varies() && !p.meanLight;
             if (!stepping && !(a > 0))
                return;
             const long fa = std::max(0L, static_cast<long>(std::floor((w0 - t0) / S.expSec)));
@@ -3062,7 +2957,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                const double s0 = std::max(w0, t0 + f * S.expSec), s1 = std::min(w1, t0 + (f + 1) * S.expSec);
                if (!(s1 > s0))
                   continue;
-               const double af = !stepping ? a : a > 0 ? m.ExciteAtFrame(f, g.shares, e.xUm, e.yUm, e.zNm) : 0.0;
+               const double af = !stepping ? a : a > 0 ? m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm) : 0.0;
                if (!(af > 0))
                   continue;
                PhotonRng u(phSeed, static_cast<uint32_t>(phBase + f), key);
@@ -3121,8 +3016,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                d.yUm = e.yUm + S.q.originYUm;
                d.zUm = e.zNm / 1000.0 + S.q.zRefUm;
                double a = !m.shaped ? 1.0
-                          : p.meanLight ? m.MeanExciteAt(g.shares, e.xUm, e.yUm, e.zNm)
-                                        : m.ExciteAt(g.shares, e.xUm, e.yUm, e.zNm);
+                          : p.meanLight ? m.light.MeanAt(g.shares, e.xUm, e.yUm, e.zNm)
+                                        : m.light.At(g.shares, e.xUm, e.yUm, e.zNm);
                if (dose && !(windowClock[2 * wi + 1] > 0))
                   a = 0;   // frozen: no light reaches it
                d.tOnSec = sec(e.tStart);
@@ -3245,7 +3140,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    if (m.shaped)
    {
       m.bgMap.resize(static_cast<size_t>(S.W) * S.H);
-      if (m.varies)
+      if (m.light.Varies())
          m.bgIm.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
       const double H0 = S.lp.chamberHeightUm;
       std::vector<const LabelPhysics*> imagers;
@@ -3271,8 +3166,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          job.sensorH = S.sensorH;
       }
       job.um = um;
-      job.axisX = m.axisX;
-      job.axisY = m.axisY;
+      job.axisX = m.light.AxisX();
+      job.axisY = m.light.AxisY();
       job.H0 = H0;
       job.expSec = S.expSec;
       job.backgroundPhotons = S.p.backgroundPhotons;
@@ -3280,7 +3175,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          job.sources.push_back({ imagers[i]->ImagerPerPxPerUmPerSec(um), imagerShares[i] });
       const ExcitationSpec& es = job.es;
       job.key = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
-                  m.axisX, m.axisY, static_cast<double>(S.W), static_cast<double>(S.H), um, H0, S.expSec,
+                  m.light.AxisX(), m.light.AxisY(), static_cast<double>(S.W), static_cast<double>(S.H), um, H0, S.expSec,
                   S.p.backgroundPhotons };
       AppendBeamKey(job.key, es);
       for (size_t i = 11; i + 1 < m.exciteKey.size(); ++i)   // a beam set's program and beams (none: nothing)
@@ -3305,7 +3200,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       // numbers: the map is a function of the job's key, the focus and what is kept (bgIm under a varying pattern).
       std::vector<double> doneKey = job.key;
       doneKey.push_back(job.es.pivotUm);
-      doneKey.push_back(m.varies ? 1.0 : 0.0);
+      doneKey.push_back(m.light.Varies() ? 1.0 : 0.0);
       const auto tBg = TimingClock::now();
       if (!m.ctx.bgDone->Take(doneKey, m.bgMap, m.bgIm, m.imagerMean))
       {
@@ -3317,7 +3212,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          {
             sum += im[k];
             m.bgMap[k] = static_cast<float>(lat[k] + im[k]);
-            if (m.varies)
+            if (m.light.Varies())
                m.bgIm[k] = static_cast<float>(im[k]);
          }
          m.imagerMean = sum / (S.W * S.H);
@@ -3342,7 +3237,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       SM->t0Sec = S.t0Sec;
       const size_t n = static_cast<size_t>(S.W) * S.H;
       const double Hl = S.slideThicknessUm;
-      const bool oneNode = !m.shaped || (!S.excite.Tilted() && !S.excite.Tirf());
+      const bool oneNode = !m.shaped || (!m.light.Base().Tilted() && !m.light.Base().Tirf());
       std::vector<std::vector<double>> maps;   // per geometry: photons per pixel per second at rate 1 per um
       auto same = [](const ExcitationShares& a, const ExcitationShares& b) {
          if (a.size() != b.size())
@@ -3370,7 +3265,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                std::string kErr;
                PinholePass pp;
                if (ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid)
-                  pp.Of(m.ctx.pinhole, PinholeKernel(m.ctx.pinhole, K, m.pinLight, ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
+                  pp.Of(m.ctx.pinhole, PinholeKernel(m.ctx.pinhole, K, m.light.Scan(), ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
                                       ScopeRescan(spec)));
                const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage;
                map.assign(n, pp.Integral(-zf, Hl - zf));
@@ -3387,15 +3282,15 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   job.sensorH = S.sensorH;
                }
                job.um = um;
-               job.axisX = m.axisX;
-               job.axisY = m.axisY;
+               job.axisX = m.light.AxisX();
+               job.axisY = m.light.AxisY();
                job.H0 = Hl;
                job.expSec = 1.0;
                job.sources.push_back({ 1.0, c.lineShares });
                job.nodesPerScale = kSlideNodesPerScale;
                const ExcitationSpec& es = job.es;
                job.key = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
-                           m.axisX, m.axisY, static_cast<double>(S.W), static_cast<double>(S.H), um, Hl, 1.0, 0.0,
+                           m.light.AxisX(), m.light.AxisY(), static_cast<double>(S.W), static_cast<double>(S.H), um, Hl, 1.0, 0.0,
                            kSlideNodesPerScale, 1.0 };
                AppendBeamKey(job.key, es);
                for (const ExcitationLine& l : c.lineShares)
@@ -3414,11 +3309,11 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             }
             // The heights: TIRF's within 10 decay lengths of the glass, else the whole layer.
             double zTop = Hl;
-            if (S.excite.Tirf())
+            if (m.light.Base().Tirf())
             {
                double d = 0.0;
                for (const ExcitationLine& l : c.lineShares)
-                  d = std::max(d, S.excite.DecayUm(l.nm));
+                  d = std::max(d, m.light.Base().DecayUm(l.nm));
                zTop = std::min(Hl, 10.0 * d);
             }
             G.nodes = oneNode ? 1 : kSlideNodes;
@@ -3431,7 +3326,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                         const double z = oneNode ? Hl / 2 : (j + 0.5) / G.nodes * zTop;
                         // (the mean light: a pattern's fringes are the frame's, SlideFringes)
                         G.a[static_cast<size_t>(j) * n + static_cast<size_t>(y) * S.W + x] =
-                           static_cast<float>(m.MeanExciteAt(G.shares, x * um, y * um, (z - S.q.zRefUm) * 1000.0));
+                           static_cast<float>(m.light.MeanAt(G.shares, x * um, y * um, (z - S.q.zRefUm) * 1000.0));
                      }
                });
             SM->geos.push_back(std::move(G));
@@ -3451,7 +3346,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       // PSF at its defocus -- the kernel at the geometry's first dye's wavelength (ScopePsfRequest, memoized), the
       // Gaussian PSF's OTF without one.
       // (The BFP light maps: the slide under their cycle mean, no fringes per frame: a limit.)
-      if (S.excite.Patterned() && !S.excite.Mapped())
+      if (m.light.Base().Patterned() && !m.light.Base().Mapped())
       {
          for (size_t g = 0; g < SM->geos.size(); ++g)
          {
@@ -3485,7 +3380,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             std::vector<double> sec(dose.size()), exc(dose.size());
             for (size_t k = 0; k < dose.size(); ++k)
             {
-               const LightPast lp = LightPastAt(dose[k], doseOther[k], rate[k], peak, S.excite.F());
+               const LightPast lp = LightPastAt(dose[k], doseOther[k], rate[k], peak, m.light.Base().F());
                sec[k] = lp.sec;
                exc[k] = lp.exc;
             }
@@ -3590,7 +3485,7 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
       blinks += m.byGroup[gi].size();
       sp.groups.push_back(std::move(sg));
    }
-   if (sp.groups.empty() || blinks != m.eventCount || m.varies || m.pinhole)
+   if (sp.groups.empty() || blinks != m.eventCount || m.light.Varies() || m.pinhole)
       return FluorescenceSimplePlan();   // no blinks, blinks of another group (none should be), a pattern per frame or a
                                          // pinhole's sweep map
    sp.ok = true;
@@ -3634,10 +3529,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    info.height = H;
    info.frames = N;
    info.patternStates.clear();
-   if (S.excite.Patterned())
+   if (m.light.Base().Patterned())
       for (long f = 0; f < N; ++f)
       {
-         const PatternState& ps = m.ExciteFor(m.StateOf(f)).State();
+         const PatternState& ps = m.light.Of(m.light.StateOf(f)).State();
          info.patternStates.push_back(ps.light.angle);
          info.patternStates.push_back(ps.light.phase);
          info.patternStates.push_back(ps.rotDeg);
@@ -3687,8 +3582,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          d += b;
       }
       std::snprintf(b, sizeof b, " illum=%s:bfp=%.4g:F=%.4g:depth_nm=%.4g",
-                    IlluminationRegimeNames()[static_cast<size_t>(S.excite.Regime())].c_str(), S.excite.U(),
-                    S.excite.F(), S.excite.DepthNm(!m.groups.empty() && !m.groups[0].shares.empty() ? m.groups[0].shares[0].nm : 640));
+                    IlluminationRegimeNames()[static_cast<size_t>(m.light.Base().Regime())].c_str(), m.light.Base().U(),
+                    m.light.Base().F(), m.light.Base().DepthNm(!m.groups.empty() && !m.groups[0].shares.empty() ? m.groups[0].shares[0].nm : 640));
       d += b;
       std::snprintf(b, sizeof b, " imager_per_px_per_frame=%.4g psf=%s", m.imagerMean,
                     !m.groups.empty() && m.groups[0].kernel.valid ? "GibsonLanniZernike" : "Gaussian");
@@ -3988,9 +3883,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          ev.clear();
          for (uint32_t i : m.buckets[gi][static_cast<size_t>(f)])
             ev.push_back(m.byGroup[gi][i]);
-         if (m.varies)
+         if (m.light.Varies())
             for (BlinkEvent& e : ev)
-               e.excite = m.ExciteAtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
+               e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
          RenderPhotonImage(photons[static_cast<size_t>(k)], W, H, ev, f, pixelNm, g.sigmaPx, g.perFrame, 0.0, dx, dy,
                            &g.blinkKernel, zAt(f), nullptr, nullptr, &ex);
       }
@@ -3999,21 +3894,21 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    {
       const long nb = std::min(batch, N - f0);
       // A varying pattern: the batch's states and background maps made here, before the frames render in parallel.
-      if (m.varies)
+      if (m.light.Varies())
          for (long k = 0; k < nb; ++k)
          {
-            m.ExciteFor(m.StateOf(f0 + k));
+            m.light.Of(m.light.StateOf(f0 + k));
             m.BgMapFor(f0 + k);
          }
       // The slide under a pattern: the batch's fringes, the least recently used beyond kSlideFringeStates let go (a
       // phase drift is a state per frame, ~3 MB each at 256 px: a long movie held them all; 2026-10-31).
-      if (m.slide && S.excite.Patterned() && !S.excite.Mapped())
+      if (m.slide && m.light.Base().Patterned() && !m.light.Base().Mapped())
       {
          SlideMovie& SM = *m.slide;
          std::vector<long> batchStates;
          for (long k = 0; k < nb; ++k)
          {
-            const long st = m.StateOf(f0 + k);
+            const long st = m.light.StateOf(f0 + k);
             if (std::find(batchStates.begin(), batchStates.end(), st) != batchStates.end())
                continue;
             batchStates.push_back(st);
@@ -4096,9 +3991,9 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             fe[k].clear();
             for (uint32_t i : m.buckets[gi][static_cast<size_t>(f)])
                fe[k].push_back(m.byGroup[gi][i]);
-            if (m.varies)
+            if (m.light.Varies())
                for (BlinkEvent& e : fe[k])
-                  e.excite = m.ExciteAtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
+                  e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
             frameBlinks[k] += static_cast<long>(fe[k].size());
             if (gt)
             {
@@ -4241,11 +4136,11 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                   ddx = S.drift[static_cast<size_t>(f)].x / pixelNm;
                   ddy = S.drift[static_cast<size_t>(f)].y / pixelNm;
                }
-               if (m.varies && !p.meanLight)
+               if (m.light.Varies() && !p.meanLight)
                {
                   // The pattern of this frame at every dye: the running image made afresh.
                   for (BlinkEvent& e : p.wins)
-                     e.excite = m.ExciteAtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
+                     e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
                   p.accFrame = -1;
                }
                m.AdvanceAcc(p, f, zf, ddx, ddy);
@@ -4309,7 +4204,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                const SlideFringes* fr = nullptr;
                if (!m.slide->fringes.empty())
                {
-                  auto it = m.slide->fringes.find(m.StateOf(f));
+                  auto it = m.slide->fringes.find(m.light.StateOf(f));
                   fr = it != m.slide->fringes.end() ? it->second.get() : nullptr;
                }
                RenderSlide(img, *m.slide, f, fr);
@@ -4334,7 +4229,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             size_t sj = 0;   // the frame's pattern state's image
             if (m.tt->states.size() > 1)
             {
-               const long st = m.StateOf(f);
+               const long st = m.light.StateOf(f);
                for (size_t j = 0; j < m.tt->states.size(); ++j)
                   if (m.tt->states[j] == st)
                      sj = j;
@@ -4365,7 +4260,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          if (m.pinhole && !(m.gtNoImages && noPixels))
          {
             const auto tp = TimingClock::now();
-            const std::shared_ptr<const std::vector<float>> cf = m.PinSweep(f);
+            const std::shared_ptr<const std::vector<float>> cf = m.light.Spot(f, S.expSec, S.p.pixelSizeNm / 1000.0, S.W, S.H);
             if (cf && cf->size() == n)
             {
                if (!noPixels)
@@ -4402,7 +4297,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
                fr.driftYNm = S.drift[static_cast<size_t>(f)].y;
                fr.driftZNm = S.drift[static_cast<size_t>(f)].z;
             }
-            if (S.excite.Patterned())
+            if (m.light.Base().Patterned())
             {
                fr.patternAngle = static_cast<int>(info.patternStates[3 * static_cast<size_t>(f)]);
                fr.patternPhase = static_cast<int>(info.patternStates[3 * static_cast<size_t>(f) + 1]);
@@ -4416,7 +4311,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             const RenderExtras& gi = blinkInto;
             const bool beads = m.fid && !m.fid->comps.empty();
             // A CSLM pinhole: a blink's light on the camera x the frame's sweep map at it.
-            const std::shared_ptr<const std::vector<float>> gtCf = m.pinhole ? m.PinSweep(f) : nullptr;
+            const std::shared_ptr<const std::vector<float>> gtCf = m.pinhole ? m.light.Spot(f, S.expSec, S.p.pixelSizeNm / 1000.0, S.W, S.H) : nullptr;
             auto cfAt = [&](double xPx, double yPx) {
                if (!gtCf || gtCf->size() != n)
                   return 1.0;
