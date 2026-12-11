@@ -79,6 +79,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Strips.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\Prefetch.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
