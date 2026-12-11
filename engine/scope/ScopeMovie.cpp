@@ -40,6 +40,7 @@
 #include "base/Timing.h"
 
 #include "sample/Sample.h"
+#include "sample/SampleForms.h"
 #include "sample/DyeIndex.h"
 #include "lightfield/ScanSpot.h"
 #include "lightfield/BfpField.h"
@@ -304,10 +305,9 @@ struct FluorescenceMovie::Impl
    MovieCache& cache;
    std::unique_lock<std::mutex> lock;
    std::vector<Group> groups;
-   size_t eventCount = 0;                             // blinks of structures with a main group (2026-11-20: their
-                                                      // list was a second copy of byGroup's, ~90 bytes a blink)
-   std::vector<std::vector<BlinkEvent>> byGroup;
-   std::vector<std::vector<std::vector<uint32_t>>> buckets;
+   // The blinks (sample/SampleForms.h): per group in the query's order, their frame buckets, and the count of those
+   // of structures with a main group (2026-11-20: their list was a second copy of byGroup's, ~90 bytes a blink).
+   sample::EmitterBlocks blinks;
    std::vector<Population> pops;
    bool anyBlinks = false;
    double imagerPerFrame = 0, bg = 0, fovArea = 0, zStage = 0;
@@ -528,9 +528,9 @@ struct FluorescenceMovie::Impl
       if (!groups[gi].binned.Valid())
          return false;
       double nOn = 0.0;
-      for (uint32_t i : buckets[gi][static_cast<size_t>(f)])
+      for (uint32_t i : blinks.buckets[gi][static_cast<size_t>(f)])
       {
-         const BlinkEvent& e = byGroup[gi][i];
+         const BlinkEvent& e = blinks.byGroup[gi][i];
          const double ov = std::min(static_cast<double>(f + 1), e.tEnd) - std::max(static_cast<double>(f), e.tStart);
          if (ov > 0.0)
             nOn += std::min(ov, 1.0);
@@ -2401,15 +2401,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    double evMapSetSec = 0, evExciteSec = 0, evCore[11] = {};
    auto mapEvents = [&]() -> bool {
       std::vector<BlinkEvent> got;
-      auto tPart = TimingClock::now();
-      const bool mapOk = source.SetClockMap(&m.map->buffer);
-      evMapSetSec = TimingSince(tPart);
-      const bool ok = mapOk && source.EventsInMap(S.q, got);
-      source.SetClockMap(nullptr);
-      if (!ok)
+      if (!sample::Events(source, S.q, &m.map->buffer, got, &evMapSetSec))
          return false;
       isc::QueryTimesOut(evCore, 11);   // (this thread's last block walk: the events query's)
-      tPart = TimingClock::now();
+      const auto tPart = TimingClock::now();
       size_t kept = 0;
       for (BlinkEvent& e : got)
       {
@@ -2428,7 +2423,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       evExciteSec = TimingSince(tPart);
       return true;
    };
-   auto queryEvents = [&]() { return m.map ? mapEvents() : source.Events(S.q, all); };
+   auto queryEvents = [&]() { return m.map ? mapEvents() : sample::Events(source, S.q, nullptr, all); };
    TimingLog("fl.setup.before-events", TimingSince(tGap));
    tPhase = TimingClock::now();
 #if defined(__EMSCRIPTEN__)
@@ -2486,9 +2481,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    if (S.fidOn)
    {
       const auto tFid = TimingClock::now();
-      std::vector<double> rows;
+      sample::Beads beads;
       // (a window: every bead of the sensor -- a bead's halo reaches across the field)
-      if (!source.Fiducials(S.qWhole.x0Um, S.qWhole.y0Um, S.qWhole.x1Um, S.qWhole.y1Um, rows))
+      if (!beads.Query(source, S.qWhole))
       {
          err = "fiducial query failed";
          return false;
@@ -2499,10 +2494,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       FM->type = S.fidType;
       FM->expSec = S.expSec;
       FM->N = S.N;
-      std::vector<const double*> sites;
-      for (size_t i = 0; i + ISC_FIDUCIAL_STRIDE <= rows.size(); i += ISC_FIDUCIAL_STRIDE)
-         sites.push_back(&rows[i]);
-      FM->sites = sites.size();
+      FM->sites = beads.Count();
       // When each bead's decay starts: the movie's start-sec, or under a host's light history the bead's past light
       // (LightPastAt, from its dose there: seconds of the light now where that light reaches, exact while the light's
       // spectrum stays the same, ample for hours of half-time; seconds at excitation 1 where it does not, as seconds of
@@ -2513,16 +2505,16 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       if (history && light)
       {
          ahead = std::max(0.0, S.t0Sec - history->T());
-         std::vector<double> xy(2 * sites.size()), dose, doseOther, rate;
-         for (size_t i = 0; i < sites.size(); ++i)
+         std::vector<double> xy(2 * beads.Count()), dose, doseOther, rate;
+         for (size_t i = 0; i < beads.Count(); ++i)
          {
-            xy[2 * i] = sites[i][3];
-            xy[2 * i + 1] = sites[i][4];
+            xy[2 * i] = beads.X(i);
+            xy[2 * i + 1] = beads.Y(i);
          }
          double peak = 0.0;
          history->DosesAt(*light, xy, dose, doseOther, rate, peak);
-         pasts.resize(sites.size());
-         for (size_t i = 0; i < sites.size(); ++i)
+         pasts.resize(beads.Count());
+         for (size_t i = 0; i < beads.Count(); ++i)
             pasts[i] = LightPastAt(dose[i], doseOther[i], rate[i], peak, m.light.Base().F());
       }
       // site k's start for an excitation a > 0 now
@@ -2534,32 +2526,32 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       {
          FiducialMovieComponent F;
          double maxRate = 0.0;
-         for (size_t i = 0, j; i < sites.size(); i = j)
+         for (size_t i = 0, j; i < beads.Count(); i = j)
          {
             // A clump (its beads share their address, consecutive) is drawn as one bead (fid-clumps-as-one, the user's
             // choice, 2026-10-30; Quality Exhaustive: each bead): a sphere of the beads' volume, d = (sum d^3)^(1/3), at
             // their centre of mass, with their summed light (gold too: its scatter is not by volume), its bleaching and
             // start the light-weighted means.
-            for (j = i + 1; clumpsAsOne && j < sites.size() && sites[j][0] == sites[i][0] && sites[j][1] == sites[i][1] &&
-                            sites[j][2] == sites[i][2]; ++j) {}
+            for (j = i + 1; clumpsAsOne && j < beads.Count() && beads.SameClump(i, j); ++j) {}
             FiducialBeadSite e{ 0, 0, 0, 0, 0, 0, 0 };
             double vol = 0.0;
             for (size_t k = i; k < j; ++k)
             {
-               const double* b = sites[k];
-               const double xUm = b[3] - S.q.originXUm, yUm = b[4] - S.q.originYUm, zNm = (b[5] - S.q.zRefUm) * 1000.0;
+               const double dNm = beads.DiameterNm(k);
+               const double xUm = beads.X(k) - S.q.originXUm, yUm = beads.Y(k) - S.q.originYUm,
+                            zNm = (beads.Z(k) - S.q.zRefUm) * 1000.0;
                const double a = m.shaped ? (m.light.Varies() ? m.light.MeanAt(c.lineShares, xUm, yUm, zNm)
                                                      : m.light.At(c.lineShares, xUm, yUm, zNm))
                                          : 1.0,
-                            rate = BeadRatePerSec(c, b[6]) * a;
+                            rate = BeadRatePerSec(c, dNm) * a;
                if (!(rate > 0))
                   continue;
                if (j - i == 1)
                {
-                  e = { xUm, yUm, zNm, b[6], rate, c.bleachPerSec * a, T0(k, a) };
+                  e = { xUm, yUm, zNm, dNm, rate, c.bleachPerSec * a, T0(k, a) };
                   break;
                }
-               const double v = b[6] * b[6] * b[6];
+               const double v = dNm * dNm * dNm;
                e.xUm += v * xUm;
                e.yUm += v * yUm;
                e.zNm += v * zNm;
@@ -2672,23 +2664,15 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          g.binned.Setup(m.ctx.binned, g.blinkKernel.valid ? &g.blinkKernel : nullptr, g.sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
    TimingLog("fl.setup.after-events", TimingSince(tGap));
    tPhase = TimingClock::now();
-   m.eventCount = 0;
-   for (const BlinkEvent& e : all)
-      if (groupOf(e.structure, false) >= 0)
-         ++m.eventCount;
-   m.byGroup.assign(m.groups.size(), {});
-   m.buckets.assign(m.groups.size(), {});
-   for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {
       // (a main group's structure has a group: the blinks kept above, in their order)
-      if (!m.groups[gi].pre)
-         for (const BlinkEvent& e : all)
-            if (e.structure == m.groups[gi].structure && groupOf(e.structure, false) >= 0)
-               m.byGroup[gi].push_back(e);
-      m.buckets[gi] = BucketEventsByFrame(m.byGroup[gi], S.N);
+      std::vector<int> mainStructure;
+      for (const Group& g : m.groups)
+         mainStructure.push_back(g.pre ? -1 : g.structure);
+      sample::GroupEvents(all, mainStructure, S.N, m.blinks);
    }
    std::vector<BlinkEvent>().swap(all);
-   TimingLog("fl.events-sort", TimingSince(tPhase), std::to_string(m.eventCount).c_str());
+   TimingLog("fl.events-sort", TimingSince(tPhase), std::to_string(m.blinks.count).c_str());
 
    // ---- continuous populations ----
    // Counted from the structure's dyes (every dye has the window from t = 0):
@@ -2807,8 +2791,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                   mask = -1;
             if (!m.cache.shortcuts.load())
                mask = -1;
-            const bool ok = source.SetClockMap(&m.map->buffer) && source.ContinuousInMap(S.q, windows, &windowClock, mask);
-            source.SetClockMap(nullptr);
+            const bool ok = sample::Continuous(source, S.q, &m.map->buffer, mask, windows, &windowClock);
             TimingLog("fl.windows-query", TimingSince(tq), std::to_string(windows.size()).c_str());
             if (!ok)
             {
@@ -2843,7 +2826,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       }
       if (!haveWindows)
       {
-         if (!source.Continuous(S.q, windows))
+         if (!sample::Continuous(source, S.q, nullptr, -1, windows, nullptr))
          {
             err = "cell-field window query failed";
             return false;
@@ -3055,15 +3038,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
                sq.x1Um = k + 1 == strips ? S.q.x1Um : S.q.x0Um + (k + 1) * stripUm;
                part.clear();
                partClock.clear();
-               bool ok;
-               if (m.map)
-               {
-                  ok = source.SetClockMap(&m.map->buffer) && source.ContinuousInMap(sq, part, &partClock);
-                  source.SetClockMap(nullptr);
-               }
-               else
-                  ok = source.Continuous(sq, part);
-               if (!ok)
+               if (!sample::Continuous(source, sq, m.map ? &m.map->buffer : nullptr, -1, part, &partClock))
                {
                   err = "cell-field window query failed";
                   return false;
@@ -3118,7 +3093,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    {
       // The CSLM pinhole: each free imager's column through the pinhole, sum over the chamber's heights of its pass at
       // their defocus (PinholePass::Integral; the label's main kernel), at the movie's focus.
-      const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage, H0 = S.lp.chamberHeightUm;
+      const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage, H0 = S.layers.chamberHeightUm;
       m.imagerPerFrame = 0;
       for (size_t s = 0; s < S.labels.size(); ++s)
          if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
@@ -3142,7 +3117,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       m.bgMap.resize(static_cast<size_t>(S.W) * S.H);
       if (m.light.Varies())
          m.bgIm.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
-      const double H0 = S.lp.chamberHeightUm;
+      const double H0 = S.layers.chamberHeightUm;
       std::vector<const LabelPhysics*> imagers;
       for (size_t s = 0; s < S.labels.size(); ++s)
          if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
@@ -3236,7 +3211,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       SM->expSec = S.expSec;
       SM->t0Sec = S.t0Sec;
       const size_t n = static_cast<size_t>(S.W) * S.H;
-      const double Hl = S.slideThicknessUm;
+      const double Hl = S.layers.slideThicknessUm;
       const bool oneNode = !m.shaped || (!m.light.Base().Tilted() && !m.light.Base().Tirf());
       std::vector<std::vector<double>> maps;   // per geometry: photons per pixel per second at rate 1 per um
       auto same = [](const ExcitationShares& a, const ExcitationShares& b) {
@@ -3473,7 +3448,7 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
       sg.photonsPerBlink = g.perFrame;
       sg.minPhotons = m.S.blinkMinPhotons;
       sg.sigmaPx = g.sigmaPx;
-      sg.events = &m.byGroup[gi];
+      sg.events = &m.blinks.byGroup[gi];
       // Frames whose blinks are binned or mean-field come from Render too.
       sg.splatFrame.assign(static_cast<size_t>(std::max(0L, m.S.N)), 1);
       for (long f = 0; f < m.S.N; ++f)
@@ -3482,10 +3457,10 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
             sg.splatFrame[static_cast<size_t>(f)] = 0;
             sp.populations = true;
          }
-      blinks += m.byGroup[gi].size();
+      blinks += m.blinks.byGroup[gi].size();
       sp.groups.push_back(std::move(sg));
    }
-   if (sp.groups.empty() || blinks != m.eventCount || m.light.Varies() || m.pinhole)
+   if (sp.groups.empty() || blinks != m.blinks.count || m.light.Varies() || m.pinhole)
       return FluorescenceSimplePlan();   // no blinks, blinks of another group (none should be), a pattern per frame or a
                                          // pinhole's sweep map
    sp.ok = true;
@@ -3537,7 +3512,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          info.patternStates.push_back(ps.light.phase);
          info.patternStates.push_back(ps.rotDeg);
       }
-   info.blinks = m.eventCount;
+   info.blinks = m.blinks.count;
    info.dyes = 0;
    for (const Population& p : m.pops)
       if (p.state != ISC_STATE_BLINK)
@@ -3604,7 +3579,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       }
       if (m.slide)
       {
-         std::snprintf(b, sizeof b, " slide=%gum", S.slideThicknessUm);
+         std::snprintf(b, sizeof b, " slide=%gum", S.layers.slideThicknessUm);
          d += b;
          for (const SlideMovie::Comp& C : m.slide->comps)
          {
@@ -3827,7 +3802,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
       {
          const Group& g = m.groups[gi];
-         if (g.pre || !g.blinkKernel.valid || g.blinkKernel.interpMode == PsfInterpMode::Fft || m.byGroup[gi].empty())
+         if (g.pre || !g.blinkKernel.valid || g.blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
             continue;
          gpuKernelOf[gi] = static_cast<int>(ks.size());
          ks.push_back(&g.blinkKernel);
@@ -3881,8 +3856,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          if (gpuKernelOf[gi] < 0 || (!g.mfFrame.empty() && g.mfFrame[static_cast<size_t>(f)]) || m.BinnedFrame(gi, f))
             continue;
          ev.clear();
-         for (uint32_t i : m.buckets[gi][static_cast<size_t>(f)])
-            ev.push_back(m.byGroup[gi][i]);
+         for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
+            ev.push_back(m.blinks.byGroup[gi][i]);
          if (m.light.Varies())
             for (BlinkEvent& e : ev)
                e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);
@@ -3989,8 +3964,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             if (popsOnly && !binnedFrame)
                continue;   // the host splats them (FluorescenceSimpleGroup::splatFrame)
             fe[k].clear();
-            for (uint32_t i : m.buckets[gi][static_cast<size_t>(f)])
-               fe[k].push_back(m.byGroup[gi][i]);
+            for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
+               fe[k].push_back(m.blinks.byGroup[gi][i]);
             if (m.light.Varies())
                for (BlinkEvent& e : fe[k])
                   e.excite = m.light.AtFrame(f, g.shares, e.xUm, e.yUm, e.zNm);

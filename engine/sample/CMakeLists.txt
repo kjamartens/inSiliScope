@@ -5,6 +5,7 @@ isc_engine_library(sample
     DyeIndex.cpp
     IndexVolume.cpp
     Sample.cpp
+    SampleForms.cpp
     SampleKinetics.cpp
   DEPS base structure world_abi
 )

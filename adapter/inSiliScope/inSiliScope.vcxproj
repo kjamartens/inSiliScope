@@ -171,6 +171,7 @@
     <ClCompile Include="InSiliScopeZStage.cpp" />
     <ClCompile Include="InSiliScopeXYStage.cpp" />
     <ClCompile Include="..\..\engine\sample\Sample.cpp" />
+    <ClCompile Include="..\..\engine\sample\SampleForms.cpp" />
     <ClCompile Include="..\..\engine\motion\Drift.cpp" />
     <ClCompile Include="..\..\engine\imaging\ImageShift.cpp" />
     <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp" />
@@ -291,6 +292,7 @@
     <ClInclude Include="InSiliScopeZStage.h" />
     <ClInclude Include="InSiliScopeXYStage.h" />
     <ClInclude Include="..\..\engine\sample\Sample.h" />
+    <ClInclude Include="..\..\engine\sample\SampleForms.h" />
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />

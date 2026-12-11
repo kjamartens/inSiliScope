@@ -262,6 +262,9 @@
     <ClCompile Include="..\..\engine\sample\Sample.cpp">
       <Filter>engine\sample</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\sample\SampleForms.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\motion\Drift.cpp">
       <Filter>engine\motion</Filter>
     </ClCompile>
@@ -670,6 +673,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\sample\Sample.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\SampleForms.h">
       <Filter>engine\sample</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\motion\Drift.h">

@@ -14,7 +14,7 @@ flowchart TD
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
-  sample["Sample (the world's queries)<br/>9 files"]
+  sample["Sample (the world's queries)<br/>11 files"]
   photons["4a Photon generation<br/>12 files"]
   fieldprop["4b Field propagation<br/>3 files"]
   imaging["5 Image formation<br/>51 files"]
@@ -221,6 +221,7 @@ Folder: `engine/sample/`. May use: `base`, `catalog`, `motion`, `lightfield`, `s
 | [`DyeIndex`](../engine/sample/DyeIndex.h) .cpp .h | A dye index: every dye of a rect of the world (height, x, y by structure, in 1 um bins sorted by height), so the dye counts of any rect and height range inside it are... |
 | [`IndexVolume`](../engine/sample/IndexVolume.h) .cpp .h | The sample's refractive-index volume as phase and attenuation screens per slice (BrightField's object; spec/BRIGHTFIELD.md) |
 | [`Sample`](../engine/sample/Sample.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
+| [`SampleForms`](../engine/sample/SampleForms.h) .cpp .h | The sample's stage interface: the forms the sample hands to the next stages -- blinks per group with their frame buckets, bead rows, the uniform layers -- and the... |
 | [`SampleKinetics`](../engine/sample/SampleKinetics.cpp) .cpp | The mounted sample's photophysics queries (sample/Sample.h): the labels' kinetics vectors, the blinks and the continuous windows of a window in time, the kinetics... |
 
 ## 4a Photon generation

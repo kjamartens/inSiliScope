@@ -20,6 +20,7 @@
 #pragma once
 
 #include "structure/BlinkEvent.h"
+#include "sample/SampleForms.h"
 #include "imaging/SplatRecords.h"
 #include "lightfield/LegacyField.h"
 #include "imaging/PsfKernelCache.h"
@@ -153,11 +154,7 @@ void RenderPhotonImage(std::vector<float>& img, unsigned width, unsigned height,
                         long* outZTotalCount = nullptr,
                         const RenderExtras* extras = nullptr);
 
-// Indices into events of the blinks overlapping each frame [f, f+1), for f in
-// [0, nFrames), in event order -- so a frame renders only its own emitters
-// (and in the same order as scanning the whole list would), instead of every
-// frame scanning every event of the movie.
-std::vector<std::vector<uint32_t>> BucketEventsByFrame(const std::vector<BlinkEvent>& events, long nFrames);
+// (BucketEventsByFrame: sample/SampleForms.h since 2026-12-11, included above.)
 
 // The GPU path's half of RenderPhotonImage: this frame's diffraction-PSF
 // emitters as GpuSplatEmitter records (same photons -- overlap x brightness

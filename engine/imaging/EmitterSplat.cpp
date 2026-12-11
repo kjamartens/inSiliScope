@@ -200,22 +200,6 @@ void RenderPhotonImage(std::vector<float>& img, unsigned width, unsigned height,
    });
 }
 
-std::vector<std::vector<uint32_t>> BucketEventsByFrame(const std::vector<BlinkEvent>& events, long nFrames)
-{
-   std::vector<std::vector<uint32_t>> buckets(static_cast<size_t>(std::max(0L, nFrames)));
-   for (size_t i = 0; i < events.size(); ++i)
-   {
-      const BlinkEvent& e = events[i];
-      if (!(e.tEnd > 0.0) || !(e.tStart < static_cast<double>(nFrames)))
-         continue;
-      long f0 = std::max(0L, static_cast<long>(std::floor(e.tStart)));
-      long f1 = std::min(nFrames - 1, static_cast<long>(std::floor(e.tEnd)));
-      for (long f = f0; f <= f1; ++f)
-         buckets[static_cast<size_t>(f)].push_back(static_cast<uint32_t>(i));
-   }
-   return buckets;
-}
-
 void CollectGpuEmitters(const std::vector<BlinkEvent>& events, long frameIndex, unsigned width, unsigned height,
                         double pixelSizeNm, double photonsPerBlink, double driftOffsetXPx, double driftOffsetYPx,
                         const PsfKernelCache& cache, double globalZOffsetUm, const RenderExtras* extras,

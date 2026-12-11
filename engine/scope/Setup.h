@@ -12,6 +12,7 @@
 #include "photons/LabelPhysics.h"
 #include "photons/SlideEmission.h"
 #include "sample/Sample.h"
+#include "sample/SampleForms.h"
 #include "scope/ScopeInternal.h"
 #include "scope/ScopeMovie.h"
 #include "scope/SimulationParams.h"
@@ -61,7 +62,7 @@ struct ScopeSetup
    int fidType = 0;
    std::vector<FiducialComponent> fidComps;
    // The fluorescent slide (specimen 3): its thickness and dyes through the light path (none: off).
-   double slideThicknessUm = 0;
+   sample::UniformLayers layers;   // the slide's dye layer and the chamber of free imager (sample/SampleForms.h)
    std::vector<SlideComponent> slideComps;
    // The test specimen (specimen 4) with its target unlabelled: its chrome's TetraSpeck components (perPxUmSec: detected
    // photons per equivalent dye per second; TestTargetPhotophysics), none otherwise.

@@ -46,6 +46,7 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    if (!MakeScopeCamera(spec, S.camera, err) || !MakeScopeLightPath(spec, S.camera, S.lp, err) ||
        !MakeScopeLabels(spec, S.lp, S.labels, err))
       return false;
+   S.layers.chamberHeightUm = S.lp.chamberHeightUm;
    S.excite.Make(ScopeExcitationSpec(spec));
    S.frame0 = static_cast<long>(O("frame0"));
    {
@@ -73,7 +74,7 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
       so.thicknessUm = std::max(0.0, O("slide-thickness-um"));
       so.concMicroM = std::max(0.0, O("slide-conc-micromolar"));
       so.halfSec = std::max(0.0, O("slide-bleach-half-sec"));
-      S.slideThicknessUm = so.thicknessUm;
+      S.layers.slideThicknessUm = so.thicknessUm;
       if (!SlidePhotophysics(so, S.lp, O("pixel-nm") / 1000.0, S.slideComps, err))
          return false;
       if (!(so.thicknessUm > 0) || !(so.concMicroM > 0))
