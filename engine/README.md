@@ -21,7 +21,7 @@ flowchart TD
   detector["6 Detector<br/>7 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
-  scope["Orchestrator<br/>36 files"]
+  scope["Orchestrator<br/>38 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -342,6 +342,8 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`LiveScope`](../engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](../engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`MemoryEstimate`](../engine/scope/MemoryEstimate.cpp) .cpp | The engine's memory: the report of its caches' bytes per owner (ScopeMemoryReport), the estimate of what a spec's movie will take (EstimateScopeMemory) and the... |
+| [`MovieImager`](../engine/scope/MovieImager.cpp) .cpp | The fluorescence movie's image formation on the CPU: the mean-field scenes of its populations and of the test specimen, their images at a focus and under drift, the... |
+| [`MovieState`](../engine/scope/MovieState.h) .h | The fluorescence movie's private state: its groups, populations, mean-field nodes, the test specimen's chrome and the Impl that owns them with the CPU imager; shared... |
 | [`Options`](../engine/scope/Options.cpp) .cpp | The engine's options: the table (name, default, help, the settings file's part, an enumeration's names), a spec's values read, set and parsed, the specimen's and the... |
 | [`Prefetch`](../engine/scope/Prefetch.cpp) .cpp | Work done ahead of a movie: prepare (the world and the PSF kernels, no frames) and a live host's prefetch (the world's blocks around the field, the mean-field scenes'... |
 | [`RenderPresets`](../engine/scope/RenderPresets.h) .h | The preset tables a Micro-Manager Basic property sets in one go, kept here once: Renderer.Quality (Registry/PropertyTable.cpp) and SampleHolder.DriftPreset... |

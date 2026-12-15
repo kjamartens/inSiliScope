@@ -91,6 +91,9 @@
     <ClCompile Include="..\..\engine\scope\MemoryEstimate.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\scope\MovieImager.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\scope\GeometryJson.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
@@ -727,6 +730,9 @@
       <Filter>engine\base</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\MovieState.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\LightField.h">

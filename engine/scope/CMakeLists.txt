@@ -11,6 +11,7 @@ isc_engine_library(scope
     LiveScope.cpp
     MemoryBudget.cpp
     MemoryEstimate.cpp
+    MovieImager.cpp
     Options.cpp
     Prefetch.cpp
     ScopeMovie.cpp

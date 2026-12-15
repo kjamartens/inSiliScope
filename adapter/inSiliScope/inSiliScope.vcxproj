@@ -111,6 +111,7 @@
     <ClCompile Include="..\..\engine\scope\Strips.cpp" />
     <ClCompile Include="..\..\engine\scope\Prefetch.cpp" />
     <ClCompile Include="..\..\engine\scope\MemoryEstimate.cpp" />
+    <ClCompile Include="..\..\engine\scope\MovieImager.cpp" />
     <ClCompile Include="..\..\engine\scope\GeometryJson.cpp" />
     <ClCompile Include="..\..\engine\scope\BrightfieldMovie.cpp" />
     <ClCompile Include="..\..\engine\scope\Cache.cpp" />
@@ -311,6 +312,7 @@
     <ClInclude Include="..\..\engine\lightfield\ScanSpot.h" />
     <ClInclude Include="..\..\engine\base\MemoryReport.h" />
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
+    <ClInclude Include="..\..\engine\scope\MovieState.h" />
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />
     <ClInclude Include="..\..\engine\scope\ScopeMovie.h" />
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
