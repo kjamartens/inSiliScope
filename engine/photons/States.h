@@ -80,6 +80,35 @@ struct Survival
    double meanSurvival = 1.0, surveyRate = 0.0;
 };
 
+// A continuous population's kinetics and photons per dye (WideField dyes, a PALM pre state, the dSTORM initial ON,
+// a blinking label's mean-field population).
+struct PopulationKinetics
+{
+   // The decay rate (bleaching, conversion) per second of the reference light, the photon budget, the emitted and
+   // the detected photons per second.
+   double lambda = 0, budget = 0, emissionPerSec = 0, rate = 0;
+   // A map: the mean-field image is frame 0's photons with each weight entry at its own clock (ent; wb0: mean photons
+   // per dye); frame f is it x exp(-decay f exposure), or with rates each entry at its own. lam: each epoch's decay
+   // rate per clock second (PopulationLambda under the epoch's labels).
+   bool weighted = false;
+   std::shared_ptr<const MapEntries> ent;
+   std::vector<float> wb0;
+   std::shared_ptr<const std::vector<float>> rates;
+   double decay = 0;
+   std::vector<double> lam;
+   // A blink population (state ISC_STATE_BLINK, the blink mean-field regime): the label mode, its kinetics on its
+   // clock (unweighted: the clock at the FOV centre at frame 0 and its rate).
+   int mode = 0;
+   std::vector<BlinkKineticsSegment> blinkSegs;
+   double blinkClock = 0, blinkRate = 1;
+   // A weighted blink population: the weight entries its scene's dye cells read (the others stay 0: each costs a
+   // Markov chain per frame).
+   std::vector<uint8_t> used;
+   // A blink mode's continuous dyes (dSTORM's initial ON, PALM's pre state) under a varying pattern at the cycle-mean
+   // light (sim-frame-pattern-continuous 0): one mean-field node (pattern state -1), the dyes' excitation the mean.
+   bool meanLight = false;
+};
+
 // A structure's blink kinetics on start-sec's clock (no map): the label's, from 0.
 void LabelSegments(const LabelPhysics& label, std::vector<BlinkKineticsSegment>& out);
 
