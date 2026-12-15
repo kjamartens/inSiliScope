@@ -15,7 +15,7 @@ flowchart TD
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
   sample["Sample (the world's queries)<br/>11 files"]
-  photons["4a Photon generation<br/>16 files"]
+  photons["4a Photon generation<br/>18 files"]
   fieldprop["4b Field propagation<br/>3 files"]
   imaging["5 Image formation<br/>52 files"]
   detector["6 Detector<br/>7 files"]
@@ -43,6 +43,7 @@ flowchart TD
   photons --> structure
   photons --> photophysics
   photons --> world_abi
+  photons --> sample
   fieldprop --> base
   fieldprop --> lightfield
   fieldprop --> sample
@@ -240,6 +241,7 @@ Folder: `engine/photons/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 | [`SlideEmission`](../engine/photons/SlideEmission.h) .cpp .h | The fluorescent slide's emission: each of its dyes through a light path, as detected photons per pixel per um of layer per second and its bleach hazard, at excitation... |
 | [`StatePhysics`](../engine/photons/StatePhysics.h) .cpp .h | One dye state in a light path: its excitation rate per dye (sum over the laser lines of cross section x photon flux x the dichroic's reflectance), emission rate (x... |
 | [`States`](../engine/photons/States.h) .cpp .h | The photophysical states' stage interface: the clock map as a movie reads it, a group's blink mean-field regime, a population's survey result, its weight entries on... |
+| [`WeightEntries`](../engine/photons/WeightEntries.h) .cpp .h | A population's weight entries on a clock map (the lattice, the grid cells' stencil, the memo key, the entries with their height bands) and its survey (the places the... |
 
 ## 4b Field propagation
 

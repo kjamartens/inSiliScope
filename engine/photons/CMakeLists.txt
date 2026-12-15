@@ -9,5 +9,6 @@ isc_engine_library(photons
     PopulationClock.cpp
     SlideEmission.cpp
     StatePhysics.cpp
-  DEPS base catalog lightfield world_abi photophysics
+    WeightEntries.cpp
+  DEPS base catalog lightfield world_abi photophysics sample
 )

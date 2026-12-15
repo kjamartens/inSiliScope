@@ -6,6 +6,7 @@
 
 #include "base/Parallel.h"
 #include "photons/States.h"
+#include "photons/WeightEntries.h"
 #include "base/Timing.h"
 #include "imaging/PlaneConvolution.h"
 #include "imaging/PlanePsf.h"
@@ -883,12 +884,7 @@ struct MovieCache
    // A host's map: each population's survey (FluorescenceMovie::Impl::Survey) by population (structure x 4 + state):
    // the clock pairs of its places the light reaches (DOSE: their epochs' bounds, nBounds each) and the count of all,
    // made per (map, query, heights, light).
-   struct SurveyPoints
-   {
-      std::vector<double> key;
-      std::vector<double> a, b, bounds;
-      long n = 0;
-   };
+   using SurveyPoints = photons::SurveyPoints;
    std::map<int, SurveyPoints> surveys;
 };
 
