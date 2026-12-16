@@ -103,5 +103,39 @@ void BlinkMeanFieldFrames(BlinkRegime& r, int mode, long frames, double expSec, 
    }
 }
 
+std::vector<int> ContinuousStates(const LabelPhysics& L)
+{
+   std::vector<int> states;
+   if (L.mode == MODE_WIDEFIELD)
+      states.push_back(ISC_STATE_ALWAYS_ON);
+   if (L.mode == MODE_DSTORM && L.initialOnSec > 0)
+      states.push_back(ISC_STATE_INITIAL_ON);
+   if (L.mode == MODE_PALM && L.preState)
+      states.push_back(ISC_STATE_PRE);
+   return states;
+}
+
+PopulationKinetics StateKinetics(const LabelPhysics& L, int state)
+{
+   const bool pre = state == ISC_STATE_PRE;
+   const StatePhysics& st = pre ? L.pre : L.main;
+   PopulationKinetics kin;
+   if (state == ISC_STATE_ALWAYS_ON)
+   {
+      kin.budget = L.photonBudget;
+      kin.lambda = kin.budget > 0 ? st.emissionPerSec / kin.budget : 0;
+   }
+   else if (state == ISC_STATE_INITIAL_ON)
+      kin.lambda = 1 / L.initialOnSec;
+   else
+   {
+      kin.budget = L.prePhotonBudget;
+      kin.lambda = L.kActPerSec + (kin.budget > 0 ? st.emissionPerSec / kin.budget : 0);
+   }
+   kin.emissionPerSec = st.emissionPerSec;
+   kin.rate = st.detectedPerSec;
+   return kin;
+}
+
 } // namespace photons
 } // namespace sim

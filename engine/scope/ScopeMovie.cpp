@@ -743,6 +743,103 @@ bool FluorescenceMovie::Impl::BeginBeads(BeginWork& bw, std::string& err)
    return true;
 }
 
+// The blinks as the frames read them: the binned regime's renderers set up (the imager's), the queried blinks by
+// group and frame (the sample's EmitterBlocks).
+void FluorescenceMovie::Impl::BeginBlinkLists(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   std::vector<BlinkEvent>& all = bw.all;
+   // The binned blink regime (its kernel spectra are made on first use).
+   const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
+   for (Group& g : m.groups)
+      if (!g.em.pre && binnedPossible)
+         m.Opt(g).binned.Setup(m.ctx.binned, m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr, m.Opt(g).sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
+   TimingLog("fl.setup.after-events", TimingSince(tGap));
+   tPhase = TimingClock::now();
+   {
+      // (a main group's structure has a group: the blinks kept above, in their order)
+      std::vector<int> mainStructure;
+      for (const Group& g : m.groups)
+         mainStructure.push_back(g.em.pre ? -1 : g.em.structure);
+      sample::GroupEvents(all, mainStructure, S.N, m.blinks);
+   }
+   std::vector<BlinkEvent>().swap(all);
+   TimingLog("fl.events-sort", TimingSince(tPhase), std::to_string(m.blinks.count).c_str());
+}
+
+// The continuous populations: per mounted label its continuous states (WideField, dSTORM's initial ON, PALM's pre
+// state), each with its dye counts (in the query's rect and z range, and in the focal slab), its kinetics
+// (photons::StateKinetics) and under a clock map its decay rates and survey.
+bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   auto& tPhase = bw.tPhase;
+   // Counted from the structure's dyes (every dye has the window from t = 0):
+   // nZ in the query rect and z range, nSlab in the FOV within the focal slab.
+   const double inf = std::numeric_limits<double>::infinity();
+   const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
+   m.fovArea = S.W * S.sensorH * um * um;
+   const double zMin = S.q.zHalfRangeUm > 0 ? focus - S.q.zHalfRangeUm : -inf;
+   const double zMax = S.q.zHalfRangeUm > 0 ? focus + S.q.zHalfRangeUm : inf;
+   m.pops.clear();
+   m.imager.pops.clear();
+   tPhase = TimingClock::now();
+   for (int s = 0; s < static_cast<int>(S.labels.size()); ++s)
+   {
+      if (!S.Mounted(s))
+         continue;
+      const LabelPhysics& L = S.labels[static_cast<size_t>(s)];
+      const std::vector<int> states = photons::ContinuousStates(L);
+      if (states.empty())
+         continue;
+      // (over the whole sensor: a window switches as the whole movie does)
+      const SampleQuery& Q = S.qWhole;
+      const double ox = Q.originXUm, oy = Q.originYUm;
+      const long nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << s);
+      const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
+      const long nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << s) : 0;
+      if (nZ < 0 || nSlab < 0)
+      {
+         err = "cell-field dye count failed";
+         return false;
+      }
+      for (int state : states)
+      {
+         const bool pre = state == ISC_STATE_PRE;
+         const int gi = m.GroupOf(s, pre);
+         if (gi < 0 || !nZ)
+            continue;
+         Population p;
+         p.structure = s;
+         p.state = state;
+         p.group = static_cast<size_t>(gi);
+         p.kin = photons::StateKinetics(L, state);
+         p.nZ = nZ;
+         p.nSlab = nSlab;
+         // A map: each epoch's decay rate, and the share of the dyes the light reaches, their survival.
+         p.survival.nZLit = nZ;
+         p.kin.meanLight = m.light.Varies() && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
+                       (state == ISC_STATE_INITIAL_ON || state == ISC_STATE_PRE);
+         if (m.states.Mapped())
+         {
+            p.kin.lam = EpochLambdas(m.states.map->s[static_cast<size_t>(s)], S.labels, s, state);
+            m.Survey(p, zMin, zMax);
+         }
+         p.index = m.pops.size();
+         m.imager.pops.emplace_back();
+         m.pops.push_back(std::move(p));
+      }
+   }
+   TimingLog("fl.dye-counts", TimingSince(tPhase));
+   return true;
+}
+
 bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
                               LightHistory* history, const LightState* light)
 {
@@ -774,107 +871,14 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
 
    if (!m.BeginKernelsAndEvents(bw, err))
       return false;
-   std::vector<BlinkEvent>& all = bw.all;
    if (!m.BeginBeads(bw, err))
       return false;
-   // The binned blink regime (its kernel spectra are made on first use).
-   const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
-   for (Group& g : m.groups)
-      if (!g.em.pre && binnedPossible)
-         m.Opt(g).binned.Setup(m.ctx.binned, m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr, m.Opt(g).sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
-   TimingLog("fl.setup.after-events", TimingSince(tGap));
-   tPhase = TimingClock::now();
-   {
-      // (a main group's structure has a group: the blinks kept above, in their order)
-      std::vector<int> mainStructure;
-      for (const Group& g : m.groups)
-         mainStructure.push_back(g.em.pre ? -1 : g.em.structure);
-      sample::GroupEvents(all, mainStructure, S.N, m.blinks);
-   }
-   std::vector<BlinkEvent>().swap(all);
-   TimingLog("fl.events-sort", TimingSince(tPhase), std::to_string(m.blinks.count).c_str());
-
-   // ---- continuous populations ----
-   // Counted from the structure's dyes (every dye has the window from t = 0):
-   // nZ in the query rect and z range, nSlab in the FOV within the focal slab.
-   const double inf = std::numeric_limits<double>::infinity();
-   const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
-   m.fovArea = S.W * S.sensorH * um * um;
-   const double zMin = S.q.zHalfRangeUm > 0 ? focus - S.q.zHalfRangeUm : -inf;
-   const double zMax = S.q.zHalfRangeUm > 0 ? focus + S.q.zHalfRangeUm : inf;
-   m.pops.clear();
-   m.imager.pops.clear();
-   tPhase = TimingClock::now();
-   for (int s = 0; s < static_cast<int>(S.labels.size()); ++s)
-   {
-      if (!S.Mounted(s))
-         continue;
-      const LabelPhysics& L = S.labels[static_cast<size_t>(s)];
-      std::vector<int> states;
-      if (L.mode == MODE_WIDEFIELD)
-         states.push_back(ISC_STATE_ALWAYS_ON);
-      if (L.mode == MODE_DSTORM && L.initialOnSec > 0)
-         states.push_back(ISC_STATE_INITIAL_ON);
-      if (L.mode == MODE_PALM && L.preState)
-         states.push_back(ISC_STATE_PRE);
-      if (states.empty())
-         continue;
-      // (over the whole sensor: a window switches as the whole movie does)
-      const SampleQuery& Q = S.qWhole;
-      const double ox = Q.originXUm, oy = Q.originYUm;
-      const long nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << s);
-      const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
-      const long nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << s) : 0;
-      if (nZ < 0 || nSlab < 0)
-      {
-         err = "cell-field dye count failed";
-         return false;
-      }
-      for (int state : states)
-      {
-         const bool pre = state == ISC_STATE_PRE;
-         const int gi = groupOf(s, pre);
-         if (gi < 0 || !nZ)
-            continue;
-         const StatePhysics& st = pre ? L.pre : L.main;
-         Population p;
-         p.structure = s;
-         p.state = state;
-         p.group = static_cast<size_t>(gi);
-         if (state == ISC_STATE_ALWAYS_ON)
-         {
-            p.kin.budget = L.photonBudget;
-            p.kin.lambda = p.kin.budget > 0 ? st.emissionPerSec / p.kin.budget : 0;
-         }
-         else if (state == ISC_STATE_INITIAL_ON)
-            p.kin.lambda = 1 / L.initialOnSec;
-         else
-         {
-            p.kin.budget = L.prePhotonBudget;
-            p.kin.lambda = L.kActPerSec + (p.kin.budget > 0 ? st.emissionPerSec / p.kin.budget : 0);
-         }
-         p.kin.emissionPerSec = st.emissionPerSec;
-         p.kin.rate = st.detectedPerSec;
-         p.nZ = nZ;
-         p.nSlab = nSlab;
-         // A map: each epoch's decay rate, and the share of the dyes the light reaches, their survival.
-         p.survival.nZLit = nZ;
-         p.kin.meanLight = m.light.Varies() && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
-                       (state == ISC_STATE_INITIAL_ON || state == ISC_STATE_PRE);
-         if (m.states.Mapped())
-         {
-            p.kin.lam = EpochLambdas(m.states.map->s[static_cast<size_t>(s)], S.labels, s, state);
-            m.Survey(p, zMin, zMax);
-         }
-         p.index = m.pops.size();
-         m.imager.pops.emplace_back();
-         m.pops.push_back(std::move(p));
-      }
-   }
+   m.BeginBlinkLists(bw);
+   if (!m.BeginPopulations(bw, err))
+      return false;
    // The per-dye windows in frames (fetched once, for every population that
    // needs them): a dye with a photon budget bleaches at aux x budget /
    // emission rate.
-   TimingLog("fl.dye-counts", TimingSince(tPhase));
    tPhase = TimingClock::now();
    std::vector<BlinkEvent> windows;
    std::vector<double> windowClock;   // (a map) each window's dye's clock and rate
