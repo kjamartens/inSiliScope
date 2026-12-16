@@ -286,6 +286,7 @@
     <ClInclude Include="..\..\engine\structure\blockstore.h" />
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\version.h" />
     <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h" />
+    <ClInclude Include="..\..\engine\outputs\BlinkTruth.h" />
     <ClInclude Include="..\..\engine\outputs\DyeArrivals.h" />
     <ClInclude Include="..\..\engine\scope\RenderPresets.h" />
     <ClInclude Include="..\..\engine\base\CacheDir.h" />

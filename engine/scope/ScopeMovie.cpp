@@ -2054,66 +2054,9 @@ void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, d
       const bool binned = gtBin[static_cast<size_t>(k)][gj] != 0;
       const PsfKernelCache* kern = m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr;
       const double epd = gt->labels[static_cast<size_t>(gtLabel[gj])].emittedPerDetected;
-      // The events in chunks on threads, each with a scratch image of its own; the rows kept in event order.
-      const unsigned chunks = static_cast<unsigned>(std::min<size_t>(ev.size(), 16));
-      if (gtScratch.size() < chunks)
-         gtScratch.resize(chunks);
-      std::vector<GroundTruth::Emitter> rows(ev.size());
-      std::vector<char> keep(ev.size(), 0);
-      ParallelFor(chunks, [&](unsigned c) {
-         const size_t a = ev.size() * c / chunks, b = ev.size() * (c + 1) / chunks;
-      std::vector<BlinkEvent> single(1);
-      std::vector<FrameEmitter> one;
-      for (size_t ei = a; ei < b; ++ei)
-      {
-         const BlinkEvent& e = ev[ei];
-         single[0] = e;
-         one.clear();
-         CollectFrameEmitters(single, f, W, H, pixelNm, g.em.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
-         if (one.empty())
-            continue;
-         const FrameEmitter& em = one[0];
-         if (!gt->window.Owns(em.yPx))
-            continue;   // (a movie in strips: another strip's)
-         if (!binned && (em.photons < m.S.blinkMinPhotons || em.photons <= 0))
-            continue;   // not drawn (blink-min-photons)
-         if (em.photons < gt->minCorePhotons)
-            continue;   // (in its core it is fewer still)
-         // its core first: a blink short of the threshold there needs no footprint (the row is not kept)
-         const double core = FootprintCore(W, H, kern, em.zIndex, m.Opt(g).sigmaPx, em.xPx, em.yPx, gtCoreHalf);
-         const double cfe = cfAt(em.xPx, em.yPx);
-         if (!(em.photons * core * cfe >= gt->minCorePhotons))
-            continue;
-         const EmitterFootprint fp = FootprintWithCore(gtScratch[c], W, H, kern, em.zIndex, m.Opt(g).sigmaPx, em.xPx,
-                                                       em.yPx, gtBg, core);
-         GroundTruth::Emitter& r = rows[ei];
-         r.frame = gtBase + f;
-         r.kind = GroundTruth::Emitter_;
-         r.regime = binned ? GroundTruth::Binned : GroundTruth::Splat;
-         r.label = gtLabel[gj];
-         r.id = e.id;
-         r.structure = e.structure;
-         r.state = e.state;
-         r.xUm = e.xUm + S.q.originXUm;
-         r.yUm = e.yUm + S.q.originYUm;
-         r.zUm = e.zNm / 1000.0 + S.q.zRefUm;
-         r.xPx = em.xPx;
-         r.yPx = em.yPx + gt->window.rowY0;
-         r.zFocusNm = e.zNm - zf * 1000.0;
-         r.onFraction = em.overlap;
-         r.detected = em.photons;
-         r.onCamera = em.photons * fp.onCamera * cfe;
-         r.emitted = em.photons * epd;
-         r.bg = fp.bg;
-         r.bgCentre = fp.bgCentre;
-         r.core = em.photons * fp.core * cfe;
-         r.excite = e.excite;
-         keep[ei] = r.core >= gt->minCorePhotons;
-      }
-      });
-      for (size_t ei = 0; ei < ev.size(); ++ei)
-         if (keep[ei])
-            gt->emitters.push_back(rows[ei]);
+      outputs::BlinkRows(*gt, gtScratch, ev, binned, kern, m.Opt(g).sigmaPx, g.em.perFrame, epd, gtLabel[gj], f, gtBase, W, H,
+                         pixelNm, gdx, gdy, zf, gi.illumField, m.S.blinkMinPhotons, gtCoreHalf, gtBg, S.q.originXUm,
+                         S.q.originYUm, S.q.zRefUm, cfAt);
    }
    // The beads: each one's photons, its footprint (made again when the focus or the drift moves).
    for (size_t c = 0; beads && c < m.imager.fid->comps.size(); ++c)
@@ -2186,67 +2129,9 @@ void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, d
          if (ev.empty() || !(g.em.excitationPerSec > 0))
             continue;
          const PsfKernelCache* kern = m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr;
-         const double pd0 = g.em.detectedPerSec / g.em.excitationPerSec;
-         const unsigned chunks = static_cast<unsigned>(std::min<size_t>(ev.size(), 16));
-         std::vector<std::vector<Photon>> parts(chunks);
-         std::vector<double> exps(chunks, 0.0), sats(chunks, 0.0);
-         ParallelFor(chunks, [&](unsigned c) {
-            std::vector<BlinkEvent> single(1);
-            std::vector<FrameEmitter> one;
-            std::vector<double> times;
-            for (size_t ei = ev.size() * c / chunks; ei < ev.size() * (c + 1) / chunks; ++ei)
-            {
-               const BlinkEvent& e = ev[ei];
-               single[0] = e;
-               one.clear();
-               CollectFrameEmitters(single, f, W, H, pixelNm, g.em.perFrame, gdx, gdy, kern, zf, gi.illumField, one);
-               if (one.empty())
-                  continue;
-               const FrameEmitter& em = one[0];
-               if (!gt->window.Owns(em.yPx) || !(em.photons > 0) || !(em.overlap > 0))
-                  continue;
-               // Its light (the excitation's factor: the rate of its cycles) and its brightness (the
-               // blink's own factor: the chance a cycle is detected).
-               const double bright = e.brightness > 0 ? e.brightness : 1.0;
-               const double light = em.photons / (g.em.perFrame * em.overlap * bright);
-               // (to single precision: the excitation factor comes through the system's exp, whose last bit
-               // differs between platforms; the list must not)
-               const double kx = PhotonRound(g.em.excitationPerSec * light), pd = PhotonRound(pd0 * bright);
-               const double a = std::max(static_cast<double>(f), e.tStart), b = std::min(f + 1.0, e.tEnd);
-               const double s0 = S.t0Sec + a * S.expSec, s1 = S.t0Sec + b * S.expSec;
-               PhotonRng u(phSeed, static_cast<uint32_t>(gtBase + f),
-                           PhotonEmitterKey(e.id, e.structure, e.state) ^
-                              static_cast<uint32_t>(std::llround((S.t0Sec + e.tStart * S.expSec) * 1e6)));
-               times.clear();
-               EmitterTrain(u, s0, s1, kx, pd, g.em.lifetimeSec, ps->opt.antibunch, times);
-               exps[c] += em.photons;
-               sats[c] += em.photons - EmitterRate(kx, pd, g.em.lifetimeSec, ps->opt.antibunch) * (s1 - s0);
-               std::shared_ptr<const PsfSampler::Table> table = kern ? ps->sampler.For(*kern, em.zIndex) : nullptr;
-               if (kern && !table)
-                  continue;
-               for (double t : times)
-               {
-                  double ox = 0, oy = 0;
-                  if (table)
-                     table->Draw(u, ox, oy);
-                  else
-                     PsfSampler::Gaussian(m.Opt(g).sigmaPx, u, ox, oy);
-                  const uint16_t nm = g.colour.Draw(u.Uniform());
-                  ps->Add(parts[c], t, em.xPx + ox, em.yPx + oy, gt->window.rowY0, PhotonDye, e.id, nm);
-               }
-            }
-         });
-         double ex = 0, sat = 0;
-         for (unsigned c = 0; c < chunks; ++c)
-         {
-            ex += exps[c];
-            sat += sats[c];
-            if (c)
-               parts[0].insert(parts[0].end(), parts[c].begin(), parts[c].end());
-         }
-         ps->saturated += sat;
-         if (ps->Expect(PhotonDye, ex))
-            ps->Take(gtBase + f, std::move(parts[0]));
+         outputs::BlinkArrivals(*gt, *ps, ev, kern, m.Opt(g).sigmaPx, g.em.perFrame, g.em.excitationPerSec, g.em.detectedPerSec,
+                                g.em.lifetimeSec, g.colour, f, gtBase, phSeed, W, H, pixelNm, gdx, gdy, zf, gi.illumField,
+                                S.t0Sec, S.expSec);
       }
       TimingLog("fl.photons-blinks", TimingSince(tp));
    }

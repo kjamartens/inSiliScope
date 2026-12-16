@@ -7,6 +7,7 @@
 #include "scope/ScopeMovie.h"
 #include "detector/CameraPresets.h"
 #include "imaging/BeadMovie.h"
+#include "outputs/BlinkTruth.h"
 #include "outputs/DyeArrivals.h"
 #include "outputs/GroundTruth.h"
 #include "imaging/SlideImage.h"

@@ -20,7 +20,7 @@ flowchart TD
   imaging["5 Image formation<br/>53 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>11 files"]
-  outputs["Side outputs<br/>7 files"]
+  outputs["Side outputs<br/>8 files"]
   scope["Orchestrator<br/>38 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
@@ -330,6 +330,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 | File | What it is |
 |---|---|
+| [`BlinkTruth`](https://github.com/kjamartens/inSiliScope/blob/main/engine/outputs/BlinkTruth.h) .h | The ground truth of a group's drawn blinks in a frame: their rows, and their photon arrivals |
 | [`DyeArrivals`](https://github.com/kjamartens/inSiliScope/blob/main/engine/outputs/DyeArrivals.h) .h | The photon arrivals of a movie's continuous dyes: a train per dye and frame of its window, each photon placed by its frame's drift and focus through the PSF plane there |
 | [`GroundTruth`](https://github.com/kjamartens/inSiliScope/blob/main/engine/outputs/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
 | [`PhotonArrivals`](https://github.com/kjamartens/inSiliScope/blob/main/engine/outputs/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
