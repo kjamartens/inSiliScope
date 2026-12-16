@@ -286,6 +286,7 @@ void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
    }
    m.ctx.kernels->SetEntries(wanted.size() + 1 + ownKernels);
    m.groups.resize(wanted.size());
+   m.colours.resize(wanted.size());
    m.imager.groups.resize(wanted.size());
    for (size_t i = 0; i < wanted.size(); ++i)
    {
@@ -299,8 +300,8 @@ void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
          Spectrum ex, em;
          std::string e;
          if (StateSpectra(g.em.pre ? dd.pre : dd.main, ex, em, e))
-            g.colour.Mix(em, { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe });
-         g.colour.Finish();
+            m.colours[i].Mix(em, { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe });
+         m.colours[i].Finish();
       }
    }
    m.anyBlinks = false;
@@ -975,7 +976,7 @@ bool FluorescenceMovie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& e
             const GroundTruth::Label lab = GroundTruthLabel(S, g);
             const int label = gt->LabelOf(lab);
             const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
-            const outputs::DyeArrivals::Source src{ m.Opt(g).kernel,         m.Opt(g).sigmaPx,      g.colour,
+            const outputs::DyeArrivals::Source src{ m.Opt(g).kernel,         m.Opt(g).sigmaPx,      m.colours[g.index],
                                                     g.em.shares,             g.em.excitationPerSec, g.em.detectedPerSec,
                                                     g.em.lifetimeSec,        p.kin.rate,
                                                     m.light.Varies() && !p.kin.meanLight };
@@ -1921,7 +1922,7 @@ void FluorescenceMovie::Impl::FrameContinuous(RenderWork& rw, long f, long k, co
             // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
             phTerm.assign(n, 0.0f);
             imager.Continuous(ifr, pi, phTerm, nullptr);
-            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &g.colour);
+            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &m.colours[g.index]);
          }
          p.meanFieldFrames++;
          paths.push_back("blinks: mean-field (FFT)");
@@ -2162,7 +2163,7 @@ void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, d
             continue;
          const PsfKernelCache* kern = m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr;
          outputs::BlinkArrivals(*gt, *ps, ev, kern, m.Opt(g).sigmaPx, g.em.perFrame, g.em.excitationPerSec, g.em.detectedPerSec,
-                                g.em.lifetimeSec, g.colour, f, gtBase, phSeed, W, H, pixelNm, gdx, gdy, zf, gi.illumField,
+                                g.em.lifetimeSec, m.colours[g.index], f, gtBase, phSeed, W, H, pixelNm, gdx, gdy, zf, gi.illumField,
                                 S.t0Sec, S.expSec);
       }
       TimingLog("fl.photons-blinks", TimingSince(tp));

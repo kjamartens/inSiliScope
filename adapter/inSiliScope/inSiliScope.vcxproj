@@ -305,6 +305,7 @@
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\photons\States.h" />
+    <ClInclude Include="..\..\engine\photons\Populations.h" />
     <ClInclude Include="..\..\engine\photons\WeightEntries.h" />
     <ClInclude Include="..\..\engine\photons\Emission.h" />
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />

@@ -32,6 +32,7 @@
 #include "photons/PopulationClock.h"
 #include "photons/Emission.h"
 #include "photons/States.h"
+#include "photons/Populations.h"
 #include "photons/WeightEntries.h"
 #include "lightfield/LightField.h"
 #include "lightfield/LightPath.h"
@@ -92,18 +93,8 @@
 
 namespace sim {
 
-// A (structure, state) with its PSF and detected photons per frame.
-struct Group
-{
-   // What it emits (photons/Emission.h): the structure and state, the detected light's PSF wavelength, the detected
-   // photons per frame, the state's excitation rate and lifetime, its excitation per laser line.
-   photons::EmitterGroup em;
-   size_t index = 0;   // its place in the movie's groups: its optics are the imager's (GroupOptics)
-   // The photon arrivals (PhotonArrivals.h): the state's detected spectrum (a photon's wavelength).
-   WavelengthSampler colour;
-   // The blink mean-field regime (main groups of a blinking label; photons/States.h).
-   photons::BlinkRegime regime;
-};
+using photons::Group;
+using photons::Population;
 
 // A group's image formation (the movie's CPU imager holds one per group): its PSF kernel, the blinks' kernel, the
 // Gaussian's width, the binned blink renderer.
@@ -147,25 +138,6 @@ struct MeanFieldNode
    // AnchorMeanField: the scene's images go to the FOV shifted by these (grid cells).
    bool shifted = false;
    double shiftX = 0, shiftY = 0;
-};
-
-// A continuous population (WideField dyes, a PALM pre state, the dSTORM
-// initial ON): mean-field or per dye per frame.
-struct Population
-{
-   int structure = 0, state = 0;
-   size_t group = 0;
-   long nZ = 0, nSlab = 0;
-   bool meanFieldAt0 = false, needWindows = false;
-   // A host's map (Survey): the survival at frame 0 averaged over the places the light reaches, and the decay rate
-   // averaged with the survival as its weight (the mean-field switch: meanSurvival exp(-surveyRate t)).
-   photons::Survival survival;
-   // Its kinetics and photons per dye (photons/States.h): the rates, under a map the weight entries and their
-   // photons, a blink population's kinetics on its clock, the light its dyes read.
-   photons::PopulationKinetics kin;
-   std::vector<BlinkEvent> wins;
-   size_t index = 0;   // its place in the movie's populations: its images are the imager's (PopulationImages)
-   long meanFieldFrames = 0, perDyeFrames = 0;
 };
 
 // A population's image formation (the movie's CPU imager holds one per population): its mean-field scenes and the
@@ -215,6 +187,8 @@ struct FluorescenceMovie::Impl
    MovieCache& cache;
    std::unique_lock<std::mutex> lock;
    std::vector<Group> groups;
+   // The photon arrivals (PhotonArrivals.h): per group the state's detected spectrum (a photon's wavelength).
+   std::vector<WavelengthSampler> colours;
    // The blinks (sample/SampleForms.h): per group in the query's order, their frame buckets, and the count of those
    // of structures with a main group (2026-11-20: their list was a second copy of byGroup's, ~90 bytes a blink).
    sample::EmitterBlocks blinks;

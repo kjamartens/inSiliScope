@@ -588,6 +588,9 @@
     <ClInclude Include="..\..\engine\photons\States.h">
       <Filter>engine\photons</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\photons\Populations.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\photons\WeightEntries.h">
       <Filter>engine\photons</Filter>
     </ClInclude>
