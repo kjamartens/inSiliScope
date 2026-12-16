@@ -550,6 +550,7 @@ struct FluorescenceMovie::Impl
    void RenderGpuSplatSetup(RenderWork& rw);
    void CpuSplatGpuGroups(RenderWork& rw, long f0, long k);
    void FrameBlinks(RenderWork& rw, long f0, unsigned k);
+   void FrameGroundTruth(RenderWork& rw, long f, long k, double zf);
    void FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr, std::vector<float>& img,
                         std::vector<float>* img2, std::vector<std::string>& paths);
    // One term of a frame's light with no emitter as photons (the photon arrivals; nothing without their sink).
