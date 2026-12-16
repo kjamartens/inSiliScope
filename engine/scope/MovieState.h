@@ -477,6 +477,76 @@ struct FluorescenceMovie::Impl
       std::vector<double> windowClock;             // (a map) each window's dye's clock and rate
       bool haveWindows = false;
    };
+   // What the steps of Render share: the host's hooks, the frame buffers of a batch, the ground truth's and the photon
+   // arrivals' per-slot copies, the GPU splat's state.
+   struct RenderWork
+   {
+      const FluorescenceFrameOptions* opt = nullptr;
+      const std::function<bool(long, const std::vector<uint16_t>&)>* onFrame = nullptr;
+      ScopeMovieInfo* info = nullptr;
+      const ScopeProgress* progress = nullptr;
+      bool drift = false, noPixels = false, hostAdu = false, popsOnly = false;
+      unsigned W = 0, H = 0;
+      long N = 0;
+      size_t n = 0;
+      double pixelNm = 0;
+      std::unique_ptr<detector::Camera> camera;
+      CameraNoiseParams cam;
+      TimingSum tBlinks, tPops, tNoise, tWrite;
+      double tFid = 0;
+      long batch = 1, cores = 1;
+      size_t slots = 0;
+      std::vector<std::vector<uint16_t>> adu;
+      std::vector<std::vector<float>> photons;
+      std::vector<std::vector<BlinkEvent>> fe;
+      std::vector<long> frameBlinks;
+      std::vector<char> frameBinned, frameMf;
+      long blinks = 0, binnedFrames = 0;
+      GroundTruth* gt = nullptr;
+      std::vector<std::vector<std::vector<BlinkEvent>>> gtEv;
+      std::vector<std::vector<char>> gtBin;
+      std::vector<int> gtLabel;
+      std::vector<std::vector<float>> gtOther, gtScratch;
+      // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
+      struct GtBeadFp { double zf = std::numeric_limits<double>::quiet_NaN(), dx = 0, dy = 0; SparseFootprint fp; };
+      std::vector<std::vector<GtBeadFp>> gtBeadFp;
+      long gtBase = 0;
+      size_t gtEmFrom = 0;
+      PhotonSink* ps = nullptr;
+      uint32_t phSeed = 0;
+      std::vector<std::vector<float>> phBg;
+      std::vector<float> phTerm;
+      SplatGpuHost* gpuSplat = nullptr;
+      std::vector<int> gpuKernelOf;
+      std::vector<std::vector<GpuSplatEmitter>> gpuEms;
+   };
+   // A frame's focus: the host's or the movie's stage height; under the spec's drift dz lower in the sample.
+   double ZBaseAt(const RenderWork& rw, long f) const { return rw.opt->zStageUm ? rw.opt->zStageUm(f) : zStage; }
+   double ZAt(const RenderWork& rw, long f) const
+   {
+      const double z = rw.opt->zStageUm ? rw.opt->zStageUm(f) : zStage;
+      return rw.drift ? z - S.drift[static_cast<size_t>(f)].z / 1000.0 : z;
+   }
+   // A frame as image formation sees it: its focus and the sample's shift on the camera.
+   imaging::ImagerFrame FrameOf(const RenderWork& rw, long f) const
+   {
+      imaging::ImagerFrame fr;
+      fr.f = f;
+      fr.zUm = ZAt(rw, f);
+      fr.zBaseUm = ZBaseAt(rw, f);
+      if (rw.opt->driftPx)
+         rw.opt->driftPx(f, fr.dxPx, fr.dyPx);
+      else if (rw.drift)
+      {
+         fr.dxPx = S.drift[static_cast<size_t>(f)].x / rw.pixelNm;
+         fr.dyPx = S.drift[static_cast<size_t>(f)].y / rw.pixelNm;
+      }
+      fr.drift = rw.drift;
+      fr.rigid = !rw.drift && !rw.opt->driftPx;
+      return fr;
+   }
+   void RenderInfo(ScopeMovieInfo& info);
+   void RenderPhotonColours();
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);
    bool BeginLight(BeginWork& bw, std::string& err);

@@ -22,6 +22,7 @@
 #pragma once
 
 #include "base/CsvNumber.h"
+#include "base/Parallel.h"
 #include "imaging/KernelBoxPart.h"
 #include "outputs/PhotonArrivals.h"
 
@@ -238,5 +239,49 @@ struct SparseFootprint
 SparseFootprint SparseFootprintOf(const std::vector<float>& image, unsigned W, unsigned H, double xPx, double yPx,
                                   double cut = 1e-4);
 EmitterFootprint ApplyFootprint(const SparseFootprint& fp, const std::vector<float>& bg);
+
+namespace outputs {
+
+// One term of a frame's light with no emitter (an expected image, or a constant per pixel), as photons into the
+// sink: the rows this window owns, in bands on threads. (2026-12-16: was a lambda of FluorescenceMovie::Render.)
+inline void PhotonPixelTerm(GroundTruth& gt, PhotonSink& ps, unsigned W, unsigned H, double t0Sec, double expSec,
+                            uint32_t phSeed, long gtBase, long f, const float* image, double flat, uint32_t salt,
+                            PhotonSource src, const WavelengthSampler* colour)
+{
+   if (!ps.Wants(src))
+      return;
+   unsigned r0 = 0, r1 = H;
+   while (r0 < H && !gt.window.Owns(r0))
+      ++r0;
+   while (r1 > r0 && !gt.window.Owns(r1 - 1))
+      --r1;
+   if (r1 <= r0)
+      return;
+   double mean = 0;
+   if (image)
+      for (size_t i = static_cast<size_t>(r0) * W; i < static_cast<size_t>(r1) * W; ++i)
+         mean += image[i] > 0 ? image[i] : 0;
+   else
+      mean = flat * (r1 - r0) * W;
+   if (!ps.Expect(src, mean))
+      return;
+   const unsigned bands = std::min(16u, r1 - r0);
+   std::vector<std::vector<Photon>> parts(bands);
+   const double tf = t0Sec + f * expSec;
+   ParallelFor(bands, [&](unsigned b) {
+      const unsigned a0 = r0 + (r1 - r0) * b / bands, a1 = r0 + (r1 - r0) * (b + 1) / bands;
+      if (image)
+         PixelPhotons(ps, image, W, a0, a1, gt.window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
+                      expSec, 1.0, src, colour, parts[b]);
+      else
+         FlatPhotons(ps, flat, W, a0, a1, gt.window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
+                     expSec, src, parts[b]);
+   });
+   for (unsigned b = 1; b < bands; ++b)
+      parts[0].insert(parts[0].end(), parts[b].begin(), parts[b].end());
+   ps.Take(gtBase + f, std::move(parts[0]));
+}
+
+} // namespace outputs
 
 } // namespace sim

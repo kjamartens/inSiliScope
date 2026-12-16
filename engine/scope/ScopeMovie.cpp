@@ -1474,37 +1474,14 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
    return sp;
 }
 
-bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
-                               ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
-                               const FluorescenceFrameOptions* options)
+// The movie's description for its host: the sizes, the pattern state per frame, the counts and the text.
+void FluorescenceMovie::Impl::RenderInfo(ScopeMovieInfo& info)
 {
-   Impl& m = *impl_;
-   const FluorescenceFrameOptions none;
-   const FluorescenceFrameOptions& opt = options ? *options : none;
+   Impl& m = *this;
    const ScopeSetup& S = m.S;
-   // Drift (the spec's; a host's own hooks win): the sample moved by d, the
-   // focal plane dz lower in it.
-   const bool drift = S.driftOn && !opt.driftPx;
-   auto zAt = [&](long f) {
-      const double z = opt.zStageUm ? opt.zStageUm(f) : m.zStage;
-      return drift ? z - S.drift[static_cast<size_t>(f)].z / 1000.0 : z;
-   };
-   auto zBaseAt = [&](long f) { return opt.zStageUm ? opt.zStageUm(f) : m.zStage; };
-   if (drift)
-      m.driftGrid = DriftFocusGrid::For(S.driftRange);
    const unsigned W = S.W, H = S.H;
    const long N = S.N;
-   const size_t n = static_cast<size_t>(W) * H;
    const double pixelNm = S.p.pixelSizeNm;
-   for (Population& p : m.pops)
-      if (p.meanFieldAt0)
-         for (size_t j = 0; j < m.Img(p).mf.size(); ++j)
-            if (m.Img(p).mf[j].image.empty())
-            {
-               m.Img(p).mf[j].slot->scene.ComputeCpuImages();   // GPU mode with no images handed over
-               m.TakeImage(p, j);
-            }
-   (void)err;
    info.width = W;
    info.height = H;
    info.frames = N;
@@ -1610,21 +1587,133 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       info.description = d;
    }
    DriftInfo(S, info);
+}
+
+// The photon arrivals' wavelengths of the light with no emitter (background, slide, beads): mixes of its parts'
+// detected spectra.
+void FluorescenceMovie::Impl::RenderPhotonColours()
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = S.p.pixelSizeNm;
+   // The wavelengths of the light with no emitter: mixes of its parts' detected spectra.
+   const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe };
+   m.phBgColour = WavelengthSampler();
+   m.phSlideColour = WavelengthSampler();
+   m.phBeadColour = WavelengthSampler();
+   const double um = pixelNm / 1000.0;
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      if (S.Mounted(static_cast<int>(s)))
+      {
+         Spectrum ex, em;
+         std::string e;
+         const double w = S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec;
+         if (w > 0 && StateSpectra(S.labels[s].eff.dye.main, ex, em, e))
+            m.phBgColour.Mix(em, path, w);
+      }
+   // (the flat background has no spectrum of its own: white light through the path)
+   m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, S.p.backgroundPhotons);
+   auto emOf = [&](const std::string& id) -> const Spectrum* {
+      for (const std::string& t : FiducialTypeIds())
+      {
+         const FiducialTypeData& T = FiducialTypeAt(IndexOf(FiducialTypeIds(), t));
+         for (int ci = 0; ci < T.componentCount; ++ci)
+            if (id == FiducialComponentAt(T.firstComponent + ci).id)
+               return SpectrumByKey(FiducialComponentAt(T.firstComponent + ci).em);
+      }
+      return nullptr;
+   };
+   if (m.imager.slide)
+      for (const SlideMovie::Comp& C : m.imager.slide->comps)
+      {
+         double mean = 0;
+         for (float v : C.base)
+            mean += v;
+         Spectrum ex, em;
+         std::string e;
+         const int di = IndexOf(DyeIds(), C.c.id);
+         if (const Spectrum* sp = emOf(C.c.id))
+            m.phSlideColour.Mix(*sp, path, mean);
+         else if (di >= 0 && StateSpectra(DyeAt(di).main, ex, em, e))
+            m.phSlideColour.Mix(em, path, mean);
+         else
+            m.phSlideColour.MixLine(C.c.lambdaNm, mean);
+      }
+   if (m.imager.fid)
+      for (const FiducialMovieComponent& F : m.imager.fid->comps)
+      {
+         double rate = 0;
+         for (const FiducialBeadSite& e : F.beads)
+            rate += e.rate;
+         if (const Spectrum* sp = emOf(F.c.id))
+            m.phBeadColour.Mix(*sp, path, rate);
+         else
+            m.phBeadColour.MixLine(F.lambdaNm, rate);   // (gold's scatter: the laser line)
+      }
+   m.phBgColour.Finish();
+   m.phSlideColour.Finish();
+   m.phBeadColour.Finish();
+}
+
+bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                               ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
+                               const FluorescenceFrameOptions* options)
+{
+   Impl& m = *impl_;
+   const FluorescenceFrameOptions none;
+   const FluorescenceFrameOptions& opt = options ? *options : none;
+   const ScopeSetup& S = m.S;
+   // What the steps of a render share (Impl::RenderWork); the names below are its members.
+   Impl::RenderWork rw;
+   rw.opt = &opt;
+   rw.onFrame = &onFrame;
+   rw.info = &info;
+   rw.progress = progress;
+   // Drift (the spec's; a host's own hooks win): the sample moved by d, the
+   // focal plane dz lower in it.
+   rw.drift = S.driftOn && !opt.driftPx;
+   const bool drift = rw.drift;
+   auto zAt = [&](long f) { return m.ZAt(rw, f); };
+   auto zBaseAt = [&](long f) { return m.ZBaseAt(rw, f); };
+   if (drift)
+      m.driftGrid = DriftFocusGrid::For(S.driftRange);
+   const unsigned W = S.W, H = S.H;
+   const long N = S.N;
+   const size_t n = static_cast<size_t>(W) * H;
+   const double pixelNm = S.p.pixelSizeNm;
+   rw.W = W;
+   rw.H = H;
+   rw.N = N;
+   rw.n = n;
+   rw.pixelNm = pixelNm;
+   for (Population& p : m.pops)
+      if (p.meanFieldAt0)
+         for (size_t j = 0; j < m.Img(p).mf.size(); ++j)
+            if (m.Img(p).mf[j].image.empty())
+            {
+               m.Img(p).mf[j].slot->scene.ComputeCpuImages();   // GPU mode with no images handed over
+               m.TakeImage(p, j);
+            }
+   (void)err;
+   m.RenderInfo(info);
 
    // The noise maps only when the movie applies the noise (a host with
    // onPhotons adds its own: a live frame skips building three maps).
    // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
-   const bool noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
-   std::unique_ptr<detector::Camera> camera;
+   rw.noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
+   const bool noPixels = rw.noPixels;
+   std::unique_ptr<detector::Camera>& camera = rw.camera;
    // (hostAdu: a host with its own noise whose GPU-splatted frames take it on the GPU, FluorescenceFrameOptions::
    // HostNoise: the maps are needed there)
-   const bool hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
-                        DefaultBlinkSplatGpu();
+   rw.hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
+                 DefaultBlinkSplatGpu();
+   const bool hostAdu = rw.hostAdu;
    if ((!opt.onPhotons || hostAdu) && !noPixels)
       camera = detector::MakeCamera(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
-   const CameraNoiseParams cam = S.p.Camera();
-   TimingSum tBlinks, tPops, tNoise, tWrite;
-   double tFid = 0;   // the beads' part of tPops
+   rw.cam = S.p.Camera();
+   const CameraNoiseParams& cam = rw.cam;
+   TimingSum &tBlinks = rw.tBlinks, &tPops = rw.tPops, &tNoise = rw.tNoise, &tWrite = rw.tWrite;
+   double& tFid = rw.tFid;   // the beads' part of tPops
    const unsigned long spawns0 = ParallelForSpawns().load();
    // Frames are independent but for the per-dye populations' running images:
    // the blinks and the noise of a batch of frames are made on all cores
@@ -1640,128 +1729,56 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    const long batch = std::max(32L, 4L * static_cast<long>(std::thread::hardware_concurrency()));
 #endif
    const size_t slots = static_cast<size_t>(std::min(batch, std::max(N, 1L)));
-   std::vector<std::vector<uint16_t>> adu(slots);
-   std::vector<std::vector<float>> photons(slots);
-   std::vector<std::vector<BlinkEvent>> fe(slots);
-   std::vector<long> frameBlinks(slots);
-   std::vector<char> frameBinned(slots), frameMf(slots);
-   long blinks = 0, binnedFrames = 0;
+   rw.batch = batch;
+   rw.slots = slots;
+   rw.adu.resize(slots);
+   std::vector<std::vector<uint16_t>>& adu = rw.adu;
+   rw.photons.resize(slots);
+   std::vector<std::vector<float>>& photons = rw.photons;
+   rw.fe.resize(slots);
+   std::vector<std::vector<BlinkEvent>>& fe = rw.fe;
+   rw.frameBlinks.resize(slots);
+   std::vector<long>& frameBlinks = rw.frameBlinks;
+   rw.frameBinned.resize(slots);
+   rw.frameMf.resize(slots);
+   std::vector<char> &frameBinned = rw.frameBinned, &frameMf = rw.frameMf;
+   long &blinks = rw.blinks, &binnedFrames = rw.binnedFrames;
    // The ground truth (GroundTruth.h): each frame's blinks per group as drawn (and whether binned), kept for the
    // frame's rows after its continuous light is in.
-   GroundTruth* const gt = ActiveGroundTruth();
-   std::vector<std::vector<std::vector<BlinkEvent>>> gtEv(gt ? slots : 0);
-   std::vector<std::vector<char>> gtBin(gt ? slots : 0);
-   std::vector<int> gtLabel;
+   rw.gt = ActiveGroundTruth();
+   GroundTruth* const gt = rw.gt;
+   rw.gtEv.resize(gt ? slots : 0);
+   std::vector<std::vector<std::vector<BlinkEvent>>>& gtEv = rw.gtEv;
+   rw.gtBin.resize(gt ? slots : 0);
+   std::vector<std::vector<char>>& gtBin = rw.gtBin;
+   std::vector<int>& gtLabel = rw.gtLabel;
    // per slot: its frame's light but the blinks and beads (the background, then the continuous light added as to the
    // frame: the offset under each blink; was the frame less its blinks drawn again alone and its beads, 2026-11-04)
-   std::vector<std::vector<float>> gtOther(gt ? slots : 0);
-   std::vector<std::vector<float>> gtScratch;   // one per thread chunk
+   rw.gtOther.resize(gt ? slots : 0);
+   std::vector<std::vector<float>>& gtOther = rw.gtOther;
+   std::vector<std::vector<float>>& gtScratch = rw.gtScratch;   // one per thread chunk
    // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
-   struct GtBeadFp { double zf = std::numeric_limits<double>::quiet_NaN(), dx = 0, dy = 0; SparseFootprint fp; };
-   std::vector<std::vector<GtBeadFp>> gtBeadFp;
-   const long gtBase = gt ? gt->frameBase : 0;
-   const size_t gtEmFrom = gt ? gt->emitters.size() : 0;
+   using GtBeadFp = Impl::RenderWork::GtBeadFp;
+   std::vector<std::vector<GtBeadFp>>& gtBeadFp = rw.gtBeadFp;
+   rw.gtBase = gt ? gt->frameBase : 0;
+   rw.gtEmFrom = gt ? gt->emitters.size() : 0;
+   const long gtBase = rw.gtBase;
+   const size_t gtEmFrom = rw.gtEmFrom;
    // The photon arrivals (PhotonArrivals.h): per slot the frame's background before anything else is added.
-   PhotonSink* const ps = gt && gt->photons.opt.on ? &gt->photons : nullptr;
-   const uint32_t phSeed = PhotonSeed(S.seed);
-   std::vector<std::vector<float>> phBg(ps ? slots : 0);
-   std::vector<float> phTerm;
+   rw.ps = gt && gt->photons.opt.on ? &gt->photons : nullptr;
+   rw.phSeed = PhotonSeed(S.seed);
+   PhotonSink* const ps = rw.ps;
+   const uint32_t phSeed = rw.phSeed;
+   rw.phBg.resize(ps ? slots : 0);
+   std::vector<std::vector<float>>& phBg = rw.phBg;
+   std::vector<float>& phTerm = rw.phTerm;
    if (ps)
-   {
-      // The wavelengths of the light with no emitter: mixes of its parts' detected spectra.
-      const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe };
-      m.phBgColour = WavelengthSampler();
-      m.phSlideColour = WavelengthSampler();
-      m.phBeadColour = WavelengthSampler();
-      const double um = pixelNm / 1000.0;
-      for (size_t s = 0; s < S.labels.size(); ++s)
-         if (S.Mounted(static_cast<int>(s)))
-         {
-            Spectrum ex, em;
-            std::string e;
-            const double w = S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec;
-            if (w > 0 && StateSpectra(S.labels[s].eff.dye.main, ex, em, e))
-               m.phBgColour.Mix(em, path, w);
-         }
-      // (the flat background has no spectrum of its own: white light through the path)
-      m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, S.p.backgroundPhotons);
-      auto emOf = [&](const std::string& id) -> const Spectrum* {
-         for (const std::string& t : FiducialTypeIds())
-         {
-            const FiducialTypeData& T = FiducialTypeAt(IndexOf(FiducialTypeIds(), t));
-            for (int ci = 0; ci < T.componentCount; ++ci)
-               if (id == FiducialComponentAt(T.firstComponent + ci).id)
-                  return SpectrumByKey(FiducialComponentAt(T.firstComponent + ci).em);
-         }
-         return nullptr;
-      };
-      if (m.imager.slide)
-         for (const SlideMovie::Comp& C : m.imager.slide->comps)
-         {
-            double mean = 0;
-            for (float v : C.base)
-               mean += v;
-            Spectrum ex, em;
-            std::string e;
-            const int di = IndexOf(DyeIds(), C.c.id);
-            if (const Spectrum* sp = emOf(C.c.id))
-               m.phSlideColour.Mix(*sp, path, mean);
-            else if (di >= 0 && StateSpectra(DyeAt(di).main, ex, em, e))
-               m.phSlideColour.Mix(em, path, mean);
-            else
-               m.phSlideColour.MixLine(C.c.lambdaNm, mean);
-         }
-      if (m.imager.fid)
-         for (const FiducialMovieComponent& F : m.imager.fid->comps)
-         {
-            double rate = 0;
-            for (const FiducialBeadSite& e : F.beads)
-               rate += e.rate;
-            if (const Spectrum* sp = emOf(F.c.id))
-               m.phBeadColour.Mix(*sp, path, rate);
-            else
-               m.phBeadColour.MixLine(F.lambdaNm, rate);   // (gold's scatter: the laser line)
-         }
-      m.phBgColour.Finish();
-      m.phSlideColour.Finish();
-      m.phBeadColour.Finish();
-   }
-   // One term of a frame's light with no emitter (an expected image, or a constant per pixel), as photons: the rows
-   // this window owns, in bands on threads.
+      m.RenderPhotonColours();
+   // One term of a frame's light with no emitter (an expected image, or a constant per pixel), as photons.
    auto phPixels = [&](long f, const float* image, double flat, uint32_t salt, PhotonSource src,
                        const WavelengthSampler* colour) {
-      if (!ps || !ps->Wants(src))
-         return;
-      unsigned r0 = 0, r1 = H;
-      while (r0 < H && !gt->window.Owns(r0))
-         ++r0;
-      while (r1 > r0 && !gt->window.Owns(r1 - 1))
-         --r1;
-      if (r1 <= r0)
-         return;
-      double mean = 0;
-      if (image)
-         for (size_t i = static_cast<size_t>(r0) * W; i < static_cast<size_t>(r1) * W; ++i)
-            mean += image[i] > 0 ? image[i] : 0;
-      else
-         mean = flat * (r1 - r0) * W;
-      if (!ps->Expect(src, mean))
-         return;
-      const unsigned bands = std::min(16u, r1 - r0);
-      std::vector<std::vector<Photon>> parts(bands);
-      const double tf = S.t0Sec + f * S.expSec;
-      ParallelFor(bands, [&](unsigned b) {
-         const unsigned a0 = r0 + (r1 - r0) * b / bands, a1 = r0 + (r1 - r0) * (b + 1) / bands;
-         if (image)
-            PixelPhotons(*ps, image, W, a0, a1, gt->window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
-                         S.expSec, 1.0, src, colour, parts[b]);
-         else
-            FlatPhotons(*ps, flat, W, a0, a1, gt->window.rowY0, phSeed, static_cast<uint32_t>(gtBase + f), salt, tf,
-                        S.expSec, src, parts[b]);
-      });
-      for (unsigned b = 1; b < bands; ++b)
-         parts[0].insert(parts[0].end(), parts[b].begin(), parts[b].end());
-      ps->Take(gtBase + f, std::move(parts[0]));
+      if (ps)
+         outputs::PhotonPixelTerm(*gt, *ps, W, H, S.t0Sec, S.expSec, phSeed, gtBase, f, image, flat, salt, src, colour);
    };
    if (gt)
    {
@@ -1780,22 +1797,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    RenderExtras& blinkInto = m.imager.blinkInto;
    const bool shaped = m.imager.shaped;
    // A frame as image formation sees it: its focus (a drifting sample: dz lower) and the sample's shift on the camera.
-   auto frameOf = [&](long f) {
-      imaging::ImagerFrame fr;
-      fr.f = f;
-      fr.zUm = zAt(f);
-      fr.zBaseUm = zBaseAt(f);
-      if (opt.driftPx)
-         opt.driftPx(f, fr.dxPx, fr.dyPx);
-      else if (drift)
-      {
-         fr.dxPx = S.drift[static_cast<size_t>(f)].x / pixelNm;
-         fr.dyPx = S.drift[static_cast<size_t>(f)].y / pixelNm;
-      }
-      fr.drift = drift;
-      fr.rigid = !drift && !opt.driftPx;
-      return fr;
-   };
+   auto frameOf = [&](long f) { return m.FrameOf(rw, f); };
 #if !ISC_PARALLEL_THREADS
    const long cores = 1;
 #elif defined(__EMSCRIPTEN__)
@@ -1805,14 +1807,17 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
 #else
    const long cores = std::max(1L, static_cast<long>(std::thread::hardware_concurrency()));
 #endif
-   const bool popsOnly = opt.populationsOnly && opt.onPhotons;
+   rw.cores = cores;
+   rw.popsOnly = opt.populationsOnly && opt.onPhotons;
+   const bool popsOnly = rw.popsOnly;
    // The blink splat and the camera noise on the GPU (the viewer's WebGPU, SetDefaultBlinkSplatGpu; a movie
    // that applies its own noise, without the ground truth): each frame's splatted blinks of the groups with a
    // diffraction kernel (up to SplatGpuHost::kMaxKernels) go as emitter records, the rest of its light is drawn here as
    // before and goes along as the frame's extra image (no blinks: the noise alone). Frames within float32 rounding of
    // the CPU's.
-   SplatGpuHost* gpuSplat = nullptr;
-   std::vector<int> gpuKernelOf(m.groups.size(), -1);
+   SplatGpuHost*& gpuSplat = rw.gpuSplat;
+   rw.gpuKernelOf.assign(m.groups.size(), -1);
+   std::vector<int>& gpuKernelOf = rw.gpuKernelOf;
    if (camera && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
    {
       std::vector<const PsfKernelCache*> ks;
@@ -1852,7 +1857,8 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       if (!gpuSplat)
          std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
    }
-   std::vector<std::vector<GpuSplatEmitter>> gpuEms(gpuSplat ? slots : 0);
+   rw.gpuEms.resize(gpuSplat ? slots : 0);
+   std::vector<std::vector<GpuSplatEmitter>>& gpuEms = rw.gpuEms;
    // A failed GPU batch: its frames' GPU groups splatted here after all (the rest of the movie on the CPU).
    auto cpuSplatGpuGroups = [&](long f0, long k) {
       const long f = f0 + k;
