@@ -412,32 +412,15 @@ bool FluorescenceMovie::Impl::BeginLight(BeginWork& bw, std::string& err)
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The blink render regimes (photons; spec/ALGORITHM.md "Blink render regimes"): per blinking group the frames that
+// render mean-field, decided before the events query from the expected ON emitters on the reference clock; whether
+// any blinks are queried at all; and what a ground-truth run that reads no image leaves out.
+bool FluorescenceMovie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
    const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
-   auto& tPhase = bw.tPhase;
-   auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   // ---- blink mean-field frames (spec/ALGORITHM.md "Blink render regimes") ----
+   const double um = bw.um;
    // Decided before the events query from the expected ON emitters on the
    // reference clock: a frame that renders mean-field draws no events, and a
    // movie mean-field throughout queries none. Not for a map's light-driven
@@ -484,18 +467,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          }
          else
             m.LabelSegments(g.em.structure, g.regime.refSegs);
-         g.regime.mfFrame.assign(static_cast<size_t>(S.N), 0);
-         g.regime.allMf = g.regime.nZ > 0;
-         for (long f = 0; f < S.N; ++f)
-         {
-            const double t = g.regime.refClock + g.regime.refRate * (f * S.expSec);
-            const double on = BlinkPhotons(L.mode, 1.0, g.regime.refSegs, t, g.regime.refRate, S.expSec) / S.expSec;
-            const bool mf = g.regime.nZ > 0 && (g.regime.nSlab * on / m.fovArea > S.blinkMeanFieldDensityPerUm2 ||
-                                         g.regime.nZ * on > S.blinkMeanFieldMaxEmitters);
-            g.regime.mfFrame[static_cast<size_t>(f)] = mf;
-            g.regime.anyMf = g.regime.anyMf || mf;
-            g.regime.allMf = g.regime.allMf && mf;
-         }
+         photons::BlinkMeanFieldFrames(g.regime, L.mode, S.N, S.expSec, m.fovArea, S.blinkMeanFieldDensityPerUm2,
+                                       S.blinkMeanFieldMaxEmitters);
       }
       queryBlinks = queryBlinks || !g.regime.allMf;
    }
@@ -512,6 +485,39 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    // The photon arrivals of the dyes (PhotonArrivals.h): every continuous dye's windows, and the kernels their
    // photons' landing points are drawn from (also in a run that reads no image).
    const bool phDyes = ActiveGroundTruth() && ActiveGroundTruth()->photons.Wants(PhotonDye);
+   bw.queryBlinks = queryBlinks;
+   bw.phDyes = phDyes;
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
+
+   if (!m.BeginBlinkRegimes(bw, err))
+      return false;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
 
    // The PSF kernels compute while the blinks are queried (as the camera's
    // stack generation does); serially under Emscripten.

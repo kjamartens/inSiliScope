@@ -466,10 +466,13 @@ struct FluorescenceMovie::Impl
       SampleSource* source = nullptr;              // the shared cache's world
       std::vector<char> mountedMask;               // per structure: mounted
       bool groupSpanServes = false;                // a group's kernel spans the beads' z range
+      bool queryBlinks = false;                    // some group draws blinks in some frame: the events are queried
+      bool phDyes = false;                         // the photon arrivals of the continuous dyes are wanted
    };
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);
    bool BeginLight(BeginWork& bw, std::string& err);
+   bool BeginBlinkRegimes(BeginWork& bw, std::string& err);
    // The group of a structure's state (pre: its pre state), -1 without one.
    int GroupOf(int s, bool pre) const
    {

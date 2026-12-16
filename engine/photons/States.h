@@ -125,6 +125,11 @@ void EntryWeights(const States& st, const MapEntries& E, int structure, const st
 
 // An unweighted population's photons per dye in frame f: a blink population on its clock (the clock at frame 0 and
 // its rate), a rate population from start-sec.
+// Which of a movie's frames a blinking group renders mean-field (r.mfFrame, anyMf, allMf), from its dye counts and the
+// expected ON emitters per frame on its reference clock: more than densityPerUm2 in the focal slab over the field, or
+// more than maxEmitters in all.
+void BlinkMeanFieldFrames(BlinkRegime& r, int mode, long frames, double expSec, double fovAreaUm2, double densityPerUm2,
+                          double maxEmitters);
 double BlinkFramePhotons(const States& st, int mode, double rate, const std::vector<BlinkKineticsSegment>& segs,
                          double clock, double clockRate, long f);
 double RateFramePhotons(const States& st, double rate, double lambda, long f);

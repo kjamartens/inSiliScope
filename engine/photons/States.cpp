@@ -86,5 +86,22 @@ double RateFramePhotons(const States& st, double rate, double lambda, long f)
    return MeanPhotons(rate, lambda, tf0, tf0 + st.expSec);
 }
 
+void BlinkMeanFieldFrames(BlinkRegime& r, int mode, long frames, double expSec, double fovAreaUm2, double densityPerUm2,
+                          double maxEmitters)
+{
+   r.mfFrame.assign(static_cast<size_t>(frames), 0);
+   r.allMf = r.nZ > 0;
+   for (long f = 0; f < frames; ++f)
+   {
+      const double t = r.refClock + r.refRate * (f * expSec);
+      const double on = BlinkPhotons(mode, 1.0, r.refSegs, t, r.refRate, expSec) / expSec;
+      const bool mf = r.nZ > 0 && (r.nSlab * on / fovAreaUm2 > densityPerUm2 ||
+                                   r.nZ * on > maxEmitters);
+      r.mfFrame[static_cast<size_t>(f)] = mf;
+      r.anyMf = r.anyMf || mf;
+      r.allMf = r.allMf && mf;
+   }
+}
+
 } // namespace photons
 } // namespace sim
