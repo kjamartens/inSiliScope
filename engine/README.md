@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>12 files"]
   photons["4a Photon generation<br/>18 files"]
   fieldprop["4b Field propagation<br/>4 files"]
-  imaging["5 Image formation<br/>53 files"]
+  imaging["5 Image formation<br/>54 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>8 files"]
@@ -272,6 +272,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`EmitterSplat`](../engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](../engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`Imager`](../engine/imaging/Imager.h) .h | Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the... |
+| [`ImagerSetup`](../engine/imaging/ImagerSetup.h) .h | What image formation needs that its host resolves from the settings: grid, kernel sizes, PSF kernel requests |
 | [`ImagingMemory`](../engine/imaging/ImagingMemory.h) .h | The memory estimate's share of image formation: bytes of the PSF kernels and of a WideField target's mean-field grid |
 | [`KernelBoxPart`](../engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`KernelSplat`](../engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |

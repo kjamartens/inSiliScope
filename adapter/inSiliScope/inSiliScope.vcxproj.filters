@@ -858,6 +858,9 @@
     <ClInclude Include="..\..\engine\imaging\Imager.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\ImagerSetup.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\ImagingMemory.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>

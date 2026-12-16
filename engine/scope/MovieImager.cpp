@@ -123,7 +123,6 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
 // dye per frame.
 bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
 {
-   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    const double um = S.p.pixelSizeNm / 1000.0;
    const auto t0 = TimingClock::now();
    std::unique_ptr<TtMovie> T(new TtMovie());
@@ -154,10 +153,10 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       ws.focusWorldUm = S.q.zCullCentreUm;
       ws.slabCentreUm = S.q.zCullCentreUm;
       ws.slabHalfUm = S.q.zHalfRangeUm;
-      ws.grid.upscale = static_cast<int>(std::min(4.0, std::max(1.0, O("wf-upscale"))));
-      ws.grid.zPlaneNm = std::min(500.0, std::max(5.0, O("wf-plane-nm")));
+      ws.grid.upscale = imager.setup.upscale;
+      ws.grid.zPlaneNm = imager.setup.zPlaneNm;
       ws.marginUm = 2.0;
-      ws.kernelCapUm = std::max(0.1, O("wf-kernel-um"));
+      ws.kernelCapUm = imager.setup.kernelCapUm;
       ws.eta = 1.0;
       ws.exposureSec = S.expSec;
       ws.unitDose = 1.0;
@@ -166,10 +165,10 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       ws.worldVersion = static_cast<long>(cache.dyeVersion);
       PsfKernelCache K;
       std::string kErr;
-      const bool haveK = ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid;
+      const bool haveK = imaging::KernelFor(*imager.setup.kernels, imager.setup.ttKernels[ci], K, kErr) && K.valid;
       if (haveK)
          ws.grid.upscale = KernelPlanePsf::ValidUpscale(K.oversampling, ws.grid.upscale);
-      const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, O("na"), O("immersion-index") };
+      const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, imager.setup.na, imager.setup.immersionIndex };
       const bool samePsf = slot.psf && slot.psfCache.valid == haveK &&
                            (haveK ? (slot.psfCache.Serial() == K.Serial() && slot.upscale == ws.grid.upscale)
                                   : std::equal(gauss, gauss + 4, slot.gauss));
@@ -247,7 +246,6 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
 
 bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::string& err)
 {
-   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    const Group& g = groups[p.group];
    const double um = S.p.pixelSizeNm / 1000.0;
    MeanFieldNode& nd = Img(p).mf[ni];
@@ -269,8 +267,8 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    ws.focusWorldUm = S.q.zCullCentreUm;
    ws.slabCentreUm = S.q.zCullCentreUm;
    ws.slabHalfUm = S.q.zHalfRangeUm;
-   ws.grid.upscale = static_cast<int>(std::min(4.0, std::max(1.0, O("wf-upscale"))));
-   ws.grid.zPlaneNm = std::min(500.0, std::max(5.0, O("wf-plane-nm")));
+   ws.grid.upscale = imager.setup.upscale;
+   ws.grid.zPlaneNm = imager.setup.zPlaneNm;
    // TIRF: the light falls by e over its decay depth d (~100-200 nm), so a plane may not be thicker than d / 6 (a dye's
    // plane stands for its height; 2026-11-11, TIRF at d = 154 nm against 10 nm planes: 25 nm 0.47 % rms, 50 nm 1.3 %,
    // 100 nm 3.7 % (20 % on bright pixels); epi and HILO at 100 nm 0.4 %).
@@ -302,7 +300,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // Drift: the frames are the image shifted, so the lit square and the grid
    // grow by the xy drift (the dyes it brings within the kernel's reach).
    ws.marginUm = 2.0 + DriftMarginUm(S);
-   ws.kernelCapUm = std::max(0.1, O("wf-kernel-um"));
+   ws.kernelCapUm = imager.setup.kernelCapUm;
    ws.eta = 1.0;
    ws.exposureSec = S.expSec;
    ws.unitDose = 1.0;
@@ -319,7 +317,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // The PlanePsf (and with it the scene's kernel spectra) is kept across
    // movies while the kernel stack (its serial) and the grid pitch, or the
    // Gaussian's parameters, are unchanged.
-   const double gauss[4] = { um / ws.grid.upscale, g.em.lambdaNm, O("na"), O("immersion-index") };
+   const double gauss[4] = { um / ws.grid.upscale, g.em.lambdaNm, imager.setup.na, imager.setup.immersionIndex };
    const bool samePsf = slot.psf && slot.psfCache.valid == Opt(g).kernel.valid &&
                         (Opt(g).kernel.valid ? (slot.psfCache.Serial() == Opt(g).kernel.Serial() && slot.upscale == ws.grid.upscale)
                                         : std::equal(gauss, gauss + 4, slot.gauss));
@@ -895,26 +893,25 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
 
 bool FluorescenceMovie::Impl::CpuImager::GroupKernels(bool phDyes, std::string& psfErr)
 {
-   const ScopeSpec& spec = m.spec;
    const ScopeSetup& S = m.S;
    const double pixelNm = S.p.pixelSizeNm;
    bool psfOk = true;
    for (Group& g : m.groups)
       if (!m.gtNoImages || phDyes)
    {
-      if (psfOk && !ScopePsfKernel(spec, g.em.lambdaNm, m.Opt(g).kernel, psfErr))
+      if (psfOk && !imaging::KernelFor(*setup.kernels, setup.groupKernels[static_cast<size_t>(g.index)], m.Opt(g).kernel, psfErr))
          psfOk = false;
       // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
       if (psfOk && m.pinhole)
-         m.Opt(g).kernel = PinholeKernel(m.ctx.pinhole, m.Opt(g).kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.em.lambdaNm), g.em.shares, pixelNm,
-                                  ScopeRescan(spec));
+         m.Opt(g).kernel = PinholeKernel(m.ctx.pinhole, m.Opt(g).kernel, m.light.Scan(), setup.groupPinholeUm[static_cast<size_t>(g.index)], g.em.shares, pixelNm,
+                                  setup.rescan);
       // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
       // a WideField label's mean field reads the planes alone; per-dye populations: below).
       const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
       if (psfOk && !g.em.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
       {
          m.Opt(g).kernel.PrepareSplat();
-         m.Opt(g).blinkKernel = WithHaloCut(m.Opt(g).kernel, ScopeSpecGet(spec, "psf-halo-cut"));
+         m.Opt(g).blinkKernel = WithHaloCut(m.Opt(g).kernel, setup.haloCut);
       }
       else if (psfOk)
          m.Opt(g).blinkKernel = m.Opt(g).kernel;

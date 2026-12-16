@@ -506,6 +506,7 @@ bool FluorescenceMovie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& 
    std::string psfErr;
    bool psfOk = true, eventsOk = true;
    double psfSec = 0.0, eventsSec = 0.0;
+   m.ResolveImagerSetup();
    auto kernels = [&]() {
       const auto tk = TimingClock::now();
       psfOk = m.imager.GroupKernels(phDyes, psfErr);
@@ -1472,6 +1473,37 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
    sp.backgroundPhotons = m.bg;
    sp.backgroundMap = m.imager.bgMap.empty() ? nullptr : &m.imager.bgMap;
    return sp;
+}
+
+// What image formation takes from the spec, resolved once (imaging/ImagerSetup.h): the mean-field grid and kernel
+// sizes, the optics' numbers, a PSF kernel request per group and per test-specimen component (the wavelengths are
+// known here; the kernels are made by the imager), the pinhole's radius per group and the re-scan.
+void FluorescenceMovie::Impl::ResolveImagerSetup()
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
+   imaging::ImagerSetup& s = imager.setup;
+   s = imaging::ImagerSetup();
+   s.upscale = static_cast<int>(std::min(4.0, std::max(1.0, O("wf-upscale"))));
+   s.zPlaneNm = std::min(500.0, std::max(5.0, O("wf-plane-nm")));
+   s.kernelCapUm = std::max(0.1, O("wf-kernel-um"));
+   s.na = O("na");
+   s.immersionIndex = O("immersion-index");
+   s.haloCut = O("psf-halo-cut");
+   s.rescan = ScopeRescan(spec);
+   s.kernels = scope::DefaultContext().State().kernels;
+   for (const Group& g : groups)
+   {
+      imaging::KernelRequest r;
+      r.diffraction = ScopePsfRequest(spec, g.em.lambdaNm, r.req, r.err);
+      s.groupKernels.push_back(std::move(r));
+      s.groupPinholeUm.push_back(ScopePinholeRadiusUm(spec, g.em.lambdaNm));
+   }
+   for (const SlideComponent& c : S.ttComps)
+   {
+      imaging::KernelRequest r;
+      r.diffraction = ScopePsfRequest(spec, KernelWavelengthNm(c.lambdaNm), r.req, r.err);
+      s.ttKernels.push_back(std::move(r));
+   }
 }
 
 // The movie's description for its host: the sizes, the pattern state per frame, the counts and the text.

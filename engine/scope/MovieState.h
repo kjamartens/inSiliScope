@@ -58,6 +58,7 @@
 #include "detector/NoiseMaps.h"
 #include "imaging/EmitterSplat.h"
 #include "imaging/Imager.h"
+#include "imaging/ImagerSetup.h"
 #include "gpu/SplatGpu.h"
 #include "imaging/PlaneConvolution.h"
 
@@ -242,6 +243,7 @@ struct FluorescenceMovie::Impl
       const FluorescenceFrameOptions* opt = nullptr;
       bool shaped = false, popsOnly = false;
       RenderExtras into, blinkInto;
+      imaging::ImagerSetup setup;   // what scope resolved from the spec (Impl::ResolveImagerSetup)
       // Begin: every group's PSF kernel (through the pinhole under one), the splat's sums and halo cut for a group
       // that splats blinks, the pinhole passes; false with psfErr when a kernel cannot be made.
       bool GroupKernels(bool phDyes, std::string& psfErr);
@@ -546,6 +548,7 @@ struct FluorescenceMovie::Impl
       fr.rigid = !rw.drift && !rw.opt->driftPx;
       return fr;
    }
+   void ResolveImagerSetup();
    void RenderInfo(ScopeMovieInfo& info);
    void RenderPhotonColours();
    void RenderGpuSplatSetup(RenderWork& rw);

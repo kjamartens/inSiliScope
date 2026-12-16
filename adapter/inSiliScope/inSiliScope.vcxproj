@@ -359,6 +359,7 @@
     <ClInclude Include="..\..\engine\structure\world.h" />
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\imaging\Imager.h" />
+    <ClInclude Include="..\..\engine\imaging\ImagerSetup.h" />
     <ClInclude Include="..\..\engine\imaging\ImagingMemory.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="..\..\engine\catalog\Catalog.h" />
