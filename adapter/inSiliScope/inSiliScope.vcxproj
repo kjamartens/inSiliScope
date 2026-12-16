@@ -308,6 +308,7 @@
     <ClInclude Include="..\..\engine\lightfield\LightPath.h" />
     <ClInclude Include="..\..\engine\lightfield\Excitation.h" />
     <ClInclude Include="..\..\engine\lightfield\LightField.h" />
+    <ClInclude Include="..\..\engine\lightfield\LightKey.h" />
     <ClInclude Include="..\..\engine\lightfield\SimPattern.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpExpr.h" />
     <ClInclude Include="..\..\engine\lightfield\BfpMaps.h" />

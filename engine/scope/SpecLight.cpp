@@ -292,31 +292,6 @@ std::string ScopeBeamMeanKey(const ExcitationSpec& e)
    return std::string(b) + FormatBeamMatrix(e.beams.beams);
 }
 
-// The beam set's numbers for a numeric cache key (BgMapCache: the background and slide maps are the mean light's, which
-// a beam set changes; 2026-10-31: an Off movie after a SIM2D movie in one process took the pair's map).
-void AppendBeamKey(std::vector<double>& key, const ExcitationSpec& e)
-{
-   if (e.maps)
-   {
-      // The maps' content hash in two exact halves (a double holds 32 bits exactly).
-      key.push_back(-1.0);
-      key.push_back(static_cast<double>(e.maps->Hash() >> 32));
-      key.push_back(static_cast<double>(e.maps->Hash() & 0xffffffffull));
-      key.push_back(e.pivotUm);
-   }
-   key.push_back(static_cast<double>(e.beams.beams.size()));
-   if (e.beams.beams.empty())
-      return;
-   key.push_back(static_cast<double>(e.beams.polarization));
-   key.push_back(static_cast<double>(e.beams.angles));
-   key.push_back(e.beams.angle0Deg);
-   key.push_back(e.fObjUm);
-   key.push_back(e.lambdaRefNm);
-   for (const Beam& b : e.beams.beams)
-      for (int c = 0; c < kBeamColumns; ++c)
-         key.push_back(BeamColumn(b, c));
-}
-
 void ScopeRegisterBfpImage(const std::string& name, const uint8_t* data, size_t n)
 {
    scope::DefaultContext().State().bfpImages.Register(name, data, n);

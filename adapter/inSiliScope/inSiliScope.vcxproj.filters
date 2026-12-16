@@ -747,6 +747,9 @@
     <ClInclude Include="..\..\engine\lightfield\LightField.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\LightKey.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\Excitation.h">
       <Filter>engine\lightfield</Filter>
     </ClInclude>

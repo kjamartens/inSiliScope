@@ -10,7 +10,7 @@ flowchart TD
   base["Base<br/>21 files"]
   catalog["Catalog (shared data)<br/>7 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>24 files"]
+  lightfield["1 Light field<br/>25 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
@@ -159,6 +159,7 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`Illumination`](../engine/lightfield/Illumination.h) .cpp .h | Excitation pattern in the sample plane, modality-neutral |
 | [`LegacyField`](../engine/lightfield/LegacyField.h) .cpp .h | Spatial fields that shape the simulated light, ported from the webSMLM reference simulator (webSMLM.html -- see PARITY.md in that project): the excitation... |
 | [`LightField`](../engine/lightfield/LightField.h) .h | The light field's stage interface: a movie's excitation in the field of view's frame, its pattern state per frame, the mean-field scenes' plane factor and the CSLM... |
+| [`LightKey`](../engine/lightfield/LightKey.h) .h | The numbers that say which light a movie has: the keys of the caches made under it (plane factors, mean-field scenes, background and slide maps) |
 | [`LightPath`](../engine/lightfield/LightPath.h) .cpp .h | The microscope's light path (issue 16): laser lines at the sample, the excitation (laser clean-up) filter, which scales each line by its transmission there, the... |
 | [`LightRecords`](../engine/lightfield/LightRecords.h) .cpp .h | The sample's light history as records: what light every place of the sample has had (class LightHistory), and a frame's light (LightState) |
 | [`PlaneLightFactor`](../engine/lightfield/PlaneLightFactor.h) .h | A 3D excitation's factor per dye plane and grid cell, as the plane convolution asks for it (an interface; the host's light implements it) |

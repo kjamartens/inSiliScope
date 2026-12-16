@@ -308,28 +308,18 @@ void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
       m.anyBlinks = m.anyBlinks || S.labels[static_cast<size_t>(s)].mode != MODE_WIDEFIELD;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The light (lightfield): under a CSLM pinhole the scan's light kept apart and the emission at the setting's uniform
+// light; the light field in the FOV's frame with every state the frames take; its key; and the clock map every dye
+// reads its kinetics from (a host's history, or the movie's own past under a shaped beam).
+bool FluorescenceMovie::Impl::BeginLight(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
    const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
+   const double um = bw.um;
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
    auto& tPhase = bw.tPhase;
-   auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
    // The excitation geometry (Excitation.h; JS fluorescence.js): a dye
    // state's factor at its site in the FOV frame (the axis at the FOV centre),
    // none when it is 1 everywhere. The light-driven rates follow it too:
@@ -376,53 +366,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    m.light.SetAxis((S.W - 1) / 2.0 * um, S.window ? ((S.sensorH - 1) / 2.0 - S.rowY0) * um : (S.H - 1) / 2.0 * um);
    {
       const ExcitationSpec es = ScopeExcitationSpec(spec);
-      // (The pivot at kExciteKeyPivot, the focus last: the plane factor's key leaves the focus out.)
-      m.exciteKey = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
-                      es.pivotUm, m.light.AxisX(), m.light.AxisY(), S.q.zRefUm };
-      // A beam set: its program and beams (before the focus, which stays last).
-      if (!es.beams.beams.empty())
-      {
-         const BeamSet& b = es.beams;
-         // The first frame's index only under a phase drift: otherwise a state's light is its program index's
-         // (LightField::Of), whatever frame the movie starts at, so a live producer's next frame finds its caches (the
-         // background map, plane factors, mean-field scenes). The survey keys its base state itself (Survey).
-         const bool drifts = b.driftTurnsPerSqrtSec > 0 || b.driftTurnsPerSec != 0;
-         std::vector<double> k = { static_cast<double>(b.type), static_cast<double>(b.polarization),
-                                   static_cast<double>(b.phases), static_cast<double>(b.angles),
-                                   static_cast<double>(b.order), b.angle0Deg, b.phase0, b.driftTurnsPerSqrtSec,
-                                   b.driftTurnsPerSec, es.fObjUm, es.lambdaRefNm, static_cast<double>(es.seed),
-                                   es.expSec, drifts ? static_cast<double>(es.frame) : 0.0 };
-         for (const Beam& bm : b.beams)
-            for (int c = 0; c < kBeamColumns; ++c)
-               k.push_back(BeamColumn(bm, c));
-         // The phase matrix (none: nothing, the key as before): the pairs' differences.
-         if (!b.pairPhaseDeg.empty())
-         {
-            k.push_back(-2.0);
-            k.push_back(static_cast<double>(b.pairPhaseDeg.size()));
-            k.insert(k.end(), b.pairPhaseDeg.begin(), b.pairPhaseDeg.end());
-         }
-         m.exciteKey.insert(m.exciteKey.end() - 1, k.begin(), k.end());
-      }
-      if (es.maps)
-      {
-         // The BFP light maps: their content (BfpLight::Hash: the equations, files, geometry and lines; the focus too
-         // when the light depends on it).
-         std::vector<double> k;
-         AppendBeamKey(k, es);
-         // CSLM: the exposure sets every frame's sweeps; a scan that never repeats over the frames makes each frame its
-         // own light (its first frame's index, as a phase drift's).
-         if (const ScanLight* sc = es.maps->Scan())
-         {
-            k.push_back(-3.0);
-            k.push_back(es.expSec);
-            // (a pinhole: the emission's light is the setting's, the frames' sweeps on the camera)
-            k.push_back(ScanPeriodFrames(es.expSec, sc->Program().scanSec) == 0 && !m.pinhole ? static_cast<double>(es.frame)
-                                                                                              : 0.0);
-            k.push_back(m.pinhole ? ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
-         }
-         m.exciteKey.insert(m.exciteKey.end() - 1, k.begin(), k.end());
-      }
+      m.exciteKey = lightfield::LightKey(es, m.light.AxisX(), m.light.AxisY(), S.q.zRefUm, m.pinhole,
+                                         m.pinhole ? ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
       // The light as the movie reads it, every state's Excitation made here (LightField::Of memoizes lazily; frames
       // render in parallel batches and the beads' frame scale reads it per frame).
       m.light.Make(S.excite, S.q.zRefUm, static_cast<long long>(S.frame0), S.N,
@@ -464,6 +409,33 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          return false;
       TimingLog("fl.clock-map", TimingSince(tPhase), std::to_string(m.states.map->buffer.size()).c_str());
    }
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
 
    // ---- blink mean-field frames (spec/ALGORITHM.md "Blink render regimes") ----
    // Decided before the events query from the expected ON emitters on the
