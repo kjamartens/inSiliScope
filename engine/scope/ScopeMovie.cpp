@@ -218,21 +218,25 @@ void ScopeShutdown()
    scope::DefaultContext().Shutdown();
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// ---- Begin's steps (MovieState.h Impl::BeginWork: what one hands on to the next), in Begin's order ----
+
+// The setup of the spec, the shared cache taken for this movie and its world configured.
+bool FluorescenceMovie::Impl::BeginWorld(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
    m.t0 = std::chrono::steady_clock::now();
    m.spec = spec;
-   m.gpuMode = gpuMode;
-   m.accel = accel;
+   m.gpuMode = bw.gpuMode;
+   m.accel = bw.accel;
    if (!MakeScopeSetup(spec, m.S, err))
       return false;
    TimingLog("fl.make-setup", TimingSince(m.t0));
    const ScopeSetup& S = m.S;
-   const double pixelNm = S.p.pixelSizeNm, um = pixelNm / 1000.0;
+   bw.pixelNm = S.p.pixelSizeNm;
+   bw.um = bw.pixelNm / 1000.0;
    m.zStage = ScopeSpecGet(spec, "z");
-   auto tPhase = TimingClock::now();
+   bw.tPhase = TimingClock::now();
 #if defined(__EMSCRIPTEN__)
    // One thread: a second movie while a session is open (between its begin and
    // end) would wait for itself.
@@ -247,29 +251,39 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
 #endif
    if (!ConfigureShared(m.cache, S.cf, err))
       return false;
-   SampleSource& source = m.cache.source;
+   bw.source = &m.cache.source;
    m.cache.live = m.carry;
-   TimingLog("fl.configure", TimingSince(tPhase));
-   auto tGap = TimingClock::now();   // (the stretches between the named phases: fl.setup.*)
+   TimingLog("fl.configure", TimingSince(bw.tPhase));
+   bw.tGap = TimingClock::now();   // (the stretches between the named phases: fl.setup.*)
+   return true;
+}
 
-   // ---- groups: (structure, state) with their PSF and detected photons per frame ----
-   std::vector<char> mountedMask(S.labels.size(), 0);
+// The groups: (structure, state) with their PSF and detected photons per frame.
+void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm;
+   std::vector<char>& mountedMask = bw.mountedMask;
+   mountedMask.assign(S.labels.size(), 0);
    for (size_t s = 0; s < S.labels.size(); ++s)
       mountedMask[s] = S.Mounted(static_cast<int>(s)) ? 1 : 0;
    const std::vector<photons::EmittingState> wanted = photons::EmittingStates(S.labels, mountedMask);
    // The beads' components whose PSF no group's kernel serves need one of their own (at most): a group's serves within
    // kFiducialKernelReuseNm when its z span covers the beads' (fid-psf-z-range-um).
-   const bool groupSpanServes = ScopeSpecGet(spec, "psf-z-range-um") >= ScopeSpecGet(spec, "fid-psf-z-range-um");
+   const bool groupSpanServes = bw.groupSpanServes =
+      ScopeSpecGet(spec, "psf-z-range-um") >= ScopeSpecGet(spec, "fid-psf-z-range-um");
    size_t ownKernels = 0;
    if (S.fidOn)
+   {
+      std::vector<double> beadNm, groupNm;
       for (const FiducialComponent& c : S.fidComps)
-      {
-         bool shared = false;
-         if (groupSpanServes)
-            for (const photons::EmittingState& w : wanted)
-               shared = shared || std::fabs(KernelWavelengthNm(w.st->lambdaNm) - KernelWavelengthNm(c.lambdaNm)) <= kFiducialKernelReuseNm;
-         ownKernels += shared ? 0 : 1;
-      }
+         beadNm.push_back(KernelWavelengthNm(c.lambdaNm));
+      for (const photons::EmittingState& e : wanted)
+         groupNm.push_back(KernelWavelengthNm(e.st->lambdaNm));
+      ownKernels = imaging::OwnBeadKernels(beadNm, groupNm, groupSpanServes);
+   }
    m.ctx.kernels->SetEntries(wanted.size() + 1 + ownKernels);
    m.groups.resize(wanted.size());
    m.imager.groups.resize(wanted.size());
@@ -289,15 +303,33 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          g.colour.Finish();
       }
    }
-   auto groupOf = [&](int s, bool pre) -> int {
-      for (size_t i = 0; i < m.groups.size(); ++i)
-         if (m.groups[i].em.structure == s && m.groups[i].em.pre == pre)
-            return static_cast<int>(i);
-      return -1;
-   };
    m.anyBlinks = false;
    for (int s : S.mounted)
       m.anyBlinks = m.anyBlinks || S.labels[static_cast<size_t>(s)].mode != MODE_WIDEFIELD;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
    // The excitation geometry (Excitation.h; JS fluorescence.js): a dye
    // state's factor at its site in the FOV frame (the axis at the FOV centre),
    // none when it is 1 everywhere. The light-driven rates follow it too:

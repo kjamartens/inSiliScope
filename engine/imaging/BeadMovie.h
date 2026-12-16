@@ -76,4 +76,23 @@ double FiducialBeadCore(const FiducialMovieComponent& F, const FiducialBeadSite&
 void SplatFiducialBead(std::vector<float>& img, unsigned W, unsigned H, const FiducialMovieComponent& F,
                        const FiducialBeadSite& e, double zf, double pixelNm, double photons, double dx, double dy);
 
+namespace imaging {
+// How many of the beads' components need a PSF kernel of their own: those no group's kernel serves (a group's serves
+// within kFiducialKernelReuseNm when its z span covers the beads'). The wavelengths are the kernels'.
+inline size_t OwnBeadKernels(const std::vector<double>& beadKernelNm, const std::vector<double>& groupKernelNm,
+                             bool groupSpanServes)
+{
+   size_t own = 0;
+   for (double c : beadKernelNm)
+   {
+      bool shared = false;
+      if (groupSpanServes)
+         for (double g : groupKernelNm)
+            shared = shared || std::fabs(g - c) <= kFiducialKernelReuseNm;
+      own += shared ? 0 : 1;
+   }
+   return own;
+}
+} // namespace imaging
+
 } // namespace sim

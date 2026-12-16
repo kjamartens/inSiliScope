@@ -452,6 +452,31 @@ struct FluorescenceMovie::Impl
                                   : std::exp(-p.kin.lambda * (S.t0Sec + (f + 0.5) * S.expSec));
       return p.nSlab * P / fovArea > S.meanFieldDensityPerUm2 || p.survival.nZLit * P > S.meanFieldMaxEmitters;
    }
+   // ---- Begin's steps (ScopeMovie.cpp), in Begin's order ----
+   // What a step hands on to the later ones.
+   struct BeginWork
+   {
+      const ScopeSpec* spec = nullptr;
+      bool gpuMode = false;
+      PlaneAccelerator* accel = nullptr;
+      LightHistory* history = nullptr;   // a host's light history and light now, or none
+      const LightState* light = nullptr;
+      double pixelNm = 0, um = 0;
+      decltype(TimingClock::now()) tPhase, tGap;   // the timing phases' starts
+      SampleSource* source = nullptr;              // the shared cache's world
+      std::vector<char> mountedMask;               // per structure: mounted
+      bool groupSpanServes = false;                // a group's kernel spans the beads' z range
+   };
+   bool BeginWorld(BeginWork& bw, std::string& err);
+   void BeginGroups(BeginWork& bw);
+   // The group of a structure's state (pre: its pre state), -1 without one.
+   int GroupOf(int s, bool pre) const
+   {
+      for (size_t i = 0; i < groups.size(); ++i)
+         if (groups[i].em.structure == s && groups[i].em.pre == pre)
+            return static_cast<int>(i);
+      return -1;
+   }
    bool BuildMeanField(Population& p, std::string& err);
    bool BuildMeanFieldNode(Population& p, size_t ni, std::string& err);
    bool BuildTestTarget(std::string& err);
