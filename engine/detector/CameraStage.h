@@ -27,12 +27,18 @@ public:
    // GPU is a backend of its own: phase 6).
    virtual const NoiseSetup& Maps() const = 0;
    virtual const CameraNoiseParams& Params() const = 0;
+   // The seed its draws are keyed by (a movie's: Maps().noiseSeed; a live camera's: its own).
+   virtual uint32_t Seed() const = 0;
 };
 
 // The CPU camera of a movie: its maps (SharedNoise: the whole sensor's kept, a window's rows made) and
 // ApplyNoiseChain with p.Camera().
 std::unique_ptr<Camera> MakeCamera(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, bool window,
                                    const CameraParams& p);
+
+// A live host's camera: the same fixed pattern (the movie's maps of the whole sensor), its noise on a seed of its
+// own, so a live frame's noise is not a recorded movie's; the host counts the frames (Frame's rame).
+std::unique_ptr<Camera> MakeLiveCamera(long seed, unsigned W, unsigned H, const CameraParams& p);
 
 } // namespace detector
 } // namespace sim

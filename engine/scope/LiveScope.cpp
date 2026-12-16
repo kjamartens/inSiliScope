@@ -213,15 +213,12 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
    const std::vector<double> key = { static_cast<double>(R.W), static_cast<double>(R.H), static_cast<double>(R.seed),
                                      p.offsetAdu, p.offsetStdAdu, p.gainPhotonsPerAdu, p.pixelGainStdFraction,
                                      p.readNoiseElectrons, p.pixelReadNoiseStdFraction };
-   if (key != noiseKey_)
+   if (key != noiseKey_ || !camera_)
    {
       noiseKey_ = key;
-      std::mt19937_64 rng(static_cast<uint64_t>(R.seed));
-      offsetMap_.Generate(R.W, R.H, p.offsetAdu, p.offsetStdAdu, rng);
-      gainMap_.Generate(R.W, R.H, p.gainPhotonsPerAdu, p.pixelGainStdFraction, rng);
-      readNoiseMap_.Generate(R.W, R.H, p.readNoiseElectrons, p.pixelReadNoiseStdFraction, rng);
+      camera_ = detector::MakeLiveCamera(R.seed, R.W, R.H, p);
    }
-   const uint32_t liveNoiseSeed = static_cast<uint32_t>(static_cast<uint64_t>(R.seed) ^ 0x4C4E4F49ULL);
+   const uint32_t liveNoiseSeed = camera_->Seed();
    const size_t px = static_cast<size_t>(R.W) * R.H;
    adu.assign(px * static_cast<size_t>(n), 0);
    std::vector<uint16_t> one;
@@ -245,8 +242,7 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
          return false;
       if (!noPixels)
       {
-         ApplyNoiseChain(photons, one, R.W, R.H, p.Camera(), offsetMap_, gainMap_, readNoiseMap_, liveNoiseSeed,
-                         noiseCounter_ + static_cast<uint32_t>(f), true);
+         camera_->Frame(photons, noiseCounter_ + static_cast<uint32_t>(f), true, one);
          std::copy(one.begin(), one.end(), adu.begin() + static_cast<std::ptrdiff_t>(px * static_cast<size_t>(f)));
       }
       ++done;

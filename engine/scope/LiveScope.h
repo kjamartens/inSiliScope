@@ -27,11 +27,12 @@
 #include "motion/Drift.h"
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
-#include "detector/Camera.h"
+#include "detector/CameraStage.h"
 #include "sample/Sample.h"
 #include "scope/Movie.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -105,10 +106,8 @@ private:
    double tSec_ = 0;
    uint32_t noiseCounter_ = 0;
    long long frameCounter_ = 0;
-   // the camera's fixed-pattern maps (a function of the seed and the camera settings) and their key
-   PixelOffsetMap offsetMap_;
-   PixelGainMap gainMap_;
-   PixelReadNoiseMap readNoiseMap_;
+   // the camera (detector/CameraStage.h MakeLiveCamera: a function of the seed and the camera settings) and its key
+   std::unique_ptr<detector::Camera> camera_;
    std::vector<double> noiseKey_;
 };
 
