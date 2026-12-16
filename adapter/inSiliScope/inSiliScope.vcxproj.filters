@@ -495,6 +495,9 @@
     <ClInclude Include="..\..\engine\detector\NoiseMaps.h">
       <Filter>engine\detector</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\detector\FrameMemory.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\detector\CameraStage.h">
       <Filter>engine\detector</Filter>
     </ClInclude>
@@ -541,6 +544,9 @@
       <Filter>engine\fieldprop</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\fieldprop\ExitFields.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\PropagationMemory.h">
       <Filter>engine\fieldprop</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\lightfield\Condenser.h">
@@ -699,6 +705,9 @@
     <ClInclude Include="..\..\engine\sample\SampleForms.h">
       <Filter>engine\sample</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\sample\SampleMemory.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\motion\Drift.h">
       <Filter>engine\motion</Filter>
     </ClInclude>
@@ -838,6 +847,9 @@
       <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\imaging\Imager.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\ImagingMemory.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\detector\Camera.h">

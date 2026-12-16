@@ -14,11 +14,11 @@ flowchart TD
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
-  sample["Sample (the world's queries)<br/>11 files"]
+  sample["Sample (the world's queries)<br/>12 files"]
   photons["4a Photon generation<br/>18 files"]
-  fieldprop["4b Field propagation<br/>3 files"]
-  imaging["5 Image formation<br/>52 files"]
-  detector["6 Detector<br/>7 files"]
+  fieldprop["4b Field propagation<br/>4 files"]
+  imaging["5 Image formation<br/>53 files"]
+  detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>6 files"]
   scope["Orchestrator<br/>38 files"]
@@ -226,6 +226,7 @@ Folder: `engine/sample/`. May use: `base`, `catalog`, `motion`, `lightfield`, `s
 | [`Sample`](https://github.com/kjamartens/inSiliScope/blob/main/engine/sample/Sample.h) .cpp .h | The mounted sample's event source (spec/PORT.md 6.2, 8 and 20; was CellFieldSource until the nanorulers, ABI 12): blinks of the insiliscope world's dyes -- the cell... |
 | [`SampleForms`](https://github.com/kjamartens/inSiliScope/blob/main/engine/sample/SampleForms.h) .cpp .h | The sample's stage interface: the forms the sample hands to the next stages -- blinks per group with their frame buckets, bead rows, the uniform layers -- and the... |
 | [`SampleKinetics`](https://github.com/kjamartens/inSiliScope/blob/main/engine/sample/SampleKinetics.cpp) .cpp | The mounted sample's photophysics queries (sample/Sample.h): the labels' kinetics vectors, the blinks and the continuous windows of a window in time, the kinetics... |
+| [`SampleMemory`](https://github.com/kjamartens/inSiliScope/blob/main/engine/sample/SampleMemory.h) .h | The memory estimate's share of the sample: bytes per labelled dye and per blink of a movie |
 
 ## 4a Photon generation
 
@@ -251,6 +252,7 @@ Folder: `engine/fieldprop/`. May use: `base`, `catalog`, `motion`, `lightfield`,
 |---|---|
 | [`ExitFields`](https://github.com/kjamartens/inSiliScope/blob/main/engine/fieldprop/ExitFields.h) .h | The field propagation's stage interface: the exit fields of a sample, one spectrum per condenser source, on their grid |
 | [`Multislice`](https://github.com/kjamartens/inSiliScope/blob/main/engine/fieldprop/Multislice.h) .cpp .h | Multislice propagation of the condenser's plane waves through the sample's index screens: the exit spectrum per source (spec/BRIGHTFIELD.md) |
+| [`PropagationMemory`](https://github.com/kjamartens/inSiliScope/blob/main/engine/fieldprop/PropagationMemory.h) .h | The memory estimate's share of the field propagation: bytes of a BrightField scene's grid |
 
 ## 5 Image formation
 
@@ -265,6 +267,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`EmitterSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`Imager`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/Imager.h) .h | Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the... |
+| [`ImagingMemory`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ImagingMemory.h) .h | The memory estimate's share of image formation: bytes of the PSF kernels and of a WideField target's mean-field grid |
 | [`KernelBoxPart`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/KernelBoxPart.h) .cpp .h | The part of one photon of a PSF that lands in the square core around its emitter, from a kernel plane or a Gaussian |
 | [`KernelSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/KernelSplat.h) .cpp .h | The splat of a cached PSF kernel: one oversampled kernel plane placed at an emitter's sub-pixel position and binned to camera pixels through its block sums... |
 | [`LayerCollection`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/LayerCollection.cpp) .cpp | The light collected from a fluorescent layer above the coverslip (the free DNA-PAINT imager, the slide): the collection rings of the objective, the depth intervals... |
@@ -300,6 +303,7 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 | [`Camera`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/Camera.h) .cpp .h | RNG helpers and the per-pixel camera noise chain used by the synthetic SMLM camera: quantum efficiency -> dark current -> photon shot noise -> read noise -> gain ->... |
 | [`CameraPresets`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/CameraPresets.h) .h | What a camera preset of the catalog means for the detector: its gain for the imaging at hand, an EMCCD's pre-amplifier sensitivity and EM gain |
 | [`CameraStage`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/CameraStage.h) .cpp .h | The detector's stage interface: a camera takes a frame's expected photons at the sensor and gives the frame in ADU |
+| [`FrameMemory`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/FrameMemory.h) .h | The memory estimate's share of the detector: bytes per pixel of the noise and background maps and of the frames in flight |
 | [`NoiseMaps`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/NoiseMaps.h) .cpp .h | A movie's camera maps: the per-pixel offset, gain and read-noise maps and the noise seed a RandomSeed gives, for the whole sensor or a window of its rows, and the... |
 
 ## GPU backend

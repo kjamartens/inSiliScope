@@ -249,6 +249,7 @@
     <ClInclude Include="..\..\engine\imaging\UnitSplat.h" />
     <ClInclude Include="..\..\engine\imaging\PinholeKernel.h" />
     <ClInclude Include="..\..\engine\detector\NoiseMaps.h" />
+    <ClInclude Include="..\..\engine\detector\FrameMemory.h" />
     <ClInclude Include="..\..\engine\detector\CameraStage.h" />
     <ClInclude Include="..\..\engine\scope\LiveScope.h" />
     <ClInclude Include="..\..\engine\scope\ScopeResolved.h" />
@@ -263,6 +264,7 @@
     <ClInclude Include="..\..\engine\imaging\TransmittedImage.h" />
     <ClInclude Include="..\..\engine\fieldprop\Multislice.h" />
     <ClInclude Include="..\..\engine\fieldprop\ExitFields.h" />
+    <ClInclude Include="..\..\engine\fieldprop\PropagationMemory.h" />
     <ClInclude Include="..\..\engine\lightfield\Condenser.h" />
     <ClInclude Include="..\..\engine\sample\IndexVolume.h" />
     <ClInclude Include="..\..\engine\photons\ClockMapView.h" />
@@ -297,6 +299,7 @@
     <ClInclude Include="InSiliScopeXYStage.h" />
     <ClInclude Include="..\..\engine\sample\Sample.h" />
     <ClInclude Include="..\..\engine\sample\SampleForms.h" />
+    <ClInclude Include="..\..\engine\sample\SampleMemory.h" />
     <ClInclude Include="..\..\engine\motion\Drift.h" />
     <ClInclude Include="..\..\engine\photons\LabelPhysics.h" />
     <ClInclude Include="..\..\engine\photons\States.h" />
@@ -353,6 +356,7 @@
     <ClInclude Include="..\..\engine\structure\world.h" />
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
     <ClInclude Include="..\..\engine\imaging\Imager.h" />
+    <ClInclude Include="..\..\engine\imaging\ImagingMemory.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="..\..\engine\catalog\Catalog.h" />
     <ClInclude Include="..\..\engine\scope\ScopeLight.h" />

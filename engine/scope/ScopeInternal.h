@@ -9,6 +9,7 @@
 #include "lightfield/LightPath.h"
 #include "photons/LabelPhysics.h"
 #include "photons/SlideEmission.h"
+#include "sample/SampleMemory.h"
 #include "scope/ScopeMovie.h"
 
 #include <string>
@@ -78,9 +79,8 @@ bool FiducialPsfRequest(const ScopeSpec& spec, double wavelengthNm, PsfGenerator
 double GaussianSigmaPx(double lambdaNm, double na, double pixelNm);
 
 // ---- MemoryEstimate.cpp ----
-// A dye of a blink mode (DNA-PAINT, dSTORM, PALM) in the core, bytes (55 less the 16 the dye record lost, 2026-11-27:
-// 32 -> 16 bytes): the memory estimate's, and the strips' dye cap.
-constexpr double kEstBlinkDyeBytes = 39;
+// A dye of a blink mode in the core, bytes (sample/SampleMemory.h): the memory estimate's, and the strips' dye cap.
+using sample::kEstBlinkDyeBytes;
 
 // ---- Prefetch.cpp ----
 bool PrepareScope(const ScopeSpec& spec, ScopeMovieInfo& info, std::string& err);

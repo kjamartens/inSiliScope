@@ -16,6 +16,10 @@
 #include "imaging/BeadMovie.h"
 #include "imaging/PsfKernelCache.h"
 #include "sample/DyeIndex.h"
+#include "sample/SampleMemory.h"
+#include "imaging/ImagingMemory.h"
+#include "fieldprop/PropagationMemory.h"
+#include "detector/FrameMemory.h"
 
 #include "insiliscope/diagnostics.h"
 #include "insiliscope/insiliscope.h"
@@ -34,7 +38,7 @@ void ScopeMemoryReport(MemoryReport& r)
    AddPsfKernelMemory(*scope::DefaultContext().State().kernels, r);
    AddFiducialMemory(scope::DefaultContext().State().beads, r);
    r.Add("bg.maps", scope::DefaultContext().State().bgMaps.Bytes());
-   r.Add("bg.finished", scope::DefaultContext().State().bgDone->Bytes());
+   r.Add("bg.finished", static_cast<double>(scope::DefaultContext().State().bgDone->Bytes()));
    MovieCache& c = scope::DefaultContext().State().movies;
    // (A movie in progress holds it: the viewer's WebGPU session between its begin and end.)
    std::unique_lock<std::mutex> lk(c.mutex, std::try_to_lock);
@@ -81,19 +85,12 @@ void ScopeMemoryReport(MemoryReport& r)
 namespace {
 // Fitted to measured peaks (private bytes, cli, 12 threads, 2026-11-18; spec/ALGORITHM.md "Memory estimate"), each on
 // the high side: the default DNA-PAINT scene took ~30 (1024 px), 35 (2048 x 1152) and 43 (2048 px) bytes per dye
-// beyond its kernels, a WideField label ~20, BrightField ~300-540 per pixel at quality 3.
+// beyond its kernels, a WideField label ~20, BrightField ~300-540 per pixel at quality 3. Each library's bytes are its
+// own (sample/SampleMemory.h, imaging/ImagingMemory.h, fieldprop/PropagationMemory.h, detector/FrameMemory.h); here
+// the base and how the dyes and blinks are counted.
 constexpr double kEstBaseBytes = 0.40e9;           // the process, the world, the tables
-constexpr double kEstKernelBytes = 0.40e9;         // one labelled target's PSF stack and its splat sums
-constexpr double kEstContinuousDyeBytes = 25;      // a WideField dye: the core's and the dye index's
-constexpr double kEstPixelBytes = 16;              // per pixel: noise maps, background map
-constexpr double kEstFramePixelBytes = 14;         // per pixel and frame in flight: photons and ADU
-constexpr double kEstWidefieldCellBytes = 600;     // per mean-field grid cell of a WideField target: spectra, images
-constexpr double kEstBrightfieldCellBytes = 220;   // per BrightField grid cell, plus 5 per condenser source
 constexpr double kEstSampleUm = 10;                // the dye count's sample windows: side, um
 constexpr int kEstSamplesPerAxis = 4;              // ... and how many along x and y
-// A movie's blink (2026-11-20, the viewer module's heap): the host's event (88 bytes) and its group's copy, the core's
-// schedule, the query rows (80 x 1.25) while they are read; on the high side.
-constexpr double kEstEventBytes = 300;
 constexpr double kEstEventSpanSec = 20;            // the blinks counted over at most this much of the movie, scaled
 } // namespace
 
@@ -110,14 +107,14 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
    bool epi = false, trans = false;
    ScopeLights(spec, epi, trans);
    out.baseBytes = kEstBaseBytes;
-   out.imageBytes = px * (kEstPixelBytes + kEstFramePixelBytes * std::max(1, framesInFlight));
+   out.imageBytes = detector::EstimateFrameBytes(px, framesInFlight);
    if (trans)
    {
       BrightfieldSpec bs;
       if (ScopeBrightfieldSpec(spec, bs, err))
       {
          const double up = BrightfieldScene::UpscaleFor(bs);
-         out.sceneBytes += px * up * up * (kEstBrightfieldCellBytes + 5.0 * bs.Resolved().sources);
+         out.sceneBytes += fieldprop::EstimateBrightfieldBytes(px, up, bs.Resolved().sources);
       }
    }
    if (!epi)
@@ -136,12 +133,12 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
       {
          contMask |= 1 << s;
          const double up = std::max(1.0, ScopeSpecGet(spec, "wf-upscale"));
-         out.sceneBytes += px * up * up * kEstWidefieldCellBytes;
+         out.sceneBytes += imaging::EstimateWidefieldSceneBytes(px, up);
       }
       else
          blinkMask |= 1 << s;
    }
-   out.kernelBytes = kernels * kEstKernelBytes;
+   out.kernelBytes = imaging::EstimateKernelBytes(kernels);
    const double x0 = S.q.x0Um, y0 = S.q.y0Um, x1 = S.q.x1Um, y1 = S.q.y1Um;
    out.fieldUm2 = std::max(0.0, x1 - x0) * std::max(0.0, y1 - y0);
    if (!(blinkMask | contMask) || !(out.fieldUm2 > 0))
@@ -226,11 +223,11 @@ bool EstimateScopeMemory(const ScopeSpec& spec, int framesInFlight, ScopeMemoryE
          em = scope::EstimateState::EventMemo{ true, S.cf, blinkMask, wUm, hUm, t0, evSpan, zLo, zHi, sampledUm2 > 0 ? events / sampledUm2 : 0.0 };
    }
    out.dyes = (memo.perUm2[0] + memo.perUm2[1]) * out.fieldUm2;
-   out.dyeBytes = out.fieldUm2 * (memo.perUm2[0] * kEstBlinkDyeBytes + memo.perUm2[1] * kEstContinuousDyeBytes);
+   out.dyeBytes = sample::EstimateDyeBytes(out.fieldUm2, memo.perUm2[0], memo.perUm2[1]);
    if (wantEvents)
    {
       out.events = em.perUm2 * out.fieldUm2 * (length / evSpan);
-      out.eventBytes = out.events * kEstEventBytes;
+      out.eventBytes = sample::EstimateEventBytes(out.events);
    }
    return true;
 }
