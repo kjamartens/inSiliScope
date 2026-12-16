@@ -472,6 +472,9 @@ struct FluorescenceMovie::Impl
       bool queryBlinks = false;                    // some group draws blinks in some frame: the events are queried
       bool phDyes = false;                         // the photon arrivals of the continuous dyes are wanted
       std::vector<BlinkEvent> all;                 // the queried blinks of the main groups, in the query's order
+      std::vector<BlinkEvent> windows;             // the queried continuous windows (haveWindows), every state's
+      std::vector<double> windowClock;             // (a map) each window's dye's clock and rate
+      bool haveWindows = false;
    };
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);
@@ -481,6 +484,7 @@ struct FluorescenceMovie::Impl
    bool BeginBeads(BeginWork& bw, std::string& err);
    void BeginBlinkLists(BeginWork& bw);
    bool BeginPopulations(BeginWork& bw, std::string& err);
+   bool BeginWindows(BeginWork& bw, std::string& err);
    // The group of a structure's state (pre: its pre state), -1 without one.
    int GroupOf(int s, bool pre) const
    {

@@ -840,49 +840,24 @@ bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The per-dye windows in frames: which populations need them (not mean-field to the end, some dye likely still in
+// the state), one query for all (the sample's; under a clock map only the structures that need them, unless a ground
+// truth lists the dyes), and each population's windows out of it (the photons').
+bool FluorescenceMovie::Impl::BeginWindows(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
    const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
+   SampleSource& source = *bw.source;
+   const bool phDyes = bw.phDyes;
    auto& tPhase = bw.tPhase;
    auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   if (!m.BeginBlinkRegimes(bw, err))
-      return false;
-   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
-
-   if (!m.BeginKernelsAndEvents(bw, err))
-      return false;
-   if (!m.BeginBeads(bw, err))
-      return false;
-   m.BeginBlinkLists(bw);
-   if (!m.BeginPopulations(bw, err))
-      return false;
+   std::vector<BlinkEvent>& windows = bw.windows;
+   std::vector<double>& windowClock = bw.windowClock;
+   bool& haveWindows = bw.haveWindows;
    // The per-dye windows in frames (fetched once, for every population that
    // needs them): a dye with a photon budget bleaches at aux x budget /
    // emission rate.
    tPhase = TimingClock::now();
-   std::vector<BlinkEvent> windows;
-   std::vector<double> windowClock;   // (a map) each window's dye's clock and rate
-   bool haveWindows = false;
    for (Population& p : m.pops)
    {
       p.meanFieldAt0 = m.IsMeanField(p, 0);
@@ -929,26 +904,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          }
          const Group& g = m.groups[p.group];
          const bool dose = m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
-         for (size_t wi = 0; wi < windows.size(); ++wi)
-         {
-            const BlinkEvent& e = windows[wi];
-            if (e.structure != p.structure || e.state != p.state)
-               continue;
-            if (dose && !(windowClock[2 * wi + 1] > 0))
-               continue;   // frozen: no light
-            const double a = !m.shaped ? 1.0
-                             : p.kin.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
-                                           : photons::Factor(m.light, g.em.shares, e);
-            if (!(a > 0))
-               continue;
-            if (e.tEnd > 0)
-            {
-               BlinkEvent w = e;
-               w.brightness = 1;
-               w.excite = a;
-               p.wins.push_back(w);
-            }
-         }
+         photons::MappedWindows(windows, windowClock, p.structure, p.state, dose, m.shaped, p.kin.meanLight, m.light,
+                                g.em.shares, p.wins);
          continue;
       }
       if (!haveWindows)
@@ -960,26 +917,55 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          }
          haveWindows = true;
       }
-      for (const BlinkEvent& e : windows)
-      {
-         if (e.structure != p.structure || e.state != p.state)
-            continue;
-         const double tq = S.q.tSec;
-         double tEndSec = (e.tEnd - S.q.frameIndex) * S.expSec + tq;   // back to seconds (Continuous mapped it)
-         if (p.kin.budget > 0)
-            tEndSec = std::min(tEndSec, e.aux * p.kin.budget / p.kin.emissionPerSec);   // the photon budget used up
-         const double b = (tEndSec - tq) / S.expSec;
-         if (b > 0)
-         {
-            BlinkEvent w = e;
-            w.tStart = (0 - tq) / S.expSec;
-            w.tEnd = b;
-            p.wins.push_back(w);
-         }
-      }
+      photons::WindowsInFrames(windows, p.structure, p.state, S.q.tSec, S.q.frameIndex, S.expSec, p.kin.budget,
+                               p.kin.emissionPerSec, p.wins);
    }
    TimingLog("fl.windows", TimingSince(tPhase), std::to_string(windows.size()).c_str());
    tGap = TimingClock::now();
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
+
+   if (!m.BeginBlinkRegimes(bw, err))
+      return false;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
+
+   if (!m.BeginKernelsAndEvents(bw, err))
+      return false;
+   if (!m.BeginBeads(bw, err))
+      return false;
+   m.BeginBlinkLists(bw);
+   if (!m.BeginPopulations(bw, err))
+      return false;
+   if (!m.BeginWindows(bw, err))
+      return false;
+   const std::vector<BlinkEvent>& windows = bw.windows;
+   const std::vector<double>& windowClock = bw.windowClock;
+   const bool haveWindows = bw.haveWindows;
    // The ground truth's continuous dyes (GroundTruth.h): every population's windows, the mean-field ones' too (fetched
    // for the list only), each dye's window in the sample's time, its rate at its excitation and its photons over this
    // movie.

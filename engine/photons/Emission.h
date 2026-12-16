@@ -89,5 +89,59 @@ inline void KeepGrouped(std::vector<BlinkEvent>& got, bool shaped, const lightfi
    got.resize(kept);
 }
 
+// A population's per-dye windows out of a query's, under a clock map: the windows of its (structure, state) whose dye
+// the light reaches (dose: a DOSE clock's rate > 0 in windowClock; a factor > 0) and that are still open, each with
+// its factor (meanLight: the cycle mean's) and brightness 1.
+inline void MappedWindows(const std::vector<BlinkEvent>& windows, const std::vector<double>& windowClock, int structure,
+                          int state, bool dose, bool shaped, bool meanLight, const lightfield::LightField& light,
+                          const ExcitationShares& shares, std::vector<BlinkEvent>& wins)
+{
+   for (size_t wi = 0; wi < windows.size(); ++wi)
+   {
+      const BlinkEvent& e = windows[wi];
+      if (e.structure != structure || e.state != state)
+         continue;
+      if (dose && !(windowClock[2 * wi + 1] > 0))
+         continue;   // frozen: no light
+      const double a = !shaped ? 1.0
+                       : meanLight ? MeanFactor(light, shares, e)
+                                     : Factor(light, shares, e);
+      if (!(a > 0))
+         continue;
+      if (e.tEnd > 0)
+      {
+         BlinkEvent w = e;
+         w.brightness = 1;
+         w.excite = a;
+         wins.push_back(w);
+      }
+   }
+}
+
+// ... and without a map: the window's end back in seconds, cut where a photon budget is used up (aux x budget / the
+// emission rate), then in frames from the movie's start.
+inline void WindowsInFrames(const std::vector<BlinkEvent>& windows, int structure, int state, double tSec,
+                            long frameIndex, double expSec, double budget, double emissionPerSec,
+                            std::vector<BlinkEvent>& wins)
+{
+   for (const BlinkEvent& e : windows)
+   {
+      if (e.structure != structure || e.state != state)
+         continue;
+      const double tq = tSec;
+      double tEndSec = (e.tEnd - frameIndex) * expSec + tq;   // back to seconds (Continuous mapped it)
+      if (budget > 0)
+         tEndSec = std::min(tEndSec, e.aux * budget / emissionPerSec);   // the photon budget used up
+      const double b = (tEndSec - tq) / expSec;
+      if (b > 0)
+      {
+         BlinkEvent w = e;
+         w.tStart = (0 - tq) / expSec;
+         w.tEnd = b;
+         wins.push_back(w);
+      }
+   }
+}
+
 } // namespace photons
 } // namespace sim
