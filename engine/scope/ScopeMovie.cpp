@@ -1859,6 +1859,119 @@ void FluorescenceMovie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
    }
 }
 
+// A frame's continuous light, in the output's summation order: the populations (mean-field or per dye), the beads
+// (into the frame only), the slide, the test specimen's chrome, then the CSLM pinhole's sweep over all of it. img
+// is the frame (or the blink-free copy of a run that drops the frames), img2 that copy beside a frame.
+void FluorescenceMovie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr,
+                                              std::vector<float>& img, std::vector<float>* img2,
+                                              std::vector<std::string>& paths)
+{
+   Impl& m = *this;
+   const size_t n = rw.n;
+   const bool noPixels = rw.noPixels;
+   double& tFid = rw.tFid;
+   PhotonSink* const ps = rw.ps;
+   imaging::Imager& imager = m.imager;
+   auto& photons = rw.photons;
+   auto& blinks = rw.blinks;
+   auto& phTerm = rw.phTerm;
+   for (size_t pi = 0; pi < m.pops.size(); ++pi)
+   {
+      if (m.gtNoImages && noPixels)
+         break;   // (nothing reads it: Begin)
+      Population& p = m.pops[pi];
+      const Group& g = m.groups[p.group];
+      const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
+      if (drawn == imaging::Drawn::BlinkMeanField)
+      {
+         if (ps && ps->Wants(PhotonDye))
+         {
+            // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
+            phTerm.assign(n, 0.0f);
+            imager.Continuous(ifr, pi, phTerm, nullptr);
+            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &g.colour);
+         }
+         p.meanFieldFrames++;
+         paths.push_back("blinks: mean-field (FFT)");
+      }
+      else if (drawn == imaging::Drawn::MeanField)
+      {
+         p.meanFieldFrames++;
+         paths.push_back(std::string(PopulationName(p.state)) + ": mean-field (FFT)");
+      }
+      else if (drawn == imaging::Drawn::PerDye)
+      {
+         p.perDyeFrames++;
+         paths.push_back(std::string(PopulationName(p.state)) + ": per dye (" +
+                                                 std::to_string(p.wins.size()) + " windows)");
+      }
+   }
+   // The fiducial beads, last (a host splatting the blinks itself still gets them in this image).
+   if (m.imager.fid && !m.imager.fid->comps.empty())
+   {
+      const auto tb = TimingClock::now();
+      // (into the frame only: the ground truth's copy has no beads)
+      imager.Beads(ifr, photons[static_cast<size_t>(k)]);
+      if (ps && ps->Wants(PhotonBead))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.Beads(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour);
+      }
+      const double sec = TimingSince(tb);
+      m.imager.fid->sec += sec;
+      tFid += sec;
+      std::string path = "fiducials: ";
+      for (size_t c = 0; c < m.imager.fid->comps.size(); ++c)
+         path += (c ? ", " : "") + std::to_string(m.imager.fid->comps[c].beads.size()) + " " + m.imager.fid->comps[c].c.id;
+      paths.push_back(path);
+   }
+   // The fluorescent slide (no drift: the layer is the same everywhere; its bleached pattern stays put).
+   if (m.imager.slide)
+   {
+      const auto ts = TimingClock::now();
+      imager.Slide(ifr, img);
+      if (img2)
+         imager.Slide(ifr, *img2);
+      if (ps && ps->Wants(PhotonBackground))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.Slide(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour);
+      }
+      m.imager.slide->sec += TimingSince(ts);
+      paths.push_back("slide: " + std::to_string(m.imager.slide->comps.size()) + " dyes, " +
+                                              std::to_string(m.imager.slide->geos.empty() ? 0 : m.imager.slide->geos[0].nodes) +
+                                              " heights");
+   }
+   // The test specimen's chrome (the same every frame; no drift: a limit).
+   if (m.imager.tt)
+   {
+      const auto ts = TimingClock::now();
+      imager.TestTarget(ifr, img);
+      if (img2)
+         imager.TestTarget(ifr, *img2);
+      if (ps && ps->Wants(PhotonBackground))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.TestTarget(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 5, PhotonBackground, nullptr);
+      }
+      m.imager.tt->sec += TimingSince(ts);
+      paths.push_back("test specimen: " + std::to_string(m.imager.tt->comps.size()) +
+                                              " components, " + std::to_string(m.imager.tt->dyes) + " equivalent dyes");
+   }
+   // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
+   // each pixel's pinhole image this frame), before the lamp and the noise.
+   if (m.pinhole && !(m.gtNoImages && noPixels))
+   {
+      const auto tp = TimingClock::now();
+      // (img: the frame, or the blink-free copy of a run that drops the frames; img2: the copy beside a frame)
+      imager.PinholeSweep(ifr, img, img2);
+      TimingLog("fl.pinhole-sweep", TimingSince(tp));
+   }
+}
+
 bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
                                const FluorescenceFrameOptions* options)
@@ -2077,101 +2190,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
          std::vector<float>& img = gt && noPixels ? gtOther[static_cast<size_t>(k)] : photons[static_cast<size_t>(k)];
          std::vector<float>* img2 = gt && !noPixels ? &gtOther[static_cast<size_t>(k)] : nullptr;
          const imaging::ImagerFrame ifr = frameOf(f);
-         for (size_t pi = 0; pi < m.pops.size(); ++pi)
-         {
-            if (m.gtNoImages && noPixels)
-               break;   // (nothing reads it: Begin)
-            Population& p = m.pops[pi];
-            const Group& g = m.groups[p.group];
-            const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
-            if (drawn == imaging::Drawn::BlinkMeanField)
-            {
-               if (ps && ps->Wants(PhotonDye))
-               {
-                  // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
-                  phTerm.assign(n, 0.0f);
-                  imager.Continuous(ifr, pi, phTerm, nullptr);
-                  phPixels(f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &g.colour);
-               }
-               p.meanFieldFrames++;
-               paths[static_cast<size_t>(k)].push_back("blinks: mean-field (FFT)");
-            }
-            else if (drawn == imaging::Drawn::MeanField)
-            {
-               p.meanFieldFrames++;
-               paths[static_cast<size_t>(k)].push_back(std::string(PopulationName(p.state)) + ": mean-field (FFT)");
-            }
-            else if (drawn == imaging::Drawn::PerDye)
-            {
-               p.perDyeFrames++;
-               paths[static_cast<size_t>(k)].push_back(std::string(PopulationName(p.state)) + ": per dye (" +
-                                                       std::to_string(p.wins.size()) + " windows)");
-            }
-         }
-         // The fiducial beads, last (a host splatting the blinks itself still gets them in this image).
-         if (m.imager.fid && !m.imager.fid->comps.empty())
-         {
-            const auto tb = TimingClock::now();
-            // (into the frame only: the ground truth's copy has no beads)
-            imager.Beads(ifr, photons[static_cast<size_t>(k)]);
-            if (ps && ps->Wants(PhotonBead))
-            {
-               phTerm.assign(n, 0.0f);
-               imager.Beads(ifr, phTerm);
-               phPixels(f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour);
-            }
-            const double sec = TimingSince(tb);
-            m.imager.fid->sec += sec;
-            tFid += sec;
-            std::string path = "fiducials: ";
-            for (size_t c = 0; c < m.imager.fid->comps.size(); ++c)
-               path += (c ? ", " : "") + std::to_string(m.imager.fid->comps[c].beads.size()) + " " + m.imager.fid->comps[c].c.id;
-            paths[static_cast<size_t>(k)].push_back(path);
-         }
-         // The fluorescent slide (no drift: the layer is the same everywhere; its bleached pattern stays put).
-         if (m.imager.slide)
-         {
-            const auto ts = TimingClock::now();
-            imager.Slide(ifr, img);
-            if (img2)
-               imager.Slide(ifr, *img2);
-            if (ps && ps->Wants(PhotonBackground))
-            {
-               phTerm.assign(n, 0.0f);
-               imager.Slide(ifr, phTerm);
-               phPixels(f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour);
-            }
-            m.imager.slide->sec += TimingSince(ts);
-            paths[static_cast<size_t>(k)].push_back("slide: " + std::to_string(m.imager.slide->comps.size()) + " dyes, " +
-                                                    std::to_string(m.imager.slide->geos.empty() ? 0 : m.imager.slide->geos[0].nodes) +
-                                                    " heights");
-         }
-         // The test specimen's chrome (the same every frame; no drift: a limit).
-         if (m.imager.tt)
-         {
-            const auto ts = TimingClock::now();
-            imager.TestTarget(ifr, img);
-            if (img2)
-               imager.TestTarget(ifr, *img2);
-            if (ps && ps->Wants(PhotonBackground))
-            {
-               phTerm.assign(n, 0.0f);
-               imager.TestTarget(ifr, phTerm);
-               phPixels(f, phTerm.data(), 0, 5, PhotonBackground, nullptr);
-            }
-            m.imager.tt->sec += TimingSince(ts);
-            paths[static_cast<size_t>(k)].push_back("test specimen: " + std::to_string(m.imager.tt->comps.size()) +
-                                                    " components, " + std::to_string(m.imager.tt->dyes) + " equivalent dyes");
-         }
-         // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
-         // each pixel's pinhole image this frame), before the lamp and the noise.
-         if (m.pinhole && !(m.gtNoImages && noPixels))
-         {
-            const auto tp = TimingClock::now();
-            // (img: the frame, or the blink-free copy of a run that drops the frames; img2: the copy beside a frame)
-            imager.PinholeSweep(ifr, img, img2);
-            TimingLog("fl.pinhole-sweep", TimingSince(tp));
-         }
+         m.FrameContinuous(rw, f, k, ifr, img, img2, paths[static_cast<size_t>(k)]);
          if (gt)
          {
             const auto tg = TimingClock::now();
