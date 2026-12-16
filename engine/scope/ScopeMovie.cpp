@@ -1655,6 +1655,110 @@ void FluorescenceMovie::Impl::RenderPhotonColours()
    m.phBeadColour.Finish();
 }
 
+// The blink splat and the camera noise on the GPU: the groups it takes (rw.gpuKernelOf), the host with their
+// kernels and the camera's maps (rw.gpuSplat; none: the CPU), a batch's emitter records.
+void FluorescenceMovie::Impl::RenderGpuSplatSetup(RenderWork& rw)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   std::unique_ptr<detector::Camera>& camera = rw.camera;
+   const CameraNoiseParams& cam = rw.cam;
+   GroundTruth* const gt = rw.gt;
+   const size_t slots = rw.slots;
+   // The blink splat and the camera noise on the GPU (the viewer's WebGPU, SetDefaultBlinkSplatGpu; a movie
+   // that applies its own noise, without the ground truth): each frame's splatted blinks of the groups with a
+   // diffraction kernel (up to SplatGpuHost::kMaxKernels) go as emitter records, the rest of its light is drawn here as
+   // before and goes along as the frame's extra image (no blinks: the noise alone). Frames within float32 rounding of
+   // the CPU's.
+   SplatGpuHost*& gpuSplat = rw.gpuSplat;
+   rw.gpuKernelOf.assign(m.groups.size(), -1);
+   std::vector<int>& gpuKernelOf = rw.gpuKernelOf;
+   if (camera && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
+   {
+      std::vector<const PsfKernelCache*> ks;
+      for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
+      {
+         const Group& g = m.groups[gi];
+         if (g.em.pre || !m.Opt(g).blinkKernel.valid || m.Opt(g).blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
+            continue;
+         gpuKernelOf[gi] = static_cast<int>(ks.size());
+         ks.push_back(&m.Opt(g).blinkKernel);
+      }
+      SplatGpuHost* h = DefaultBlinkSplatGpu();
+      if (h)
+      {
+         // The camera maps are a function of these (NoiseSetup): kept on the GPU while they stay.
+         uint64_t key = 1469598103934665603ull;
+         auto mix = [&](double v) {
+            unsigned char b[8];
+            std::memcpy(b, &v, 8);
+            for (unsigned char c : b)
+               key = (key ^ c) * 1099511628211ull;
+         };
+         for (double v : {static_cast<double>(S.seed), static_cast<double>(W), static_cast<double>(H),
+                          static_cast<double>(S.sensorH), static_cast<double>(S.rowY0), static_cast<double>(S.window),
+                          S.p.offsetAdu, S.p.offsetStdAdu, S.p.gainPhotonsPerAdu, S.p.pixelGainStdFraction,
+                          S.p.readNoiseElectrons, S.p.pixelReadNoiseStdFraction})
+            mix(v);
+         std::string e;
+         const auto tg = TimingClock::now();
+         if (h->SetKernels(ks, e) &&
+             h->SetStatic(W, H, camera->Maps().pixelBase, camera->Maps().offsetMap.offset,
+                          camera->Maps().gainMap.gainPhotonsPerAdu,
+                          camera->Maps().rnMap.readNoiseElectrons, cam, key | 1, e))
+            gpuSplat = h;
+         TimingLog("gpu.splat-setup", TimingSince(tg), gpuSplat ? nullptr : e.c_str());
+      }
+      if (!gpuSplat)
+         std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
+   }
+   rw.gpuEms.resize(gpuSplat ? slots : 0);
+   std::vector<std::vector<GpuSplatEmitter>>& gpuEms = rw.gpuEms;
+}
+
+// A failed GPU batch: a frame's GPU groups splatted here after all (the rest of the movie on the CPU).
+void FluorescenceMovie::Impl::CpuSplatGpuGroups(RenderWork& rw, long f0, long k)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const bool drift = rw.drift;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   const double pixelNm = rw.pixelNm;
+   RenderExtras& blinkInto = m.imager.blinkInto;
+   auto& photons = rw.photons;
+   auto& gpuKernelOf = rw.gpuKernelOf;
+   const long f = f0 + k;
+   double dx = 0.0, dy = 0.0;
+   if (opt.driftPx)
+      opt.driftPx(f, dx, dy);
+   else if (drift)
+   {
+      dx = S.drift[static_cast<size_t>(f)].x / pixelNm;
+      dy = S.drift[static_cast<size_t>(f)].y / pixelNm;
+   }
+   RenderExtras ex = blinkInto;
+   ex.parallel = true;
+   std::vector<BlinkEvent> ev;
+   for (size_t gi = 0; gi < m.groups.size(); ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (gpuKernelOf[gi] < 0 || (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)]) || m.BinnedFrame(gi, f))
+         continue;
+      ev.clear();
+      for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
+         ev.push_back(m.blinks.byGroup[gi][i]);
+      if (m.light.Varies())
+         for (BlinkEvent& e : ev)
+            e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
+      RenderPhotonImage(photons[static_cast<size_t>(k)], W, H, ev, f, pixelNm, m.Opt(g).sigmaPx, g.em.perFrame, 0.0, dx, dy,
+                        &m.Opt(g).blinkKernel, m.ZAt(rw, f), nullptr, nullptr, &ex);
+   }
+}
+
 bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
                                const FluorescenceFrameOptions* options)
@@ -1810,84 +1914,11 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    rw.cores = cores;
    rw.popsOnly = opt.populationsOnly && opt.onPhotons;
    const bool popsOnly = rw.popsOnly;
-   // The blink splat and the camera noise on the GPU (the viewer's WebGPU, SetDefaultBlinkSplatGpu; a movie
-   // that applies its own noise, without the ground truth): each frame's splatted blinks of the groups with a
-   // diffraction kernel (up to SplatGpuHost::kMaxKernels) go as emitter records, the rest of its light is drawn here as
-   // before and goes along as the frame's extra image (no blinks: the noise alone). Frames within float32 rounding of
-   // the CPU's.
+   m.RenderGpuSplatSetup(rw);
    SplatGpuHost*& gpuSplat = rw.gpuSplat;
-   rw.gpuKernelOf.assign(m.groups.size(), -1);
    std::vector<int>& gpuKernelOf = rw.gpuKernelOf;
-   if (camera && !gt && !m.pinhole)   // (a CSLM pinhole: the frame's sweep map over every fluorescence, below)
-   {
-      std::vector<const PsfKernelCache*> ks;
-      for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
-      {
-         const Group& g = m.groups[gi];
-         if (g.em.pre || !m.Opt(g).blinkKernel.valid || m.Opt(g).blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
-            continue;
-         gpuKernelOf[gi] = static_cast<int>(ks.size());
-         ks.push_back(&m.Opt(g).blinkKernel);
-      }
-      SplatGpuHost* h = DefaultBlinkSplatGpu();
-      if (h)
-      {
-         // The camera maps are a function of these (NoiseSetup): kept on the GPU while they stay.
-         uint64_t key = 1469598103934665603ull;
-         auto mix = [&](double v) {
-            unsigned char b[8];
-            std::memcpy(b, &v, 8);
-            for (unsigned char c : b)
-               key = (key ^ c) * 1099511628211ull;
-         };
-         for (double v : {static_cast<double>(S.seed), static_cast<double>(W), static_cast<double>(H),
-                          static_cast<double>(S.sensorH), static_cast<double>(S.rowY0), static_cast<double>(S.window),
-                          S.p.offsetAdu, S.p.offsetStdAdu, S.p.gainPhotonsPerAdu, S.p.pixelGainStdFraction,
-                          S.p.readNoiseElectrons, S.p.pixelReadNoiseStdFraction})
-            mix(v);
-         std::string e;
-         const auto tg = TimingClock::now();
-         if (h->SetKernels(ks, e) &&
-             h->SetStatic(W, H, camera->Maps().pixelBase, camera->Maps().offsetMap.offset,
-                          camera->Maps().gainMap.gainPhotonsPerAdu,
-                          camera->Maps().rnMap.readNoiseElectrons, cam, key | 1, e))
-            gpuSplat = h;
-         TimingLog("gpu.splat-setup", TimingSince(tg), gpuSplat ? nullptr : e.c_str());
-      }
-      if (!gpuSplat)
-         std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
-   }
-   rw.gpuEms.resize(gpuSplat ? slots : 0);
    std::vector<std::vector<GpuSplatEmitter>>& gpuEms = rw.gpuEms;
-   // A failed GPU batch: its frames' GPU groups splatted here after all (the rest of the movie on the CPU).
-   auto cpuSplatGpuGroups = [&](long f0, long k) {
-      const long f = f0 + k;
-      double dx = 0.0, dy = 0.0;
-      if (opt.driftPx)
-         opt.driftPx(f, dx, dy);
-      else if (drift)
-      {
-         dx = S.drift[static_cast<size_t>(f)].x / pixelNm;
-         dy = S.drift[static_cast<size_t>(f)].y / pixelNm;
-      }
-      RenderExtras ex = blinkInto;
-      ex.parallel = true;
-      std::vector<BlinkEvent> ev;
-      for (size_t gi = 0; gi < m.groups.size(); ++gi)
-      {
-         const Group& g = m.groups[gi];
-         if (gpuKernelOf[gi] < 0 || (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)]) || m.BinnedFrame(gi, f))
-            continue;
-         ev.clear();
-         for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
-            ev.push_back(m.blinks.byGroup[gi][i]);
-         if (m.light.Varies())
-            for (BlinkEvent& e : ev)
-               e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
-         RenderPhotonImage(photons[static_cast<size_t>(k)], W, H, ev, f, pixelNm, m.Opt(g).sigmaPx, g.em.perFrame, 0.0, dx, dy,
-                           &m.Opt(g).blinkKernel, zAt(f), nullptr, nullptr, &ex);
-      }
-   };
+   auto cpuSplatGpuGroups = [&](long f0, long k) { m.CpuSplatGpuGroups(rw, f0, k); };
    for (long f0 = 0; f0 < N; f0 += batch)
    {
       const long nb = std::min(batch, N - f0);

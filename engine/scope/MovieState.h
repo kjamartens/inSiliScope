@@ -547,6 +547,8 @@ struct FluorescenceMovie::Impl
    }
    void RenderInfo(ScopeMovieInfo& info);
    void RenderPhotonColours();
+   void RenderGpuSplatSetup(RenderWork& rw);
+   void CpuSplatGpuGroups(RenderWork& rw, long f0, long k);
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);
    bool BeginLight(BeginWork& bw, std::string& err);
