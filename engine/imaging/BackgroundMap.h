@@ -8,6 +8,7 @@
 #include "base/MemoryReport.h"
 #include "base/Timing.h"
 #include "lightfield/Excitation.h"
+#include "lightfield/LightKey.h"
 
 #include <condition_variable>
 #include <cstddef>
@@ -306,5 +307,58 @@ struct BgDoneMemo
 };
 
 void BlendedBgSlice(BgMapCache& cache, const BgJob& job, std::vector<double>& im, std::vector<double>& lat);
+
+namespace imaging {
+
+// A background job's key, from the job itself (2026-12-16: was written out in FluorescenceMovie::Begin): the beam, the
+// axis, the field, the layer and the rates, the beam set (AppendBeamKey and the light key's program and beams: its
+// entries from 11 to the last but one), the sources, and a window's rows.
+inline void SetBgJobKey(BgJob& job, const std::vector<double>& lightKey, bool window)
+{
+   const ExcitationSpec& es = job.es;
+   job.key = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
+               job.axisX, job.axisY, static_cast<double>(job.W), static_cast<double>(job.H), job.um, job.H0, job.expSec,
+               job.backgroundPhotons };
+   AppendBeamKey(job.key, es);
+   for (size_t i = 11; i + 1 < lightKey.size(); ++i)   // a beam set's program and beams (none: nothing)
+      job.key.push_back(lightKey[i]);
+   for (const ImagerSource& src : job.sources)
+   {
+      job.key.push_back(src.rate);
+      for (const ExcitationLine& l : src.shares)
+      {
+         job.key.push_back(l.nm);
+         job.key.push_back(l.share);
+      }
+   }
+   if (window)   // (a window's slice: the sensor's grid, its rows)
+   {
+      job.key.push_back(-1.0);
+      job.key.push_back(job.rowY0);
+      job.key.push_back(job.sensorH);
+   }
+}
+
+// A job's background per pixel at its focus (the grid's slices blended, BlendedBgSlice): bgMap = the flat part on
+// the coverslip + the free imager's; bgIm the imager's alone when kept (a pattern stepping with the frame). Returns
+// the imager part's mean.
+inline double BackgroundPerPixel(BgMapCache& cache, const BgJob& job, bool keepImager, std::vector<float>& bgMap,
+                                 std::vector<float>& bgIm)
+{
+   std::vector<double> im, lat;
+   BlendedBgSlice(cache, job, im, lat);
+   const size_t n = static_cast<size_t>(job.W) * job.H;
+   double sum = 0.0;
+   for (size_t k = 0; k < n; ++k)
+   {
+      sum += im[k];
+      bgMap[k] = static_cast<float>(lat[k] + im[k]);
+      if (keepImager)
+         bgIm[k] = static_cast<float>(im[k]);
+   }
+   return sum / (job.W * job.H);
+}
+
+} // namespace imaging
 
 } // namespace sim

@@ -1047,46 +1047,11 @@ bool FluorescenceMovie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& e
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The mean-field scenes: a population of blinks for each group with mean-field frames, then the scenes of every
+// population that starts mean-field (the imager's), those whose images wait for the GPU queued for the host.
+bool FluorescenceMovie::Impl::BeginScenes(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
-   const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
-   auto& tPhase = bw.tPhase;
-   auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   if (!m.BeginBlinkRegimes(bw, err))
-      return false;
-   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
-
-   if (!m.BeginKernelsAndEvents(bw, err))
-      return false;
-   if (!m.BeginBeads(bw, err))
-      return false;
-   m.BeginBlinkLists(bw);
-   if (!m.BeginPopulations(bw, err))
-      return false;
-   if (!m.BeginWindows(bw, err))
-      return false;
-   if (!m.BeginGroundTruthDyes(bw, err))
-      return false;
+   Impl& m = *this;
    // The blink populations of the groups with mean-field frames.
    for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {
@@ -1119,11 +1084,24 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             return false;
          // (A weighted scene's images wait for the GPU only when its basis was made for it: deferred; a CPU scene's,
          // a structured pattern's, are made.)
-         if (gpuMode)
+         if (bw.gpuMode)
             for (size_t j = 0; j < m.Img(p).mf.size(); ++j)
                if (m.Img(p).mf[j].slot->gpuMode && (!p.kin.weighted || m.Img(p).mf[j].deferred))
                   m.sceneQueue.push_back({ &p, j });
       }
+   return true;
+}
+
+// The light with no emitter: the free imager's photons per frame (through the pinhole under one) and the flat
+// background (the photons'), and under a shaped excitation the background per pixel at this focus (the imager's map
+// cache, the finished map kept).
+void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   const std::vector<char>& mountedMask = bw.mountedMask;
    m.imagerPerFrame = photons::ImagerPerFrame(S.labels, mountedMask, um, S.expSec);
    if (m.pinhole)
    {
@@ -1135,7 +1113,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       for (size_t s = 0; s < S.labels.size(); ++s)
          if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
          {
-            const int gi = groupOf(static_cast<int>(s), false);
+            const int gi = m.GroupOf(static_cast<int>(s), false);
             const PinholePass none;
             const PinholePass& pp = gi >= 0 && static_cast<size_t>(gi) < m.imager.pinPass.size() ? m.imager.pinPass[static_cast<size_t>(gi)] : none;
             column[s] = pp.Integral(-zf, H0 - zf);
@@ -1186,28 +1164,7 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       job.backgroundPhotons = S.p.backgroundPhotons;
       for (size_t i = 0; i < imagers.size(); ++i)
          job.sources.push_back({ imagers[i]->ImagerPerPxPerUmPerSec(um), imagerShares[i] });
-      const ExcitationSpec& es = job.es;
-      job.key = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
-                  m.light.AxisX(), m.light.AxisY(), static_cast<double>(S.W), static_cast<double>(S.H), um, H0, S.expSec,
-                  S.p.backgroundPhotons };
-      AppendBeamKey(job.key, es);
-      for (size_t i = 11; i + 1 < m.exciteKey.size(); ++i)   // a beam set's program and beams (none: nothing)
-         job.key.push_back(m.exciteKey[i]);
-      for (const ImagerSource& src : job.sources)
-      {
-         job.key.push_back(src.rate);
-         for (const ExcitationLine& l : src.shares)
-         {
-            job.key.push_back(l.nm);
-            job.key.push_back(l.share);
-         }
-      }
-      if (S.window)   // (a window's slice: the sensor's grid, its rows)
-      {
-         job.key.push_back(-1.0);
-         job.key.push_back(job.rowY0);
-         job.key.push_back(job.sensorH);
-      }
+      imaging::SetBgJobKey(job, m.exciteKey, S.window);
       // The finished map of the last jobs (2026-11-27): a live frame at an unchanged light and focus blended the two
       // grid slices and summed the imager again, every pixel on the calling thread (~10 ms at 1024 px). The same
       // numbers: the map is a function of the job's key, the focus and what is kept (bgIm under a varying pattern).
@@ -1217,22 +1174,56 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       const auto tBg = TimingClock::now();
       if (!m.ctx.bgDone->Take(doneKey, m.imager.bgMap, m.bgIm, m.imagerMean))
       {
-         std::vector<double> im, lat;
-         BlendedBgSlice(m.ctx.bgMaps, job, im, lat);
-         const size_t n = static_cast<size_t>(S.W) * S.H;
-         double sum = 0.0;
-         for (size_t k = 0; k < n; ++k)
-         {
-            sum += im[k];
-            m.imager.bgMap[k] = static_cast<float>(lat[k] + im[k]);
-            if (m.light.Varies())
-               m.bgIm[k] = static_cast<float>(im[k]);
-         }
-         m.imagerMean = sum / (S.W * S.H);
+         m.imagerMean = imaging::BackgroundPerPixel(m.ctx.bgMaps, job, m.light.Varies(), m.imager.bgMap, m.bgIm);
          m.ctx.bgDone->Put(std::move(doneKey), m.imager.bgMap, m.bgIm, m.imagerMean);
       }
       TimingLog("fl.bg-blend", TimingSince(tBg));
    }
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
+
+   if (!m.BeginBlinkRegimes(bw, err))
+      return false;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
+
+   if (!m.BeginKernelsAndEvents(bw, err))
+      return false;
+   if (!m.BeginBeads(bw, err))
+      return false;
+   m.BeginBlinkLists(bw);
+   if (!m.BeginPopulations(bw, err))
+      return false;
+   if (!m.BeginWindows(bw, err))
+      return false;
+   if (!m.BeginGroundTruthDyes(bw, err))
+      return false;
+   if (!m.BeginScenes(bw, err))
+      return false;
+   m.BeginBackground(bw);
    // The fluorescent slide (imaging/SlideImage.h): per excitation geometry (a set of line shares) the layer's collected light, the
    // background's imager model over the layer's thickness (a slice of its focus grid at rate 1, BlendedBgSlice), and
    // each pixel's excitation at kSlideNodes heights (one in epi: the same at every height); per dye its unbleached
