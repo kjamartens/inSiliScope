@@ -21,27 +21,13 @@
 
 namespace sim {
 
-// JS scopeSetup: frame-equivalent parameters, world settings, the FOV query,
-// the camera, light path and labels.
-bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
+namespace {
+
+// The light and the labels (lightfield, catalog, photons): the mounted structures, the camera's description, the light
+// path, each label's physics, the excitation and the pattern's first frame.
+bool SetupLight(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
 {
    auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
-
-   const long seed = static_cast<long>(O("seed"));
-   unsigned W, H, sensorW, sensorH, rowY0, rows;
-   long N;
-   ScopeMovieDims(spec, W, H, N);
-   ScopeSensorDims(spec, sensorW, sensorH);
-   ScopeWindowRows(spec, rowY0, rows);
-   const double expSec = std::max(1e-6, O("exposure-ms") / 1000.0);
-   const double t0Sec = std::max(0.0, O("start-sec"));
-   const int specimen = ScopeSpecimen(spec);
-   if (specimen < 0 || specimen >= static_cast<int>(SpecimenIds().size()))
-   {
-      err = "specimen " + std::to_string(specimen) + ": not one of 0.." + std::to_string(SpecimenIds().size() - 1) +
-            " (data/specimens.json)";
-      return false;
-   }
    S.mounted = ScopeMountedStructures(spec);
    if (!MakeScopeCamera(spec, S.camera, err) || !MakeScopeLightPath(spec, S.camera, S.lp, err) ||
        !MakeScopeLabels(spec, S.lp, S.labels, err))
@@ -49,6 +35,14 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    S.layers.chamberHeightUm = S.lp.chamberHeightUm;
    S.excite.Make(ScopeExcitationSpec(spec));
    S.frame0 = static_cast<long>(O("frame0"));
+   return true;
+}
+
+// The emitters that are not dyes of a label (photons): the fiducial beads' light, the fluorescent slide's, the test
+// specimen's chrome.
+bool SetupOtherEmitters(const ScopeSpec& spec, int specimen, ScopeSetup& S, std::string& err)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    {
       // The fiducial beads' light (JS scopeFiducials).
       const int t = static_cast<int>(O("fid-type"));
@@ -83,6 +77,14 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    if (specimen == ISC_SPECIMEN_TESTTARGET && !ScopeTargetOn(spec, ISC_STRUCT_TT_SITES) &&
        !TestTargetPhotophysics(S.lp, S.ttComps, err))
       return false;
+   return true;
+}
+
+// The frame-equivalent parameters (detector, imaging, motion): the camera's noise chain per frame, the pixel, the
+// flat background, the drift's description.
+SimulationParams SetupFrameParams(const ScopeSpec& spec, const ScopeSetup& S, double expSec)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    bool epi = false, trans = false;
    ScopeLights(spec, epi, trans);
    const bool brightField = trans && !epi;   // both: the fluorescence chain at QE 1, the lamp's photons x its QE
@@ -121,7 +123,13 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    p.drift.zAngleWanderDeg = std::max(0.0, O("drift-z-angle-wander-deg"));
    p.drift.speedWanderPct = std::max(0.0, O("drift-speed-wander-pct"));
    p.drift.wanderTimeSec = std::max(0.0, O("drift-wander-time-sec"));
+   return p;
+}
 
+// The world (structure, photophysics): its seed, the block cache, the specimen's parameters and the labels' vectors.
+SampleSettings SetupWorld(const ScopeSpec& spec, const ScopeSetup& S, long seed)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    SampleSettings cf;
    const double worldSeed = O("world-seed");
    cf.seed = worldSeed >= 0 ? static_cast<uint32_t>(static_cast<uint64_t>(worldSeed))
@@ -148,9 +156,17 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    cf.params.assign(world.begin(), world.end());
    for (const LabelPhysics& l : S.labels)
       cf.labels.push_back(l.label);
+   return cf;
+}
 
+// The sample's queries (sample): the camera's field with its margin (a window: its rows), the z window, the movie's
+// span; and the whole sensor's (= q without a window): the beads, the regime switches' counts.
+void SetupQueries(const ScopeSpec& spec, ScopeSetup& S, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, long N,
+                  double expSec, double t0Sec)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    // The camera's SampleQueryFor (drift: grown below).
-   const double um = p.pixelSizeNm / 1000.0, margin = 2.0;
+   const double um = S.p.pixelSizeNm / 1000.0, margin = 2.0;
    SampleQuery q;
    q.originXUm = O("x") - W * um / 2;
    // (a window: its first row's place on the sensor)
@@ -166,24 +182,18 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    q.tSec = t0Sec;
    q.spanSec = N * expSec;
    q.frameIndex = 0;
-
-   S.p = p;
-   S.cf = cf;
    S.q = q;
-   S.W = W;
-   S.H = H;
-   S.sensorH = sensorH;
-   S.rowY0 = rowY0;
-   S.window = sensorH != H;
    // The whole sensor's query (= q without a window): the beads, the regime switches' counts.
    S.qWhole = q;
    S.qWhole.originYUm = O("y") - sensorH * um / 2;
    S.qWhole.y0Um = S.qWhole.originYUm - margin;
    S.qWhole.y1Um = S.qWhole.originYUm + sensorH * um + margin;
-   S.N = N;
-   S.seed = seed;
-   S.expSec = expSec;
-   S.t0Sec = t0Sec;
+}
+
+// The render regimes' switches (imaging): mean field, binned blinks, dim blinks, the fresh basis.
+void SetupRegimes(const ScopeSpec& spec, ScopeSetup& S)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    S.meanFieldDensityPerUm2 = std::max(0.0, O("mean-field-density-per-um2"));
    S.meanFieldSlabNm = std::max(0.0, O("mean-field-slab-nm"));
    S.meanFieldMaxEmitters = std::max(0.0, O("mean-field-max-emitters"));
@@ -194,14 +204,18 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
    S.freshBasis = O("fresh-basis") >= 1;
    S.blinkMeanFieldDensityPerUm2 = std::max(0.0, O("blink-mean-field-density-per-um2"));
    S.blinkMeanFieldMaxEmitters = std::max(0.0, O("blink-mean-field-max-emitters"));
-   // Sample drift: the per-frame path, and the query rect grown so every
-   // frame's dyes are in it (the renderer adds the drift; the dyes a frame can
-   // show sit that far back) and the z window by the largest |dz| (the focus
-   // itself stays: the mean-field scenes and BrightField use it).
-   S.driftOn = p.drift.On();
+}
+
+// Sample drift (motion): the per-frame path, and the query rect grown so every
+// frame's dyes are in it (the renderer adds the drift; the dyes a frame can
+// show sit that far back) and the z window by the largest |dz| (the focus
+// itself stays: the mean-field scenes and BrightField use it).
+void SetupDrift(ScopeSetup& S, long seed, long N, double expSec)
+{
+   S.driftOn = S.p.drift.On();
    if (S.driftOn)
    {
-      S.drift = DriftTrajectory(seed, N, expSec, p.drift);
+      S.drift = DriftTrajectory(seed, N, expSec, S.p.drift);
       S.driftRange = DriftRange(S.drift);
       const DriftBounds& b = S.driftRange;
       S.q.x0Um -= b.xHi / 1000.0;
@@ -216,6 +230,48 @@ bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
       S.qWhole.y1Um -= b.yLo / 1000.0;
       S.qWhole.zHalfRangeUm = S.q.zHalfRangeUm;
    }
+}
+
+} // namespace
+
+// JS scopeSetup: frame-equivalent parameters, world settings, the FOV query,
+// the camera, light path and labels -- a part per component, in this order (2026-12-16; the statements are the old
+// function's).
+bool MakeScopeSetup(const ScopeSpec& spec, ScopeSetup& S, std::string& err)
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
+
+   const long seed = static_cast<long>(O("seed"));
+   unsigned W, H, sensorW, sensorH, rowY0, rows;
+   long N;
+   ScopeMovieDims(spec, W, H, N);
+   ScopeSensorDims(spec, sensorW, sensorH);
+   ScopeWindowRows(spec, rowY0, rows);
+   const double expSec = std::max(1e-6, O("exposure-ms") / 1000.0);
+   const double t0Sec = std::max(0.0, O("start-sec"));
+   const int specimen = ScopeSpecimen(spec);
+   if (specimen < 0 || specimen >= static_cast<int>(SpecimenIds().size()))
+   {
+      err = "specimen " + std::to_string(specimen) + ": not one of 0.." + std::to_string(SpecimenIds().size() - 1) +
+            " (data/specimens.json)";
+      return false;
+   }
+   if (!SetupLight(spec, S, err) || !SetupOtherEmitters(spec, specimen, S, err))
+      return false;
+   S.p = SetupFrameParams(spec, S, expSec);
+   S.cf = SetupWorld(spec, S, seed);
+   SetupQueries(spec, S, W, H, sensorH, rowY0, N, expSec, t0Sec);
+   S.W = W;
+   S.H = H;
+   S.sensorH = sensorH;
+   S.rowY0 = rowY0;
+   S.window = sensorH != H;
+   S.N = N;
+   S.seed = seed;
+   S.expSec = expSec;
+   S.t0Sec = t0Sec;
+   SetupRegimes(spec, S);
+   SetupDrift(S, seed, N, expSec);
    return true;
 }
 
