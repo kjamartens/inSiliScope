@@ -244,6 +244,12 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
     target_link_libraries(wf_gpu_d3d11_check PRIVATE insiliscope_sim)
     add_test(NAME wf_gpu_d3d11 COMMAND wf_gpu_d3d11_check)
     set_tests_properties(wf_gpu_d3d11 PROPERTIES SKIP_RETURN_CODE 77)   # no hardware Direct3D 11 device
+    # The adapter's blink splat + noise on Direct3D 11 against the CPU's frames; its frames' hash kept per build tree
+    # (a GPU's frames are its own: the hash holds on one machine and driver).
+    add_executable(splat_d3d11_check ${PROJECT_SOURCE_DIR}/tests/d3d11/splat_d3d11_check.cpp)
+    target_link_libraries(splat_d3d11_check PRIVATE insiliscope_sim)
+    add_test(NAME splat_d3d11 COMMAND splat_d3d11_check --ref ${CMAKE_BINARY_DIR}/splat_d3d11.hash)
+    set_tests_properties(splat_d3d11 PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   isc_cap_test_threads()
 endif()
