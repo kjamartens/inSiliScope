@@ -11,6 +11,7 @@
 #include "imaging/PlaneConvolution.h"
 #include "imaging/PlanePsf.h"
 #include "imaging/PsfKernelCache.h"
+#include "imaging/SceneStore.h"
 #include "photophysics/BleachWeightMap.h"
 #include "sample/DyeIndex.h"
 #include "sample/Sample.h"
@@ -44,32 +45,6 @@ namespace sim {
 // the same as with fresh objects (every answer of the core is a pure
 // function of seed, params, labels and window; the caches are for speed
 // only); a mutex keeps concurrent callers serial.
-struct MeanFieldSlot
-{
-   PlaneConvolution scene;
-   std::unique_ptr<PlanePsf> psf;
-   PsfKernelCache psfCache;
-   int upscale = 0;
-   double gauss[4] = { 0, 0, 0, 0 };
-   bool gpuMode = false, has = false;
-   // The accelerator could not keep the scene's planes (PlaneConvolution::AccelTooBig): the population's scenes are the
-   // CPU's from then on (a new scene on the GPU's grid would first fail there and be made again).
-   bool accelTooBig = false;
-   long psfVersion = 0;
-   // AnchorMeanField: the pose (FOV origin, world um) the scene is kept at.
-   bool anchored = false;
-   double anchorX = 0, anchorY = 0;
-   // A varying pattern's state scene: the first frame of the movie that used it last (BuildMeanFieldNode).
-   long frame0 = 0;
-   bool frame0Set = false;
-   // A host's map (MapEntriesFor): the grid (geometry) and lattice its entries were made for, each grid cell's place
-   // between them (the scene's weight map), and the population's weight entries by (map, grid, population).
-   std::vector<double> tileGeom;
-   std::shared_ptr<const BleachWeightMap> cellMap;
-   std::vector<double> entKey;
-   std::shared_ptr<const MapEntries> ent;
-};
-
 // Two rects of one size, a rounding apart (CountRect, MovedColumn): um.
 constexpr double kSameSizeUm = 1e-9;
 
@@ -78,8 +53,11 @@ struct MovieCache
    std::mutex mutex;
    // SetScopeShortcuts (ScopeMovie.h): the stage-move shortcuts on.
    std::atomic<bool> shortcuts{ true };
+   // Image formation's scenes of this world (imaging/SceneStore.h): the mean-field slots, their shared weight entries,
+   // a live host's running images, the versions they are made for. The names below are its members.
+   imaging::SceneStore scenes;
    // The scenes' background (the context's; set on every scene of a slot).
-   PlaneBackground* background = nullptr;
+   PlaneBackground*& background = scenes.background;
 #if !defined(__EMSCRIPTEN__)
    // The dye indexes made ahead (the context's; none: no index is made ahead).
    DyeIndexPrefetch* dyeAhead = nullptr;
@@ -87,15 +65,15 @@ struct MovieCache
    SampleSource source;
    SampleSettings world;
    bool haveWorld = false;
-   uint64_t version = 0;      // the cells (seed, params): the BrightField scene
-   uint64_t dyeVersion = 0;   // the dyes too (labels): the mean-field dye tiles
+   uint64_t& version = scenes.version;        // the cells (seed, params): the BrightField scene
+   uint64_t& dyeVersion = scenes.dyeVersion;   // the dyes too (labels): the mean-field dye tiles
    BrightfieldScene brightfield;
    // Mean-field scenes by population (structure x 4 + state).
-   std::map<int, std::unique_ptr<MeanFieldSlot>> meanField;
+   std::map<int, std::unique_ptr<MeanFieldSlot>>& meanField = scenes.meanField;
    // MapEntriesFor's entries by key, shared by the slots (a stepping pattern's state scenes ask for the same ones), the
    // most recently made last (kSharedEntries kept).
-   std::vector<std::pair<std::vector<double>, std::shared_ptr<const MapEntries>>> sharedEntries;
-   bool live = false;   // the movie is a live frame (CarryRunningImages)
+   std::vector<std::pair<std::vector<double>, std::shared_ptr<const MapEntries>>>& sharedEntries = scenes.sharedEntries;
+   bool& live = scenes.live;   // the movie is a live frame (CarryRunningImages)
    // SlabQuantiles' answers by rect, heights, structure and count while dyeVersion stands (2026-11-29): the survey of a
    // light that changes with height asked for the same quantiles every frame (~50 ms at 256 px, a walk over the dye
    // index); the dyes' heights are fixed by the world and labels, so the answer is the same.
@@ -869,18 +847,8 @@ struct MovieCache
       }
       return n;
    }
-   // Live: the per-dye populations' running images by population (structure x
-   // 4 + state), carried from one movie to the next at the same geometry
-   // (FluorescenceMovie::CarryRunningImages): the image, its geometry key and
-   // the dyes in it (by identity, sorted).
-   struct RunningImage
-   {
-      std::vector<uint64_t> key;
-      std::vector<double> acc;
-      std::vector<std::pair<uint64_t, BlinkEvent>> in;
-      long carried = 0;   // movies since the last full build
-   };
-   std::map<int, RunningImage> running;
+   using RunningImage = imaging::SceneStore::RunningImage;
+   std::map<int, RunningImage>& running = scenes.running;
    // A host's map: each population's survey (FluorescenceMovie::Impl::Survey) by population (structure x 4 + state):
    // the clock pairs of its places the light reaches (DOSE: their epochs' bounds, nBounds each) and the count of all,
    // made per (map, query, heights, light).
