@@ -893,6 +893,42 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
 
 // ---- image formation on the CPU (imaging/Imager.h): a frame's light terms ----
 
+bool FluorescenceMovie::Impl::CpuImager::GroupKernels(bool phDyes, std::string& psfErr)
+{
+   const ScopeSpec& spec = m.spec;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = S.p.pixelSizeNm;
+   bool psfOk = true;
+   for (Group& g : m.groups)
+      if (!m.gtNoImages || phDyes)
+   {
+      if (psfOk && !ScopePsfKernel(spec, g.em.lambdaNm, m.Opt(g).kernel, psfErr))
+         psfOk = false;
+      // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
+      if (psfOk && m.pinhole)
+         m.Opt(g).kernel = PinholeKernel(m.ctx.pinhole, m.Opt(g).kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.em.lambdaNm), g.em.shares, pixelNm,
+                                  ScopeRescan(spec));
+      // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
+      // a WideField label's mean field reads the planes alone; per-dye populations: below).
+      const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
+      if (psfOk && !g.em.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
+      {
+         m.Opt(g).kernel.PrepareSplat();
+         m.Opt(g).blinkKernel = WithHaloCut(m.Opt(g).kernel, ScopeSpecGet(spec, "psf-halo-cut"));
+      }
+      else if (psfOk)
+         m.Opt(g).blinkKernel = m.Opt(g).kernel;
+   }
+   if (m.pinhole)
+   {
+      m.imager.pinPass.assign(m.groups.size(), PinholePass());
+      for (size_t i = 0; i < m.groups.size(); ++i)
+         if (m.Opt(m.groups[i]).kernel.valid)
+            m.imager.pinPass[i].Of(m.ctx.pinhole, m.Opt(m.groups[i]).kernel);
+   }
+   return psfOk;
+}
+
 void FluorescenceMovie::Impl::CpuImager::Start(const FluorescenceFrameOptions& o)
 {
    opt = &o;

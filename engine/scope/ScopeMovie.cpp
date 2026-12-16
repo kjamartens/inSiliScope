@@ -490,35 +490,17 @@ bool FluorescenceMovie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The PSF kernels and the blinks: the groups' kernels are made (the imager's) while the blinks are queried (the
+// sample's, under the clock map each event with its factor); serially under Emscripten.
+bool FluorescenceMovie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
    const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
+   SampleSource& source = *bw.source;
    auto& tPhase = bw.tPhase;
    auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   if (!m.BeginBlinkRegimes(bw, err))
-      return false;
    const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
-
+   std::vector<BlinkEvent>& all = bw.all;
    // The PSF kernels compute while the blinks are queried (as the camera's
    // stack generation does); serially under Emscripten.
    std::string psfErr;
@@ -526,36 +508,9 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    double psfSec = 0.0, eventsSec = 0.0;
    auto kernels = [&]() {
       const auto tk = TimingClock::now();
-      for (Group& g : m.groups)
-         if (!m.gtNoImages || phDyes)
-      {
-         if (psfOk && !ScopePsfKernel(spec, g.em.lambdaNm, m.Opt(g).kernel, psfErr))
-            psfOk = false;
-         // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
-         if (psfOk && m.pinhole)
-            m.Opt(g).kernel = PinholeKernel(m.ctx.pinhole, m.Opt(g).kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, g.em.lambdaNm), g.em.shares, pixelNm,
-                                     ScopeRescan(spec));
-         // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
-         // a WideField label's mean field reads the planes alone; per-dye populations: below).
-         const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
-         if (psfOk && !g.em.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
-         {
-            m.Opt(g).kernel.PrepareSplat();
-            m.Opt(g).blinkKernel = WithHaloCut(m.Opt(g).kernel, ScopeSpecGet(spec, "psf-halo-cut"));
-         }
-         else if (psfOk)
-            m.Opt(g).blinkKernel = m.Opt(g).kernel;
-      }
-      if (m.pinhole)
-      {
-         m.imager.pinPass.assign(m.groups.size(), PinholePass());
-         for (size_t i = 0; i < m.groups.size(); ++i)
-            if (m.Opt(m.groups[i]).kernel.valid)
-               m.imager.pinPass[i].Of(m.ctx.pinhole, m.Opt(m.groups[i]).kernel);
-      }
+      psfOk = m.imager.GroupKernels(phDyes, psfErr);
       psfSec = TimingSince(tk);
    };
-   std::vector<BlinkEvent> all;
    // The blinks under a clock map (JS mapEvents): every dye on its own clock (isc_events_in_map; a dye the light does
    // not reach emits nothing), each event's photons x its factor under a shaped beam. Without one: at start-sec.
    // (the kept ones moved down in place: a long movie's blinks are its largest list, 2026-11-20)
@@ -566,17 +521,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          return false;
       isc::QueryTimesOut(evCore, 11);   // (this thread's last block walk: the events query's)
       const auto tPart = TimingClock::now();
-      size_t kept = 0;
-      for (BlinkEvent& e : got)
-      {
-         const int gi = groupOf(e.structure, false);
-         if (gi < 0)
-            continue;
-         if (m.shaped)
-            e.excite = photons::Factor(m.light, m.groups[static_cast<size_t>(gi)].em.shares, e);
-         got[kept++] = e;
-      }
-      got.resize(kept);
+      photons::KeepGrouped(got, m.shaped, m.light, [&m](int s) { return m.GroupOf(s, false); },
+                           [&m](int gi) -> decltype(auto) { return (m.groups[static_cast<size_t>(gi)].em.shares); });
       if (all.empty())
          all.swap(got);
       else
@@ -637,6 +583,42 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       err = "cell-field event query failed";
       return false;
    }
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
+
+   if (!m.BeginBlinkRegimes(bw, err))
+      return false;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
+
+   if (!m.BeginKernelsAndEvents(bw, err))
+      return false;
+   std::vector<BlinkEvent>& all = bw.all;
+   std::string psfErr;
    // The fiducial beads (JS fiducialBeads): after the dye groups' kernels, so a bead component can share them.
    m.imager.fid.reset();
    if (S.fidOn)

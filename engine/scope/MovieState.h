@@ -240,6 +240,9 @@ struct FluorescenceMovie::Impl
       const FluorescenceFrameOptions* opt = nullptr;
       bool shaped = false, popsOnly = false;
       RenderExtras into, blinkInto;
+      // Begin: every group's PSF kernel (through the pinhole under one), the splat's sums and halo cut for a group
+      // that splats blinks, the pinhole passes; false with psfErr when a kernel cannot be made.
+      bool GroupKernels(bool phDyes, std::string& psfErr);
       void Start(const FluorescenceFrameOptions& o);
       void Background(const imaging::ImagerFrame& fr, std::vector<float>& img) override;
       void Blinks(const imaging::ImagerFrame& fr, size_t group, const std::vector<BlinkEvent>& events, bool binned,
@@ -468,11 +471,13 @@ struct FluorescenceMovie::Impl
       bool groupSpanServes = false;                // a group's kernel spans the beads' z range
       bool queryBlinks = false;                    // some group draws blinks in some frame: the events are queried
       bool phDyes = false;                         // the photon arrivals of the continuous dyes are wanted
+      std::vector<BlinkEvent> all;                 // the queried blinks of the main groups, in the query's order
    };
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);
    bool BeginLight(BeginWork& bw, std::string& err);
    bool BeginBlinkRegimes(BeginWork& bw, std::string& err);
+   bool BeginKernelsAndEvents(BeginWork& bw, std::string& err);
    // The group of a structure's state (pre: its pre state), -1 without one.
    int GroupOf(int s, bool pre) const
    {

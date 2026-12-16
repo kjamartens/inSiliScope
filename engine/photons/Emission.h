@@ -70,5 +70,24 @@ double ImagerPerFrameThrough(const std::vector<LabelPhysics>& labels, const std:
 // The flat background per pixel per frame: the camera-side background photons plus the free imager's.
 inline double FlatBackground(double backgroundPhotons, double imagerPerFrame) { return backgroundPhotons + imagerPerFrame; }
 
+// A query's blinks kept for their groups (in place, the order kept): those whose structure has a main group
+// (groupOf(structure) >= 0), each with its factor under a shaped beam (sharesOf(group): the group's line shares).
+template <class GroupOf, class SharesOf>
+inline void KeepGrouped(std::vector<BlinkEvent>& got, bool shaped, const lightfield::LightField& light, GroupOf&& groupOf,
+                        SharesOf&& sharesOf)
+{
+   size_t kept = 0;
+   for (BlinkEvent& e : got)
+   {
+      const int gi = groupOf(e.structure);
+      if (gi < 0)
+         continue;
+      if (shaped)
+         e.excite = Factor(light, sharesOf(gi), e);
+      got[kept++] = e;
+   }
+   got.resize(kept);
+}
+
 } // namespace photons
 } // namespace sim
