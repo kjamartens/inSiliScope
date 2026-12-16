@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // ctest splat_d3d11: the adapter's Direct3D 11 blink splat + noise (engine/gpu/SplatD3D11) against the CPU on a batch
-// of frames with a background map, per-frame scales and extra photons, sCMOS and EMCCD; prints a hash of the GPU
-// frames, and with --ref <file> compares it with the one kept there (written when the file is missing): a GPU's
-// frames are its own, so the kept hash holds on one machine and driver only.
+// of frames with a background map, per-frame scales and extra photons, sCMOS and EMCCD, in two passes (image
+// formation, then the detector) and fused in one: the same frames. A window of the sensor's rows (the pixel base) =
+// those rows of the whole frames. Prints a hash of the GPU frames, and with --ref <file> compares it with the one
+// kept there (written when the file is missing): a GPU's frames are its own, so the kept hash holds on one machine
+// and driver only. --bench: the two-pass and the fused path timed against each other (no checks).
 //
 //   Windows: ctest splat_d3d11 (skipped -- exit code 77 -- when there is no hardware Direct3D 11 device).
 #include "gpu/SplatD3D11.h"
 #include "imaging/EmitterSplat.h"
 #include "imaging/PsfKernelCache.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -30,12 +34,92 @@ static uint64_t Fnv(uint64_t h, const std::vector<uint16_t>& v)
    return h;
 }
 
+static double Now()
+{
+   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Batches of 32 frames of `side` x `side` px with `perFrame` blinks each: the median ms per batch, two passes and fused,
+// run alternately.
+static void Bench(GpuSimulator& gpu, const PsfKernelCache& kernel, unsigned side, size_t perFrame)
+{
+   const unsigned W = side, H = side;
+   const long NF = 32;
+   const size_t n = static_cast<size_t>(W) * H;
+   std::mt19937_64 rng(777);
+   std::uniform_real_distribution<double> u(0.0, 1.0);
+   std::vector<BlinkEvent> evs(perFrame * static_cast<size_t>(NF) / 2);
+   for (BlinkEvent& e : evs)
+   {
+      e.xUm = 0.1 * W * u(rng);
+      e.yUm = 0.1 * H * u(rng);
+      e.zNm = 300 * u(rng) - 150;
+      e.tStart = NF * u(rng) - 1.0;
+      e.tEnd = e.tStart + 2.0;
+      e.brightness = 0.5 + u(rng);
+   }
+   CameraNoiseParams cam;
+   cam.quantumEfficiency = 0.85;
+   cam.gainPhotonsPerAdu = 0.25;
+   cam.readNoiseElectrons = 1.2;
+   std::vector<std::vector<GpuSplatEmitter>> ems(static_cast<size_t>(NF));
+   std::vector<uint32_t> frames;
+   std::vector<double> scales;
+   std::vector<std::vector<uint16_t>> adu(static_cast<size_t>(NF));
+   std::vector<std::vector<uint16_t>*> outs;
+   const std::vector<float> extra(n, 4.0f);
+   std::vector<const std::vector<float>*> extras;
+   size_t emitters = 0;
+   for (long f = 0; f < NF; ++f)
+   {
+      CollectGpuEmitters(evs, f, W, H, 100.0, 1500.0, 0.0, 0.0, kernel, 0.0, nullptr, ems[static_cast<size_t>(f)]);
+      emitters += ems[static_cast<size_t>(f)].size();
+      frames.push_back(static_cast<uint32_t>(f));
+      scales.push_back(1.0);
+      outs.push_back(&adu[static_cast<size_t>(f)]);
+      extras.push_back(&extra);
+   }
+   std::string err;
+   if (!gpu.SetKernels({ &kernel }, err) || !gpu.SetStatic(W, H, {}, {}, {}, {}, 20.0, cam, err))
+   {
+      std::printf("bench: %s\n", err.c_str());
+      return;
+   }
+   std::vector<double> ms[2];
+   for (int round = 0; round < 24; ++round)
+      for (int k = 0; k < 2; ++k)
+      {
+         const int fused = (round + k) % 2;
+         gpu.SetFused(fused != 0);
+         const double t = Now();
+         if (!gpu.RenderFrames(ems, frames, scales, cam, 5u, outs, err, &extras))
+         {
+            std::printf("bench: %s\n", err.c_str());
+            return;
+         }
+         if (round >= 4)   // (the first rounds warm the buffers up)
+            ms[fused].push_back(1000.0 * (Now() - t));
+      }
+   gpu.SetFused(false);
+   for (auto& v : ms)
+      std::sort(v.begin(), v.end());
+   std::printf("%4u px, %5zu emitters a frame, 32 frames: two passes median %.2f min %.2f ms | fused median %.2f min %.2f ms | "
+               "%+.1f %% (median), %+.1f %% (min)\n",
+               side, emitters / NF, ms[0][ms[0].size() / 2], ms[0][0], ms[1][ms[1].size() / 2], ms[1][0],
+               100.0 * (ms[0][ms[0].size() / 2] / ms[1][ms[1].size() / 2] - 1.0), 100.0 * (ms[0][0] / ms[1][0] - 1.0));
+}
+
 int main(int argc, char** argv)
 {
    std::string refPath;
-   for (int i = 1; i + 1 < argc; ++i)
-      if (!std::strcmp(argv[i], "--ref"))
+   bool bench = false;
+   for (int i = 1; i < argc; ++i)
+   {
+      if (!std::strcmp(argv[i], "--ref") && i + 1 < argc)
          refPath = argv[i + 1];
+      if (!std::strcmp(argv[i], "--bench"))
+         bench = true;
+   }
    std::string info;
    std::unique_ptr<GpuSimulator> gpu = GpuSimulator::Create(info);
    std::printf("create: %s %s\n", gpu ? "OK" : "unavailable", info.c_str());
@@ -62,6 +146,13 @@ int main(int argc, char** argv)
    {
       std::printf("no check kernel (%s)\n", err.c_str());
       return 1;
+   }
+   if (bench)
+   {
+      for (unsigned side : { 128u, 256u, 512u })
+         for (size_t perFrame : { static_cast<size_t>(50), static_cast<size_t>(500), static_cast<size_t>(4000) })
+            Bench(*gpu, kernel, side, perFrame);
+      return 0;
    }
    const unsigned W = 96, H = 64;
    const long NF = 5;
@@ -136,6 +227,56 @@ int main(int argc, char** argv)
       {
          std::printf("%s: GPU failed (%s)\n", emccd ? "EMCCD" : "sCMOS", err.c_str());
          return 1;
+      }
+      // The same batch fused in one pass: the same frames.
+      {
+         std::vector<std::vector<uint16_t>> fusedAdu(static_cast<size_t>(NF));
+         std::vector<std::vector<uint16_t>*> fusedOuts;
+         for (auto& v : fusedAdu)
+            fusedOuts.push_back(&v);
+         gpu->SetFused(true);
+         const bool ok = gpu->RenderFrames(ems, frames, scales, cam, 777u, fusedOuts, err, &extras);
+         gpu->SetFused(false);
+         const bool equal = ok && fusedAdu == gpuAdu;
+         std::printf("%s: two passes = fused: %s\n", emccd ? "EMCCD" : "sCMOS", equal ? "yes" : "NO");
+         okAll = okAll && equal;
+      }
+      // A window: rows 20 .. 43 of the sensor, with their maps, background and extras and the pixel base = those rows
+      // of the whole frames.
+      {
+         const unsigned y0 = 20, h = 24;
+         const size_t wn = static_cast<size_t>(W) * h, at = static_cast<size_t>(y0) * W;
+         auto rows = [&](const std::vector<float>& v) { return std::vector<float>(v.begin() + at, v.begin() + at + wn); };
+         std::vector<std::vector<GpuSplatEmitter>> wEms(static_cast<size_t>(NF));
+         std::vector<std::vector<float>> wExtra(static_cast<size_t>(NF));
+         std::vector<const std::vector<float>*> wExtras;
+         std::vector<std::vector<uint16_t>> wAdu(static_cast<size_t>(NF));
+         std::vector<std::vector<uint16_t>*> wOuts;
+         for (long f = 0; f < NF; ++f)
+         {
+            const size_t k = static_cast<size_t>(f);
+            // (the whole frame's emitters moved up by y0 rows: the same taps and weights)
+            for (GpuSplatEmitter e : ems[k])
+            {
+               e.y0 -= static_cast<int32_t>(y0);
+               wEms[k].push_back(e);
+            }
+            wExtra[k] = rows(extra[k]);
+            wExtras.push_back(f == 2 ? nullptr : &wExtra[k]);
+            wOuts.push_back(&wAdu[k]);
+         }
+         gpu->SetPixelBase(static_cast<uint32_t>(at));
+         const bool ok = gpu->SetStatic(W, h, rows(off.offset), rows(gain.gainPhotonsPerAdu), rows(rn.readNoiseElectrons),
+                                        rows(bg), 0.0, cam, err) &&
+                         gpu->RenderFrames(wEms, frames, scales, cam, 777u, wOuts, err, &wExtras);
+         gpu->SetPixelBase(0);
+         bool equal = ok;
+         for (long f = 0; equal && f < NF; ++f)
+            equal = wAdu[static_cast<size_t>(f)] ==
+                    std::vector<uint16_t>(gpuAdu[static_cast<size_t>(f)].begin() + at, gpuAdu[static_cast<size_t>(f)].begin() + at + wn);
+         std::printf("%s: a window of rows %u..%u = the whole frames' rows: %s %s\n", emccd ? "EMCCD" : "sCMOS", y0,
+                     y0 + h - 1, equal ? "yes" : "NO", ok ? "" : err.c_str());
+         okAll = okAll && equal;
       }
       size_t same = 0, emitters = 0;
       double diff = 0, mean = 0;

@@ -4,9 +4,11 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   Optional GPU path for the per-frame work -- diffraction PSF
-//                splat + camera noise -- as ONE fused Direct3D 11 compute
-//                shader, the analog of webSMLM's WebGPU simulation kernel
-//                (build 2026-09-21c). One GPU thread per output pixel gathers
+//                splat + camera noise -- as two Direct3D 11 compute passes
+//                (image formation, then the detector; the expected image
+//                stays on the GPU between them), the analog of webSMLM's
+//                WebGPU simulation kernel (build 2026-09-21c). One GPU thread
+//                per output pixel gathers
 //                that frame's emitters from the kernel's block sums
 //                (PsfKernelCache::BlockSums, row-major: the same numbers the CPU splat
 //                reads, with the same SplatSetup() indices/weights), adds the
@@ -87,6 +89,15 @@ public:
                      const std::vector<double>& backgroundScales, const CameraNoiseParams& cam, uint32_t noiseSeed,
                      const std::vector<std::vector<uint16_t>*>& outs, std::string& outError,
                      const std::vector<const std::vector<float>*>* extras = nullptr);
+
+   // A window of the sensor: the index on the sensor of the frame's first pixel (rowY0 x width), so the noise is
+   // drawn at the sensor's pixels and a window's frame is the whole frame's rows (0: the whole sensor).
+   void SetPixelBase(uint32_t pixelBase);
+
+   // The splat and the noise in one pass, as before 2026-12-16 (off: two passes, image formation then the detector,
+   // the frames' expected photons kept on the GPU between them; the same frames). For measuring one against the
+   // other.
+   void SetFused(bool on);
 
    // How many frames of this size one RenderFrames dispatch handles.
    size_t MaxBatchFrames() const;

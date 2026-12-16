@@ -23,16 +23,18 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-// The fused splat + noise kernel. The RNG and noise transforms mirror
-// CounterRng.h LINE FOR LINE (change one, change both); the splat
-// mirrors SplatPsfKernel's block-sum read (PsfKernelCache.cpp) and the
-// noise chain mirrors ApplyNoiseChain (Camera.cpp).
+// The splat and the noise kernels, one source compiled three ways (PASS): 1 = the splat pass (image formation: a
+// frame's expected photons per pixel, kept in Out as their float bits), 2 = the noise pass (the detector: reads them
+// there and leaves the frame in ADU in the same place, so the expected image never leaves the GPU and takes no memory
+// of its own), 0 = both fused in one pass (as before 2026-12-16; kept to measure the two against). The RNG and noise
+// transforms mirror CounterRng.h LINE FOR LINE (change one, change both); the splat mirrors SplatPsfKernel's
+// block-sum read (PsfKernelCache.cpp) and the noise chain mirrors ApplyNoiseChain (Camera.cpp).
 const char kShaderSource[] = R"HLSL(
 cbuffer Params : register(b0)
 {
    uint W; uint H; uint NFrames; uint Seed;
    uint Emccd; float Qe; float Dark; float Cic;
-   float EmGain; float MaxAdu; float Pad0; float Pad1;
+   float EmGain; float MaxAdu; uint PixBase; float Pad1;   // PixBase: the first pixel's index on the sensor (a window)
 };
 
 // Per kernel k (an emitter's plane >> 16): KGeo[k] = camera radius,
@@ -160,6 +162,46 @@ float GammaDraw(float k)
    return d;
 }
 
+// The detector: a pixel's expected photons -> ADU, on this pixel's own counter stream (frame, sensor pixel).
+uint NoiseAdu(float acc, float4 px, uint frame, uint i)
+{
+   g_frame = frame;
+   g_pix = PixBase + i;
+   g_ctr = 0u;
+   g_k = 4u;
+   g_buf = uint4(0u, 0u, 0u, 0u);
+   float photons = max(acc, 0.0f);
+   float adu;
+   if (Emccd != 0u)
+   {
+      float ne = Poisson(photons * Qe + Dark + Cic);
+      float o = ne > 0.0f ? GammaDraw(ne) : 0.0f;
+      adu = floor(px.x + (o + (px.z / EmGain) * Gauss()) / px.y + 0.5f);
+      adu = clamp(adu, 0.0f, MaxAdu);
+   }
+   else
+   {
+      float ne = Poisson(photons * Qe + Dark);
+      adu = px.x + (ne + px.z * Gauss()) / px.y;
+      adu = floor(clamp(adu, 0.0f, 65535.0f) + 0.5f);
+   }
+   return (uint)adu;
+}
+
+#if PASS == 2
+
+[numthreads(16, 16, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID)
+{
+   if (id.x >= W || id.y >= H)
+      return;
+   uint i = id.y * W + id.x;
+   uint at = id.z * W * H + i;
+   Out[at] = NoiseAdu(asfloat(Out[at]), Pix[i], Frames[gid.z].frame, i);
+}
+
+#else
+
 // The group's 16 x 16 pixels share the frame's emitter list: it is staged
 // through group-shared memory in chunks of 256 (one record per thread), so a
 // record is read from the buffer once per group instead of once per pixel.
@@ -223,29 +265,14 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
    if (fi.extra != 0xffffffffu)
       acc += Extra[fi.extra + i];
 
-   // Noise: this pixel's own counter stream.
-   g_frame = fi.frame;
-   g_pix = i;
-   g_ctr = 0u;
-   g_k = 4u;
-   g_buf = uint4(0u, 0u, 0u, 0u);
-   float photons = max(acc, 0.0f);
-   float adu;
-   if (Emccd != 0u)
-   {
-      float ne = Poisson(photons * Qe + Dark + Cic);
-      float o = ne > 0.0f ? GammaDraw(ne) : 0.0f;
-      adu = floor(px.x + (o + (px.z / EmGain) * Gauss()) / px.y + 0.5f);
-      adu = clamp(adu, 0.0f, MaxAdu);
-   }
-   else
-   {
-      float ne = Poisson(photons * Qe + Dark);
-      adu = px.x + (ne + px.z * Gauss()) / px.y;
-      adu = floor(clamp(adu, 0.0f, 65535.0f) + 0.5f);
-   }
-   Out[id.z * W * H + i] = (uint)adu;
+#if PASS == 1
+   Out[id.z * W * H + i] = asuint(acc);
+#else
+   Out[id.z * W * H + i] = NoiseAdu(acc, px, fi.frame, i);
+#endif
 }
+
+#endif
 )HLSL";
 
 struct alignas(16) ParamsCB
@@ -253,7 +280,9 @@ struct alignas(16) ParamsCB
    uint32_t w, h, nFrames, seed;
    uint32_t emccd;
    float qe, dark, cic;
-   float emGain, maxAdu, pad0, pad1;
+   float emGain, maxAdu;
+   uint32_t pixBase;
+   float pad1;
 };
 static_assert(sizeof(ParamsCB) == 48, "cbuffer layout");
 
@@ -299,7 +328,9 @@ struct GpuSimulator::Impl
 {
    ComPtr<ID3D11Device> dev;
    ComPtr<ID3D11DeviceContext> ctx;
-   ComPtr<ID3D11ComputeShader> cs;
+   ComPtr<ID3D11ComputeShader> cs, csSplat, csNoise;   // fused; the splat pass; the noise pass
+   bool fused = false;
+   uint32_t pixBase = 0;
    ComPtr<ID3D11Buffer> cb;
    ComPtr<ID3D11Buffer> kcb;   // KernelsCB
 
@@ -405,21 +436,31 @@ std::unique_ptr<GpuSimulator> GpuSimulator::Create(std::string& outInfo)
       }
    }
 
-   ComPtr<ID3DBlob> blob, errors;
-   hr = D3DCompile(kShaderSource, sizeof(kShaderSource) - 1, "SimSplatNoise", nullptr, nullptr, "main", "cs_5_0",
-                   D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_IEEE_STRICTNESS, 0, &blob, &errors);
-   if (FAILED(hr))
+   // The three ways of the one source: fused, the splat pass, the noise pass.
+   const struct
    {
-      outInfo = "HLSL compile failed: " +
-                (errors ? std::string(static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize())
-                        : HrText(hr));
-      return nullptr;
-   }
-   hr = impl->dev->CreateComputeShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &impl->cs);
-   if (FAILED(hr))
+      const char* pass;
+      ComPtr<ID3D11ComputeShader>* cs;
+   } ways[3] = { { "0", &impl->cs }, { "1", &impl->csSplat }, { "2", &impl->csNoise } };
+   for (const auto& way : ways)
    {
-      outInfo = "CreateComputeShader failed: " + HrText(hr);
-      return nullptr;
+      const D3D_SHADER_MACRO defines[2] = { { "PASS", way.pass }, { nullptr, nullptr } };
+      ComPtr<ID3DBlob> blob, errors;
+      hr = D3DCompile(kShaderSource, sizeof(kShaderSource) - 1, "SimSplatNoise", defines, nullptr, "main", "cs_5_0",
+                      D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_IEEE_STRICTNESS, 0, &blob, &errors);
+      if (FAILED(hr))
+      {
+         outInfo = "HLSL compile failed: " +
+                   (errors ? std::string(static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize())
+                           : HrText(hr));
+         return nullptr;
+      }
+      hr = impl->dev->CreateComputeShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, way.cs->GetAddressOf());
+      if (FAILED(hr))
+      {
+         outInfo = "CreateComputeShader failed: " + HrText(hr);
+         return nullptr;
+      }
    }
 
    D3D11_BUFFER_DESC cbd = {};
@@ -574,6 +615,16 @@ bool GpuSimulator::SetStatic(unsigned width, unsigned height, const std::vector<
    return true;
 }
 
+void GpuSimulator::SetPixelBase(uint32_t pixelBase)
+{
+   impl_->pixBase = pixelBase;
+}
+
+void GpuSimulator::SetFused(bool on)
+{
+   impl_->fused = on;
+}
+
 size_t GpuSimulator::MaxBatchFrames() const
 {
    const size_t n = std::max<size_t>(1, static_cast<size_t>(impl_->w) * impl_->h);
@@ -692,6 +743,7 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    p.cic = static_cast<float>(cam.cicElectrons);
    p.emGain = static_cast<float>(std::max(1.0, cam.emGain));
    p.maxAdu = static_cast<float>(std::ldexp(1.0, std::min(16, std::max(1, cam.bitDepth))) - 1.0);
+   p.pixBase = m.pixBase;
    {
       D3D11_MAPPED_SUBRESOURCE ms;
       HRESULT hr = m.ctx->Map(m.cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &ms);
@@ -719,11 +771,22 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
                                         sumsAt(1),        sumsAt(2),      sumsAt(3)};
    ID3D11UnorderedAccessView* uavs[1] = {m.outUav.Get()};
    ID3D11Buffer* cbs[2] = {m.cb.Get(), m.kcb.Get()};
-   m.ctx->CSSetShader(m.cs.Get(), nullptr, 0);
    m.ctx->CSSetShaderResources(0, 9, srvs);
    m.ctx->CSSetUnorderedAccessViews(0, 1, uavs, nullptr);
    m.ctx->CSSetConstantBuffers(0, 2, cbs);
-   m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
+   if (m.fused)
+   {
+      m.ctx->CSSetShader(m.cs.Get(), nullptr, 0);
+      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
+   }
+   else
+   {
+      // Image formation, then the detector: the frames' expected photons stay in Out between the two.
+      m.ctx->CSSetShader(m.csSplat.Get(), nullptr, 0);
+      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
+      m.ctx->CSSetShader(m.csNoise.Get(), nullptr, 0);
+      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
+   }
    ID3D11UnorderedAccessView* nullUav[1] = {nullptr};
    m.ctx->CSSetUnorderedAccessViews(0, 1, nullUav, nullptr);
    D3D11_BOX box = {0, 0, 0, static_cast<UINT>(sizeof(uint32_t) * n * nf), 1, 1};
@@ -786,6 +849,8 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    e = "unsupported";
    return false;
 }
+void GpuSimulator::SetPixelBase(uint32_t) {}
+void GpuSimulator::SetFused(bool) {}
 size_t GpuSimulator::MaxBatchFrames() const { return 1; }
 
 #endif
