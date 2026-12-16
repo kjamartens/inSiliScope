@@ -31,11 +31,7 @@ constexpr int kFiducialTaylorMaxOrder = 6;
 // The beads of a movie (FluorescenceMovie: JS fiducialBeads's result): per component its beads in the FOV frame with
 // their rate (detected photons per second at their excitation, before bleaching), bleach rate and the time their decay
 // starts at (the movie's start, or a host's dose), the kernel.
-struct FiducialBeadSite
-{
-   double xUm, yUm, zNm, d;
-   double rate, lambda, t0Sec;
-};
+// (FiducialBeadSite: a bead as an emitter, photons/BeadEmission.h)
 struct FiducialMovieComponent
 {
    FiducialComponent c;

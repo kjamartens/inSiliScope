@@ -586,40 +586,20 @@ bool FluorescenceMovie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& 
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The fiducial beads: every bead of the sensor (the sample's), per component its beads as emitters (the photons':
+// clumps as one, rates at their light, bleaching, the start of their decay from a host's light history), and the
+// component's kernel, bead kernel and halo (the imager's). After the groups' kernels: a component can share one.
+bool FluorescenceMovie::Impl::BeginBeads(BeginWork& bw, std::string& err)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
    const ScopeSetup& S = m.S;
-   const double pixelNm = bw.pixelNm, um = bw.um;
-   auto& tPhase = bw.tPhase;
-   auto& tGap = bw.tGap;
+   const double pixelNm = bw.pixelNm;
    SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
    const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   if (!m.BeginBlinkRegimes(bw, err))
-      return false;
-   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
-
-   if (!m.BeginKernelsAndEvents(bw, err))
-      return false;
-   std::vector<BlinkEvent>& all = bw.all;
    std::string psfErr;
-   // The fiducial beads (JS fiducialBeads): after the dye groups' kernels, so a bead component can share them.
    m.imager.fid.reset();
    if (S.fidOn)
    {
@@ -669,54 +649,14 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       {
          FiducialMovieComponent F;
          double maxRate = 0.0;
-         for (size_t i = 0, j; i < beads.Count(); i = j)
-         {
-            // A clump (its beads share their address, consecutive) is drawn as one bead (fid-clumps-as-one, the user's
-            // choice, 2026-10-30; Quality Exhaustive: each bead): a sphere of the beads' volume, d = (sum d^3)^(1/3), at
-            // their centre of mass, with their summed light (gold too: its scatter is not by volume), its bleaching and
-            // start the light-weighted means.
-            for (j = i + 1; clumpsAsOne && j < beads.Count() && beads.SameClump(i, j); ++j) {}
-            FiducialBeadSite e{ 0, 0, 0, 0, 0, 0, 0 };
-            double vol = 0.0;
-            for (size_t k = i; k < j; ++k)
-            {
-               const double dNm = beads.DiameterNm(k);
-               const double xUm = beads.X(k) - S.q.originXUm, yUm = beads.Y(k) - S.q.originYUm,
-                            zNm = (beads.Z(k) - S.q.zRefUm) * 1000.0;
-               const double a = m.shaped ? (m.light.Varies() ? m.light.MeanAt(c.lineShares, xUm, yUm, zNm)
-                                                     : m.light.At(c.lineShares, xUm, yUm, zNm))
-                                         : 1.0,
-                            rate = BeadRatePerSec(c, dNm) * a;
-               if (!(rate > 0))
-                  continue;
-               if (j - i == 1)
-               {
-                  e = { xUm, yUm, zNm, dNm, rate, c.bleachPerSec * a, T0(k, a) };
-                  break;
-               }
-               const double v = dNm * dNm * dNm;
-               e.xUm += v * xUm;
-               e.yUm += v * yUm;
-               e.zNm += v * zNm;
-               vol += v;
-               e.rate += rate;
-               e.lambda += rate * c.bleachPerSec * a;
-               e.t0Sec += rate * T0(k, a);
-            }
-            if (!(e.rate > 0))
-               continue;
-            if (j - i > 1)
-            {
-               e.xUm /= vol;
-               e.yUm /= vol;
-               e.zNm /= vol;
-               e.d = std::cbrt(vol);
-               e.lambda /= e.rate;
-               e.t0Sec /= e.rate;
-            }
-            F.beads.push_back(e);
-            maxRate = std::max(maxRate, e.rate);
-         }
+         F.beads = photons::BeadEmitters(
+            c, beads, clumpsAsOne, S.q.originXUm, S.q.originYUm, S.q.zRefUm,
+            [&](double xUm, double yUm, double zNm) {
+               return m.shaped ? (m.light.Varies() ? m.light.MeanAt(c.lineShares, xUm, yUm, zNm)
+                                                   : m.light.At(c.lineShares, xUm, yUm, zNm))
+                               : 1.0;
+            },
+            T0, maxRate);
          if (F.beads.empty() || maxRate * S.expSec < kFiducialMinPhotons)
             continue;
          F.c = c;
@@ -800,6 +740,43 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             return dc > 0 ? ex.AtBall(x, y, z, r, c.c.lineShares) / dc : 0.0;
          };
    }
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   // (what the steps not yet cut out of here read by their old names)
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   SampleSource& source = *bw.source;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   const bool groupSpanServes = bw.groupSpanServes;
+   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
+   if (!m.BeginLight(bw, err))
+      return false;
+
+   if (!m.BeginBlinkRegimes(bw, err))
+      return false;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
+
+   if (!m.BeginKernelsAndEvents(bw, err))
+      return false;
+   std::vector<BlinkEvent>& all = bw.all;
+   if (!m.BeginBeads(bw, err))
+      return false;
    // The binned blink regime (its kernel spectra are made on first use).
    const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
    for (Group& g : m.groups)
