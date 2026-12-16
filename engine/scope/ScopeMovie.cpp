@@ -2326,7 +2326,6 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    rw.drift = S.driftOn && !opt.driftPx;
    const bool drift = rw.drift;
    auto zAt = [&](long f) { return m.ZAt(rw, f); };
-   auto zBaseAt = [&](long f) { return m.ZBaseAt(rw, f); };
    if (drift)
       m.driftGrid = DriftFocusGrid::For(S.driftRange);
    const unsigned W = S.W, H = S.H;
@@ -2363,7 +2362,6 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    if ((!opt.onPhotons || hostAdu) && !noPixels)
       camera = detector::MakeCamera(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p);
    rw.cam = S.p.Camera();
-   const CameraNoiseParams& cam = rw.cam;
    TimingSum &tBlinks = rw.tBlinks, &tPops = rw.tPops, &tNoise = rw.tNoise, &tWrite = rw.tWrite;
    double& tFid = rw.tFid;   // the beads' part of tPops
    const unsigned long spawns0 = ParallelForSpawns().load();
@@ -2384,54 +2382,37 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    rw.batch = batch;
    rw.slots = slots;
    rw.adu.resize(slots);
-   std::vector<std::vector<uint16_t>>& adu = rw.adu;
    rw.photons.resize(slots);
    std::vector<std::vector<float>>& photons = rw.photons;
    rw.fe.resize(slots);
-   std::vector<std::vector<BlinkEvent>>& fe = rw.fe;
    rw.frameBlinks.resize(slots);
-   std::vector<long>& frameBlinks = rw.frameBlinks;
    rw.frameBinned.resize(slots);
    rw.frameMf.resize(slots);
-   std::vector<char> &frameBinned = rw.frameBinned, &frameMf = rw.frameMf;
    long &blinks = rw.blinks, &binnedFrames = rw.binnedFrames;
    // The ground truth (GroundTruth.h): each frame's blinks per group as drawn (and whether binned), kept for the
    // frame's rows after its continuous light is in.
    rw.gt = ActiveGroundTruth();
    GroundTruth* const gt = rw.gt;
    rw.gtEv.resize(gt ? slots : 0);
-   std::vector<std::vector<std::vector<BlinkEvent>>>& gtEv = rw.gtEv;
    rw.gtBin.resize(gt ? slots : 0);
-   std::vector<std::vector<char>>& gtBin = rw.gtBin;
    std::vector<int>& gtLabel = rw.gtLabel;
    // per slot: its frame's light but the blinks and beads (the background, then the continuous light added as to the
    // frame: the offset under each blink; was the frame less its blinks drawn again alone and its beads, 2026-11-04)
    rw.gtOther.resize(gt ? slots : 0);
    std::vector<std::vector<float>>& gtOther = rw.gtOther;
-   std::vector<std::vector<float>>& gtScratch = rw.gtScratch;   // one per thread chunk
    // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
    using GtBeadFp = Impl::RenderWork::GtBeadFp;
    std::vector<std::vector<GtBeadFp>>& gtBeadFp = rw.gtBeadFp;
    rw.gtBase = gt ? gt->frameBase : 0;
    rw.gtEmFrom = gt ? gt->emitters.size() : 0;
-   const long gtBase = rw.gtBase;
    const size_t gtEmFrom = rw.gtEmFrom;
    // The photon arrivals (PhotonArrivals.h): per slot the frame's background before anything else is added.
    rw.ps = gt && gt->photons.opt.on ? &gt->photons : nullptr;
    rw.phSeed = PhotonSeed(S.seed);
    PhotonSink* const ps = rw.ps;
-   const uint32_t phSeed = rw.phSeed;
    rw.phBg.resize(ps ? slots : 0);
-   std::vector<std::vector<float>>& phBg = rw.phBg;
-   std::vector<float>& phTerm = rw.phTerm;
    if (ps)
       m.RenderPhotonColours();
-   // One term of a frame's light with no emitter (an expected image, or a constant per pixel), as photons.
-   auto phPixels = [&](long f, const float* image, double flat, uint32_t salt, PhotonSource src,
-                       const WavelengthSampler* colour) {
-      if (ps)
-         outputs::PhotonPixelTerm(*gt, *ps, W, H, S.t0Sec, S.expSec, phSeed, gtBase, f, image, flat, salt, src, colour);
-   };
    if (gt)
    {
       gt->width = W;
@@ -2445,9 +2426,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    }
    // Image formation (imaging/Imager.h): each light term of a frame through the imager, in the order below.
    m.imager.Start(opt);
-   imaging::Imager& imager = m.imager;
    RenderExtras& blinkInto = m.imager.blinkInto;
-   const bool shaped = m.imager.shaped;
    // A frame as image formation sees it: its focus (a drifting sample: dz lower) and the sample's shift on the camera.
    auto frameOf = [&](long f) { return m.FrameOf(rw, f); };
 #if !ISC_PARALLEL_THREADS
@@ -2461,12 +2440,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
 #endif
    rw.cores = cores;
    rw.popsOnly = opt.populationsOnly && opt.onPhotons;
-   const bool popsOnly = rw.popsOnly;
    m.RenderGpuSplatSetup(rw);
-   SplatGpuHost*& gpuSplat = rw.gpuSplat;
-   std::vector<int>& gpuKernelOf = rw.gpuKernelOf;
-   std::vector<std::vector<GpuSplatEmitter>>& gpuEms = rw.gpuEms;
-   auto cpuSplatGpuGroups = [&](long f0, long k) { m.CpuSplatGpuGroups(rw, f0, k); };
    for (long f0 = 0; f0 < N; f0 += batch)
    {
       const long nb = std::min(batch, N - f0);
