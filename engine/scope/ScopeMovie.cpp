@@ -1759,6 +1759,106 @@ void FluorescenceMovie::Impl::CpuSplatGpuGroups(RenderWork& rw, long f0, long k)
    }
 }
 
+// A frame's blinks, slot k of the batch from f0: the background into its image (the frame before its blinks: the
+// ground truth's and the photon arrivals' copies), then group by group the frame's events -- binned or splatted
+// through the imager, or as records for the GPU splat; a frame a group draws mean-field is left to its population.
+void FluorescenceMovie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const bool drift = rw.drift;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   const double pixelNm = rw.pixelNm;
+   const bool noPixels = rw.noPixels;
+   const bool popsOnly = rw.popsOnly;
+   GroundTruth* const gt = rw.gt;
+   PhotonSink* const ps = rw.ps;
+   SplatGpuHost*& gpuSplat = rw.gpuSplat;
+   imaging::Imager& imager = m.imager;
+   RenderExtras& blinkInto = m.imager.blinkInto;
+   auto& photons = rw.photons;
+   auto& fe = rw.fe;
+   auto& frameBlinks = rw.frameBlinks;
+   auto& frameBinned = rw.frameBinned;
+   auto& frameMf = rw.frameMf;
+   auto& gtEv = rw.gtEv;
+   auto& gtBin = rw.gtBin;
+   auto& gtOther = rw.gtOther;
+   auto& phBg = rw.phBg;
+   auto& gpuKernelOf = rw.gpuKernelOf;
+   auto& gpuEms = rw.gpuEms;
+   const long f = f0 + static_cast<long>(k);
+   frameBlinks[k] = 0;
+   frameBinned[k] = 0;
+   frameMf[k] = 0;
+   if (gpuSplat)
+      gpuEms[k].clear();
+   if (gt)
+   {
+      gtEv[k].assign(m.groups.size(), {});
+      gtBin[k].assign(m.groups.size(), 0);
+   }
+   const imaging::ImagerFrame ifr = m.FrameOf(rw, f);
+   imager.Background(ifr, photons[k]);
+   if (gt)
+      gtOther[k] = photons[k];   // (the frame before its blinks)
+   if (ps)
+      phBg[k] = photons[k];
+   double dx = 0.0, dy = 0.0;
+   if (opt.driftPx)
+      opt.driftPx(f, dx, dy);
+   else if (drift)
+   {
+      dx = S.drift[static_cast<size_t>(f)].x / pixelNm;
+      dy = S.drift[static_cast<size_t>(f)].y / pixelNm;
+   }
+   const double zf = m.ZAt(rw, f);
+   frameBlinks[k] = 0;
+   for (size_t gi = 0; gi < m.groups.size(); ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (g.em.pre)
+         continue;
+      if (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)])
+      {
+         frameMf[k] = 1;   // the blink population draws it
+         continue;
+      }
+      const bool binnedFrame = m.BinnedFrame(gi, f);
+      if (popsOnly && !binnedFrame)
+         continue;   // the host splats them (FluorescenceSimpleGroup::splatFrame)
+      fe[k].clear();
+      for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
+         fe[k].push_back(m.blinks.byGroup[gi][i]);
+      if (m.light.Varies())
+         for (BlinkEvent& e : fe[k])
+            e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
+      frameBlinks[k] += static_cast<long>(fe[k].size());
+      if (gt)
+      {
+         gtEv[k][gi] = fe[k];
+         gtBin[k][gi] = binnedFrame ? 1 : 0;
+      }
+      if (binnedFrame)
+      {
+         frameBinned[k] = 1;
+         if (noPixels)
+            continue;   // (the ground truth takes the events, not the frame)
+         imager.Blinks(ifr, gi, fe[k], true, photons[k]);
+         continue;
+      }
+      if (noPixels)
+         continue;
+      if (gpuKernelOf[gi] >= 0)
+         CollectGpuEmitters(fe[k], f, W, H, pixelNm, g.em.perFrame, dx, dy, m.Opt(g).blinkKernel, zf, &blinkInto, gpuEms[k],
+                            nullptr, nullptr, gpuKernelOf[gi], m.S.blinkMinPhotons);
+      else
+         imager.Blinks(ifr, gi, fe[k], false, photons[k]);
+   }
+}
+
 bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
                                const FluorescenceFrameOptions* options)
@@ -1958,76 +2058,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       // bands of rows on all cores.
       const bool bands = nb < cores;
       blinkInto.parallel = bands;
-      auto blinkFrame = [&](unsigned k) {
-         const long f = f0 + static_cast<long>(k);
-         frameBlinks[k] = 0;
-         frameBinned[k] = 0;
-         frameMf[k] = 0;
-         if (gpuSplat)
-            gpuEms[k].clear();
-         if (gt)
-         {
-            gtEv[k].assign(m.groups.size(), {});
-            gtBin[k].assign(m.groups.size(), 0);
-         }
-         const imaging::ImagerFrame ifr = frameOf(f);
-         imager.Background(ifr, photons[k]);
-         if (gt)
-            gtOther[k] = photons[k];   // (the frame before its blinks)
-         if (ps)
-            phBg[k] = photons[k];
-         double dx = 0.0, dy = 0.0;
-         if (opt.driftPx)
-            opt.driftPx(f, dx, dy);
-         else if (drift)
-         {
-            dx = S.drift[static_cast<size_t>(f)].x / pixelNm;
-            dy = S.drift[static_cast<size_t>(f)].y / pixelNm;
-         }
-         const double zf = zAt(f);
-         frameBlinks[k] = 0;
-         for (size_t gi = 0; gi < m.groups.size(); ++gi)
-         {
-            const Group& g = m.groups[gi];
-            if (g.em.pre)
-               continue;
-            if (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)])
-            {
-               frameMf[k] = 1;   // the blink population draws it
-               continue;
-            }
-            const bool binnedFrame = m.BinnedFrame(gi, f);
-            if (popsOnly && !binnedFrame)
-               continue;   // the host splats them (FluorescenceSimpleGroup::splatFrame)
-            fe[k].clear();
-            for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
-               fe[k].push_back(m.blinks.byGroup[gi][i]);
-            if (m.light.Varies())
-               for (BlinkEvent& e : fe[k])
-                  e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
-            frameBlinks[k] += static_cast<long>(fe[k].size());
-            if (gt)
-            {
-               gtEv[k][gi] = fe[k];
-               gtBin[k][gi] = binnedFrame ? 1 : 0;
-            }
-            if (binnedFrame)
-            {
-               frameBinned[k] = 1;
-               if (noPixels)
-                  continue;   // (the ground truth takes the events, not the frame)
-               imager.Blinks(ifr, gi, fe[k], true, photons[k]);
-               continue;
-            }
-            if (noPixels)
-               continue;
-            if (gpuKernelOf[gi] >= 0)
-               CollectGpuEmitters(fe[k], f, W, H, pixelNm, g.em.perFrame, dx, dy, m.Opt(g).blinkKernel, zf, &blinkInto, gpuEms[k],
-                                  nullptr, nullptr, gpuKernelOf[gi], m.S.blinkMinPhotons);
-            else
-               imager.Blinks(ifr, gi, fe[k], false, photons[k]);
-         }
-      };
+      auto blinkFrame = [&](unsigned k) { m.FrameBlinks(rw, f0, k); };
       if (bands)
          for (long k = 0; k < nb; ++k)
             blinkFrame(static_cast<unsigned>(k));
