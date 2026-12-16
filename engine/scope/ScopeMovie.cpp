@@ -2147,6 +2147,166 @@ void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, d
    }
 }
 
+// Before a batch's frames render in parallel: a varying pattern's states and background maps, and the slide's
+// fringes of the batch's states (the least recently used beyond kSlideFringeStates let go).
+void FluorescenceMovie::Impl::BatchLight(long f0, long nb)
+{
+   Impl& m = *this;
+   // A varying pattern: the batch's states and background maps made here, before the frames render in parallel.
+   if (m.light.Varies())
+      for (long k = 0; k < nb; ++k)
+      {
+         m.light.Of(m.light.StateOf(f0 + k));
+         m.BgMapFor(f0 + k);
+      }
+   // The slide under a pattern: the batch's fringes, the least recently used beyond kSlideFringeStates let go (a
+   // phase drift is a state per frame, ~3 MB each at 256 px: a long movie held them all; 2026-10-31).
+   if (m.imager.slide && m.light.Base().Patterned() && !m.light.Base().Mapped())
+   {
+      SlideMovie& SM = *m.imager.slide;
+      std::vector<long> batchStates;
+      for (long k = 0; k < nb; ++k)
+      {
+         const long st = m.light.StateOf(f0 + k);
+         if (std::find(batchStates.begin(), batchStates.end(), st) != batchStates.end())
+            continue;
+         batchStates.push_back(st);
+         SM.fringeOrder.erase(std::remove(SM.fringeOrder.begin(), SM.fringeOrder.end(), st), SM.fringeOrder.end());
+         SM.fringeOrder.push_back(st);
+         if (!SM.fringes.count(st))
+            SM.fringes[st] = m.SlideFringesFor(SM, st);
+      }
+      while (SM.fringeOrder.size() > std::max<size_t>(kSlideFringeStates, batchStates.size()))
+      {
+         SM.fringes.erase(SM.fringeOrder.front());
+         SM.fringeOrder.erase(SM.fringeOrder.begin());
+      }
+   }
+}
+
+// A batch's camera frames: zeros for a host that drops them; the blinks and the noise on the GPU (a failed batch:
+// those blinks on the CPU after all, the rest of the movie there); else the camera per frame, one frame in row
+// bands. Returns whether the batch's frames are a host's ADU made on the GPU.
+bool FluorescenceMovie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
+{
+   Impl& m = *this;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const size_t n = rw.n;
+   const bool noPixels = rw.noPixels;
+   const bool hostAdu = rw.hostAdu;
+   std::unique_ptr<detector::Camera>& camera = rw.camera;
+   const CameraNoiseParams& cam = rw.cam;
+   SplatGpuHost*& gpuSplat = rw.gpuSplat;
+   auto& adu = rw.adu;
+   auto& photons = rw.photons;
+   auto& gpuKernelOf = rw.gpuKernelOf;
+   auto& gpuEms = rw.gpuEms;
+   bool batchAdu = false;   // (hostAdu: this batch's frames are ADU, made on the GPU)
+   if (noPixels)
+      for (long k = 0; k < nb; ++k)
+      {
+         if (adu[static_cast<size_t>(k)].size() != n)
+            adu[static_cast<size_t>(k)].assign(n, 0);
+      }
+   else if (gpuSplat && (!opt.onPhotons || hostAdu) &&
+            std::any_of(gpuEms.begin(), gpuEms.begin() + std::min<long>(nb, static_cast<long>(gpuEms.size())),
+                        [](const std::vector<GpuSplatEmitter>& e) { return !e.empty(); }))
+   {
+      // (A batch without blinks on the GPU takes the CPU's noise below: the round trip of its images cost more than
+      // the noise, 2026-11-24: WideField 1024 px 200 frames 0.99 s on an A40 against ~0.2 s on 32 cores.)
+      // The batch's blinks and noise on the GPU; a failure: those frames' blinks here, the rest on the CPU.
+      std::vector<std::vector<GpuSplatEmitter>> part;
+      if (static_cast<size_t>(nb) < gpuEms.size())
+         part.assign(gpuEms.begin(), gpuEms.begin() + nb);
+      std::vector<uint32_t> ids(static_cast<size_t>(nb));
+      std::vector<const std::vector<float>*> xs(static_cast<size_t>(nb));
+      std::vector<std::vector<uint16_t>*> os(static_cast<size_t>(nb));
+      for (long k = 0; k < nb; ++k)
+      {
+         ids[static_cast<size_t>(k)] = (hostAdu ? opt.hostNoise.frame0 : 0u) + static_cast<uint32_t>(f0 + k);
+         xs[static_cast<size_t>(k)] = &photons[static_cast<size_t>(k)];
+         os[static_cast<size_t>(k)] = &adu[static_cast<size_t>(k)];
+      }
+      std::string e;
+      const auto tg = TimingClock::now();
+      const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam,
+                                             hostAdu ? opt.hostNoise.seed : camera->Maps().noiseSeed, os, e);
+      TimingLog("gpu.splat-frames", TimingSince(tg), ok ? nullptr : e.c_str());
+      batchAdu = ok && hostAdu;
+      if (!ok)
+      {
+         for (long k = 0; k < nb; ++k)
+            m.CpuSplatGpuGroups(rw, f0, k);
+         gpuSplat = nullptr;
+         std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
+         // (a host with its own noise: the photons go to it, below)
+         if (!opt.onPhotons)
+         ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
+            camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
+         });
+      }
+   }
+   else if (!opt.onPhotons && nb == 1)
+      // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
+      camera->Frame(photons[0], static_cast<uint32_t>(f0), true, adu[0]);
+   else if (!opt.onPhotons)
+      ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
+         camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
+      });
+   return batchAdu;
+}
+
+// A batch's frames to the host in order (ADU, or photons for a host with its own noise), with the progress line
+// naming what drew each frame. Returns false when the host stops the movie.
+bool FluorescenceMovie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bool batchAdu,
+                                            const std::vector<std::vector<std::string>>& paths)
+{
+   Impl& m = *this;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const auto& onFrame = *rw.onFrame;
+   const ScopeProgress* const progress = rw.progress;
+   const long N = rw.N;
+   SplatGpuHost*& gpuSplat = rw.gpuSplat;
+   auto& adu = rw.adu;
+   auto& photons = rw.photons;
+   auto& frameBlinks = rw.frameBlinks;
+   auto& frameBinned = rw.frameBinned;
+   auto& frameMf = rw.frameMf;
+   auto& blinks = rw.blinks;
+   auto& binnedFrames = rw.binnedFrames;
+   bool more = true;
+   for (long k = 0; k < nb && more; k++)
+   {
+      blinks += frameBlinks[static_cast<size_t>(k)];
+      binnedFrames += frameBinned[static_cast<size_t>(k)];
+      more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
+             : opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
+                             : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
+      if (progress && *progress)
+      {
+         // Which backend drew this frame: the SMLM splat for blinks, mean-field or per dye per population.
+         std::string j = "{\"frame\":" + std::to_string(f0 + k) + ",\"frames\":" + std::to_string(N) +
+                         ",\"blinks\":" + std::to_string(frameBlinks[static_cast<size_t>(k)]) + ",\"backends\":[";
+         bool first = true;
+         if (m.anyBlinks && !(frameMf[static_cast<size_t>(k)] && !frameBlinks[static_cast<size_t>(k)]))
+         {
+            j += "\"SMLM: " + std::to_string(frameBlinks[static_cast<size_t>(k)]) +
+                 (frameBinned[static_cast<size_t>(k)] ? " blinks (binned FFT)\""
+                                                  : gpuSplat ? " blinks (splat, GPU)\"" : " blinks (splat)\"");
+            first = false;
+         }
+         for (const std::string& s : paths[static_cast<size_t>(k)])
+         {
+            j += (first ? "\"" : ",\"") + JsonEscape(s) + "\"";
+            first = false;
+         }
+         j += "]}";
+         (*progress)("frames", static_cast<double>(f0 + k + 1) / N, j);
+      }
+   }
+   return more;
+}
+
 bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
                                const FluorescenceFrameOptions* options)
@@ -2310,36 +2470,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    for (long f0 = 0; f0 < N; f0 += batch)
    {
       const long nb = std::min(batch, N - f0);
-      // A varying pattern: the batch's states and background maps made here, before the frames render in parallel.
-      if (m.light.Varies())
-         for (long k = 0; k < nb; ++k)
-         {
-            m.light.Of(m.light.StateOf(f0 + k));
-            m.BgMapFor(f0 + k);
-         }
-      // The slide under a pattern: the batch's fringes, the least recently used beyond kSlideFringeStates let go (a
-      // phase drift is a state per frame, ~3 MB each at 256 px: a long movie held them all; 2026-10-31).
-      if (m.imager.slide && m.light.Base().Patterned() && !m.light.Base().Mapped())
-      {
-         SlideMovie& SM = *m.imager.slide;
-         std::vector<long> batchStates;
-         for (long k = 0; k < nb; ++k)
-         {
-            const long st = m.light.StateOf(f0 + k);
-            if (std::find(batchStates.begin(), batchStates.end(), st) != batchStates.end())
-               continue;
-            batchStates.push_back(st);
-            SM.fringeOrder.erase(std::remove(SM.fringeOrder.begin(), SM.fringeOrder.end(), st), SM.fringeOrder.end());
-            SM.fringeOrder.push_back(st);
-            if (!SM.fringes.count(st))
-               SM.fringes[st] = m.SlideFringesFor(SM, st);
-         }
-         while (SM.fringeOrder.size() > std::max<size_t>(kSlideFringeStates, batchStates.size()))
-         {
-            SM.fringes.erase(SM.fringeOrder.front());
-            SM.fringeOrder.erase(SM.fringeOrder.begin());
-         }
-      }
+      m.BatchLight(f0, nb);
       tBlinks.Start();
       // The blinks: frame per core, or -- fewer frames than cores (a live
       // frame, a render-ahead batch) -- one frame after the other, each in
@@ -2371,90 +2502,10 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
       }
       tPops.Stop();
       tNoise.Start();
-      bool batchAdu = false;   // (hostAdu: this batch's frames are ADU, made on the GPU)
-      if (noPixels)
-         for (long k = 0; k < nb; ++k)
-         {
-            if (adu[static_cast<size_t>(k)].size() != n)
-               adu[static_cast<size_t>(k)].assign(n, 0);
-         }
-      else if (gpuSplat && (!opt.onPhotons || hostAdu) &&
-               std::any_of(gpuEms.begin(), gpuEms.begin() + std::min<long>(nb, static_cast<long>(gpuEms.size())),
-                           [](const std::vector<GpuSplatEmitter>& e) { return !e.empty(); }))
-      {
-         // (A batch without blinks on the GPU takes the CPU's noise below: the round trip of its images cost more than
-         // the noise, 2026-11-24: WideField 1024 px 200 frames 0.99 s on an A40 against ~0.2 s on 32 cores.)
-         // The batch's blinks and noise on the GPU; a failure: those frames' blinks here, the rest on the CPU.
-         std::vector<std::vector<GpuSplatEmitter>> part;
-         if (static_cast<size_t>(nb) < gpuEms.size())
-            part.assign(gpuEms.begin(), gpuEms.begin() + nb);
-         std::vector<uint32_t> ids(static_cast<size_t>(nb));
-         std::vector<const std::vector<float>*> xs(static_cast<size_t>(nb));
-         std::vector<std::vector<uint16_t>*> os(static_cast<size_t>(nb));
-         for (long k = 0; k < nb; ++k)
-         {
-            ids[static_cast<size_t>(k)] = (hostAdu ? opt.hostNoise.frame0 : 0u) + static_cast<uint32_t>(f0 + k);
-            xs[static_cast<size_t>(k)] = &photons[static_cast<size_t>(k)];
-            os[static_cast<size_t>(k)] = &adu[static_cast<size_t>(k)];
-         }
-         std::string e;
-         const auto tg = TimingClock::now();
-         const bool ok = gpuSplat->RenderFrames(part.empty() ? gpuEms : part, ids, xs, cam,
-                                                hostAdu ? opt.hostNoise.seed : camera->Maps().noiseSeed, os, e);
-         TimingLog("gpu.splat-frames", TimingSince(tg), ok ? nullptr : e.c_str());
-         batchAdu = ok && hostAdu;
-         if (!ok)
-         {
-            for (long k = 0; k < nb; ++k)
-               cpuSplatGpuGroups(f0, k);
-            gpuSplat = nullptr;
-            std::fill(gpuKernelOf.begin(), gpuKernelOf.end(), -1);
-            // (a host with its own noise: the photons go to it, below)
-            if (!opt.onPhotons)
-            ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
-               camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
-            });
-         }
-      }
-      else if (!opt.onPhotons && nb == 1)
-         // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
-         camera->Frame(photons[0], static_cast<uint32_t>(f0), true, adu[0]);
-      else if (!opt.onPhotons)
-         ParallelFor(static_cast<unsigned>(nb), [&](unsigned k) {
-            camera->Frame(photons[k], static_cast<uint32_t>(f0 + static_cast<long>(k)), false, adu[k]);
-         });
+      const bool batchAdu = m.BatchNoise(rw, f0, nb);
       tNoise.Stop();
       tWrite.Start();
-      bool more = true;
-      for (long k = 0; k < nb && more; k++)
-      {
-         blinks += frameBlinks[static_cast<size_t>(k)];
-         binnedFrames += frameBinned[static_cast<size_t>(k)];
-         more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
-                : opt.onPhotons ? opt.onPhotons(f0 + k, photons[static_cast<size_t>(k)])
-                                : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
-         if (progress && *progress)
-         {
-            // Which backend drew this frame: the SMLM splat for blinks, mean-field or per dye per population.
-            std::string j = "{\"frame\":" + std::to_string(f0 + k) + ",\"frames\":" + std::to_string(N) +
-                            ",\"blinks\":" + std::to_string(frameBlinks[static_cast<size_t>(k)]) + ",\"backends\":[";
-            bool first = true;
-            if (m.anyBlinks && !(frameMf[static_cast<size_t>(k)] && !frameBlinks[static_cast<size_t>(k)]))
-            {
-               j += "\"SMLM: " + std::to_string(frameBlinks[static_cast<size_t>(k)]) +
-                    (frameBinned[static_cast<size_t>(k)] ? " blinks (binned FFT)\""
-                                                     : gpuSplat ? " blinks (splat, GPU)\"" : " blinks (splat)\"");
-               first = false;
-            }
-            for (const std::string& s : paths[static_cast<size_t>(k)])
-            {
-               j += (first ? "\"" : ",\"") + JsonEscape(s) + "\"";
-               first = false;
-            }
-            j += "]}";
-            (*progress)("frames", static_cast<double>(f0 + k + 1) / N, j);
-         }
-      }
+      const bool more = m.BatchHandOver(rw, f0, nb, batchAdu, paths);
       tWrite.Stop();
       if (!more)
          break;
