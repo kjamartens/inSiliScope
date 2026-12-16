@@ -2646,6 +2646,79 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    return true;
 }
 
+// ---- the steps the movies and their photons (RenderScopePhotons) share: a movie is its photons through the camera
+// (detector::Camera) ----
+
+// A movie with no scene (no light; the lamp alone for a host that drops the frames): its size, and with drift the
+// drift's readouts.
+static void PlainInfo(const ScopeSetup& S, bool drift, ScopeMovieInfo& info)
+{
+   info = ScopeMovieInfo();
+   info.width = S.W;
+   info.height = S.H;
+   info.frames = S.N;
+   if (drift)
+      DriftInfo(S, info);
+}
+// ... and its frames: the ground truth's row of each, then frame(f) until it says stop.
+static void PlainLoop(const ScopeSpec& spec, const ScopeSetup& S, const std::function<bool(long)>& frame)
+{
+   for (long f = 0; f < S.N; f++)
+   {
+      GroundTruthPlainFrame(S, spec, f);
+      if (!frame(f))
+         break;
+   }
+}
+
+// Both lights up to the noise chain: the fluorescence movie's photons plus the lamp's photons x the camera's QE at
+// the lamp wavelength, per frame to onPhotons. ready(S) is called once the setup stands, before the frames (a movie
+// makes its camera there). A live host (carry): the lamp's scene anchored under drift, its focus images kept
+// (LiveLamp), the mean-field scenes on the default accelerator. The fluorescence movie holds the shared cache (world,
+// BrightField scene) for this thread while it lives.
+static bool CombinedPhotons(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                            const ScopePhotonSink& onPhotons, const std::function<void(const ScopeSetup&)>& ready,
+                            ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress, bool carry,
+                            bool anchor, LightHistory* hist, const LightState* light, double* lampFlux, double* lampQe)
+{
+   FluorescenceMovie fm;
+   fm.CarryRunningImages(carry);
+   fm.AnchorMeanField(anchor);
+   ScopeSetup S;
+   BrightfieldSpec bs;
+   if (!fm.Begin(spec, false, err, carry ? DefaultLiveWidefieldAccel() : nullptr, hist, light) ||
+       !MakeScopeSetup(spec, S, err) ||
+       !ScopeBrightfieldSpec(spec, bs, err))
+      return false;
+   scope::ContextState& ctx = scope::DefaultContext().State();
+   MovieCache& cache = ctx.movies;
+   BrightfieldPhotons lamp;
+   // (a live host: the lamp's scene anchored under drift, its focus images kept -- LiveLamp)
+   if (carry ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchor, err)
+             : !(cache.brightfield.Update(cache.source, bs, cache.version, err) &&
+                 lamp.Begin(spec, S, cache.brightfield, err)))
+      return false;
+   const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
+   if (ready)
+      ready(S);
+   std::vector<float> sum;
+   FluorescenceFrameOptions opt;
+   opt.onPhotons = [&](long f, const std::vector<float>& fl) {
+      const std::vector<float>& bf = lamp.At(cache.brightfield, S, f);
+      sum.resize(fl.size());
+      for (size_t i = 0; i < fl.size(); ++i)
+         sum[i] = fl[i] + static_cast<float>(bf[i] * qeLamp);
+      return onPhotons(f, sum);
+   };
+   if (!fm.Render(onFrame, info, err, progress, &opt))
+      return false;
+   if (lampFlux)
+      *lampFlux = lamp.flux;
+   if (lampQe)
+      *lampQe = qeLamp;
+   return true;
+}
+
 // No light: the camera's noise on zero photons (dark current, read noise,
 // offset; JS renderDarkMovie).
 static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
@@ -2655,10 +2728,7 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
    ScopeSetup S;
    if (!MakeScopeSetup(spec, S, err))
       return false;
-   info = ScopeMovieInfo();
-   info.width = S.W;
-   info.height = S.H;
-   info.frames = S.N;
+   PlainInfo(S, false, info);
    char desc[256];
    std::snprintf(desc, sizeof desc, "insiliscope light=none seed=%ld size=%u pixel_nm=%g exposure_ms=%g frames=%ld",
                  S.seed, S.W, S.p.pixelSizeNm, S.expSec * 1000, S.N);
@@ -2671,14 +2741,11 @@ static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long
    std::vector<uint16_t> adu;
    if (noPixels)
       adu.assign(photons.size(), 0);
-   for (long f = 0; f < S.N; f++)
-   {
+   PlainLoop(spec, S, [&](long f) {
       if (!noPixels)
          camera->Frame(photons, static_cast<uint32_t>(f), false, adu);
-      GroundTruthPlainFrame(S, spec, f);
-      if (!onFrame(f, adu))
-         break;
-   }
+      return onFrame(f, adu);
+   });
    info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
    return true;
 }
@@ -2691,40 +2758,28 @@ static bool RenderCombinedMovie(const ScopeSpec& spec,
                                 const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                 ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress)
 {
-   FluorescenceMovie fm;
    // A host that drops the frames (GroundTruth::framesUnused): the fluorescence alone, frames of zeros (the lamp's
    // light is in no ground-truth column).
    if (GroundTruthNoPixels())
+   {
+      FluorescenceMovie fm;
       return fm.Begin(spec, false, err) && fm.Render(onFrame, info, err, progress);
-   ScopeSetup S;
-   BrightfieldSpec bs;
-   if (!fm.Begin(spec, false, err) || !MakeScopeSetup(spec, S, err) || !ScopeBrightfieldSpec(spec, bs, err))
-      return false;
-   scope::ContextState& ctx = scope::DefaultContext().State();
-   MovieCache& cache = ctx.movies;
-   if (!cache.brightfield.Update(cache.source, bs, cache.version, err))
-      return false;
-   BrightfieldPhotons lamp;
-   if (!lamp.Begin(spec, S, cache.brightfield, err))
-      return false;
-   const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
-   const std::unique_ptr<detector::Camera> camera =
-      detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
-   std::vector<float> sum;
+   }
+   // Its photons (CombinedPhotons) through the camera.
+   std::unique_ptr<detector::Camera> camera;
    std::vector<uint16_t> adu;
-   FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long f, const std::vector<float>& fl) {
-      const std::vector<float>& bf = lamp.At(cache.brightfield, S, f);
-      sum.resize(fl.size());
-      for (size_t i = 0; i < fl.size(); ++i)
-         sum[i] = fl[i] + static_cast<float>(bf[i] * qeLamp);
-      camera->Frame(sum, static_cast<uint32_t>(f), false, adu);
-      return onFrame(f, adu);
-   };
-   if (!fm.Render(onFrame, info, err, progress, &opt))
+   double flux = 0, qeLamp = 0;
+   if (!CombinedPhotons(
+          spec, onFrame,
+          [&](long f, const std::vector<float>& sum) {
+             camera->Frame(sum, static_cast<uint32_t>(f), false, adu);
+             return onFrame(f, adu);
+          },
+          [&](const ScopeSetup& S) { camera = detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p); },
+          info, err, progress, false, false, nullptr, nullptr, &flux, &qeLamp))
       return false;
    char b[96];
-   std::snprintf(b, sizeof b, " light=epi+trans bf_photons_per_px=%.4g bf_qe=%.4g", lamp.flux, qeLamp);
+   std::snprintf(b, sizeof b, " light=epi+trans bf_photons_per_px=%.4g bf_qe=%.4g", flux, qeLamp);
    info.description += b;
    return true;
 }
@@ -2746,18 +2801,9 @@ bool RenderScopeMovie(const ScopeSpec& spec, const std::function<bool(long, cons
       ScopeSetup S;
       if (!MakeScopeSetup(spec, S, err))
          return false;
-      info = ScopeMovieInfo();
-      info.width = S.W;
-      info.height = S.H;
-      info.frames = S.N;
-      DriftInfo(S, info);
+      PlainInfo(S, true, info);
       const std::vector<uint16_t> zero(static_cast<size_t>(S.W) * S.H, 0);
-      for (long f = 0; f < S.N; f++)
-      {
-         GroundTruthPlainFrame(S, spec, f);
-         if (!onFrame(f, zero))
-            break;
-      }
+      PlainLoop(spec, S, [&](long f) { return onFrame(f, zero); });
       return true;
    }
    if (trans)
@@ -2839,17 +2885,9 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       ScopeSetup S;
       if (!MakeScopeSetup(spec, S, err))
          return false;
-      info = ScopeMovieInfo();
-      info.width = S.W;
-      info.height = S.H;
-      info.frames = S.N;
+      PlainInfo(S, false, info);
       const std::vector<float> zero(static_cast<size_t>(S.W) * S.H, 0.0f);
-      for (long f = 0; f < S.N; f++)
-      {
-         GroundTruthPlainFrame(S, spec, f);
-         if (!onPhotons(f, zero))
-            break;
-      }
+      PlainLoop(spec, S, [&](long f) { return onPhotons(f, zero); });
       info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
       return true;
    }
@@ -2857,34 +2895,8 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    if (epi && trans && !noPixels)
    {
       // RenderCombinedMovie up to its noise chain.
-      FluorescenceMovie fm;
-      fm.CarryRunningImages(carryRunningImages);
-      fm.AnchorMeanField(anchorMeanField);
-      ScopeSetup S;
-      BrightfieldSpec bs;
-      if (!fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) ||
-          !MakeScopeSetup(spec, S, err) ||
-          !ScopeBrightfieldSpec(spec, bs, err))
-         return false;
-      scope::ContextState& ctx = scope::DefaultContext().State();
-      MovieCache& cache = ctx.movies;
-      BrightfieldPhotons lamp;
-      // (a live host: the lamp's scene anchored under drift, its focus images kept -- LiveLamp)
-      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchorMeanField, err)
-                             : !(cache.brightfield.Update(cache.source, bs, cache.version, err) &&
-                                 lamp.Begin(spec, S, cache.brightfield, err)))
-         return false;
-      const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
-      std::vector<float> sum;
-      FluorescenceFrameOptions opt;
-      opt.onPhotons = [&](long f, const std::vector<float>& fl) {
-         const std::vector<float>& bf = lamp.At(cache.brightfield, S, f);
-         sum.resize(fl.size());
-         for (size_t i = 0; i < fl.size(); ++i)
-            sum[i] = fl[i] + static_cast<float>(bf[i] * qeLamp);
-         return onPhotons(f, sum);
-      };
-      return fm.Render(noFrames, info, err, progress, &opt);
+      return CombinedPhotons(spec, noFrames, onPhotons, nullptr, info, err, progress, carryRunningImages,
+                             anchorMeanField, hist, light, nullptr, nullptr);
    }
    if (trans && !epi)
    {
@@ -2896,18 +2908,9 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       if (noPixels)
       {
          // A host that drops the frames: the ground truth's frame rows, no scene, zero photons.
-         info = ScopeMovieInfo();
-         info.width = S.W;
-         info.height = S.H;
-         info.frames = S.N;
-         DriftInfo(S, info);
+         PlainInfo(S, true, info);
          const std::vector<float> zero(static_cast<size_t>(S.W) * S.H, 0.0f);
-         for (long f = 0; f < S.N; f++)
-         {
-            GroundTruthPlainFrame(S, spec, f);
-            if (!onPhotons(f, zero))
-               break;
-         }
+         PlainLoop(spec, S, [&](long f) { return onPhotons(f, zero); });
          info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
          return true;
       }
@@ -2929,12 +2932,7 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
       info.frames = S.N;
       info.querySec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
       DriftInfo(S, info);
-      for (long f = 0; f < S.N; f++)
-      {
-         GroundTruthPlainFrame(S, spec, f);
-         if (!onPhotons(f, lamp.At(cache.brightfield, S, f)))
-            break;
-      }
+      PlainLoop(spec, S, [&](long f) { return onPhotons(f, lamp.At(cache.brightfield, S, f)); });
       info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
       return true;
    }
