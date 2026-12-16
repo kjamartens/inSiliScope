@@ -17,11 +17,11 @@ flowchart TD
   sample["Sample (the world's queries)<br/>12 files"]
   photons["4a Photon generation<br/>19 files"]
   fieldprop["4b Field propagation<br/>4 files"]
-  imaging["5 Image formation<br/>55 files"]
+  imaging["5 Image formation<br/>57 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>11 files"]
   outputs["Side outputs<br/>8 files"]
-  scope["Orchestrator<br/>38 files"]
+  scope["Orchestrator<br/>37 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
   motion --> base
@@ -48,6 +48,7 @@ flowchart TD
   fieldprop --> lightfield
   fieldprop --> sample
   imaging --> base
+  imaging --> catalog
   imaging --> motion
   imaging --> lightfield
   imaging --> structure
@@ -270,6 +271,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`BeadKernel`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/BeadKernel.h) .cpp .h | What a fiducial bead looks like: the bead kernel (the point PSF averaged over the sphere) and its halo |
 | [`BeadMovie`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/BeadMovie.h) .cpp .h | The fiducial beads of a movie: per component its beads with their rates and kernels, and their photons of a frame (one splat per bead and component, or Taylor images... |
 | [`BinnedBlinks`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/BinnedBlinks.h) .cpp .h | The "binned" blink regime (approximate SMLM): a frame's blink emitters (CollectFrameEmitters: the splat's photons, position and kernel z plane) are deposited on a... |
+| [`CpuImager`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/CpuImager.h) .cpp .h | Image formation on the CPU: a movie's groups and populations as kernels, mean-field scenes and running images, and a frame's light terms |
 | [`EmitterSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/EmitterSplat.h) .cpp .h | The core SMLM blinking/PSF/noise model, ported from the webSMLM reference simulator (webSMLM.html): a Poisson emitter-arrival process, exponential ON-lifetime... |
 | [`ImageShift`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ImageShift.h) .cpp .h | Shifting a band-limited image by a fraction of a cell through its spectrum (a phase ramp), and the camera frame of such a shifted image: the WideField pose shift and... |
 | [`Imager`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/Imager.h) .h | Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the... |
@@ -356,7 +358,6 @@ Folder: `engine/scope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `st
 | [`LiveScope`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/LiveScope.h) .cpp .h | Live imaging of one sample, frame by frame, from ScopeMovie specs: the Micro-Manager camera's live mode (SMLMImageGeneration.cpp LiveProducerLoop) without the device |
 | [`MemoryBudget`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryBudget.h) .cpp .h | How much memory a render may take on this machine: a share of the physical RAM, so a setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused... |
 | [`MemoryEstimate`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MemoryEstimate.cpp) .cpp | The engine's memory: the report of its caches' bytes per owner (ScopeMemoryReport), the estimate of what a spec's movie will take (EstimateScopeMemory) and the... |
-| [`MovieImager`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MovieImager.cpp) .cpp | The fluorescence movie's image formation on the CPU: the mean-field scenes of its populations and of the test specimen, their images at a focus and under drift, the... |
 | [`MovieState`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/MovieState.h) .h | The fluorescence movie's private state: its groups, populations, mean-field nodes, the test specimen's chrome and the Impl that owns them with the CPU imager; shared... |
 | [`Options`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Options.cpp) .cpp | The engine's options: the table (name, default, help, the settings file's part, an enumeration's names), a spec's values read, set and parsed, the specimen's and the... |
 | [`Prefetch`](https://github.com/kjamartens/inSiliScope/blob/main/engine/scope/Prefetch.cpp) .cpp | Work done ahead of a movie: prepare (the world and the PSF kernels, no frames) and a live host's prefetch (the world's blocks around the field, the mean-field scenes'... |

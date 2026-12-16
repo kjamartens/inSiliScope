@@ -287,7 +287,7 @@ void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
    m.ctx.kernels->SetEntries(wanted.size() + 1 + ownKernels);
    m.groups.resize(wanted.size());
    m.colours.resize(wanted.size());
-   m.imager.groups.resize(wanted.size());
+   m.imager.optics.resize(wanted.size());
    for (size_t i = 0; i < wanted.size(); ++i)
    {
       Group& g = m.groups[i];
@@ -790,7 +790,7 @@ bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
    const double zMin = S.q.zHalfRangeUm > 0 ? focus - S.q.zHalfRangeUm : -inf;
    const double zMax = S.q.zHalfRangeUm > 0 ? focus + S.q.zHalfRangeUm : inf;
    m.pops.clear();
-   m.imager.pops.clear();
+   m.imager.images.clear();
    tPhase = TimingClock::now();
    for (int s = 0; s < static_cast<int>(S.labels.size()); ++s)
    {
@@ -834,7 +834,7 @@ bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
             m.Survey(p, zMin, zMax);
          }
          p.index = m.pops.size();
-         m.imager.pops.emplace_back();
+         m.imager.images.emplace_back();
          m.pops.push_back(std::move(p));
       }
    }
@@ -862,8 +862,8 @@ bool FluorescenceMovie::Impl::BeginWindows(BeginWork& bw, std::string& err)
    tPhase = TimingClock::now();
    for (Population& p : m.pops)
    {
-      p.meanFieldAt0 = m.IsMeanField(p, 0);
-      p.needWindows = !m.IsMeanField(p, S.N - 1);
+      p.meanFieldAt0 = m.imager.IsMeanField(p, 0);
+      p.needWindows = !m.imager.IsMeanField(p, S.N - 1);
       // A host's map where no dye is likely still in the state (Survey: the initial ON's ends, long gone after a few
       // seconds of light): no windows, no query.
       if (p.needWindows && p.survival.surveyed && static_cast<double>(p.survival.nZLit) * p.survival.meanSurvival < kWindowAliveMin)
@@ -1074,7 +1074,7 @@ bool FluorescenceMovie::Impl::BeginScenes(BeginWork& bw, std::string& err)
       p.kin.blinkRate = g.regime.refRate;
       p.meanFieldAt0 = true;
       p.index = m.pops.size();
-      m.imager.pops.emplace_back();
+      m.imager.images.emplace_back();
       m.pops.push_back(std::move(p));
    }
    // The mean-field images of the populations that start mean-field.
@@ -1082,7 +1082,7 @@ bool FluorescenceMovie::Impl::BeginScenes(BeginWork& bw, std::string& err)
    for (Population& p : m.pops)
       if (p.meanFieldAt0 && !(m.gtNoImages && !m.imager.fid))
       {
-         if (!m.BuildMeanField(p, err))
+         if (!m.imager.BuildMeanField(p, err))
             return false;
          // (A weighted scene's images wait for the GPU only when its basis was made for it: deferred; a CPU scene's,
          // a structured pattern's, are made.)
@@ -1134,7 +1134,7 @@ void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
    {
       m.imager.bgMap.resize(static_cast<size_t>(S.W) * S.H);
       if (m.light.Varies())
-         m.bgIm.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
+         m.imager.bgIm.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
       const double H0 = S.layers.chamberHeightUm;
       std::vector<const LabelPhysics*> imagers;
       for (size_t s = 0; s < S.labels.size(); ++s)
@@ -1174,10 +1174,10 @@ void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
       doneKey.push_back(job.es.pivotUm);
       doneKey.push_back(m.light.Varies() ? 1.0 : 0.0);
       const auto tBg = TimingClock::now();
-      if (!m.ctx.bgDone->Take(doneKey, m.imager.bgMap, m.bgIm, m.imagerMean))
+      if (!m.ctx.bgDone->Take(doneKey, m.imager.bgMap, m.imager.bgIm, m.imagerMean))
       {
-         m.imagerMean = imaging::BackgroundPerPixel(m.ctx.bgMaps, job, m.light.Varies(), m.imager.bgMap, m.bgIm);
-         m.ctx.bgDone->Put(std::move(doneKey), m.imager.bgMap, m.bgIm, m.imagerMean);
+         m.imagerMean = imaging::BackgroundPerPixel(m.ctx.bgMaps, job, m.light.Varies(), m.imager.bgMap, m.imager.bgIm);
+         m.ctx.bgDone->Put(std::move(doneKey), m.imager.bgMap, m.imager.bgIm, m.imagerMean);
       }
       TimingLog("fl.bg-blend", TimingSince(tBg));
    }
@@ -1358,7 +1358,7 @@ bool FluorescenceMovie::Impl::BeginTestTarget(std::string& err)
 {
    Impl& m = *this;
    m.imager.tt.reset();
-   if (!m.S.ttComps.empty() && !m.BuildTestTarget(err))
+   if (!m.S.ttComps.empty() && !m.imager.BuildTestTarget(err))
       return false;
    return true;
 }
@@ -1420,7 +1420,7 @@ bool FluorescenceMovie::SetMeanFieldImages(int i, std::vector<std::vector<float>
    const size_t j = m.sceneQueue[static_cast<size_t>(i)].second;
    if (!m.Img(p).mf[j].slot->scene.SetImages(images))
       return false;
-   m.TakeImage(p, j);
+   m.imager.TakeImage(p, j);
    return true;
 }
 
@@ -1433,7 +1433,7 @@ void FluorescenceMovie::ComputeCpuImages()
       if (!nd.image.empty())
          continue;
       nd.slot->scene.ComputeCpuImages();
-      m.TakeImage(*q.first, q.second);
+      m.imager.TakeImage(*q.first, q.second);
    }
 }
 
@@ -1491,6 +1491,8 @@ void FluorescenceMovie::Impl::ResolveImagerSetup()
    s.immersionIndex = O("immersion-index");
    s.haloCut = O("psf-halo-cut");
    s.rescan = ScopeRescan(spec);
+   s.driftMarginUm = DriftMarginUm(S);
+   s.anchorUm = kMeanFieldAnchorUm;
    s.kernels = scope::DefaultContext().State().kernels;
    for (const Group& g : groups)
    {
@@ -2190,7 +2192,7 @@ void FluorescenceMovie::Impl::BatchLight(long f0, long nb)
       for (long k = 0; k < nb; ++k)
       {
          m.light.Of(m.light.StateOf(f0 + k));
-         m.BgMapFor(f0 + k);
+         m.imager.BgMapFor(f0 + k);
       }
    // The slide under a pattern: the batch's fringes, the least recently used beyond kSlideFringeStates let go (a
    // phase drift is a state per frame, ~3 MB each at 256 px: a long movie held them all; 2026-10-31).
@@ -2360,7 +2362,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    const bool drift = rw.drift;
    auto zAt = [&](long f) { return m.ZAt(rw, f); };
    if (drift)
-      m.driftGrid = DriftFocusGrid::For(S.driftRange);
+      m.imager.driftGrid = DriftFocusGrid::For(S.driftRange);
    const unsigned W = S.W, H = S.H;
    const long N = S.N;
    const size_t n = static_cast<size_t>(W) * H;
@@ -2376,7 +2378,7 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             if (m.Img(p).mf[j].image.empty())
             {
                m.Img(p).mf[j].slot->scene.ComputeCpuImages();   // GPU mode with no images handed over
-               m.TakeImage(p, j);
+               m.imager.TakeImage(p, j);
             }
    (void)err;
    m.RenderInfo(info);
@@ -2458,7 +2460,12 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
             gtBeadFp.emplace_back(c.beads.size());
    }
    // Image formation (imaging/Imager.h): each light term of a frame through the imager, in the order below.
-   m.imager.Start(opt);
+   imaging::ImagerOptions imagerOpt;
+   imagerOpt.illumField = opt.illumField;
+   imagerOpt.backgroundScale = opt.backgroundScale;
+   imagerOpt.populationsOnly = opt.populationsOnly;
+   imagerOpt.hostPhotons = static_cast<bool>(opt.onPhotons);
+   m.imager.Start(imagerOpt);
    RenderExtras& blinkInto = m.imager.blinkInto;
    // A frame as image formation sees it: its focus (a drifting sample: dz lower) and the sample's shift on the camera.
    auto frameOf = [&](long f) { return m.FrameOf(rw, f); };
@@ -2532,13 +2539,13 @@ bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<
    tPops.Log("fl.frame.continuous");
    tNoise.Log("fl.frame.noise (batches)");
    tWrite.Log("fl.frame.onFrame");
-   if (m.driftSecWeights + m.driftSecImages + m.driftSecCoef + m.driftSecShift > 0)
+   if (m.imager.driftSecWeights + m.imager.driftSecImages + m.imager.driftSecCoef + m.imager.driftSecShift > 0)
    {
-      TimingLog("fl.drift.weights", m.driftSecWeights);
-      TimingLog("fl.drift.images", m.driftSecImages);
-      TimingLog("fl.drift.coefficients", m.driftSecCoef);
-      TimingLog("fl.drift.shift", m.driftSecShift);
-      m.driftSecWeights = m.driftSecImages = m.driftSecCoef = m.driftSecShift = 0;
+      TimingLog("fl.drift.weights", m.imager.driftSecWeights);
+      TimingLog("fl.drift.images", m.imager.driftSecImages);
+      TimingLog("fl.drift.coefficients", m.imager.driftSecCoef);
+      TimingLog("fl.drift.shift", m.imager.driftSecShift);
+      m.imager.driftSecWeights = m.imager.driftSecImages = m.imager.driftSecCoef = m.imager.driftSecShift = 0;
    }
    if (m.imager.fid)
       TimingLog("fl.fiducials", tFid, (std::to_string(m.imager.fid->sites) + " beads").c_str());

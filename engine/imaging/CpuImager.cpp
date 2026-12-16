@@ -2,7 +2,7 @@
 // The fluorescence movie's image formation on the CPU: the mean-field scenes of its populations and of the test specimen, their images at a focus and under drift, the per-dye running images, and the imager's light terms of a frame (imaging/Imager.h).
 // (2026-12-15, the engine as libraries, phase 5d: out of ScopeMovie.cpp, the functions unchanged. It stays in
 // engine/scope while it uses the movie cache and its mean-field slots; down into imaging in 5e.)
-#include "scope/MovieState.h"
+#include "imaging/CpuImager.h"
 
 namespace sim {
 
@@ -36,7 +36,7 @@ void SplatUnit(std::vector<double>& img, unsigned W, unsigned H, const BlinkEven
 // each grid cell's stencil between them) and, when the map changes with height, the dye planes' heights in bands.
 static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, const Population& p,
                                                        const DensityGridSpec& gr, MeanFieldSlot& slot, double t0Sec,
-                                                       double spanSec, double expSec, MovieCache* shared = nullptr,
+                                                       double spanSec, double expSec, imaging::SceneStore* shared = nullptr,
                                                        bool store = true)
 {
    const photons::EntryLattice lat = photons::LatticeOf(m, p.structure, gr);
@@ -87,7 +87,7 @@ static std::shared_ptr<const MapEntries> MapEntriesFor(const ClockMapView& m, co
 // illumination over the FOV and its 2 um margin (as the per-dye path's
 // query rect). In GPU mode the images are left to SetImages /
 // ComputeCpuImages.
-bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
+bool imaging::CpuImager::BuildMeanField(Population& p, std::string& err)
 {
    // One node per pattern state the movie's frames take (one without a varying pattern): each its own scene under
    // that state's plane factor, so a state's plane spectra and bleach basis stay cached while the pattern steps.
@@ -121,7 +121,7 @@ bool FluorescenceMovie::Impl::BuildMeanField(Population& p, std::string& err)
 // photons per photon per dye) through the PSF at the component's wavelength, under the excitation's shape (a stepping
 // pattern: each state's light, one scene per state; else the cycle mean), times the component's photons per equivalent
 // dye per frame.
-bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
+bool imaging::CpuImager::BuildTestTarget(std::string& err)
 {
    const double um = S.p.pixelSizeNm / 1000.0;
    const auto t0 = TimingClock::now();
@@ -153,10 +153,10 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       ws.focusWorldUm = S.q.zCullCentreUm;
       ws.slabCentreUm = S.q.zCullCentreUm;
       ws.slabHalfUm = S.q.zHalfRangeUm;
-      ws.grid.upscale = imager.setup.upscale;
-      ws.grid.zPlaneNm = imager.setup.zPlaneNm;
+      ws.grid.upscale = setup.upscale;
+      ws.grid.zPlaneNm = setup.zPlaneNm;
       ws.marginUm = 2.0;
-      ws.kernelCapUm = imager.setup.kernelCapUm;
+      ws.kernelCapUm = setup.kernelCapUm;
       ws.eta = 1.0;
       ws.exposureSec = S.expSec;
       ws.unitDose = 1.0;
@@ -165,10 +165,10 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       ws.worldVersion = static_cast<long>(cache.dyeVersion);
       PsfKernelCache K;
       std::string kErr;
-      const bool haveK = imaging::KernelFor(*imager.setup.kernels, imager.setup.ttKernels[ci], K, kErr) && K.valid;
+      const bool haveK = imaging::KernelFor(*setup.kernels, setup.ttKernels[ci], K, kErr) && K.valid;
       if (haveK)
          ws.grid.upscale = KernelPlanePsf::ValidUpscale(K.oversampling, ws.grid.upscale);
-      const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, imager.setup.na, imager.setup.immersionIndex };
+      const double gauss[4] = { um / ws.grid.upscale, c.lambdaNm, setup.na, setup.immersionIndex };
       const bool samePsf = slot.psf && slot.psfCache.valid == haveK &&
                            (haveK ? (slot.psfCache.Serial() == K.Serial() && slot.upscale == ws.grid.upscale)
                                   : std::equal(gauss, gauss + 4, slot.gauss));
@@ -193,7 +193,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       slot.scene.SetAccelerator(nullptr);
       slot.scene.SetDeferImages(false);
       slot.scene.SetStreamSpectra(stateIdx >= 0);   // (a state's spectra let go after the build, as the labels' states)
-      if (shaped)
+      if (lightShaped)
       {
          auto pf = std::make_shared<ExcitePlaneFactor>();
          pf->ex = stateIdx < 0 ? light.Base() : light.Of(stateIdx);
@@ -219,7 +219,7 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       else
          slot.scene.SetPlaneFactor(nullptr);
       const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
-      if (!slot.scene.Update(cache.source, ill, ws, *slot.psf, err))
+      if (!slot.scene.Update(source, ill, ws, *slot.psf, err))
          return false;
       std::vector<float> img(static_cast<size_t>(S.W) * S.H, 0.0f);
       slot.scene.Images().Render({}, img);
@@ -239,12 +239,12 @@ bool FluorescenceMovie::Impl::BuildTestTarget(std::string& err)
       else
          ++it;
    }
-   imager.tt = std::move(T);
+   tt = std::move(T);
    TimingLog("fl.tt-setup", TimingSince(t0));
    return true;
 }
 
-bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::string& err)
+bool imaging::CpuImager::BuildMeanFieldNode(Population& p, size_t ni, std::string& err)
 {
    const Group& g = groups[p.group];
    const double um = S.p.pixelSizeNm / 1000.0;
@@ -267,8 +267,8 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    ws.focusWorldUm = S.q.zCullCentreUm;
    ws.slabCentreUm = S.q.zCullCentreUm;
    ws.slabHalfUm = S.q.zHalfRangeUm;
-   ws.grid.upscale = imager.setup.upscale;
-   ws.grid.zPlaneNm = imager.setup.zPlaneNm;
+   ws.grid.upscale = setup.upscale;
+   ws.grid.zPlaneNm = setup.zPlaneNm;
    // TIRF: the light falls by e over its decay depth d (~100-200 nm), so a plane may not be thicker than d / 6 (a dye's
    // plane stands for its height; 2026-11-11, TIRF at d = 154 nm against 10 nm planes: 25 nm 0.47 % rms, 50 nm 1.3 %,
    // 100 nm 3.7 % (20 % on bright pixels); epi and HILO at 100 nm 0.4 %).
@@ -299,8 +299,8 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    }
    // Drift: the frames are the image shifted, so the lit square and the grid
    // grow by the xy drift (the dyes it brings within the kernel's reach).
-   ws.marginUm = 2.0 + DriftMarginUm(S);
-   ws.kernelCapUm = imager.setup.kernelCapUm;
+   ws.marginUm = 2.0 + setup.driftMarginUm;
+   ws.kernelCapUm = setup.kernelCapUm;
    ws.eta = 1.0;
    ws.exposureSec = S.expSec;
    ws.unitDose = 1.0;
@@ -317,7 +317,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // The PlanePsf (and with it the scene's kernel spectra) is kept across
    // movies while the kernel stack (its serial) and the grid pitch, or the
    // Gaussian's parameters, are unchanged.
-   const double gauss[4] = { um / ws.grid.upscale, g.em.lambdaNm, imager.setup.na, imager.setup.immersionIndex };
+   const double gauss[4] = { um / ws.grid.upscale, g.em.lambdaNm, setup.na, setup.immersionIndex };
    const bool samePsf = slot.psf && slot.psfCache.valid == Opt(g).kernel.valid &&
                         (Opt(g).kernel.valid ? (slot.psfCache.Serial() == Opt(g).kernel.Serial() && slot.upscale == ws.grid.upscale)
                                         : std::equal(gauss, gauss + 4, slot.gauss));
@@ -376,14 +376,14 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
          }
       }
    }
-   // AnchorMeanField: the scene at its anchor while the FOV is within kMeanFieldAnchorUm of it (else a new anchor
+   // AnchorMeanField: the scene at its anchor while the FOV is within setup.anchorUm of it (else a new anchor
    // here), the images shifted by anchor - origin (the FOV over a sample moved by d: the image moves by d).
    nd.shifted = false;
    if (anchor)
    {
       const double ox = S.q.originXUm, oy = S.q.originYUm;
-      if (!(slot.anchored && std::fabs(ox - slot.anchorX) <= kMeanFieldAnchorUm &&
-            std::fabs(oy - slot.anchorY) <= kMeanFieldAnchorUm))
+      if (!(slot.anchored && std::fabs(ox - slot.anchorX) <= setup.anchorUm &&
+            std::fabs(oy - slot.anchorY) <= setup.anchorUm))
       {
          slot.anchored = true;
          slot.anchorX = ox;
@@ -400,13 +400,13 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    slot.scene.SetStreamSpectra(light.Varies() && !p.kin.meanLight);   // (a state's spectra let go after the build: made a batch at a time)
    slot.scene.SetAccelerator(cpuScene ? nullptr : accel);
    // Live (the MM adapter's, SetLiveAsyncBasis): the next bleach basis made ahead on a thread of its own.
-   slot.scene.SetAsyncBasis(cache.live && ctx.liveAsyncBasis.load());
+   slot.scene.SetAsyncBasis(cache.live && liveAsyncBasis.load());
    // GPU mode: the images wait for the GPU host (SetMeanFieldImages), a weighted scene's those of its basis (below; not
    // a blink population's: its weights change every frame).
    nd.deferred = gpuMode && sceneGpu && !shifts && !(p.kin.weighted && p.state == ISC_STATE_BLINK);
    slot.scene.SetDeferImages(nd.deferred);
    // A shaped excitation: each dye plane's factor per cell.
-   if (shaped)
+   if (lightShaped)
    {
       auto pf = std::make_shared<ExcitePlaneFactor>();
       pf->ex = stateIdx < 0 ? light.Base() : light.Of(stateIdx);
@@ -444,7 +444,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
       slot.scene.SetPlaneFactor(nullptr);
    const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
    const auto tPhase = TimingClock::now();
-   if (!slot.scene.Update(cache.source, ill, ws, *slot.psf, err))
+   if (!slot.scene.Update(source, ill, ws, *slot.psf, err))
       return false;
    TimingLog("fl.mean-field-scene", TimingSince(tPhase));
    // A varying pattern: between a state's movies the dyes were lit by the other states (a live producer's frames step
@@ -455,7 +455,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    // ~270 -> ~130 ms a frame natively, one thread; frames within the basis' tolerance of the exact ones).
    // 2026-11-13: also a plain live scene (no pattern; not the adapter's, whose async basis makes the next one on a
    // thread): its successor made a few planes per frame (PlaneConvolution::SetSuccessorOnly), not ~100-170 ms at once.
-   const bool plainLive = !light.Varies() && cache.live && !ctx.liveAsyncBasis.load();
+   const bool plainLive = !light.Varies() && cache.live && !liveAsyncBasis.load();
    nd.progressive = (light.Varies() || plainLive) && !p.kin.meanLight && S.N == 1 && !shifts && !S.freshBasis;
    slot.scene.SetSuccessorOnly(nd.progressive && !light.Varies());
    if (light.Varies() && !p.kin.meanLight && !nd.progressive && (!slot.frame0Set || slot.frame0 != S.frame0))
@@ -567,7 +567,7 @@ bool FluorescenceMovie::Impl::BuildMeanFieldNode(Population& p, size_t ni, std::
    return true;
 }
 
-void FluorescenceMovie::Impl::WeightedImage(Population& p, size_t j, std::vector<float>& img)
+void imaging::CpuImager::WeightedImage(Population& p, size_t j, std::vector<float>& img)
 {
    img.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
    const MeanFieldNode& nd = Img(p).mf[j];
@@ -585,13 +585,13 @@ void FluorescenceMovie::Impl::WeightedImage(Population& p, size_t j, std::vector
       nd.slot->scene.RenderFrame(p.kin.wb0, img);
 }
 
-double FluorescenceMovie::Impl::FramePhotons(const Population& p, long f) const
+double imaging::CpuImager::FramePhotons(const Population& p, long f) const
 {
    return p.state == ISC_STATE_BLINK ? photons::BlinkFramePhotons(states, p.kin.mode, p.kin.rate, p.kin.blinkSegs, p.kin.blinkClock, p.kin.blinkRate, f)
                                      : photons::RateFramePhotons(states, p.kin.rate, p.kin.lambda, f);
 }
 
-const std::vector<float>& FluorescenceMovie::Impl::ImageAt(Population& p, size_t j, double z)
+const std::vector<float>& imaging::CpuImager::ImageAt(Population& p, size_t j, double z)
 {
    MeanFieldNode& nd = Img(p).mf[j];
    if (z == zStage || !nd.slot)
@@ -607,7 +607,7 @@ const std::vector<float>& FluorescenceMovie::Impl::ImageAt(Population& p, size_t
    img.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
    std::string err;
    nd.slot->scene.SetDeferImages(false);
-   if (nd.slot->scene.Update(cache.source, ill, ws, *nd.slot->psf, err))
+   if (nd.slot->scene.Update(source, ill, ws, *nd.slot->psf, err))
    {
       if (p.kin.weighted)
          WeightedImage(p, j, img);
@@ -619,7 +619,7 @@ const std::vector<float>& FluorescenceMovie::Impl::ImageAt(Population& p, size_t
    return img;
 }
 
-void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, double z, const DriftNm& d,
+void imaging::CpuImager::DriftMeanField(Population& p, size_t j, long f, double z, const DriftNm& d,
                                              std::vector<float>& img)
 {
    MeanFieldNode& nd = Img(p).mf[j];
@@ -675,7 +675,7 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
       const FlatIllumination ill(S.W * um + 2 * ws.marginUm, S.H * um + 2 * ws.marginUm);
       std::string err;
       scene.SetDeferImages(false);
-      if (!scene.Update(cache.source, ill, ws, *nd.slot->psf, err))
+      if (!scene.Update(source, ill, ws, *nd.slot->psf, err))
          return nullptr;
       haveCoef = false;
       if (p.kin.weighted)
@@ -706,7 +706,7 @@ void FluorescenceMovie::Impl::DriftMeanField(Population& p, size_t j, long f, do
    driftSecShift += TimingSince(tD);
 }
 
-void FluorescenceMovie::Impl::TakeImage(Population& p, size_t j)
+void imaging::CpuImager::TakeImage(Population& p, size_t j)
 {
    MeanFieldNode& nd = Img(p).mf[j];
    nd.slot->scene.SetDeferImages(false);   // (its images are in: what follows is the CPU's)
@@ -772,7 +772,7 @@ void SplatUnits(std::vector<double>& img, unsigned W, unsigned H, const std::vec
    });
 }
 
-void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double dxPx, double dyPx)
+void imaging::CpuImager::AdvanceAcc(Population& p, long f, double z, double dxPx, double dyPx)
 {
    const Group& g = groups[p.group];
    const double pixelNm = S.p.pixelSizeNm;
@@ -789,7 +789,7 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
       // Live: the last movie's running image at this geometry, updated by the
       // dyes that entered or left it.
       std::vector<uint64_t> key;
-      MovieCache::RunningImage* run = nullptr;
+      SceneStore::RunningImage* run = nullptr;
       if (carry && (!light.Varies() || p.kin.meanLight))
       {
          auto bits = [&](double v) {
@@ -891,131 +891,128 @@ void FluorescenceMovie::Impl::AdvanceAcc(Population& p, long f, double z, double
 
 // ---- image formation on the CPU (imaging/Imager.h): a frame's light terms ----
 
-bool FluorescenceMovie::Impl::CpuImager::GroupKernels(bool phDyes, std::string& psfErr)
+bool imaging::CpuImager::GroupKernels(bool phDyes, std::string& psfErr)
 {
-   const ScopeSetup& S = m.S;
    const double pixelNm = S.p.pixelSizeNm;
    bool psfOk = true;
-   for (Group& g : m.groups)
-      if (!m.gtNoImages || phDyes)
+   for (Group& g : groups)
+      if (!gtNoImages || phDyes)
    {
-      if (psfOk && !imaging::KernelFor(*setup.kernels, setup.groupKernels[static_cast<size_t>(g.index)], m.Opt(g).kernel, psfErr))
+      if (psfOk && !imaging::KernelFor(*setup.kernels, setup.groupKernels[static_cast<size_t>(g.index)], Opt(g).kernel, psfErr))
          psfOk = false;
       // The CSLM pinhole: the kernel through it (every consumer reads it: blinks, mean field, per dye, beads).
-      if (psfOk && m.pinhole)
-         m.Opt(g).kernel = PinholeKernel(m.ctx.pinhole, m.Opt(g).kernel, m.light.Scan(), setup.groupPinholeUm[static_cast<size_t>(g.index)], g.em.shares, pixelNm,
+      if (psfOk && pinhole)
+         Opt(g).kernel = PinholeKernel(pinholeMemo, Opt(g).kernel, light.Scan(), setup.groupPinholeUm[static_cast<size_t>(g.index)], g.em.shares, pixelNm,
                                   setup.rescan);
       // The splat's block sums only for a group that splats blinks (made here, before the frames' parallel loops;
       // a WideField label's mean field reads the planes alone; per-dye populations: below).
       const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
       if (psfOk && !g.em.pre && L.mode != MODE_WIDEFIELD && !g.regime.allMf)
       {
-         m.Opt(g).kernel.PrepareSplat();
-         m.Opt(g).blinkKernel = WithHaloCut(m.Opt(g).kernel, setup.haloCut);
+         Opt(g).kernel.PrepareSplat();
+         Opt(g).blinkKernel = WithHaloCut(Opt(g).kernel, setup.haloCut);
       }
       else if (psfOk)
-         m.Opt(g).blinkKernel = m.Opt(g).kernel;
+         Opt(g).blinkKernel = Opt(g).kernel;
    }
-   if (m.pinhole)
+   if (pinhole)
    {
-      m.imager.pinPass.assign(m.groups.size(), PinholePass());
-      for (size_t i = 0; i < m.groups.size(); ++i)
-         if (m.Opt(m.groups[i]).kernel.valid)
-            m.imager.pinPass[i].Of(m.ctx.pinhole, m.Opt(m.groups[i]).kernel);
+      pinPass.assign(groups.size(), PinholePass());
+      for (size_t i = 0; i < groups.size(); ++i)
+         if (Opt(groups[i]).kernel.valid)
+            pinPass[i].Of(pinholeMemo, Opt(groups[i]).kernel);
    }
    return psfOk;
 }
 
-void FluorescenceMovie::Impl::CpuImager::Start(const FluorescenceFrameOptions& o)
+void imaging::CpuImager::Start(const ImagerOptions& o)
 {
-   opt = &o;
+   opt = o;
    into = RenderExtras();
    into.accumulate = true;
    // The continuous populations' per-dye splats run frame by frame: in bands
    // of rows on all cores (the same pixels as serial, RenderPhotonImage).
    into.parallel = true;
    blinkInto = into;   // the blinks also see the host's illumination field
-   blinkInto.minPhotons = m.S.blinkMinPhotons;   // and skip the dim ones (the continuous dyes keep every one)
-   shaped = o.illumField && o.illumField->size() == static_cast<size_t>(m.S.W) * m.S.H;
+   blinkInto.minPhotons = S.blinkMinPhotons;   // and skip the dim ones (the continuous dyes keep every one)
+   shaped = o.illumField && o.illumField->size() == static_cast<size_t>(S.W) * S.H;
    if (shaped)
       blinkInto.illumField = o.illumField;
-   popsOnly = o.populationsOnly && o.onPhotons;
+   popsOnly = o.populationsOnly && o.hostPhotons;
 }
 
 // The frame's background (an assignment: the first term).
-void FluorescenceMovie::Impl::CpuImager::Background(const imaging::ImagerFrame& fr, std::vector<float>& img)
+void imaging::CpuImager::Background(const imaging::ImagerFrame& fr, std::vector<float>& img)
 {
    const long f = fr.f;
-   const size_t n = static_cast<size_t>(m.S.W) * m.S.H;
-   const double bgScale = opt->backgroundScale ? opt->backgroundScale(f) : 1.0;
+   const size_t n = static_cast<size_t>(S.W) * S.H;
+   const double bgScale = opt.backgroundScale ? opt.backgroundScale(f) : 1.0;
    if (popsOnly)
       img.assign(n, 0.0f);   // the host splats the background and the SMLM frames' blinks
    else if (!bgMap.empty() && !shaped && bgScale == 1.0)
-      img = m.BgMapFor(f);   // the excitation's background map (a varying pattern: the frame's)
+      img = BgMapFor(f);   // the excitation's background map (a varying pattern: the frame's)
    else if (!shaped && bgScale == 1.0)
-      img.assign(n, static_cast<float>(m.bg));
+      img.assign(n, static_cast<float>(bg));
    else
    {
       // The adapter's shaped background: x the illumination field, x the fade.
       img.resize(n);
-      const std::vector<float>& bgm = m.BgMapFor(f);
+      const std::vector<float>& bgm = BgMapFor(f);
       for (size_t i = 0; i < n; ++i)
       {
-         double b = bgm.empty() ? m.bg : bgm[i];
+         double b = bgm.empty() ? bg : bgm[i];
          if (shaped)
-            b *= (*opt->illumField)[i];
+            b *= (*opt.illumField)[i];
          img[i] = static_cast<float>(b * bgScale);
       }
    }
 }
 
 // A group's blinks of the frame: binned (one FFT convolution per PSF plane) or splatted.
-void FluorescenceMovie::Impl::CpuImager::Blinks(const imaging::ImagerFrame& fr, size_t group,
+void imaging::CpuImager::Blinks(const imaging::ImagerFrame& fr, size_t group,
                                                 const std::vector<BlinkEvent>& events, bool binned,
                                                 std::vector<float>& img)
 {
-   const ScopeSetup& S = m.S;
    const unsigned W = S.W, H = S.H;
    const double pixelNm = S.p.pixelSizeNm;
    const long f = fr.f;
    const double dx = fr.dxPx, dy = fr.dyPx, zf = fr.zUm;
-   const Group& g = m.groups[group];
+   const Group& g = groups[group];
    if (binned)
    {
       std::vector<FrameEmitter> ems;
       CollectFrameEmitters(events, f, W, H, pixelNm, g.em.perFrame, dx, dy,
-                           m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr, zf, blinkInto.illumField, ems);
-      m.Opt(g).binned.Render(ems, img, nullptr);
+                           Opt(g).blinkKernel.valid ? &Opt(g).blinkKernel : nullptr, zf, blinkInto.illumField, ems);
+      Opt(g).binned.Render(ems, img, nullptr);
       return;
    }
-   RenderPhotonImage(img, W, H, events, f, pixelNm, m.Opt(g).sigmaPx, g.em.perFrame, 0.0, dx, dy,
-                     m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr, zf, nullptr, nullptr, &blinkInto);
+   RenderPhotonImage(img, W, H, events, f, pixelNm, Opt(g).sigmaPx, g.em.perFrame, 0.0, dx, dy,
+                     Opt(g).blinkKernel.valid ? &Opt(g).blinkKernel : nullptr, zf, nullptr, nullptr, &blinkInto);
 }
 
 // A continuous population's light of the frame into img (+=) and, when given, img2 alike (the same float terms in
 // the same order); what drew it.
-imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::ImagerFrame& fr, size_t population,
+imaging::Drawn imaging::CpuImager::Continuous(const imaging::ImagerFrame& fr, size_t population,
                                                               std::vector<float>& img, std::vector<float>* img2)
 {
-   const ScopeSetup& S = m.S;
    const unsigned W = S.W, H = S.H;
    const size_t n = static_cast<size_t>(W) * H;
    const double pixelNm = S.p.pixelSizeNm;
    const long f = fr.f;
    const double zf = fr.zUm;
    const bool drift = fr.drift;
-   Population& p = m.pops[population];
-   const Group& g = m.groups[p.group];
+   Population& p = pops[population];
+   const Group& g = groups[p.group];
    // The unweighted image (a drifting sample: its images at the frame's drift), or nullptr.
    std::vector<float> driftImage;
    auto unweighted = [&]() -> const std::vector<float>* {
-      if (m.Img(p).mf.empty())
+      if (Img(p).mf.empty())
          return nullptr;
-      const size_t nj = m.NodeOf(p, f);
+      const size_t nj = NodeOf(p, f);
       if (!drift)
-         return &m.ImageAt(p, nj, zf);
+         return &ImageAt(p, nj, zf);
       driftImage.assign(n, 0.0f);
-      m.DriftMeanField(p, nj, f, fr.zBaseUm, S.drift[static_cast<size_t>(f)], driftImage);
+      DriftMeanField(p, nj, f, fr.zBaseUm, S.drift[static_cast<size_t>(f)], driftImage);
       return &driftImage;
    };
    if (p.state == ISC_STATE_BLINK)
@@ -1023,10 +1020,10 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
       if (!g.regime.mfFrame[static_cast<size_t>(f)])
          return imaging::Drawn::None;   // drawn from its events (splat or binned)
       if (p.kin.weighted)
-         m.BlinkWeightedFrame(p, f, zf, img, img2);
+         BlinkWeightedFrame(p, f, zf, img, img2);
       else if (const std::vector<float>* image = unweighted())
       {
-         const float mp = static_cast<float>(m.FramePhotons(p, f));
+         const float mp = static_cast<float>(FramePhotons(p, f));
          for (size_t i = 0; i < n; ++i)
             img[i] += static_cast<float>(static_cast<double>(mp) * (*image)[i]);
          if (img2)
@@ -1035,9 +1032,9 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
       }
       return imaging::Drawn::BlinkMeanField;
    }
-   if (m.IsMeanField(p, f))
+   if (IsMeanField(p, f))
    {
-      if (!m.Img(p).mfBuilt)
+      if (!Img(p).mfBuilt)
       {
          // A population that turns mean-field later: never (they only
          // decay), but keep the frame valid.
@@ -1046,7 +1043,7 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
       // (A weighted population with rates: each tile at its light, RateWeightedFrame; under drift in the
       // drift's weights.)
       if (p.kin.weighted && p.kin.rates && !drift)
-         m.RateWeightedFrame(p, f, zf, img, img2);
+         RateWeightedFrame(p, f, zf, img, img2);
       else if (const std::vector<float>* image = unweighted())
       {
          if (p.kin.weighted)
@@ -1062,7 +1059,7 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
          }
          else
          {
-            const float mp = static_cast<float>(m.FramePhotons(p, f));
+            const float mp = static_cast<float>(FramePhotons(p, f));
             for (size_t i = 0; i < n; ++i)
                img[i] += static_cast<float>(static_cast<double>(mp) * (*image)[i]);
             if (img2)
@@ -1073,16 +1070,16 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
       return imaging::Drawn::MeanField;
    }
    const double ddx = fr.dxPx, ddy = fr.dyPx;
-   if (m.light.Varies() && !p.kin.meanLight)
+   if (light.Varies() && !p.kin.meanLight)
    {
       // The pattern of this frame at every dye: the running image made afresh.
       for (BlinkEvent& e : p.wins)
-         e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
-      m.Img(p).accFrame = -1;
+         e.excite = photons::FrameFactor(light, f, g.em.shares, e);
+      Img(p).accFrame = -1;
    }
-   m.AdvanceAcc(p, f, zf, ddx, ddy);
+   AdvanceAcc(p, f, zf, ddx, ddy);
    const double perFrame = p.kin.rate * S.expSec;
-   const std::vector<double>& acc = m.Img(p).acc;   // (read once: the loops below run per pixel)
+   const std::vector<double>& acc = Img(p).acc;   // (read once: the loops below run per pixel)
    for (size_t i = 0; i < n; ++i)
       if (acc[i] != 0)
          img[i] += static_cast<float>(perFrame * acc[i]);
@@ -1095,42 +1092,42 @@ imaging::Drawn FluorescenceMovie::Impl::CpuImager::Continuous(const imaging::Ima
    for (const BlinkEvent& e : p.wins)
       if (e.tStart < f + 1 && e.tEnd > f && !(e.tStart <= f && e.tEnd >= f + 1))
          partial.push_back(e);
-   RenderPhotonImage(img, W, H, partial, f, pixelNm, m.Opt(g).sigmaPx, perFrame, 0.0, ddx, ddy,
-                     m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr, zf, nullptr, nullptr, &into);
+   RenderPhotonImage(img, W, H, partial, f, pixelNm, Opt(g).sigmaPx, perFrame, 0.0, ddx, ddy,
+                     Opt(g).kernel.valid ? &Opt(g).kernel : nullptr, zf, nullptr, nullptr, &into);
    if (img2)
-      RenderPhotonImage(*img2, W, H, partial, f, pixelNm, m.Opt(g).sigmaPx, perFrame, 0.0, ddx, ddy,
-                        m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr, zf, nullptr, nullptr, &into);
+      RenderPhotonImage(*img2, W, H, partial, f, pixelNm, Opt(g).sigmaPx, perFrame, 0.0, ddx, ddy,
+                        Opt(g).kernel.valid ? &Opt(g).kernel : nullptr, zf, nullptr, nullptr, &into);
    return imaging::Drawn::PerDye;
 }
 
 // The fiducial beads of the frame (+=).
-void FluorescenceMovie::Impl::CpuImager::Beads(const imaging::ImagerFrame& fr, std::vector<float>& img)
+void imaging::CpuImager::Beads(const imaging::ImagerFrame& fr, std::vector<float>& img)
 {
-   RenderFiducials(img, m.S.W, m.S.H, *fid, fr.f, fr.zUm, m.S.p.pixelSizeNm, fr.rigid, fr.dxPx, fr.dyPx);
+   RenderFiducials(img, S.W, S.H, *fid, fr.f, fr.zUm, S.p.pixelSizeNm, fr.rigid, fr.dxPx, fr.dyPx);
 }
 
 // The fluorescent slide of the frame (+=; under a pattern with the frame's state's fringes).
-void FluorescenceMovie::Impl::CpuImager::Slide(const imaging::ImagerFrame& fr, std::vector<float>& img)
+void imaging::CpuImager::Slide(const imaging::ImagerFrame& fr, std::vector<float>& img)
 {
    const long f = fr.f;
    const SlideFringes* fringes = nullptr;
    if (!slide->fringes.empty())
    {
-      auto it = slide->fringes.find(m.light.StateOf(f));
+      auto it = slide->fringes.find(light.StateOf(f));
       fringes = it != slide->fringes.end() ? it->second.get() : nullptr;
    }
    RenderSlide(img, *slide, f, fringes);
 }
 
 // The test specimen's chrome (+=): the frame's pattern state's image of each component.
-void FluorescenceMovie::Impl::CpuImager::TestTarget(const imaging::ImagerFrame& fr, std::vector<float>& img)
+void imaging::CpuImager::TestTarget(const imaging::ImagerFrame& fr, std::vector<float>& img)
 {
    const long f = fr.f;
-   const size_t n = static_cast<size_t>(m.S.W) * m.S.H;
+   const size_t n = static_cast<size_t>(S.W) * S.H;
    size_t sj = 0;   // the frame's pattern state's image
    if (tt->states.size() > 1)
    {
-      const long st = m.light.StateOf(f);
+      const long st = light.StateOf(f);
       for (size_t j = 0; j < tt->states.size(); ++j)
          if (tt->states[j] == st)
             sj = j;
@@ -1144,12 +1141,11 @@ void FluorescenceMovie::Impl::CpuImager::TestTarget(const imaging::ImagerFrame& 
 }
 
 // The CSLM pinhole (x=): the frame's sweep map on the camera over the fluorescence in img and, when given, img2.
-void FluorescenceMovie::Impl::CpuImager::PinholeSweep(const imaging::ImagerFrame& fr, std::vector<float>& img,
+void imaging::CpuImager::PinholeSweep(const imaging::ImagerFrame& fr, std::vector<float>& img,
                                                       std::vector<float>* img2)
 {
-   const ScopeSetup& S = m.S;
    const size_t n = static_cast<size_t>(S.W) * S.H;
-   const std::shared_ptr<const std::vector<float>> cf = m.light.Spot(fr.f, S.expSec, S.p.pixelSizeNm / 1000.0, S.W, S.H);
+   const std::shared_ptr<const std::vector<float>> cf = light.Spot(fr.f, S.expSec, S.p.pixelSizeNm / 1000.0, S.W, S.H);
    if (cf && cf->size() == n)
    {
       for (size_t i = 0; i < n; ++i)

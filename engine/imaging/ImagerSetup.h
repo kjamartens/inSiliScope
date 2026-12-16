@@ -39,6 +39,9 @@ struct ImagerSetup
    double na = 0, immersionIndex = 0, haloCut = 0;
    // A CSLM pinhole: its radius in the sample per group (0: none), the re-scan magnification.
    double rescan = 1;
+   // The sample drift's reach over the movie (um; the scenes' margin grows by it), and how far a mean-field scene may
+   // lie from the FOV before it is made anew at it (um; a host that anchors its scenes).
+   double driftMarginUm = 0, anchorUm = 1;
    std::vector<double> groupPinholeUm;
    // The kernels: the memo they are made through, a request per group and per test-specimen component.
    PsfKernelMemo* kernels = nullptr;

@@ -5,6 +5,7 @@ isc_engine_library(imaging
     BeadKernel.cpp
     BeadMovie.cpp
     BinnedBlinks.cpp
+    CpuImager.cpp
     EmitterSplat.cpp
     ImageShift.cpp
     KernelBoxPart.cpp
