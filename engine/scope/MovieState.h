@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The fluorescence movie's private state: its groups, populations, mean-field nodes, the test specimen's chrome and the Impl that owns them with the CPU imager; shared by scope/ScopeMovie.cpp and scope/MovieImager.cpp.
-// (2026-12-15, the engine as libraries, phase 5d: out of ScopeMovie.cpp, unchanged; the types left its anonymous
+// The fluorescence movie's private state: its groups, populations, mean-field nodes, the test specimen's chrome and the Impl that owns them with the CPU imager; shared by scope/Movie.cpp and scope/MovieImager.cpp.
+// (2026-12-15, the engine as libraries, phase 5d: out of scope/Movie.cpp, unchanged; the types left its anonymous
 // namespace, as two source files see them now.)
 #pragma once
 
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "detector/CameraPresets.h"
 #include "imaging/BeadMovie.h"
 #include "outputs/BlinkTruth.h"
@@ -12,7 +12,7 @@
 #include "outputs/GroundTruth.h"
 #include "imaging/SlideImage.h"
 #include "photophysics/LightPast.h"
-#include "scope/ScopeResolved.h"
+#include "scope/Resolved.h"
 #include "scope/ScopeInternal.h"
 #include "scope/BrightfieldMovie.h"
 #include "scope/Setup.h"
@@ -95,7 +95,7 @@
 namespace sim {
 
 // ---- the fluorescence movie (JS fluorescence.js renderFluorescenceMovie) ----
-struct FluorescenceMovie::Impl
+struct scope::Movie::Impl
 {
    ScopeSpec spec;
    ScopeSetup S;
@@ -279,7 +279,7 @@ struct FluorescenceMovie::Impl
    std::vector<std::pair<Population*, size_t>> sceneQueue;
    explicit Impl(scope::Context& c) : ctx(c.State()), cache(ctx.movies), lock(cache.mutex, std::defer_lock) {}
 
-   // ---- Begin's steps (ScopeMovie.cpp), in Begin's order ----
+   // ---- Begin's steps (scope/Movie.cpp), in Begin's order ----
    // What a step hands on to the later ones.
    struct BeginWork
    {

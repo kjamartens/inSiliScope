@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A population's weight entries on a clock map (the lattice, the grid cells' stencil, the memo key, the entries with their height bands) and its survey (the places the light reaches, their mean survival).
 // (2026-12-15, the engine as libraries, phase 5d: was the computation inside MapEntriesFor and
-// FluorescenceMovie::Impl::Survey in scope/ScopeMovie.cpp, unchanged. The memos -- a mean-field slot's entries and
+// FluorescenceMovie::Impl::Survey in scope/Movie.cpp, unchanged. The memos -- a mean-field slot's entries and
 // cell map, the movie cache's shared entries and surveys -- stay the orchestrator's and are handed in.)
 #pragma once
 

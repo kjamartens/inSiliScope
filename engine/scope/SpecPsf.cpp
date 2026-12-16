@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The PSF a spec asks for: the kernel requests (the molecules', the beads'), the Zernike coefficients, the hosts'
 // request hook, the CSLM pinhole's radius and re-scan, a label state's readout and the PSF preview.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"

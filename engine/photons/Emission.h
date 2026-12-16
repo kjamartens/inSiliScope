@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The photon generation's stage interface: the dye states that emit and their detected photons per frame, an emitter's excitation factor in the movie's light, and the free imager's and the flat background's photons per pixel per frame.
 // (2026-12-11, the engine as libraries, phase 5c: was the group fill, the per-event factor calls and the background
-// numbers of FluorescenceMovie::Begin / Render in ScopeMovie.cpp, the arithmetic unchanged. The factor per emitter is
+// numbers of FluorescenceMovie::Begin / Render in scope/Movie.cpp, the arithmetic unchanged. The factor per emitter is
 // inline on purpose: it is called per blink and per dye window.)
 #pragma once
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The engine's options: the table (name, default, help, the settings file's part, an enumeration's names), a
 // spec's values read, set and parsed, the specimen's and the beads' parameters, the camera's field.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "catalog/Catalog.h"
@@ -68,7 +68,7 @@ const TargetText& TextOf(const TargetData& t)
    for (const TargetText& x : kTargetText)
       if (!std::strcmp(x.id, t.id))
          return x;
-   throw std::runtime_error(std::string("ScopeMovie.cpp: no option texts for target '") + t.id + "' (kTargetText)");
+   throw std::runtime_error(std::string("scope/Movie.cpp: no option texts for target '") + t.id + "' (kTargetText)");
 }
 
 namespace {
@@ -414,7 +414,7 @@ const OptionTable& Options()
       v.insert(v.end(), rest.begin(), rest.end());
       for (const ScopeOption& x : v)
          if (!PartOf(x.name))
-            throw std::runtime_error(std::string("ScopeMovie.cpp: option '") + x.name + "' has no part (PartOf)");
+            throw std::runtime_error(std::string("scope/Movie.cpp: option '") + x.name + "' has no part (PartOf)");
       return o;
    }();
    return t;

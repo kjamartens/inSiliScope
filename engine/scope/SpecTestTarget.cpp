@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The test specimen's chrome as equivalent dyes: the densities that saturate the default camera under each slide
 // light preset (solved once, from the default spec), and the components' photons under a light path.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "catalog/Catalog.h"

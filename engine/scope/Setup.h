@@ -2,7 +2,7 @@
 // The setup of a spec (private to the orchestrator): everything a movie needs resolved once -- the frame's
 // parameters, the world's settings and the field's query, the drift, the camera, light path, labels, excitation,
 // beads, slide and test specimen.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
 #pragma once
 
 #include "lightfield/Excitation.h"
@@ -14,7 +14,7 @@
 #include "sample/Sample.h"
 #include "sample/SampleForms.h"
 #include "scope/ScopeInternal.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "scope/SimulationParams.h"
 
 #include <algorithm>

@@ -12,7 +12,7 @@
 
 #include "outputs/GroundTruth.h"
 
-#include "scope/ScopeResolved.h"
+#include "scope/Resolved.h"
 
 #include <algorithm>
 #include <chrono>

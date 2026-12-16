@@ -7,7 +7,7 @@
 #pragma once
 
 #include "scope/LiveScope.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <functional>
 #include <string>

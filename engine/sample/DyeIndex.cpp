@@ -3,7 +3,7 @@
 // dye counts of any rect and height range inside it are exact without another walk of the world; made ahead on a
 // thread and a world of its own for a live host (DyeIndexPrefetch). The viewer (WASM) keeps sorted height columns
 // instead (SortHeights).
-// (Was in ScopeMovie.cpp; a file of the sample library since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the sample library since 2026-12-10.)
 #include "sample/DyeIndex.h"
 
 #include "base/Parallel.h"

@@ -4,7 +4,7 @@
 // SUBSYSTEM:     DeviceAdapters
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   The glue between the MM camera device and the standalone
-//                simulation engine (engine/scope/ScopeMovie.h): the
+//                simulation engine (engine/scope/Movie.h): the
 //                always-running live producer thread, precomputed-stack
 //                generation (Test rows), and frame delivery into ImgBuffer.
 //                Every setting is read from the hub (Registry/SceneSettings.h).
@@ -449,7 +449,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       if (!zWarn.empty())
          LogMessage(zWarn, false);
       // Every structure's label in its mode through the light path: the
-      // engine's fluorescence movie (engine/scope/ScopeMovie.h), with this
+      // engine's fluorescence movie (engine/scope/Movie.h), with this
       // camera's drift, illumination field, background fade and z sequence.
       // Each dye's clock is the illumination its place has had (a place
       // never lit starts at 0); the stack then adds its own frames there.

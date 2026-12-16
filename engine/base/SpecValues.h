@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A spec's values: the named options of one microscope, sample and measurement, numbers by name with the text options
-// beside them. Only the type: the options, their defaults and readers are the orchestrator's (ScopeSpec.h, ScopeLight.h).
-// (Was in ScopeSpec.h; a header of its own since 2026-12-09, so the light's records can hold a kinetic env.)
+// beside them. Only the type: the options, their defaults and readers are the orchestrator's (scope/Spec.h, scope/Light.h).
+// (Was in scope/Spec.h; a header of its own since 2026-12-09, so the light's records can hold a kinetic env.)
 #pragma once
 
 #include <map>

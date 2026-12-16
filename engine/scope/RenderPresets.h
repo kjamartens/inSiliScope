@@ -30,7 +30,7 @@ namespace sim {
 // Fast and Realistic 100 nm, Exhaustive 25 nm; the user's choice 2026-11-11: live SIM2D
 // WideField 256 px 2.3-2.6x faster a frame, the noise-free photons 0.25-0.9 % rms from
 // 25 nm's in epi, HILO, SIM2D/3D, a 40 nm pixel (2.5 % at most on bright pixels),
-// against a shot noise of 7-40 %; TIRF caps it, ScopeMovie.cpp kTirfPlanesPerDecay)
+// against a shot noise of 7-40 %; TIRF caps it, scope/Movie.cpp kTirfPlanesPerDecay)
 // and the BFP light maps' samples per the light's finest period
 // (bfp-samples-per-period: Fast 6, Realistic 12, Exhaustive 24; 2026-11-20, the
 // user's choice of one accuracy; BfpField.h) per level.

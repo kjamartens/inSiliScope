@@ -304,7 +304,7 @@
     <ClCompile Include="..\..\engine\scope\LightHistoryBuild.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\engine\scope\ScopeMovie.cpp">
+    <ClCompile Include="..\..\engine\scope\Movie.cpp">
       <Filter>engine\scope</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\lightfield\LightPath.cpp">
@@ -504,13 +504,13 @@
     <ClInclude Include="..\..\engine\scope\LiveScope.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\scope\ScopeResolved.h">
+    <ClInclude Include="..\..\engine\scope\Resolved.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\scope\ScopeLight.h">
+    <ClInclude Include="..\..\engine\scope\Light.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\scope\ScopeSpec.h">
+    <ClInclude Include="..\..\engine\scope\Spec.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\photophysics\BleachBasis.h">
@@ -720,7 +720,7 @@
     <ClInclude Include="..\..\engine\motion\Drift.h">
       <Filter>engine\motion</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\engine\scope\ScopeMovie.h">
+    <ClInclude Include="..\..\engine\scope\Movie.h">
       <Filter>engine\scope</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc">

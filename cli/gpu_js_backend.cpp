@@ -20,7 +20,7 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "gpu/SplatGpu.h"
 #include "gpu/PlaneGpuHost.h"
 

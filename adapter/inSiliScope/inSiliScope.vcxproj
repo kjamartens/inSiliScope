@@ -166,7 +166,7 @@
     <ClCompile Include="Registry\PropertyTable.cpp" />
     <ClCompile Include="Registry\Couplings.cpp" />
     <ClCompile Include="Devices\Peripherals.cpp" />
-    <ClCompile Include="..\..\engine\scope\ScopeMovie.cpp" />
+    <ClCompile Include="..\..\engine\scope\Movie.cpp" />
     <ClCompile Include="..\..\engine\scope\LightHistoryBuild.cpp" />
     <ClCompile Include="InSiliScopeModule.cpp" />
     <ClCompile Include="InSiliScopeZStage.cpp" />
@@ -252,7 +252,7 @@
     <ClInclude Include="..\..\engine\detector\FrameMemory.h" />
     <ClInclude Include="..\..\engine\detector\CameraStage.h" />
     <ClInclude Include="..\..\engine\scope\LiveScope.h" />
-    <ClInclude Include="..\..\engine\scope\ScopeResolved.h" />
+    <ClInclude Include="..\..\engine\scope\Resolved.h" />
     <ClInclude Include="..\..\engine\photophysics\BleachBasis.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h" />
     <ClInclude Include="..\..\engine\imaging\PlaneImages.h" />
@@ -321,7 +321,7 @@
     <ClInclude Include="..\..\engine\scope\MemoryBudget.h" />
     <ClInclude Include="..\..\engine\scope\MovieState.h" />
     <ClInclude Include="..\..\engine\catalog\Spectra.h" />
-    <ClInclude Include="..\..\engine\scope\ScopeMovie.h" />
+    <ClInclude Include="..\..\engine\scope\Movie.h" />
     <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc" />
     <ClInclude Include="..\..\engine\base\Fft2d.h" />
     <ClInclude Include="..\..\engine\imaging\BinnedBlinks.h" />
@@ -366,8 +366,8 @@
     <ClInclude Include="..\..\engine\imaging\ImagingMemory.h" />
     <ClInclude Include="..\..\engine\structure\BlinkEvent.h" />
     <ClInclude Include="..\..\engine\catalog\Catalog.h" />
-    <ClInclude Include="..\..\engine\scope\ScopeLight.h" />
-    <ClInclude Include="..\..\engine\scope\ScopeSpec.h" />
+    <ClInclude Include="..\..\engine\scope\Light.h" />
+    <ClInclude Include="..\..\engine\scope\Spec.h" />
     <ClInclude Include="..\..\engine\scope\SimulationParams.h" />
     <ClInclude Include="..\..\engine\imaging\PsfTypes.h" />
     <ClInclude Include="..\..\engine\imaging\ImageShift.h" />

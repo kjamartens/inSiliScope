@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A movie's camera maps: the per-pixel offset, gain and read-noise maps and the noise seed a RandomSeed gives, for the
 // whole sensor or a window of its rows, and the last whole-sensor ones kept (SharedNoise).
-// (Was in ScopeMovie.cpp; a file of the detector since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the detector since 2026-12-10.)
 #pragma once
 
 #include "detector/Camera.h"

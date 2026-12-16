@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The engine's memory: the report of its caches' bytes per owner (ScopeMemoryReport), the estimate of what a spec's
 // movie will take (EstimateScopeMemory) and the refusal's text when that does not fit.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"
@@ -81,7 +81,7 @@ void ScopeMemoryReport(MemoryReport& r)
 #endif
 }
 
-// ---- the memory estimate (ScopeMovie.h EstimateScopeMemory) ----
+// ---- the memory estimate (scope/Movie.h EstimateScopeMemory) ----
 namespace {
 // Fitted to measured peaks (private bytes, cli, 12 threads, 2026-11-18; spec/ALGORITHM.md "Memory estimate"), each on
 // the high side: the default DNA-PAINT scene took ~30 (1024 px), 35 (2048 x 1152) and 43 (2048 px) bytes per dye

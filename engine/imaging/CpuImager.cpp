@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The fluorescence movie's image formation on the CPU: the mean-field scenes of its populations and of the test specimen, their images at a focus and under drift, the per-dye running images, and the imager's light terms of a frame (imaging/Imager.h).
-// (2026-12-15, the engine as libraries, phase 5d: out of ScopeMovie.cpp, the functions unchanged. It stays in
+// (2026-12-15, the engine as libraries, phase 5d: out of scope/Movie.cpp, the functions unchanged. It stays in
 // engine/scope while it uses the movie cache and its mean-field slots; down into imaging in 5e.)
 #include "imaging/CpuImager.h"
 

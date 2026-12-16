@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A PSF kernel stack seen through the confocal pinhole (PinholeKernel: each plane x the pass of the scanned spot and
 // the pinhole disk, with a re-scan magnification) and such a kernel's pass over defocus (PinholePass).
-// (Was in ScopeMovie.cpp; a file of image formation since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of image formation since 2026-12-10.)
 #pragma once
 
 #include "base/Parallel.h"

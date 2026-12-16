@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The movie cache (private to the orchestrator): what the movies of one process share -- the world, the mean-field
 // scenes per population, the dye counts and height columns, the surveys and running images of a live host.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
 #pragma once
 
 #include "base/Parallel.h"
@@ -16,7 +16,7 @@
 #include "sample/DyeIndex.h"
 #include "sample/Sample.h"
 #include "scope/BrightfieldRender.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include "insiliscope/diagnostics.h"   // (QueryTimesOut: diagnostics, not the ABI)
 #include "insiliscope/insiliscope.h"
@@ -51,7 +51,7 @@ constexpr double kSameSizeUm = 1e-9;
 struct MovieCache
 {
    std::mutex mutex;
-   // SetScopeShortcuts (ScopeMovie.h): the stage-move shortcuts on.
+   // SetScopeShortcuts (scope/Movie.h): the stage-move shortcuts on.
    std::atomic<bool> shortcuts{ true };
    // Image formation's scenes of this world (imaging/SceneStore.h): the mean-field slots, their shared weight entries,
    // a live host's running images, the versions they are made for. The names below are its members.

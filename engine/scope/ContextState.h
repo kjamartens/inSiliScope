@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // What a scope::Context holds (private to the orchestrator): the movie cache, the memory estimate's world and memos,
 // a live host's lamp, the hosts' PSF request hook, the switches and the default GPU hosts.
-// (2026-12-11, engine libraries phase 5b; each was a process-wide object of ScopeMovie.cpp before.)
+// (2026-12-11, engine libraries phase 5b; each was a process-wide object of scope/Movie.cpp before.)
 #pragma once
 
 #include "gpu/SplatGpu.h"
@@ -19,7 +19,7 @@
 #include "scope/BrightfieldMovie.h"
 #include "scope/Cache.h"
 #include "scope/Context.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <atomic>
 #include <functional>

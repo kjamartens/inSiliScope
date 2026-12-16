@@ -12,7 +12,7 @@
 //
 //   live_scope_check     exit code 0 = all checks passed
 #include "scope/LiveScope.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <chrono>
 #include <cmath>

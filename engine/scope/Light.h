@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // What a spec says about its light: the inputs of the dyes' rates (the kinetic env), the laser lines at the sample,
 // the excitation geometry, the beams and the CSLM pinhole.
-// (Was in ScopeMovie.h; a header of its own since 2026-12-08, so the light history needs no movie header.
-// Code: ScopeMovie.cpp.)
+// (Was in scope/Movie.h; a header of its own since 2026-12-08, so the light history needs no movie header.
+// Code: scope/Movie.cpp.)
 #pragma once
 
-#include "scope/ScopeSpec.h"
+#include "scope/Spec.h"
 #include "lightfield/BfpMaps.h"
 
 #include <cstddef>

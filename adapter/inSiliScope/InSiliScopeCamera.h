@@ -38,7 +38,7 @@
 #include "lightfield/Excitation.h"
 #include "lightfield/LightRecords.h"
 #include "photons/ClockMapView.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "imaging/EmitterSplat.h"
 #include "scope/SimulationParams.h"
 #include "Simulation/SharedStageState.h"

@@ -15,7 +15,7 @@
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "imaging/EmitterSplat.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include "insiliscope/insiliscope.h"
 

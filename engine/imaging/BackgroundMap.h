@@ -2,7 +2,7 @@
 // The shaped background maps: the flat background under the beam and the free imagers' collected light per pixel, made
 // at foci on a grid, kept in a small cache (a worker thread makes the neighbours ahead), blended between the two foci
 // around the focus asked; and the last finished maps.
-// (Was in ScopeMovie.cpp; a file of image formation since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of image formation since 2026-12-10.)
 #pragma once
 
 #include "base/MemoryReport.h"

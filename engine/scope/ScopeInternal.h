@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // What the orchestrator's own files (engine/scope) share among themselves: not for a consumer.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
 #pragma once
 
 #include "catalog/Catalog.h"
@@ -11,7 +11,7 @@
 #include "photons/LabelPhysics.h"
 #include "photons/SlideEmission.h"
 #include "sample/SampleMemory.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <string>
 #include <vector>
@@ -86,7 +86,7 @@ using sample::kEstBlinkDyeBytes;
 // ---- Prefetch.cpp ----
 bool PrepareScope(const ScopeSpec& spec, ScopeMovieInfo& info, std::string& err);
 
-// ---- ScopeMovie.cpp ----
+// ---- scope/Movie.cpp ----
 // A host's map spans the query and this margin (um; the mean-field scenes' tiles, an anchored scene up to
 // kMeanFieldAnchorUm off).
 constexpr double kMapMarginUm = 2.0;

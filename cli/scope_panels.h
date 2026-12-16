@@ -5,7 +5,7 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <string>
 #include <vector>

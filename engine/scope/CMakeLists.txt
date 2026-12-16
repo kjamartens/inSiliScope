@@ -13,7 +13,7 @@ isc_engine_library(scope
     MemoryEstimate.cpp
     Options.cpp
     Prefetch.cpp
-    ScopeMovie.cpp
+    Movie.cpp
     Setup.cpp
     SpecCamera.cpp
     SpecLabels.cpp

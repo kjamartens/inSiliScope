@@ -4,7 +4,7 @@
 #pragma once
 
 #include "photons/LabelPhysics.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "catalog/Spectra.h"
 
 #include <cmath>

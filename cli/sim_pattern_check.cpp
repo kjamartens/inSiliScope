@@ -28,8 +28,8 @@
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
 #include "lightfield/Excitation.h"
-#include "scope/ScopeMovie.h"
-#include "scope/ScopeResolved.h"
+#include "scope/Movie.h"
+#include "scope/Resolved.h"
 #include "lightfield/SimPattern.h"
 
 #include <chrono>

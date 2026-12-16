@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The lamp's movies: the BrightField scene's settings from a spec, a live host's lamp, the lamp's photons per frame,
 // a BrightField movie's frames through the camera, and BrightfieldMovie (the viewer's movie split over workers).
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 #include "scope/BrightfieldMovie.h"
 #include "scope/ContextState.h"

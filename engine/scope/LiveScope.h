@@ -29,7 +29,7 @@
 #include "photons/ClockMapView.h"
 #include "detector/Camera.h"
 #include "sample/Sample.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <cstdint>
 #include <string>

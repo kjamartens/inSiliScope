@@ -6,7 +6,7 @@
 #include "photons/LabelPhysics.h"
 #include "lightfield/Excitation.h"
 #include "lightfield/LightPath.h"
-#include "scope/ScopeResolved.h"
+#include "scope/Resolved.h"
 #include "lightfield/SimPattern.h"
 #include "catalog/Spectra.h"
 

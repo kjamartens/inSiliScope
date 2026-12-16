@@ -27,7 +27,7 @@
 #include "catalog/Catalog.h"
 #include "lightfield/Excitation.h"
 #include "scope/RenderPresets.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "imaging/ZernikeModes.h"
 #include "catalog/SlideDyes.h"
 #include "SceneSettings.h"

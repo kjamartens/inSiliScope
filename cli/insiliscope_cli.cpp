@@ -17,7 +17,7 @@
 #include "base/MemoryReport.h"
 #include "lightfield/Excitation.h"
 #include "outputs/GroundTruth.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "scope_probes.h"
 #include "settings_file.h"
 #include "tiff_writer.h"
@@ -337,14 +337,14 @@ int RunCli(int argc, char** argv)
                   sim::ScopeSpecGet(spec, "disk-cache"));
       return 0;
    }
-   // What the movie will take (2026-11-19): its TIFF's bytes, the memory estimate (ScopeMovie.h) against this
+   // What the movie will take (2026-11-19): its TIFF's bytes, the memory estimate (scope/Movie.h) against this
    // machine's budget (MemoryBudget.h), the free space where it goes.
    unsigned W = 0, H = 0;
    long frames = 0;
    sim::ScopeMovieDims(spec, W, H, frames);
    const long slots = std::max(32L, 4L * static_cast<long>(std::thread::hardware_concurrency()));
    const int inFlight = static_cast<int>(std::max(1L, std::min(frames, slots)));
-   // A movie in strips (2026-11-20, ScopeMovie.h RenderScopeMovieStrips): asked for, or a side past 4096 px or a field
+   // A movie in strips (2026-11-20, scope/Movie.h RenderScopeMovieStrips): asked for, or a side past 4096 px or a field
    // past the memory budget; not a measurement with a light history (its frames are the live sample's).
    unsigned stripRows = 0;
    if (stripRowsArg >= 0 && loaded.history.empty() && sim::ScopeSpecGet(spec, "window-rows") <= 0 &&

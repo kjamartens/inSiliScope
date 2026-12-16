@@ -19,7 +19,7 @@
 #include "scope/BrightfieldRender.h"
 #include "sample/Sample.h"
 #include "motion/Drift.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "lightfield/LegacyField.h"
 #include "imaging/EmitterSplat.h"
 #include "scope/SimulationParams.h"

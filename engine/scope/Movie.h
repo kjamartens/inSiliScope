@@ -1,5 +1,5 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          ScopeMovie.h
+// FILE:          scope/Movie.h
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
@@ -32,8 +32,8 @@
 #include <string>
 #include <vector>
 
-#include "scope/ScopeSpec.h"
-#include "scope/ScopeLight.h"
+#include "scope/Spec.h"
+#include "scope/Light.h"
 
 namespace sim {
 
@@ -300,11 +300,14 @@ struct FluorescenceSimplePlan
 
 class LightHistory;
 struct LightState;
-class FluorescenceMovie
+namespace scope {
+
+// The fluorescence movie: Begin sets it up in steps, Render draws its frames; every computation is a library's.
+class Movie
 {
 public:
-   FluorescenceMovie();
-   ~FluorescenceMovie();
+   Movie();
+   ~Movie();
    // accel (optional): a synchronous GPU host for the mean-field scenes (the
    // adapter's Direct3D 11 one); their images are then made at once on it.
    // history and light (optional, lightfield/LightRecords.h): a host's light history and
@@ -341,6 +344,11 @@ private:
    struct Impl;
    std::unique_ptr<Impl> impl_;
 };
+
+} // namespace scope
+
+// The name its hosts use (the cli, the adapter, the viewer module, the checks).
+using FluorescenceMovie = scope::Movie;
 
 // Warms the shared world's caches around the spec's FOV (SampleSource::
 // Prefetch over the spec's query at its time, xy margin, at most budgetMs).

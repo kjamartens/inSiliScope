@@ -14,7 +14,7 @@
 #include "scope/LiveScope.h"
 #include "base/MemoryReport.h"
 #include "base/Timing.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <chrono>
 #include <cstdint>

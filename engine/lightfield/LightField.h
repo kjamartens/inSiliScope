@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The light field's stage interface: a movie's excitation in the field of view's frame, its pattern state per frame, the mean-field scenes' plane factor and the CSLM scan's sweep maps.
 // (2026-12-11, the engine as libraries, phase 5c: was FluorescenceMovie::Impl's ExciteAt / ExciteFor / StateOf /
-// PatternStates / PinSweep and ExcitePlaneFactor in ScopeMovie.cpp, the arithmetic unchanged. The calls made per dye,
+// PatternStates / PinSweep and ExcitePlaneFactor in scope/Movie.cpp, the arithmetic unchanged. The calls made per dye,
 // blink or cell are inline here on purpose.)
 #pragma once
 

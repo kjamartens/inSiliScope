@@ -14,7 +14,7 @@
 //   test_target_check --pgm <file> x0 y0 x1 y1 px [neg] [bf|fl]
 //                                             writes the window's cover (world um, px um per pixel) as an 8-bit PGM
 #include "insiliscope/insiliscope.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <algorithm>
 #include <chrono>

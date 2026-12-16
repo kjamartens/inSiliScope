@@ -4,7 +4,7 @@
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
 // DESCRIPTION:   How much memory a render may take on this machine (2026-11-18): a share of the physical RAM, so a
-//                setup whose estimate (ScopeMovie.h EstimateScopeMemory) exceeds it is refused before it runs
+//                setup whose estimate (scope/Movie.h EstimateScopeMemory) exceeds it is refused before it runs
 //                instead of taking the host (Micro-Manager) down. ISC_MEMORY_BUDGET_GB overrides it (tests).
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)

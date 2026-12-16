@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A movie in strips of sensor rows (RenderScopeMovieStrips): the margin, the strip height the memory budget allows,
 // whether a spec needs strips, and the strips rendered one after the other.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"
@@ -22,7 +22,7 @@
 
 namespace sim {
 
-// ---- a movie in strips (ScopeMovie.h) ----
+// ---- a movie in strips (scope/Movie.h) ----
 
 unsigned ScopeStripMarginPx(const ScopeSpec& spec)
 {

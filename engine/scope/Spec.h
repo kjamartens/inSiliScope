@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A spec: the named options of one microscope, sample and measurement with their values, as every part of the engine
 // reads them; its text form, the options' parts and names, the mounted specimen, and the sensor's size.
-// (Was in ScopeMovie.h; a header of its own since 2026-12-08, so a reader of options needs no movie header.
-// Code: ScopeMovie.cpp.)
+// (Was in scope/Movie.h; a header of its own since 2026-12-08, so a reader of options needs no movie header.
+// Code: scope/Movie.cpp.)
 #pragma once
 
 #include "base/SpecValues.h"

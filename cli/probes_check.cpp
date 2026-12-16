@@ -1,4 +1,4 @@
-// ctest cli_probes: the cli's diagnostic outputs (scope_probes.h, ScopeResolved.h) show what a movie renders.
+// ctest cli_probes: the cli's diagnostic outputs (scope_probes.h, scope/Resolved.h) show what a movie renders.
 //   - RenderScopePhotons: an ideal camera's ADU are the photons plus shot noise only; a BrightField empty field is
 //     the lamp's flux everywhere; no light gives zeros; both lights = fluorescence + lamp x QE at the lamp;
 //   - ScopeResolve: the label states equal ScopeLabelState's;
@@ -12,8 +12,8 @@
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
 #include "scope/RenderPresets.h"
-#include "scope/ScopeResolved.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Resolved.h"
+#include "scope/Movie.h"
 #include "scope_probes.h"
 
 #include <cmath>

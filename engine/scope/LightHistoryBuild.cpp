@@ -2,10 +2,10 @@
 // The light history's clock map and a spec's light: LightHistory::BuildMap (the map of a movie that starts now: each
 // structure's clock from the records, under the labels of the spec), LabelsOf, Bytes, and MakeLightState / LightPoseOf.
 // Members and functions of lightfield/LightRecords.h, defined here because they need the labels (photons) and the
-// spec's readers (ScopeLight.h). (Was in LightHistory.cpp until 2026-12-09; joins the orchestrator in phase 5.)
+// spec's readers (scope/Light.h). (Was in LightHistory.cpp until 2026-12-09; joins the orchestrator in phase 5.)
 #include "lightfield/LightRecords.h"
 
-#include "scope/ScopeLight.h"
+#include "scope/Light.h"
 #include "base/Parallel.h"
 #include "base/Timing.h"
 #include "photons/ClockMapView.h"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A continuous population's and a blink population's clocks on a host's clock map: the clock pair at a place, the
 // epochs' decay rates, survival, and the mean photons per dye in a frame.
-// (Was in ScopeMovie.cpp; a file of photon generation since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of photon generation since 2026-12-10.)
 #include "photons/PopulationClock.h"
 
 #include "insiliscope/insiliscope.h"

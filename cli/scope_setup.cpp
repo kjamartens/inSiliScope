@@ -1,7 +1,7 @@
 // scope_setup -- see scope_setup.h. LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #include "scope_setup.h"
 
-#include "scope/ScopeResolved.h"
+#include "scope/Resolved.h"
 
 #include "lightfield/Excitation.h"
 

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest strips: a movie rendered in strips (ScopeMovie.h RenderScopeMovieStrips, docs/dev/LARGE_RECORDS.md part B)
+// ctest strips: a movie rendered in strips (scope/Movie.h RenderScopeMovieStrips, docs/dev/LARGE_RECORDS.md part B)
 // against the same movie rendered whole.
 //   - blinks, beads, the slide, SIM, drift, dark frames: every pixel the same (the windows' events are the whole
 //     field's, the camera maps and noise draws the sensor's);
@@ -11,7 +11,7 @@
 //
 //   strips_check          exit code 0 = all checks passed
 #include "outputs/GroundTruth.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <algorithm>
 #include <chrono>

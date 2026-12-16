@@ -14,8 +14,8 @@
 #include "photons/ClockMapView.h"
 #include "imaging/PsfKernelCache.h"
 #include "imaging/KernelSplat.h"
-#include "scope/ScopeMovie.h"
-#include "scope/ScopeResolved.h"
+#include "scope/Movie.h"
+#include "scope/Resolved.h"
 #include "catalog/Spectra.h"
 
 #include <algorithm>

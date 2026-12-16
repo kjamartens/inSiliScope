@@ -18,7 +18,7 @@
 #include "Simulation/SharedStageState.h"
 #include "base/Timing.h"
 #include "base/Parallel.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include "CameraImageMetadata.h"
 #include "ModuleInterface.h"
@@ -220,7 +220,7 @@ int CInSiliScopeCamera::Initialize()
       return true;
    });
    StartPsfPreload();
-   // Focus moves: the shaped background maps of the neighbouring grid foci are made ahead (ScopeMovie.h).
+   // Focus moves: the shaped background maps of the neighbouring grid foci are made ahead (scope/Movie.h).
    sim::SetBackgroundMapPrefetch(true);
    // Live: the next bleach basis of a steady view made ahead (PlaneConvolution.h SetAsyncBasis).
    sim::SetLiveAsyncBasis(true);

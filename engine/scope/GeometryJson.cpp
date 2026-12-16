@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The sample's geometry around the field of view as JSON (ScopeGeometryJson): cells, nuclei, microtubules, pores,
 // nanorulers, beads, the test specimen -- for the overview figures and the cli's --geometry-json.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"

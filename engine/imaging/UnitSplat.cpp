@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Unit splats into a running image in double: one emitter's Gaussian or PSF kernel footprint added or taken away
 // (sign), each pixel's term rounded to float first, as a frame's splat sums them.
-// (Was in ScopeMovie.cpp; a file of image formation since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of image formation since 2026-12-10.)
 #include "imaging/UnitSplat.h"
 
 #include <algorithm>

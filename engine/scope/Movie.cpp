@@ -1,9 +1,9 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          ScopeMovie.cpp
+// FILE:          scope/Movie.cpp
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
-// DESCRIPTION:   See ScopeMovie.h (issue 16).
+// DESCRIPTION:   See scope/Movie.h (issue 16).
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
@@ -57,16 +57,16 @@ std::string JsonEscape(const std::string& s)
 
 } // namespace
 
-FluorescenceMovie::FluorescenceMovie() : impl_(new Impl(scope::DefaultContext())) {}
-void FluorescenceMovie::CarryRunningImages(bool on)
+scope::Movie::Movie() : impl_(new Impl(scope::DefaultContext())) {}
+void scope::Movie::CarryRunningImages(bool on)
 {
    impl_->carry = on;
 }
-void FluorescenceMovie::AnchorMeanField(bool on)
+void scope::Movie::AnchorMeanField(bool on)
 {
    impl_->anchor = on;
 }
-FluorescenceMovie::~FluorescenceMovie() = default;
+scope::Movie::~Movie() = default;
 
 // A movie's own light (no host): a Flat beam's field stop grown to its map's box and 1 um more (no dye or mean-field
 // tile of the movie is beyond it).
@@ -86,7 +86,7 @@ static void GrowFieldStop(LightState& light, double x0, double y0, double x1, do
 // map does not change with it), the share of the places the light reaches now (a shaped beam's factor above 0, and a
 // DOSE clock's rate), their mean survival at frame 0, and the decay rate averaged with the survival as its weight. The
 // places' clock pairs are kept per map and query (MovieCache::surveys): a live frame computes the survivals only.
-void FluorescenceMovie::Impl::Survey(Population& p, double zMin, double zMax)
+void scope::Movie::Impl::Survey(Population& p, double zMin, double zMax)
 {
    const auto tSurvey = TimingClock::now();
    const ClockMapView& mp = *states.map;
@@ -221,7 +221,7 @@ void ScopeShutdown()
 // ---- Begin's steps (MovieState.h Impl::BeginWork: what one hands on to the next), in Begin's order ----
 
 // The setup of the spec, the shared cache taken for this movie and its world configured.
-bool FluorescenceMovie::Impl::BeginWorld(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginWorld(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -259,7 +259,7 @@ bool FluorescenceMovie::Impl::BeginWorld(BeginWork& bw, std::string& err)
 }
 
 // The groups: (structure, state) with their PSF and detected photons per frame.
-void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
+void scope::Movie::Impl::BeginGroups(BeginWork& bw)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -312,7 +312,7 @@ void FluorescenceMovie::Impl::BeginGroups(BeginWork& bw)
 // The light (lightfield): under a CSLM pinhole the scan's light kept apart and the emission at the setting's uniform
 // light; the light field in the FOV's frame with every state the frames take; its key; and the clock map every dye
 // reads its kinetics from (a host's history, or the movie's own past under a shaped beam).
-bool FluorescenceMovie::Impl::BeginLight(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginLight(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -416,7 +416,7 @@ bool FluorescenceMovie::Impl::BeginLight(BeginWork& bw, std::string& err)
 // The blink render regimes (photons; spec/ALGORITHM.md "Blink render regimes"): per blinking group the frames that
 // render mean-field, decided before the events query from the expected ON emitters on the reference clock; whether
 // any blinks are queried at all; and what a ground-truth run that reads no image leaves out.
-bool FluorescenceMovie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -493,7 +493,7 @@ bool FluorescenceMovie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
 
 // The PSF kernels and the blinks: the groups' kernels are made (the imager's) while the blinks are queried (the
 // sample's, under the clock map each event with its factor); serially under Emscripten.
-bool FluorescenceMovie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -591,7 +591,7 @@ bool FluorescenceMovie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& 
 // The fiducial beads: every bead of the sensor (the sample's), per component its beads as emitters (the photons':
 // clumps as one, rates at their light, bleaching, the start of their decay from a host's light history), and the
 // component's kernel, bead kernel and halo (the imager's). After the groups' kernels: a component can share one.
-bool FluorescenceMovie::Impl::BeginBeads(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginBeads(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -747,7 +747,7 @@ bool FluorescenceMovie::Impl::BeginBeads(BeginWork& bw, std::string& err)
 
 // The blinks as the frames read them: the binned regime's renderers set up (the imager's), the queried blinks by
 // group and frame (the sample's EmitterBlocks).
-void FluorescenceMovie::Impl::BeginBlinkLists(BeginWork& bw)
+void scope::Movie::Impl::BeginBlinkLists(BeginWork& bw)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -775,7 +775,7 @@ void FluorescenceMovie::Impl::BeginBlinkLists(BeginWork& bw)
 // The continuous populations: per mounted label its continuous states (WideField, dSTORM's initial ON, PALM's pre
 // state), each with its dye counts (in the query's rect and z range, and in the focal slab), its kinetics
 // (photons::StateKinetics) and under a clock map its decay rates and survey.
-bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -845,7 +845,7 @@ bool FluorescenceMovie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
 // The per-dye windows in frames: which populations need them (not mean-field to the end, some dye likely still in
 // the state), one query for all (the sample's; under a clock map only the structures that need them, unless a ground
 // truth lists the dyes), and each population's windows out of it (the photons').
-bool FluorescenceMovie::Impl::BeginWindows(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginWindows(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -929,7 +929,7 @@ bool FluorescenceMovie::Impl::BeginWindows(BeginWork& bw, std::string& err)
 
 // The ground truth's continuous dyes (outputs): the box grown, the photon sink's frame, and with a dye list or the
 // dyes' photon arrivals every population's windows as dyes (the mean-field ones' fetched for the list only, in strips).
-bool FluorescenceMovie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1051,7 +1051,7 @@ bool FluorescenceMovie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& e
 
 // The mean-field scenes: a population of blinks for each group with mean-field frames, then the scenes of every
 // population that starts mean-field (the imager's), those whose images wait for the GPU queued for the host.
-bool FluorescenceMovie::Impl::BeginScenes(BeginWork& bw, std::string& err)
+bool scope::Movie::Impl::BeginScenes(BeginWork& bw, std::string& err)
 {
    Impl& m = *this;
    // The blink populations of the groups with mean-field frames.
@@ -1097,7 +1097,7 @@ bool FluorescenceMovie::Impl::BeginScenes(BeginWork& bw, std::string& err)
 // The light with no emitter: the free imager's photons per frame (through the pinhole under one) and the flat
 // background (the photons'), and under a shaped excitation the background per pixel at this focus (the imager's map
 // cache, the finished map kept).
-void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
+void scope::Movie::Impl::BeginBackground(BeginWork& bw)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -1186,7 +1186,7 @@ void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
 // The fluorescent slide (the imager's SlideMovie): per excitation geometry the layer's collected light and each
 // pixel's light at the layer's heights, per dye its unbleached photons, the PSF kernels of a pattern's fringes, and
 // under a host's light history each pixel's past light.
-void FluorescenceMovie::Impl::BeginSlide(BeginWork& bw)
+void scope::Movie::Impl::BeginSlide(BeginWork& bw)
 {
    Impl& m = *this;
    const ScopeSpec& spec = *bw.spec;
@@ -1354,7 +1354,7 @@ void FluorescenceMovie::Impl::BeginSlide(BeginWork& bw)
 }
 
 // The test specimen's chrome (the imager's mean-field scenes per component and pattern state).
-bool FluorescenceMovie::Impl::BeginTestTarget(std::string& err)
+bool scope::Movie::Impl::BeginTestTarget(std::string& err)
 {
    Impl& m = *this;
    m.imager.tt.reset();
@@ -1363,7 +1363,7 @@ bool FluorescenceMovie::Impl::BeginTestTarget(std::string& err)
    return true;
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+bool scope::Movie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
                               LightHistory* history, const LightState* light)
 {
    // The movie's setup as its steps (Impl::Begin..., above): each a component's part, what one hands on to the next in
@@ -1395,23 +1395,23 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
    return true;
 }
 
-bool FluorescenceMovie::HasPopulations() const
+bool scope::Movie::HasPopulations() const
 {
    return !impl_->pops.empty();
 }
 
-int FluorescenceMovie::MeanFieldScenes() const
+int scope::Movie::MeanFieldScenes() const
 {
    return static_cast<int>(impl_->sceneQueue.size());
 }
 
-PlaneConvolution& FluorescenceMovie::MeanFieldScene(int i)
+PlaneConvolution& scope::Movie::MeanFieldScene(int i)
 {
    const auto& q = impl_->sceneQueue[static_cast<size_t>(i)];
    return impl_->Img(*q.first).mf[q.second].slot->scene;
 }
 
-bool FluorescenceMovie::SetMeanFieldImages(int i, std::vector<std::vector<float>>& images)
+bool scope::Movie::SetMeanFieldImages(int i, std::vector<std::vector<float>>& images)
 {
    Impl& m = *impl_;
    if (i < 0 || i >= static_cast<int>(m.sceneQueue.size()))
@@ -1424,7 +1424,7 @@ bool FluorescenceMovie::SetMeanFieldImages(int i, std::vector<std::vector<float>
    return true;
 }
 
-void FluorescenceMovie::ComputeCpuImages()
+void scope::Movie::ComputeCpuImages()
 {
    Impl& m = *impl_;
    for (const auto& q : m.sceneQueue)
@@ -1437,7 +1437,7 @@ void FluorescenceMovie::ComputeCpuImages()
    }
 }
 
-FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
+FluorescenceSimplePlan scope::Movie::SimplePlan() const
 {
    const Impl& m = *impl_;
    FluorescenceSimplePlan sp;
@@ -1479,7 +1479,7 @@ FluorescenceSimplePlan FluorescenceMovie::SimplePlan() const
 // What image formation takes from the spec, resolved once (imaging/ImagerSetup.h): the mean-field grid and kernel
 // sizes, the optics' numbers, a PSF kernel request per group and per test-specimen component (the wavelengths are
 // known here; the kernels are made by the imager), the pinhole's radius per group and the re-scan.
-void FluorescenceMovie::Impl::ResolveImagerSetup()
+void scope::Movie::Impl::ResolveImagerSetup()
 {
    auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
    imaging::ImagerSetup& s = imager.setup;
@@ -1510,7 +1510,7 @@ void FluorescenceMovie::Impl::ResolveImagerSetup()
 }
 
 // The movie's description for its host: the sizes, the pattern state per frame, the counts and the text.
-void FluorescenceMovie::Impl::RenderInfo(ScopeMovieInfo& info)
+void scope::Movie::Impl::RenderInfo(ScopeMovieInfo& info)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1626,7 +1626,7 @@ void FluorescenceMovie::Impl::RenderInfo(ScopeMovieInfo& info)
 
 // The photon arrivals' wavelengths of the light with no emitter (background, slide, beads): mixes of its parts'
 // detected spectra.
-void FluorescenceMovie::Impl::RenderPhotonColours()
+void scope::Movie::Impl::RenderPhotonColours()
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1692,7 +1692,7 @@ void FluorescenceMovie::Impl::RenderPhotonColours()
 
 // The blink splat and the camera noise on the GPU: the groups it takes (rw.gpuKernelOf), the host with their
 // kernels and the camera's maps (rw.gpuSplat; none: the CPU), a batch's emitter records.
-void FluorescenceMovie::Impl::RenderGpuSplatSetup(RenderWork& rw)
+void scope::Movie::Impl::RenderGpuSplatSetup(RenderWork& rw)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1754,7 +1754,7 @@ void FluorescenceMovie::Impl::RenderGpuSplatSetup(RenderWork& rw)
 }
 
 // A failed GPU batch: a frame's GPU groups splatted here after all (the rest of the movie on the CPU).
-void FluorescenceMovie::Impl::CpuSplatGpuGroups(RenderWork& rw, long f0, long k)
+void scope::Movie::Impl::CpuSplatGpuGroups(RenderWork& rw, long f0, long k)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1797,7 +1797,7 @@ void FluorescenceMovie::Impl::CpuSplatGpuGroups(RenderWork& rw, long f0, long k)
 // A frame's blinks, slot k of the batch from f0: the background into its image (the frame before its blinks: the
 // ground truth's and the photon arrivals' copies), then group by group the frame's events -- binned or splatted
 // through the imager, or as records for the GPU splat; a frame a group draws mean-field is left to its population.
-void FluorescenceMovie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
+void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -1897,7 +1897,7 @@ void FluorescenceMovie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
 // A frame's continuous light, in the output's summation order: the populations (mean-field or per dye), the beads
 // (into the frame only), the slide, the test specimen's chrome, then the CSLM pinhole's sweep over all of it. img
 // is the frame (or the blink-free copy of a run that drops the frames), img2 that copy beside a frame.
-void FluorescenceMovie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr,
+void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr,
                                               std::vector<float>& img, std::vector<float>* img2,
                                               std::vector<std::string>& paths)
 {
@@ -2010,7 +2010,7 @@ void FluorescenceMovie::Impl::FrameContinuous(RenderWork& rw, long f, long k, co
 // A frame's ground truth, after its continuous light is in: the frame's row; the blinks drawn and the beads with
 // their photons on the camera and the light under their PSF (rows kept in event order); then the photon arrivals of
 // its blinks, its background and the dark counts.
-void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double zf)
+void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double zf)
 {
    Impl& m = *this;
    const ScopeSetup& S = m.S;
@@ -2184,7 +2184,7 @@ void FluorescenceMovie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, d
 
 // Before a batch's frames render in parallel: a varying pattern's states and background maps, and the slide's
 // fringes of the batch's states (the least recently used beyond kSlideFringeStates let go).
-void FluorescenceMovie::Impl::BatchLight(long f0, long nb)
+void scope::Movie::Impl::BatchLight(long f0, long nb)
 {
    Impl& m = *this;
    // A varying pattern: the batch's states and background maps made here, before the frames render in parallel.
@@ -2222,7 +2222,7 @@ void FluorescenceMovie::Impl::BatchLight(long f0, long nb)
 // A batch's camera frames: zeros for a host that drops them; the blinks and the noise on the GPU (a failed batch:
 // those blinks on the CPU after all, the rest of the movie there); else the camera per frame, one frame in row
 // bands. Returns whether the batch's frames are a host's ADU made on the GPU.
-bool FluorescenceMovie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
+bool scope::Movie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
 {
    Impl& m = *this;
    const FluorescenceFrameOptions& opt = *rw.opt;
@@ -2293,7 +2293,7 @@ bool FluorescenceMovie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
 
 // A batch's frames to the host in order (ADU, or photons for a host with its own noise), with the progress line
 // naming what drew each frame. Returns false when the host stops the movie.
-bool FluorescenceMovie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bool batchAdu,
+bool scope::Movie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bool batchAdu,
                                             const std::vector<std::vector<std::string>>& paths)
 {
    Impl& m = *this;
@@ -2342,7 +2342,7 @@ bool FluorescenceMovie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bo
    return more;
 }
 
-bool FluorescenceMovie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
                                const FluorescenceFrameOptions* options)
 {
@@ -2729,7 +2729,7 @@ bool RenderScopeMovie(const ScopeSpec& spec, const std::function<bool(long, cons
    return fm.Begin(spec, false, err) && fm.Render(onFrame, info, err, progress);
 }
 
-// ---- read-only views for diagnostics (ScopeResolved.h) ----
+// ---- read-only views for diagnostics (scope/Resolved.h) ----
 
 bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
 {

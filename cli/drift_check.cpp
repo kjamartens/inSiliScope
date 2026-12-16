@@ -8,7 +8,7 @@
 //
 //   drift_check          exit code 0 = all checks passed
 #include "motion/Drift.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <cmath>
 #include <cstdio>

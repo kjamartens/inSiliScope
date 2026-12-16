@@ -2,7 +2,7 @@
 // The lamp's light for the orchestrator's own files (private): a live host's lamp (LiveLamp), the lamp's photons
 // per frame (BrightfieldPhotons), a BrightField movie's frames, and the ground truth's row of a frame without
 // fluorescence.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
 #pragma once
 
 #include "base/Timing.h"
@@ -10,7 +10,7 @@
 #include "outputs/GroundTruth.h"
 #include "scope/BrightfieldRender.h"
 #include "scope/Cache.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "scope/Setup.h"
 
 #include <algorithm>

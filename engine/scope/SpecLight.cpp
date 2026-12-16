@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The light a spec asks for: its light preset (a library one or the labelled targets' combined), the light path,
 // the spot's place in the back focal plane, the beam set and the excitation's description.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 #include "scope/ContextState.h"
 

@@ -1,11 +1,11 @@
 // scope_probes -- insiliscope_cli's diagnostic outputs: read-only views of what
-// a movie of the spec renders (engine/scope/ScopeResolved.h),
+// a movie of the spec renders (engine/scope/Resolved.h),
 // for the docs' physics figures (tools/build_physics_figures.py). None changes
 // the movie. Each writes its file(s) and returns false with err on a failure.
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <memory>
 #include <string>

@@ -1,5 +1,5 @@
 ///////////////////////////////////////////////////////////////////////////////
-// FILE:          ScopeResolved.h
+// FILE:          scope/Resolved.h
 // PROJECT:       insiliscope
 // SUBSYSTEM:     Simulation engine (no MMDevice dependency)
 //-----------------------------------------------------------------------------
@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include "sample/Sample.h"
 #include "motion/Drift.h"
@@ -40,7 +40,7 @@ struct ScopeResolvedCamera
    double gainStdFraction = 0, readNoiseStdFraction = 0, emGain = 300, cicElectrons = 0, bitDepth = 16;
 };
 
-// What a movie of the spec is set up with (ScopeMovie.cpp's MakeScopeSetup,
+// What a movie of the spec is set up with (scope/Movie.cpp's MakeScopeSetup,
 // the JS scopeSetup): frame size and count, exposure, start time, the camera,
 // the noise chain's parameters (p: QE 1 for fluorescence, whose detected
 // fractions hold the QE curve; BrightField: the QE at the lamp wavelength),

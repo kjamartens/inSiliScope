@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The labels a spec asks for: each target's dye, mode, linkage and photophysics under the light path, and the
 // kinetic inputs of a spec (the light and dye keys) with the labels of a past epoch's.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "catalog/Catalog.h"
@@ -200,7 +200,7 @@ bool MakeScopeLabels(const ScopeSpec& spec, const LightPath& lp, std::vector<Lab
    return true;
 }
 
-// The kinetic inputs of a spec (ScopeMovie.h KineticEnv): the light keys (the
+// The kinetic inputs of a spec (scope/Movie.h KineticEnv): the light keys (the
 // lasers, the light preset, excitation filter and dichroic, the imager
 // concentrations and DNA-PAINT binding kinetics: they act from now on) and the
 // dye keys (dye choices, modes, overrides).

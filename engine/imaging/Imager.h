@@ -2,7 +2,7 @@
 // Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the frame's expected photon image.
 // (2026-12-11, the engine as libraries, phase 5c. The caller keeps the order of the terms: it is the frame's
 // summation order, part of the output. An implementation: the movie's CPU imager, FluorescenceMovie::Impl::CpuImager
-// in scope/ScopeMovie.cpp; the GPU's follows in phase 6.)
+// in scope/Movie.cpp; the GPU's follows in phase 6.)
 #pragma once
 
 #include "structure/BlinkEvent.h"

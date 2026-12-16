@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The setup of a spec made (MakeScopeSetup: JS scopeSetup), the excitation it gives, and the drift's readouts.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 #include "scope/Setup.h"
 

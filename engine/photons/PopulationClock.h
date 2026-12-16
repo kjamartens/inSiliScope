@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A continuous population's and a blink population's clocks on a host's clock map: the clock pair at a place, the
 // epochs' decay rates, survival, and the mean photons per dye in a frame.
-// (Was in ScopeMovie.cpp; a file of photon generation since 2026-12-10. The helpers the per-cell and per-dye loops
+// (Was in scope/Movie.cpp; a file of photon generation since 2026-12-10. The helpers the per-cell and per-dye loops
 // call are inline here: as functions of another file they cost live SIM3D WideField 8 %.)
 #pragma once
 

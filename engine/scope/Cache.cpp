@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The movie cache's world configured.
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
 #include "scope/Cache.h"
 
 namespace sim {

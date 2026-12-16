@@ -6,7 +6,7 @@
 #include "scope/LiveScope.h"
 #include "base/MemoryReport.h"
 #include "base/Parallel.h"
-#include "scope/ScopeMovie.h"
+#include "scope/Movie.h"
 #include "base/Timing.h"
 #include "imaging/PlaneConvolution.h"
 #include "scope_panels.h"
@@ -165,7 +165,7 @@ ISC_API void isc_timing(int32_t on) { sim::TimingForced() = on != 0; }
 // call.
 static bool g_streamFrames = false;
 ISC_API void isc_movie_stream(int32_t on) { g_streamFrames = on != 0; }
-// A streamed isc_scope_movie in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B; ScopeMovie.h
+// A streamed isc_scope_movie in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B; scope/Movie.h
 // RenderScopeMovieStrips): 0 the whole movie (as before), -1 strips when the movie needs them (a side past 4096 px or
 // the field past the memory budget: ScopeNeedsStrips; the height from ScopeStripRows), n > 0 strips of n rows. The
 // rows go to Module.onMovieRows. The page sets it around one call.
@@ -238,7 +238,7 @@ ISC_API int32_t isc_bfp_map_file(const char* name, const uint8_t* data, int32_t 
    return 0;
 }
 
-// Renders the movie of `spec` ("k=v k=v ...", see ScopeMovie.h) into out
+// Renders the movie of `spec` ("k=v k=v ...", see scope/Movie.h) into out
 // (frames * height * width uint16, frame-major). info[0..5] = width, height,
 // frames, blinks, WideField dyes, WideField t1/2 in ms (-1 = never bleaches).
 // Returns the pixel count the movie needs; renders only if

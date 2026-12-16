@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Work done ahead of a movie: prepare (the world and the PSF kernels, no frames) and a live host's prefetch (the
 // world's blocks around the field, the mean-field scenes' dye tiles, the background maps, the lamp's images).
-// (Was in ScopeMovie.cpp; a file of the orchestrator since 2026-12-10.)
-#include "scope/ScopeMovie.h"
+// (Was in scope/Movie.cpp; a file of the orchestrator since 2026-12-10.)
+#include "scope/Movie.h"
 #include "scope/ScopeInternal.h"
 
 #include "scope/Setup.h"

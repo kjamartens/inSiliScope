@@ -4,7 +4,7 @@
 
 #include "tiff_writer.h"
 
-#include "scope/ScopeResolved.h"
+#include "scope/Resolved.h"
 
 #include "scope/BrightfieldRender.h"
 #include "photons/LabelPhysics.h"
