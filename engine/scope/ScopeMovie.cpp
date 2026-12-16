@@ -925,6 +925,128 @@ bool FluorescenceMovie::Impl::BeginWindows(BeginWork& bw, std::string& err)
    return true;
 }
 
+// The ground truth's continuous dyes (outputs): the box grown, the photon sink's frame, and with a dye list or the
+// dyes' photon arrivals every population's windows as dyes (the mean-field ones' fetched for the list only, in strips).
+bool FluorescenceMovie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   SampleSource& source = *bw.source;
+   const bool phDyes = bw.phDyes;
+   const std::vector<BlinkEvent>& windows = bw.windows;
+   const std::vector<double>& windowClock = bw.windowClock;
+   const bool haveWindows = bw.haveWindows;
+   // The ground truth's continuous dyes (GroundTruth.h): every population's windows, the mean-field ones' too (fetched
+   // for the list only), each dye's window in the sample's time, its rate at its excitation and its photons over this
+   // movie.
+   if (GroundTruth* gt = ActiveGroundTruth())
+   {
+      const double um = S.p.pixelSizeNm / 1000.0;
+      gt->GrowBox(S.q.x0Um, S.q.y0Um, S.q.x1Um, S.q.y1Um,
+                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : S.q.zCullCentreUm - 3.5,
+                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : S.q.zCullCentreUm + 3.5);
+      (void)um;
+      PhotonSink& ps = gt->photons;
+      if (ps.opt.on)
+      {
+         ps.width = S.W;
+         ps.height = S.sensorH ? S.sensorH : S.H;
+         ps.pixelUm = S.p.pixelSizeNm / 1000.0;
+         if (gt->window.frames)
+            ps.framesOf += S.N;
+      }
+      if ((gt->dyeList || phDyes) && !m.pops.empty())
+      {
+         const auto sec = [&](double fr) { return S.q.tSec + (fr - S.q.frameIndex) * S.expSec; };
+         const double t0 = S.t0Sec, t1 = S.t0Sec + S.N * S.expSec;
+         // The photon arrivals of one continuous dye over the movie (PhotonArrivals.h): a train per frame of its
+         // window, each photon placed by its frame's drift and focus through the PSF plane there.
+         outputs::DyeArrivals arr{ ps,     S.N, S.expSec, S.p.pixelSizeNm, m.zStage,         S.driftOn,
+                                   S.drift, m.light, t0,   t1,       gt->frameBase,   PhotonSeed(S.seed) ^ 0x434F4E54u,
+                                   gt->window.rowY0, phDyes };
+         arr.phLocal.resize(phDyes ? static_cast<size_t>(S.N) : 0);
+         const auto addDyes = [&](const std::vector<BlinkEvent>& windows, const std::vector<double>& windowClock) {
+         for (const Population& p : m.pops)
+         {
+            if (p.state == ISC_STATE_BLINK)
+               continue;
+            const Group& g = m.groups[p.group];
+            const GroundTruth::Label lab = GroundTruthLabel(S, g);
+            const int label = gt->LabelOf(lab);
+            const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
+            const outputs::DyeArrivals::Source src{ m.Opt(g).kernel,         m.Opt(g).sigmaPx,      g.colour,
+                                                    g.em.shares,             g.em.excitationPerSec, g.em.detectedPerSec,
+                                                    g.em.lifetimeSec,        p.kin.rate,
+                                                    m.light.Varies() && !p.kin.meanLight };
+            for (size_t wi = 0; wi < windows.size(); ++wi)
+            {
+               const BlinkEvent& e = windows[wi];
+               if (e.structure != p.structure || e.state != p.state)
+                  continue;
+               if (!gt->window.Owns(e.yUm * 1000.0 / S.p.pixelSizeNm))
+                  continue;   // (a strip's: another strip's dye)
+               GroundTruth::Dye d;
+               d.label = label;
+               d.id = e.id;
+               d.structure = e.structure;
+               d.state = e.state;
+               d.xUm = e.xUm + S.q.originXUm;
+               d.yUm = e.yUm + S.q.originYUm;
+               d.zUm = e.zNm / 1000.0 + S.q.zRefUm;
+               double a = !m.shaped ? 1.0
+                          : p.kin.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
+                                        : photons::Factor(m.light, g.em.shares, e);
+               if (dose && !(windowClock[2 * wi + 1] > 0))
+                  a = 0;   // frozen: no light reaches it
+               d.tOnSec = sec(e.tStart);
+               d.tOffSec = sec(e.tEnd);
+               if (!m.states.map && p.kin.budget > 0)
+                  d.tOffSec = std::min(d.tOffSec, e.aux * p.kin.budget / p.kin.emissionPerSec);   // its photon budget used up
+               if (!(d.tOffSec > t0))
+                  continue;   // over before the movie
+               d.photonsPerSec = p.kin.rate * std::max(0.0, a);
+               d.detectedTotal = d.photonsPerSec * std::max(0.0, std::min(t1, d.tOffSec) - std::max(t0, d.tOnSec));
+               d.emittedTotal = d.detectedTotal * lab.emittedPerDetected;
+               if (phDyes)
+                  arr.Dye(e, src, a, d.tOnSec, d.tOffSec);
+               if (gt->dyeList)
+                  gt->AddDye(d);
+            }
+         }
+         arr.Flush();
+         };
+         if (haveWindows)
+            addDyes(windows, windowClock);
+         else
+         {
+            // The mean-field populations fetch no windows: fetched here for the list only, in strips along x (the
+            // core keeps a dye when x0 <= x < x1: shared edges, each dye once), each strip's let go before the next
+            // (4 M dyes by a nucleus: the rows, the windows and their clocks at once took the viewer's heap past 4 GB).
+            const double stripUm = 2.0;
+            const long strips = std::max(1L, static_cast<long>(std::ceil((S.q.x1Um - S.q.x0Um) / stripUm)));
+            SampleQuery sq = S.q;
+            std::vector<BlinkEvent> part;
+            std::vector<double> partClock;
+            for (long k = 0; k < strips; ++k)
+            {
+               sq.x0Um = k == 0 ? S.q.x0Um : sq.x1Um;
+               sq.x1Um = k + 1 == strips ? S.q.x1Um : S.q.x0Um + (k + 1) * stripUm;
+               part.clear();
+               partClock.clear();
+               if (!sample::Continuous(source, sq, m.states.map ? &m.states.map->buffer : nullptr, -1, part, &partClock))
+               {
+                  err = "cell-field window query failed";
+                  return false;
+               }
+               addDyes(part, partClock);
+            }
+            source.ReleaseBuffers();
+         }
+      }
+   }
+   return true;
+}
+
 bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
                               LightHistory* history, const LightState* light)
 {
@@ -963,205 +1085,8 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
       return false;
    if (!m.BeginWindows(bw, err))
       return false;
-   const std::vector<BlinkEvent>& windows = bw.windows;
-   const std::vector<double>& windowClock = bw.windowClock;
-   const bool haveWindows = bw.haveWindows;
-   // The ground truth's continuous dyes (GroundTruth.h): every population's windows, the mean-field ones' too (fetched
-   // for the list only), each dye's window in the sample's time, its rate at its excitation and its photons over this
-   // movie.
-   if (GroundTruth* gt = ActiveGroundTruth())
-   {
-      const double um = S.p.pixelSizeNm / 1000.0;
-      gt->GrowBox(S.q.x0Um, S.q.y0Um, S.q.x1Um, S.q.y1Um,
-                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : S.q.zCullCentreUm - 3.5,
-                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : S.q.zCullCentreUm + 3.5);
-      (void)um;
-      PhotonSink& ps = gt->photons;
-      if (ps.opt.on)
-      {
-         ps.width = S.W;
-         ps.height = S.sensorH ? S.sensorH : S.H;
-         ps.pixelUm = S.p.pixelSizeNm / 1000.0;
-         if (gt->window.frames)
-            ps.framesOf += S.N;
-      }
-      if ((gt->dyeList || phDyes) && !m.pops.empty())
-      {
-         const auto sec = [&](double fr) { return S.q.tSec + (fr - S.q.frameIndex) * S.expSec; };
-         const double t0 = S.t0Sec, t1 = S.t0Sec + S.N * S.expSec;
-         // The photon arrivals of one continuous dye over the movie (PhotonArrivals.h): a train per frame of its
-         // window, each photon placed by its frame's drift and focus through the PSF plane there.
-         const long phBase = gt->frameBase;
-         const uint32_t phSeed = PhotonSeed(S.seed) ^ 0x434F4E54u;
-         std::vector<std::vector<Photon>> phLocal(phDyes ? static_cast<size_t>(S.N) : 0);
-         std::vector<double> phTimes;
-         double phExp = 0, phSat = 0;
-         long phSince = 0;
-         const auto dyePhotons = [&](const BlinkEvent& e, const Population& p, const Group& g, double a, double tOn,
-                                     double tOff) {
-            if (!ps.Active() || !(g.em.excitationPerSec > 0))
-               return;
-            const double w0 = std::max(t0, tOn), w1 = std::min(t1, tOff);
-            if (!(w1 > w0))
-               return;
-            const double pd = PhotonRound(g.em.detectedPerSec / g.em.excitationPerSec), tau = g.em.lifetimeSec;
-            const uint32_t key = PhotonEmitterKey(e.id, e.structure, e.state);
-            const bool ab = ps.opt.antibunch;
-            const double xPx = e.xUm * 1000.0 / S.p.pixelSizeNm, yPx = e.yUm * 1000.0 / S.p.pixelSizeNm;
-            int zLast = -1;
-            std::shared_ptr<const PsfSampler::Table> table;
-            const auto place = [&](PhotonRng& u) {
-               for (double t : phTimes)
-               {
-                  const long f = std::max(0L, std::min(S.N - 1, static_cast<long>(std::floor((t - t0) / S.expSec))));
-                  double dx = 0, dy = 0, zf = m.zStage;
-                  if (S.driftOn)
-                  {
-                     dx = S.drift[static_cast<size_t>(f)].x / S.p.pixelSizeNm;
-                     dy = S.drift[static_cast<size_t>(f)].y / S.p.pixelSizeNm;
-                     zf -= S.drift[static_cast<size_t>(f)].z / 1000.0;
-                  }
-                  double ox = 0, oy = 0;
-                  if (m.Opt(g).kernel.valid)
-                  {
-                     const int z = m.Opt(g).kernel.NearestZIndex(e.zNm / 1000.0 - zf);
-                     if (z != zLast || !table)
-                     {
-                        table = ps.sampler.For(m.Opt(g).kernel, z);
-                        zLast = z;
-                     }
-                     if (!table)
-                        continue;
-                     table->Draw(u, ox, oy);
-                  }
-                  else
-                     PsfSampler::Gaussian(m.Opt(g).sigmaPx, u, ox, oy);
-                  const uint16_t nm = g.colour.Draw(u.Uniform());
-                  ps.Add(phLocal[static_cast<size_t>(f)], t, xPx + dx + ox, yPx + dy + oy, gt->window.rowY0, PhotonDye,
-                         e.id, nm);
-               }
-            };
-            // A train per frame (as a blink's: the list is the same however a recording is cut into movies -- a live
-            // sample's runs, a movie frame by frame), at that frame's light under a pattern stepping with the frame.
-            const bool stepping = m.light.Varies() && !p.kin.meanLight;
-            if (!stepping && !(a > 0))
-               return;
-            const long fa = std::max(0L, static_cast<long>(std::floor((w0 - t0) / S.expSec)));
-            const long fb = std::min(S.N - 1, static_cast<long>(std::floor((w1 - t0) / S.expSec)));
-            for (long f = fa; f <= fb; ++f)
-            {
-               const double s0 = std::max(w0, t0 + f * S.expSec), s1 = std::min(w1, t0 + (f + 1) * S.expSec);
-               if (!(s1 > s0))
-                  continue;
-               const double af = !stepping ? a : a > 0 ? photons::FrameFactor(m.light, f, g.em.shares, e) : 0.0;
-               if (!(af > 0))
-                  continue;
-               PhotonRng u(phSeed, static_cast<uint32_t>(phBase + f), key);
-               phTimes.clear();
-               const double kx = PhotonRound(g.em.excitationPerSec * af);   // (single precision: as a blink's)
-               EmitterTrain(u, s0, s1, kx, pd, tau, ab, phTimes);
-               phExp += p.kin.rate * af * (s1 - s0);
-               phSat += (p.kin.rate * af - EmitterRate(kx, pd, tau, ab)) * (s1 - s0);
-               place(u);
-            }
-            if (++phSince >= 4096)
-            {
-               // (the limit, checked as the dyes go: a refused list stops here)
-               ps.saturated += phSat;
-               ps.Expect(PhotonDye, phExp);
-               phExp = phSat = 0;
-               phSince = 0;
-            }
-         };
-         const auto phFlush = [&]() {
-            if (!phDyes)
-               return;
-            ps.saturated += phSat;
-            ps.Expect(PhotonDye, phExp);
-            phExp = phSat = 0;
-            phSince = 0;
-            for (long f = 0; f < S.N; ++f)
-               if (!phLocal[static_cast<size_t>(f)].empty())
-               {
-                  ps.Take(phBase + f, std::move(phLocal[static_cast<size_t>(f)]));
-                  phLocal[static_cast<size_t>(f)].clear();
-               }
-         };
-         const auto addDyes = [&](const std::vector<BlinkEvent>& windows, const std::vector<double>& windowClock) {
-         for (const Population& p : m.pops)
-         {
-            if (p.state == ISC_STATE_BLINK)
-               continue;
-            const Group& g = m.groups[p.group];
-            const GroundTruth::Label lab = GroundTruthLabel(S, g);
-            const int label = gt->LabelOf(lab);
-            const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
-            for (size_t wi = 0; wi < windows.size(); ++wi)
-            {
-               const BlinkEvent& e = windows[wi];
-               if (e.structure != p.structure || e.state != p.state)
-                  continue;
-               if (!gt->window.Owns(e.yUm * 1000.0 / S.p.pixelSizeNm))
-                  continue;   // (a strip's: another strip's dye)
-               GroundTruth::Dye d;
-               d.label = label;
-               d.id = e.id;
-               d.structure = e.structure;
-               d.state = e.state;
-               d.xUm = e.xUm + S.q.originXUm;
-               d.yUm = e.yUm + S.q.originYUm;
-               d.zUm = e.zNm / 1000.0 + S.q.zRefUm;
-               double a = !m.shaped ? 1.0
-                          : p.kin.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
-                                        : photons::Factor(m.light, g.em.shares, e);
-               if (dose && !(windowClock[2 * wi + 1] > 0))
-                  a = 0;   // frozen: no light reaches it
-               d.tOnSec = sec(e.tStart);
-               d.tOffSec = sec(e.tEnd);
-               if (!m.states.map && p.kin.budget > 0)
-                  d.tOffSec = std::min(d.tOffSec, e.aux * p.kin.budget / p.kin.emissionPerSec);   // its photon budget used up
-               if (!(d.tOffSec > t0))
-                  continue;   // over before the movie
-               d.photonsPerSec = p.kin.rate * std::max(0.0, a);
-               d.detectedTotal = d.photonsPerSec * std::max(0.0, std::min(t1, d.tOffSec) - std::max(t0, d.tOnSec));
-               d.emittedTotal = d.detectedTotal * lab.emittedPerDetected;
-               if (phDyes)
-                  dyePhotons(e, p, g, a, d.tOnSec, d.tOffSec);
-               if (gt->dyeList)
-                  gt->AddDye(d);
-            }
-         }
-         phFlush();
-         };
-         if (haveWindows)
-            addDyes(windows, windowClock);
-         else
-         {
-            // The mean-field populations fetch no windows: fetched here for the list only, in strips along x (the
-            // core keeps a dye when x0 <= x < x1: shared edges, each dye once), each strip's let go before the next
-            // (4 M dyes by a nucleus: the rows, the windows and their clocks at once took the viewer's heap past 4 GB).
-            const double stripUm = 2.0;
-            const long strips = std::max(1L, static_cast<long>(std::ceil((S.q.x1Um - S.q.x0Um) / stripUm)));
-            SampleQuery sq = S.q;
-            std::vector<BlinkEvent> part;
-            std::vector<double> partClock;
-            for (long k = 0; k < strips; ++k)
-            {
-               sq.x0Um = k == 0 ? S.q.x0Um : sq.x1Um;
-               sq.x1Um = k + 1 == strips ? S.q.x1Um : S.q.x0Um + (k + 1) * stripUm;
-               part.clear();
-               partClock.clear();
-               if (!sample::Continuous(source, sq, m.states.map ? &m.states.map->buffer : nullptr, -1, part, &partClock))
-               {
-                  err = "cell-field window query failed";
-                  return false;
-               }
-               addDyes(part, partClock);
-            }
-            source.ReleaseBuffers();
-         }
-      }
-   }
+   if (!m.BeginGroundTruthDyes(bw, err))
+      return false;
    // The blink populations of the groups with mean-field frames.
    for (size_t gi = 0; gi < m.groups.size(); ++gi)
    {

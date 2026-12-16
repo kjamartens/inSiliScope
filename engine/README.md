@@ -20,7 +20,7 @@ flowchart TD
   imaging["5 Image formation<br/>53 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>11 files"]
-  outputs["Side outputs<br/>6 files"]
+  outputs["Side outputs<br/>7 files"]
   scope["Orchestrator<br/>38 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
   cli["cli/ (program, module entry points, checks)<br/>43 files"]
@@ -63,6 +63,10 @@ flowchart TD
   gpu --> detector
   outputs --> base
   outputs --> catalog
+  outputs --> motion
+  outputs --> lightfield
+  outputs --> structure
+  outputs --> photons
   outputs --> imaging
   scope --> base
   scope --> catalog
@@ -326,6 +330,7 @@ Folder: `engine/outputs/`. May use: `base`, `catalog`, `motion`, `lightfield`, `
 
 | File | What it is |
 |---|---|
+| [`DyeArrivals`](../engine/outputs/DyeArrivals.h) .h | The photon arrivals of a movie's continuous dyes: a train per dye and frame of its window, each photon placed by its frame's drift and focus through the PSF plane there |
 | [`GroundTruth`](../engine/outputs/GroundTruth.h) .cpp .h | The ground truth of a fluorescence movie (docs/ground-truth.md): what FluorescenceMovie::Render drew, written as tables -- one row per frame (time, stage, focus,... |
 | [`PhotonArrivals`](../engine/outputs/PhotonArrivals.h) .cpp .h | Single photon arrivals on the sensor (spec/ALGORITHM.md "Photon arrivals", docs/ground-truth.md): an optional part of the ground truth, a list of detected photons... |
 | [`Voxelize`](../engine/outputs/Voxelize.h) .cpp .h | Voxelize: points (x, y, z in um, a weight, a channel) summed per voxel into an ImageJ TIFF stack, one z plane at a time |

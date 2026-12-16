@@ -633,6 +633,9 @@
     <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h">
       <Filter>engine\outputs</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\outputs\DyeArrivals.h">
+      <Filter>engine\outputs</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\imaging\KernelBoxPart.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>

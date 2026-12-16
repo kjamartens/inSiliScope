@@ -7,6 +7,7 @@
 #include "scope/ScopeMovie.h"
 #include "detector/CameraPresets.h"
 #include "imaging/BeadMovie.h"
+#include "outputs/DyeArrivals.h"
 #include "outputs/GroundTruth.h"
 #include "imaging/SlideImage.h"
 #include "photophysics/LightPast.h"
@@ -485,6 +486,7 @@ struct FluorescenceMovie::Impl
    void BeginBlinkLists(BeginWork& bw);
    bool BeginPopulations(BeginWork& bw, std::string& err);
    bool BeginWindows(BeginWork& bw, std::string& err);
+   bool BeginGroundTruthDyes(BeginWork& bw, std::string& err);
    // The group of a structure's state (pre: its pre state), -1 without one.
    int GroupOf(int s, bool pre) const
    {
