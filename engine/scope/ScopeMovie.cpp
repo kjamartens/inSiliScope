@@ -1181,49 +1181,17 @@ void FluorescenceMovie::Impl::BeginBackground(BeginWork& bw)
    }
 }
 
-bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
-                              LightHistory* history, const LightState* light)
+// The fluorescent slide (the imager's SlideMovie): per excitation geometry the layer's collected light and each
+// pixel's light at the layer's heights, per dye its unbleached photons, the PSF kernels of a pattern's fringes, and
+// under a host's light history each pixel's past light.
+void FluorescenceMovie::Impl::BeginSlide(BeginWork& bw)
 {
-   Impl& m = *impl_;
-   Impl::BeginWork bw;
-   bw.spec = &spec;
-   bw.gpuMode = gpuMode;
-   bw.accel = accel;
-   bw.history = history;
-   bw.light = light;
-   if (!m.BeginWorld(bw, err))
-      return false;
-   m.BeginGroups(bw);
-   // (what the steps not yet cut out of here read by their old names)
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
    const ScopeSetup& S = m.S;
    const double pixelNm = bw.pixelNm, um = bw.um;
-   auto& tPhase = bw.tPhase;
-   auto& tGap = bw.tGap;
-   SampleSource& source = *bw.source;
-   const std::vector<char>& mountedMask = bw.mountedMask;
-   const bool groupSpanServes = bw.groupSpanServes;
-   const auto groupOf = [&m](int s, bool pre) { return m.GroupOf(s, pre); };
-   if (!m.BeginLight(bw, err))
-      return false;
-
-   if (!m.BeginBlinkRegimes(bw, err))
-      return false;
-   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
-
-   if (!m.BeginKernelsAndEvents(bw, err))
-      return false;
-   if (!m.BeginBeads(bw, err))
-      return false;
-   m.BeginBlinkLists(bw);
-   if (!m.BeginPopulations(bw, err))
-      return false;
-   if (!m.BeginWindows(bw, err))
-      return false;
-   if (!m.BeginGroundTruthDyes(bw, err))
-      return false;
-   if (!m.BeginScenes(bw, err))
-      return false;
-   m.BeginBackground(bw);
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
    // The fluorescent slide (imaging/SlideImage.h): per excitation geometry (a set of line shares) the layer's collected light, the
    // background's imager model over the layer's thickness (a slice of its focus grid at rate 1, BlendedBgSlice), and
    // each pixel's excitation at kSlideNodes heights (one in epi: the same at every height); per dye its unbleached
@@ -1323,16 +1291,10 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
             G.nodes = oneNode ? 1 : kSlideNodes;
             G.a.assign(static_cast<size_t>(G.nodes) * n, 1.0f);
             if (m.shaped)
-               ParallelFor(S.H, [&](unsigned y) {
-                  for (unsigned x = 0; x < S.W; ++x)
-                     for (int j = 0; j < G.nodes; ++j)
-                     {
-                        const double z = oneNode ? Hl / 2 : (j + 0.5) / G.nodes * zTop;
-                        // (the mean light: a pattern's fringes are the frame's, SlideFringes)
-                        G.a[static_cast<size_t>(j) * n + static_cast<size_t>(y) * S.W + x] =
-                           static_cast<float>(m.light.MeanAt(G.shares, x * um, y * um, (z - S.q.zRefUm) * 1000.0));
-                     }
-               });
+               imaging::SlideNodeLight(G, oneNode, Hl, zTop, S.W, S.H, um, S.q.zRefUm,
+                                       [&m](const ExcitationShares& sh, double x, double y, double zNm) {
+                                          return m.light.MeanAt(sh, x, y, zNm);
+                                       });
             SM->geos.push_back(std::move(G));
             SM->zTop.push_back(zTop);
             SM->lambdaNm.push_back(c.lambdaNm);
@@ -1381,37 +1343,51 @@ bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& 
          SM->t0Sec = std::max(0.0, S.t0Sec - history->T());
          if (peak > 0)   // dark now: nothing shows, no past needed
          {
-            std::vector<double> sec(dose.size()), exc(dose.size());
-            for (size_t k = 0; k < dose.size(); ++k)
-            {
-               const LightPast lp = LightPastAt(dose[k], doseOther[k], rate[k], peak, m.light.Base().F());
-               sec[k] = lp.sec;
-               exc[k] = lp.exc;
-            }
-            auto Lerp = [&](const std::vector<double>& v, double u, double w) {
-               const int i = std::min(nx - 2, static_cast<int>(u)), j = std::min(ny - 2, static_cast<int>(w));
-               const double fu = u - i, fw = w - j;
-               auto V = [&](int a, int b) { return v[static_cast<size_t>(b) * nx + a]; };
-               return (1 - fw) * ((1 - fu) * V(i, j) + fu * V(i + 1, j)) + fw * ((1 - fu) * V(i, j + 1) + fu * V(i + 1, j + 1));
-            };
-            SM->pastSec.resize(n);
-            SM->pastExc.resize(n);
-            for (unsigned y = 0; y < S.H; ++y)
-               for (unsigned x = 0; x < S.W; ++x)
-               {
-                  const double u = x * um / h, w = y * um / h;
-                  SM->pastSec[static_cast<size_t>(y) * S.W + x] = static_cast<float>(Lerp(sec, u, w));
-                  SM->pastExc[static_cast<size_t>(y) * S.W + x] = static_cast<float>(Lerp(exc, u, w));
-               }
+            imaging::SetSlidePast(*SM, S.W, S.H, um, h, nx, ny, dose, doseOther, rate, peak, m.light.Base().F());
          }
       }
       m.imager.slide = std::move(SM);
       TimingLog("fl.slide-setup", TimingSince(tSlide));
    }
+}
+
+// The test specimen's chrome (the imager's mean-field scenes per component and pattern state).
+bool FluorescenceMovie::Impl::BeginTestTarget(std::string& err)
+{
+   Impl& m = *this;
    m.imager.tt.reset();
-   if (!S.ttComps.empty() && !m.BuildTestTarget(err))
+   if (!m.S.ttComps.empty() && !m.BuildTestTarget(err))
       return false;
-   TimingLog("fl.setup.after-windows", TimingSince(tGap));
+   return true;
+}
+
+bool FluorescenceMovie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   // The movie's setup as its steps (Impl::Begin..., above): each a component's part, what one hands on to the next in
+   // `bw`. The order is the old function's.
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   if (!m.BeginLight(bw, err) || !m.BeginBlinkRegimes(bw, err) || !m.BeginKernelsAndEvents(bw, err) ||
+       !m.BeginBeads(bw, err))
+      return false;
+   m.BeginBlinkLists(bw);
+   if (!m.BeginPopulations(bw, err) || !m.BeginWindows(bw, err) || !m.BeginGroundTruthDyes(bw, err) ||
+       !m.BeginScenes(bw, err))
+      return false;
+   m.BeginBackground(bw);
+   m.BeginSlide(bw);
+   if (!m.BeginTestTarget(err))
+      return false;
+   TimingLog("fl.setup.after-windows", TimingSince(bw.tGap));
    m.setupSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - m.t0).count();
    TimingLog("fl.setup", m.setupSec);
    return true;

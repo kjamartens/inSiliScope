@@ -489,6 +489,8 @@ struct FluorescenceMovie::Impl
    bool BeginGroundTruthDyes(BeginWork& bw, std::string& err);
    bool BeginScenes(BeginWork& bw, std::string& err);
    void BeginBackground(BeginWork& bw);
+   void BeginSlide(BeginWork& bw);
+   bool BeginTestTarget(std::string& err);
    // The group of a structure's state (pre: its pre state), -1 without one.
    int GroupOf(int s, bool pre) const
    {

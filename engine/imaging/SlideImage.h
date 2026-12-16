@@ -8,11 +8,15 @@
 // photons/SlideEmission.h.)
 #pragma once
 
+#include "base/Parallel.h"
 #include "imaging/PsfKernelCache.h"
 #include "lightfield/Excitation.h"
 #include "photons/SlideEmission.h"
+#include "photophysics/LightPast.h"
 
+#include <algorithm>
 #include <complex>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -92,5 +96,60 @@ struct SlideOtfMemo
 };
 std::shared_ptr<const std::vector<std::complex<double>>> SlideOtf(SlideOtfMemo& memo, const PsfKernelCache& K, double qx,
                                                                   double qy, double pixelNm);
+
+namespace imaging {
+
+// A geometry's light at its heights per pixel (G.a, already sized): meanAt(shares, xUm, yUm, zNm) the mean light in
+// the FOV's frame, the heights the layer's middle (oneNode) or the nodes' centres up to zTop. (2026-12-16: was written
+// out in FluorescenceMovie::Begin.)
+template <class MeanAt>
+inline void SlideNodeLight(SlideMovie::Geometry& G, bool oneNode, double Hl, double zTop, unsigned W, unsigned H,
+                           double um, double zRefUm, MeanAt&& meanAt)
+{
+   const size_t n = static_cast<size_t>(W) * H;
+   ParallelFor(H, [&](unsigned y) {
+      for (unsigned x = 0; x < W; ++x)
+         for (int j = 0; j < G.nodes; ++j)
+         {
+            const double z = oneNode ? Hl / 2 : (j + 0.5) / G.nodes * zTop;
+            // (the mean light: a pattern's fringes are the frame's, SlideFringes)
+            G.a[static_cast<size_t>(j) * n + static_cast<size_t>(y) * W + x] =
+               static_cast<float>(meanAt(G.shares, x * um, y * um, (z - zRefUm) * 1000.0));
+         }
+   });
+}
+
+// Each pixel's past light from a host's doses on a grid of h um nodes (nx x ny, one beyond the FOV's far edges):
+// LightPastAt per node, bilinear to the pixels (SM.pastSec, SM.pastExc).
+inline void SetSlidePast(SlideMovie& SM, unsigned W, unsigned H, double um, double h, int nx, int ny,
+                         const std::vector<double>& dose, const std::vector<double>& doseOther,
+                         const std::vector<double>& rate, double peak, double F)
+{
+   const size_t n = static_cast<size_t>(W) * H;
+   std::vector<double> sec(dose.size()), exc(dose.size());
+   for (size_t k = 0; k < dose.size(); ++k)
+   {
+      const LightPast lp = LightPastAt(dose[k], doseOther[k], rate[k], peak, F);
+      sec[k] = lp.sec;
+      exc[k] = lp.exc;
+   }
+   auto Lerp = [&](const std::vector<double>& v, double u, double w) {
+      const int i = std::min(nx - 2, static_cast<int>(u)), j = std::min(ny - 2, static_cast<int>(w));
+      const double fu = u - i, fw = w - j;
+      auto V = [&](int a, int b) { return v[static_cast<size_t>(b) * nx + a]; };
+      return (1 - fw) * ((1 - fu) * V(i, j) + fu * V(i + 1, j)) + fw * ((1 - fu) * V(i, j + 1) + fu * V(i + 1, j + 1));
+   };
+   SM.pastSec.resize(n);
+   SM.pastExc.resize(n);
+   for (unsigned y = 0; y < H; ++y)
+      for (unsigned x = 0; x < W; ++x)
+      {
+         const double u = x * um / h, w = y * um / h;
+         SM.pastSec[static_cast<size_t>(y) * W + x] = static_cast<float>(Lerp(sec, u, w));
+         SM.pastExc[static_cast<size_t>(y) * W + x] = static_cast<float>(Lerp(exc, u, w));
+      }
+}
+
+} // namespace imaging
 
 } // namespace sim
