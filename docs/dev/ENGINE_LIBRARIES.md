@@ -7,7 +7,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 2 `engine/` created, the clean libraries moved (2026-12-08; results below)
 - [x] 3 Core -> structure + photophysics + world_abi (2026-12-09; results below)
 - [x] 4 Mixed files split along the component lines (2026-12-10; results below)
-- [ ] 5 `ScopeMovie` split
+- [x] 5 `ScopeMovie` split (2026-12-16; results below)
 - [ ] 6 GPU as a backend
 - [ ] 7 Output changes (shot noise, dark current, QE) and the re-freeze
 - [ ] 8 C ABI facades and standalone use
@@ -237,6 +237,71 @@ bit. A commit per file:
   Live DNA-PAINT 512 px (`live_bench`, 60 frames, four alternating runs): 57.9 -> 57.3 ms a frame. Live WideField
   256 px (200 frames, eight alternating runs; runs of either build fall at ~14 or ~18 ms): median 18.3 -> 18.2 ms.
   No slowdown to see.
+
+## Phase 5 results (2026-12-16)
+
+`ScopeMovie` is split. `adapter/inSiliScope/Simulation/` holds only the adapter's `SharedStageState.h`; the
+orchestrator is `engine/scope`. The map: 17 units, 325 files, 82 dependencies. `ISC_ABI_VERSION` and
+`ISC_WORLD_VERSION` unchanged, every output bit for bit. 64 commits, 9166560 .. 5751d86:
+
+| Part | Commits | What |
+|---|---|---|
+| move | 9166560 | everything left in `Simulation/` whole into `engine/scope` (names kept); `insiliscope_sim` is an umbrella without sources |
+| 5a | 60d25e6 .. 4ff9a70 (20) | `ScopeMovie.cpp` 11 093 -> 5 116 lines. Down (code that takes no spec): `detector/NoiseMaps`, `imaging/PinholeKernel`, `SlideImage` (+ the slide's OTF), `UnitSplat`, `BackgroundMap`, `sample/DyeIndex`, `photons/PopulationClock`. In scope, per subject: `Options.cpp`, `SpecCamera`, `SpecLight`, `SpecTestTarget`, `SpecLabels`, `SpecPsf`, `Setup.*`, `Cache.*`, `BrightfieldMovie.*`, `GeometryJson.cpp`, `MemoryEstimate.cpp`, `Prefetch.cpp`, `Strips.cpp`, `ScopeInternal.h` |
+| 5b | aa64074 .. 9a2382c (6) | `scope::Context` (`Context.h`, `ContextState.h`): the orchestrator's own state; lightfield's (BFP image store, BFP light and scan-light memos); imaging's (kernel memo, background maps, bead kernels and halos, slide OTF, pinhole kernels, binned-blink spectra); sample's dye index prefetch; `imaging::PlaneBackground` (trash thread, async bases, kernels-per-rect); one `ScopeShutdown()` |
+| 5c | 65fa35f .. 1beb2a1 (7) | the stage interfaces, each defined and wired: `detector::Camera` (`CameraStage.*`), `fieldprop::ExitFields`, `lightfield::LightField`, the sample forms (`sample/SampleForms.*`), `photons::States`, `photons::Emission`, `imaging::Imager` |
+| 5d | 93b847e .. 6e14958 (7) | `photons::PopulationKinetics`; kernels and scenes into the CPU imager; `photons/WeightEntries.*` (the weight entries' and the survey's computation); image formation in a file of its own; `MakeScopeSetup` a part per component; the memory estimate's bytes per library; the movies and `RenderScopePhotons` share their steps |
+| 5e Begin | 7bc8a3f .. 4be54fc (10) | `Begin` = 14 steps (`BeginWorld`, `Groups`, `Light`, `BlinkRegimes`, `KernelsAndEvents`, `Beads`, `BlinkLists`, `Populations`, `Windows`, `GroundTruthDyes`, `Scenes`, `Background`, `Slide`, `TestTarget`), what they hand on in `BeginWork`. Down: `lightfield/LightKey.h`, `imaging::OwnBeadKernels`, bead emitters in photons, `outputs/DyeArrivals.h`, the background job's key and per-pixel map, the slide's node light and past light |
+| 5e Render | 18a0629 .. 46bbd83 (8) | `RenderWork`; the batch loop = `BatchLight`, `FrameBlinks`, `FrameContinuous`, `FrameGroundTruth`, `BatchNoise`, `BatchHandOver` (the light terms' summation order unchanged). Down: `outputs::PhotonPixelTerm`, `outputs/BlinkTruth.h` |
+| 5e imager | 209d75b, 0dcfdac, 70c2ccf, 1bd0970 | `imaging/ImagerSetup.h` (scope resolves the spec; imaging never sees one), `photons/Populations.h` (`Group`, `Population`), `imaging/SceneStore.h`, `imaging/CpuImager.*` (was `scope/MovieImager.cpp`) |
+| 5e names | 5751d86 | `sim::scope::Movie` (`FluorescenceMovie` = its alias for the hosts); `scope/Movie.h`, `Spec.h`, `Light.h`, `Resolved.h`, `Movie.cpp` |
+
+- **The user's choices (asked first).** 5a: code that reads a spec stays in scope as per-subject files, only
+  spec-free code moves down; move whole, then cut; the public headers keep their names until 5e. 5b: caches as
+  explicit arguments; caches, threads and switches in the context (also the BFP light memo, the scan-light memo, the
+  pinhole memos, the binned-blink spectra, the BFP image store with scope wrappers for the hosts); the entry points
+  unchanged on a default context; the scenes' background work as a pointer set on each scene; one `ScopeShutdown()`.
+  5c: concrete classes and plain structs, abstract only `Imager` and `Camera`; new types in `sim::<library>`, nothing
+  existing renamed; each commit defines and wires; States and Emission both in photons with the rate an argument of
+  the per-dye functions; ExitFields wired into `BrightfieldScene`; the imager one method per light term, the GPU
+  splat path left in `Render`, the host accessors untouched. 5d: `Population` in member structs; kernels and scenes
+  into the imager; the weight entries' computation to photons with the memos in the scope cache. 5e: a named step per
+  sub-phase with the library's computation moved down in the same commit; the imager into imaging in four commits;
+  the rename with an alias; lighter gates per step from 2026-12-16 (cli build, golden scenes, pixel hash), the full
+  gate every third step and at the end of a unit.
+- **Where it differs from the plan's table.** The clock helpers are in `photons`, not `photophysics` (they use
+  `ClockMapView` and `LabelPhysics`), eleven of them inline (as calls live SIM3D was 8 % slower). No `LightRecords`
+  type was added: `LightHistory` in lightfield is it. `CameraStage.*`, not `Camera.*` (the noise chain's file).
+  `photons` now depends on `sample` (the weight entries are laid out on the density grid). `Group`'s wavelength
+  sampler is an array in the movie (its type is in `outputs`). The CPU imager reaches the movie through references
+  (`CpuImagerHost`, `SceneView`): `Group` / `Population` hold no imaging objects, and the mean-field callbacks moved
+  with it. `kMeanFieldAnchorUm` stays in the public scope header; the imager gets it through its setup.
+- **Left for phase 6:** the GPU splat path in `Render` beside the imager; the hosts' `MeanFieldScene()` /
+  `SimplePlan()`; `LiveScope`'s own live noise and the adapter's direct noise calls (not through
+  `detector::Camera`).
+- **Gates.** Full gate (native ctest 45 / 45 in 65-158 s, golden scenes 99 / 99 bit for bit in 110-281 s, the
+  MSBuild DLL and the adapter pixel hash equal to the reference, WASM ctest 20 / 20, the map check, the module
+  re-embedded with `settings_unit`, `gt_unit`, `strips_unit`, `bf_split_check`) after every step of 5a-5d and of
+  `Begin`, then on every third step and each unit's end; the lighter gate between. The pixel hash needed 2-3 runs on
+  several gates (`dstorm`, `dstorm-ixon`; four failed runs once, 4 of 6 passes at the commit before against 6 of 8
+  with the change: the known flake). The ground truth and photon lists of twelve small movies (WideField, SIM2D with
+  drift, dSTORM, PALM, DNA-PAINT, beads, CSLM with a pinhole) byte for byte against the early-5c cli.
+- **Not run here:** `node tools/gen_wf_gpu.mjs --check` (naga is not installed; no WGSL changed) and
+  `tools/wine_wf_gpu_check.sh` (Linux, Wine, mingw).
+- **Phase-end checks:** `tests/web/viewer_save.mjs` 38 s, the Linux server rebuilt in WSL (GCC),
+  `tests/remote/server_check.mjs` 12 s and `tests/web/viewer_remote.mjs` 22 s, `test_history.py` 39 s, `test_sim.py`
+  14 s, `test_cellfield_stage.py` 77 s, `test_insiliscope.py` 126 s: all pass. **Found by the Linux build:**
+  `scope/SpecLabels.cpp` used `std::strlen` without `<cstring>` since its cut in 5a (MSVC and Emscripten take it
+  through other headers; GCC does not): fixed in the closing commit. The per-step gate has no GCC build; the CI has.
+- **Speed, A/B in one sitting against the phase-4 end** (9f5e44c built beside the tree; `run.py --bench` seven times
+  each, alternately; a machine at ~60 % load from other programs): cold, sum of the cases' medians 56.12 -> 55.12 s
+  (-1.8 %), of their minima 50.09 -> 48.32 s (-3.5 %); warm 12.13 -> 11.82 s (-2.5 %) and 10.77 -> 10.68 s (-0.9 %).
+  Live frames (`live_bench`, 8 alternating runs of 200 frames; median, minimum in ms a frame), all threads:
+  WideField 256 px 12.6, 9.6 -> 11.5, 10.5; SIM2D 256 px 31.7, 28.0 -> 32.8, 29.3; DNA-PAINT 512 px 89.2, 86.4 ->
+  91.1, 70.7. One thread, the minima over two sittings: WideField 18.4 -> 18.0, SIM2D 66.9 -> 65.8, DNA-PAINT 215.7
+  -> 217.3 (single runs of one build spread by 30 % on this laptop; a first sitting's medians read +16 % and +20 %,
+  a second sitting across four builds on a quiet machine read level). No slowdown to see; one-thread live frames
+  cannot be resolved below ~10 % here.
 
 ## Context
 

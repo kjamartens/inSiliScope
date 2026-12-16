@@ -721,6 +721,38 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   `TransmittedImage`), `BrightfieldLive`. The MSBuild project has one flat object folder: a new `.cpp`'s base name
   must be unique in the whole engine, case-insensitively (`photons/ClockMapView.cpp` beside
   `photophysics/clockmap.cpp`). The older sections of this file name files and types by their old names.
+  Phase 5 (done 2026-12-16, every output bit for bit; ABI and world version unchanged): `ScopeMovie` is split and
+  `adapter/inSiliScope/Simulation/` holds only the adapter's `SharedStageState.h`. **The orchestrator is
+  `engine/scope/`**: `Movie.h` (was `ScopeMovie.h`: the public entry points; `scope::Movie` = the fluorescence
+  movie, `FluorescenceMovie` its alias for the hosts), `Spec.h`, `Light.h`, `Resolved.h` (were `ScopeSpec.h`,
+  `ScopeLight.h`, `ScopeResolved.h`), `Movie.cpp` (`Begin` = a list of 14 steps `Impl::Begin<Name>`, `Render` = the
+  batch loop over `BatchLight`, `FrameBlinks`, `FrameContinuous`, `FrameGroundTruth`, `BatchNoise`, `BatchHandOver`;
+  the order of the light terms is the output's summation order: keep it), `MovieState.h` (private: the movie's
+  `Impl`, `BeginWork`, `RenderWork`), `Options.cpp` (the option table, `PartOf`), `SpecLabels` / `SpecCamera` /
+  `SpecLight` / `SpecTestTarget` / `SpecPsf.cpp` (what a spec says per subject: **code that reads a spec stays in
+  scope**, the libraries take plain values), `Setup.*` (`MakeScopeSetup`, a part per component), `Cache.*`
+  (`MovieCache`), `BrightfieldMovie.*`, `GeometryJson.cpp`, `MemoryEstimate.cpp` (each library returns its own bytes:
+  `sample/SampleMemory.h`, `imaging/ImagingMemory.h`, `fieldprop/PropagationMemory.h`, `detector/FrameMemory.h`),
+  `Prefetch.cpp`, `Strips.cpp`, `ScopeInternal.h` (private: what the pieces share), `LiveScope`,
+  `LightHistoryBuild.cpp`, `BrightfieldRender`, `BrightfieldLive`. **`scope::Context`** (`Context.h`,
+  `ContextState.h`): every cache, worker thread and switch of the engine is an object of its library that the context
+  holds and hands on as an explicit argument (the movie cache, the PSF kernel memo, background maps, bead kernels,
+  slide OTF, pinhole kernels, binned-blink spectra, the BFP light and scan-light memos, the BFP image store
+  (`ScopeRegisterBfpImage` / `ScopeFindBfpImage` for hosts), the dye index prefetch, `imaging::PlaneBackground` =
+  the scenes' trash thread, async bases and kernels-per-rect switch, set as a pointer on each scene); the public
+  entry points use `scope::DefaultContext()`; a host ends with `ScopeShutdown()` then `ParallelPoolShutdown()` (the
+  three older shutdown functions are gone). No new process-wide cache: put it in its library as a class and in the
+  context. **The stage interfaces** (new types in `sim::<library>`; only `Imager` and `Camera` are abstract):
+  `lightfield/LightField.h` (+ `LightKey.h`), `sample/SampleForms.h` (`EmitterBlocks`, the queries that set and
+  clear the clock map, `Beads`, `UniformLayers`), `photons/States.h`, `Emission.h`, `Populations.h` (`Group`,
+  `Population`), `WeightEntries.h`, `fieldprop/ExitFields.h`, `imaging/Imager.h` with `CpuImager.*` (the CPU
+  implementation: kernels, mean-field scenes, running images, a frame's light terms; it reaches the movie through
+  `CpuImagerHost` references and the setup through `SceneView`, and gets what the spec says as
+  `imaging/ImagerSetup.h`), `imaging/SceneStore.h` (the mean-field slots and running images of a world),
+  `detector/CameraStage.h` (`detector::Camera`, `MakeCamera`). Moved down on the way: `detector/NoiseMaps`,
+  `imaging/PinholeKernel`, `UnitSplat`, `BackgroundMap`, `sample/DyeIndex`, `photons/PopulationClock` (inline: as
+  calls live SIM3D was 8 % slower), `outputs/DyeArrivals.h`, `BlinkTruth.h`. The GPU splat path stays in `Render`
+  beside the imager and the hosts' `MeanFieldScene()` / `SimplePlan()` are as they were: phase 6.
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip

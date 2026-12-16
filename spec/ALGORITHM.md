@@ -1452,7 +1452,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
   every one of them: ~4000 per um^2 in the default cell field, so ~2e8 at 2048 x 2048 px (8.5 GB, ~4 min for 3 frames
   of the default DNA-PAINT scene) and ~5-7e8 at 4096 x 4096 (30-45 GB). A render that runs out of memory takes
   Micro-Manager down with it, so the adapter estimates first and refuses what would not fit.
-- **The estimate** (`EstimateScopeMemory`, ScopeMovie.cpp): the labelled dyes counted in a 4 x 4 grid of 10 um sample
+- **The estimate** (`EstimateScopeMemory`, `engine/scope/MemoryEstimate.cpp`): the labelled dyes counted in a 4 x 4 grid of 10 um sample
   windows over the field and its PSF margin (the whole rect when it is at most 40 x 40 um), scaled to its area, on a
   world of its own (`isc_density3d_in_window`; the shared cache's lock is held by a live frame for its whole render);
   bytes per blink-mode dye 55 and per WideField dye 25, 0.4 GB per labelled target's PSF stack, 0.4 GB base, per pixel
@@ -1476,7 +1476,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
 ### Movies in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B)
 
 A movie that does not fit renders in **strips**: every frame of the sensor's rows 0 .. r-1, then every frame of the
-next r rows, ... (`RenderScopeMovieStrips`, ScopeMovie.h). Memory then follows a strip, not the field: the dyes, the
+next r rows, ... (`RenderScopeMovieStrips`, `engine/scope/Movie.h`, `Strips.cpp`). Memory then follows a strip, not the field: the dyes, the
 per-frame images and the ground truth's dye list of one strip (its emitter rows are kept for the whole movie, ~200 B a
 row). Time stays that of the whole field plus the margins. Fresh-sample movies only (the cli, the viewer's Record):
 live frames and a measurement with a light history render whole.

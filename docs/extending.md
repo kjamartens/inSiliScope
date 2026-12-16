@@ -27,7 +27,7 @@ line saying what it is, and the map is regenerated in the same commit.
 5. Add `world_checks` cases: order independence, tiling, 8 threads = 1 thread.
 6. Document the model on its sample's pages under `docs/samples/` (equations, parameters with units and defaults,
    sources, limits).
-7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`engine/scope/ScopeMovie.cpp`, `insiliscope_cli
+7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`engine/scope/GeometryJson.cpp`, `insiliscope_cli
    --geometry-json`) and one draw function to `STRUCTURE_LAYERS` in `tools/build_overview.py`.
 8. A labelled structure is a **target**: a core structure id (`ISC_STRUCT_*`, raising `ISC_STRUCT_COUNT`), a registry
    entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`engine/structure/cell_pores.*`, 2026-10-12) are the
@@ -47,7 +47,7 @@ nanorulers (`engine/structure/origami.*`) are the worked example.
    vectors re-frozen with its lines added.
 2. **Registry:** an entry in `data/specimens.json` with its targets (option prefix, core structure id; a new structure
    id raises `ISC_STRUCT_COUNT`) and their `typicalLabels` in `data/dyes/library.json`; `node tools/gen_dye_library.mjs`.
-3. **Engine:** its params as options (`ScopeSpecimenParams` in `engine/scope/ScopeMovie.cpp`); the
+3. **Engine:** its params as options (`ScopeSpecimenParams` in `engine/scope/Options.cpp`); the
    per-target label options come from the registry by themselves. A cli ctest.
 4. **Viewer and block:** an option group shown for it (`show:` predicates in `web/index.html`), its drawing (a worker
    job and a layer in `web/scene/core.js`), `buildWindow({specimen})` in `tools/make_cellfield_block.mjs`.

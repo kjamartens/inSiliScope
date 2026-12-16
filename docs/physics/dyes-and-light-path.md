@@ -504,5 +504,5 @@ The three regimes at a low, medium and high imager concentration:
 ## Where it lives
 
 `engine/catalog/Spectra.*`, `LightPath.*`, `DyeLibrary.*` (data generated into `DyeLibraryData.inc` by
-`tools/gen_dye_library.mjs`), `ScopeMovie.*` (`FluorescenceMovie`), `BinnedBlinks.*` and `BlinkExpectation.*`; the BFP light maps in `BfpExpr.*` (the equations), `BfpMaps.*` (the map images) and `BfpField.*` (the light they make). The core's label model (ABI 10) is in
+`tools/gen_dye_library.mjs`), `engine/scope/Movie.*` (`scope::Movie`), `BinnedBlinks.*` and `BlinkExpectation.*`; the BFP light maps in `BfpExpr.*` (the equations), `BfpMaps.*` (the map images) and `BfpField.*` (the light they make). The core's label model (ABI 10) is in
 `engine/structure/dyes.*`; spec/PORT.md section 16 has the details.
