@@ -68,6 +68,7 @@ struct SplatGpuHost::State
    GpuBackend::BufPtr stat, dyn, out, none;
    std::vector<uint32_t> dynWords;
    std::vector<uint16_t> outAdu;
+   size_t pending = 0, pendingEmAt = 0;   // ExpectedFrames' batch in the output buffer, for NoiseFrames
 };
 
 SplatGpuHost::SplatGpuHost(std::shared_ptr<GpuBackend> backend) : backend_(std::move(backend)), s_(new State) {}
@@ -282,6 +283,28 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
                                 const std::vector<std::vector<uint16_t>*>& outs, std::string& err)
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
+   const size_t maxBatch = MaxBatchFrames();
+   if (frames.size() <= maxBatch && emitters.size() == frames.size())
+      return ExpectedFrames(emitters, extras, err) && NoiseFrames(frames, cam, seed, outs, err);
+   for (size_t s0 = 0; s0 < frames.size(); s0 += maxBatch)
+   {
+      const size_t nf = std::min(maxBatch, frames.size() - s0);
+      const std::vector<std::vector<GpuSplatEmitter>> es(emitters.begin() + s0, emitters.begin() + s0 + nf);
+      std::vector<const std::vector<float>*> xs;
+      for (size_t k = 0; k < nf && s0 + k < extras.size(); ++k)
+         xs.push_back(extras[s0 + k]);
+      const std::vector<uint32_t> ids(frames.begin() + s0, frames.begin() + s0 + nf);
+      const std::vector<std::vector<uint16_t>*> os(outs.begin() + s0, outs.begin() + s0 + nf);
+      if (!ExpectedFrames(es, xs, err) || !NoiseFrames(ids, cam, seed, os, err))
+         return false;
+   }
+   return true;
+}
+
+bool SplatGpuHost::ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters,
+                                  const std::vector<const std::vector<float>*>& extras, std::string& err)
+{
+   std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    State& m = *s_;
    GpuBackend& be = *backend_;
    if (!m.haveKernels || m.w == 0 || m.h == 0)
@@ -291,6 +314,12 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    }
    const size_t n = static_cast<size_t>(m.w) * m.h;
    const size_t maxBatch = MaxBatchFrames();
+   m.pending = 0;
+   if (emitters.empty() || emitters.size() > maxBatch)
+   {
+      err = "a batch of " + std::to_string(emitters.size()) + " frames (at most " + std::to_string(maxBatch) + ")";
+      return false;
+   }
    if (m.statDirty || !m.stat)
    {
       std::vector<uint32_t> words(m.pix);
@@ -312,9 +341,8 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
          return false;
       }
    }
-   for (size_t s0 = 0; s0 < frames.size(); s0 += maxBatch)
    {
-      const size_t nf = std::min(maxBatch, frames.size() - s0);
+      const size_t s0 = 0, nf = emitters.size();
       // Dyn: the kernel table, the frames, their emitters, their extra images.
       size_t emTotal = 0;
       for (size_t k = 0; k < nf; ++k)
@@ -386,7 +414,7 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
          uint32_t* fi = d.data() + kTableWords + kFrameWords * k;
          fi[0] = static_cast<uint32_t>(em);
          fi[1] = static_cast<uint32_t>(es.size());
-         fi[2] = frames[s0 + k];
+         fi[2] = 0;   // (the frame's number: NoiseFrames)
          fi[3] = Bits(0.0f);
          fi[4] = kNoExtra;
          if (!es.empty())
@@ -435,33 +463,63 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
       p[0] = m.w;
       p[1] = m.h;
       p[2] = static_cast<uint32_t>(nf);
-      p[3] = seed;
-      p[4] = cam.emccd ? 1u : 0u;
-      p[5] = Bits(static_cast<float>(cam.quantumEfficiency));
-      p[6] = Bits(static_cast<float>(cam.darkCurrentElectrons));
-      p[7] = Bits(static_cast<float>(cam.cicElectrons));
-      p[8] = Bits(static_cast<float>(std::max(1.0, cam.emGain)));
-      p[9] = Bits(static_cast<float>(std::ldexp(1.0, std::min(16, std::max(1, cam.bitDepth))) - 1.0));
       p[10] = m.pixelBase;
       p[11] = static_cast<uint32_t>(m.pix.size());
       p[12] = static_cast<uint32_t>(emAt);
       GpuBackend::Buffer* b[7] = {m.bufs[0].get(), m.bufs[1].get(), m.bufs[2].get(), m.bufs[3].get(),
                                   m.stat.get(),    m.dyn.get(),     m.out.get()};
-      const unsigned gx = (m.w + 15) / 16, gy = (m.h + 15) / 16, gz = static_cast<unsigned>(nf);
-      // Image formation, then the detector on the expected photons it left in the output buffer (no read-back between).
-      GpuBackend::Buffer* nb[3] = {m.stat.get(), m.dyn.get(), m.out.get()};
-      if (!be.Dispatch("splat_expected", p, 16, b, 7, gx, gy, gz, err) ||
-          !be.Dispatch("noise_frames", p, 16, nb, 3, gx, gy, gz, err))
+      // Image formation: the frames' expected photons stay in the output buffer (float bits) for the detector.
+      if (!be.Dispatch("splat_expected", p, 16, b, 7, (m.w + 15) / 16, (m.h + 15) / 16, static_cast<unsigned>(nf), err))
          return false;
-      m.outAdu.resize(n * nf);
-      if (!be.ReadBackLow16(*m.out, n * nf, m.outAdu.data(), err))
-         return false;
-      for (size_t k = 0; k < nf; ++k)
-      {
-         std::vector<uint16_t>& o = *outs[s0 + k];
-         o.assign(m.outAdu.begin() + k * n, m.outAdu.begin() + (k + 1) * n);
-      }
+      m.pending = nf;
+      m.pendingEmAt = emAt;
    }
+   return true;
+}
+
+bool SplatGpuHost::NoiseFrames(const std::vector<uint32_t>& frames, const CameraNoiseParams& cam, uint32_t seed,
+                               const std::vector<std::vector<uint16_t>*>& outs, std::string& err)
+{
+   std::lock_guard<std::recursive_mutex> lock(backend_->mu);
+   State& m = *s_;
+   GpuBackend& be = *backend_;
+   const size_t nf = m.pending;
+   m.pending = 0;
+   if (nf == 0 || frames.size() != nf || outs.size() < nf || !m.dyn || !m.out || !m.stat)
+   {
+      err = "no expected frames on the GPU for these " + std::to_string(frames.size());
+      return false;
+   }
+   const size_t n = static_cast<size_t>(m.w) * m.h;
+   // The frames' numbers (the noise stream's key) into the frame table.
+   std::vector<uint32_t>& d = m.dynWords;
+   for (size_t k = 0; k < nf; ++k)
+      d[kTableWords + kFrameWords * k + 2] = frames[k];
+   if (!be.Write(*m.dyn, 4 * kTableWords, d.data() + kTableWords, 4 * kFrameWords * nf, err))
+      return false;
+   uint32_t p[16] = {};
+   p[0] = m.w;
+   p[1] = m.h;
+   p[2] = static_cast<uint32_t>(nf);
+   p[3] = seed;
+   p[4] = cam.emccd ? 1u : 0u;
+   p[5] = Bits(static_cast<float>(cam.quantumEfficiency));
+   p[6] = Bits(static_cast<float>(cam.darkCurrentElectrons));
+   p[7] = Bits(static_cast<float>(cam.cicElectrons));
+   p[8] = Bits(static_cast<float>(std::max(1.0, cam.emGain)));
+   p[9] = Bits(static_cast<float>(std::ldexp(1.0, std::min(16, std::max(1, cam.bitDepth))) - 1.0));
+   p[10] = m.pixelBase;
+   p[11] = static_cast<uint32_t>(m.pix.size());
+   p[12] = static_cast<uint32_t>(m.pendingEmAt);
+   // The detector on the expected photons image formation left in the output buffer (no read-back between).
+   GpuBackend::Buffer* nb[3] = {m.stat.get(), m.dyn.get(), m.out.get()};
+   if (!be.Dispatch("noise_frames", p, 16, nb, 3, (m.w + 15) / 16, (m.h + 15) / 16, static_cast<unsigned>(nf), err))
+      return false;
+   m.outAdu.resize(n * nf);
+   if (!be.ReadBackLow16(*m.out, n * nf, m.outAdu.data(), err))
+      return false;
+   for (size_t k = 0; k < nf; ++k)
+      outs[k]->assign(m.outAdu.begin() + k * n, m.outAdu.begin() + (k + 1) * n);
    return true;
 }
 

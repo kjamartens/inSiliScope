@@ -2,8 +2,26 @@
 // The CPU camera behind the detector's stage interface: a movie's maps and the noise chain.
 #include "detector/CameraStage.h"
 
+#include "base/Parallel.h"
+
+#include <string>
+
 namespace sim {
 namespace detector {
+
+void Camera::Batch(const imaging::ExpectedBatch& expected, uint32_t frame0,
+                   std::vector<std::vector<uint16_t>>& adu) const
+{
+   std::string err;
+   if (!expected.host || expected.frames <= 0 || (expected.device && !expected.device->ToHost(err)))
+      return;
+   const std::vector<std::vector<float>>& img = *expected.host;
+   if (expected.frames == 1)
+      // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
+      Frame(img[0], frame0, true, adu[0]);
+   else
+      ParallelFor(static_cast<unsigned>(expected.frames), [&](unsigned k) { Frame(img[k], frame0 + k, false, adu[k]); });
+}
 
 namespace {
 
@@ -34,11 +52,11 @@ private:
 } // namespace
 
 std::unique_ptr<Camera> MakeCamera(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, bool window,
-                                   const CameraParams& p)
+                                   const CameraParams& p, const uint32_t* noiseSeed)
 {
    auto maps = SharedNoise(seed, W, H, sensorH, rowY0, window, p);
-   const uint32_t noiseSeed = maps->noiseSeed;
-   return std::unique_ptr<Camera>(new CpuCamera(std::move(maps), W, H, p.Camera(), noiseSeed));
+   const uint32_t s = noiseSeed ? *noiseSeed : maps->noiseSeed;
+   return std::unique_ptr<Camera>(new CpuCamera(std::move(maps), W, H, p.Camera(), s));
 }
 
 std::unique_ptr<Camera> MakeLiveCamera(long seed, unsigned W, unsigned H, const CameraParams& p)

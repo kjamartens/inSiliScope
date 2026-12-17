@@ -202,6 +202,7 @@
     <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp" />
     <ClCompile Include="..\..\engine\gpu\PlaneGpuHost.cpp" />
     <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp" />
+    <ClCompile Include="..\..\engine\gpu\SplatStages.cpp" />
     <ClCompile Include="..\..\engine\structure\blockstore.cpp" />
     <ClCompile Include="..\..\engine\world_abi\capi.cpp" />
     <ClCompile Include="..\..\engine\structure\cell_outline.cpp" />
@@ -341,6 +342,7 @@
     <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h" />
     <ClInclude Include="..\..\engine\gpu\PlaneGpuHost.h" />
     <ClInclude Include="..\..\engine\gpu\SplatGpu.h" />
+    <ClInclude Include="..\..\engine\gpu\SplatStages.h" />
     <ClInclude Include="..\..\engine\gpu\WidefieldGpuHlsl.inc" />
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h" />
     <ClInclude Include="..\..\engine\world_abi\include\insiliscope\diagnostics.h" />
@@ -359,6 +361,7 @@
     <ClInclude Include="..\..\engine\base\rng.h" />
     <ClInclude Include="..\..\engine\structure\world.h" />
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h" />
+    <ClInclude Include="..\..\engine\imaging\ExpectedBatch.h" />
     <ClInclude Include="..\..\engine\imaging\Imager.h" />
     <ClInclude Include="..\..\engine\imaging\ImagerSetup.h" />
     <ClInclude Include="..\..\engine\imaging\SceneStore.h" />

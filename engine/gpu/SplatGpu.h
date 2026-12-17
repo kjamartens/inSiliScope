@@ -54,8 +54,14 @@ public:
    bool SetStatic(unsigned width, unsigned height, uint32_t pixelBase, const std::vector<float>& offset,
                   const std::vector<float>& gain, const std::vector<float>& readNoise, const CameraNoiseParams& cam,
                   uint64_t key, std::string& err);
-   // Frames k: emitters[k] splatted onto (*extras[k]) (width*height photons; nullptr: none), the noise keyed by (seed,
-   // frames[k]); outs[k] receives the ADU. Split into MaxBatchFrames() per dispatch.
+   // Image formation for a batch of up to MaxBatchFrames() frames: emitters[k] splatted onto (*extras[k]) (width*height
+   // photons; nullptr: none); the expected photons stay in the output buffer on the device.
+   bool ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters,
+                       const std::vector<const std::vector<float>*>& extras, std::string& err);
+   // The detector on that batch: frame k's noise keyed by (seed, frames[k]); outs[k] receives the ADU. Once per batch.
+   bool NoiseFrames(const std::vector<uint32_t>& frames, const CameraNoiseParams& cam, uint32_t seed,
+                    const std::vector<std::vector<uint16_t>*>& outs, std::string& err);
+   // Both, for any number of frames (MaxBatchFrames() at a time).
    bool RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters, const std::vector<uint32_t>& frames,
                      const std::vector<const std::vector<float>*>& extras, const CameraNoiseParams& cam,
                      uint32_t seed, const std::vector<std::vector<uint16_t>*>& outs, std::string& err);

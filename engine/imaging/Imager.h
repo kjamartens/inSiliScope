@@ -2,9 +2,10 @@
 // Image formation's stage interface: a frame's light terms (background, blinks, continuous dyes, beads, slide, test specimen, pinhole sweep), each added into the frame's expected photon image.
 // (2026-12-11, the engine as libraries, phase 5c. The caller keeps the order of the terms: it is the frame's
 // summation order, part of the output. An implementation: the movie's CPU imager, FluorescenceMovie::Impl::CpuImager
-// in scope/Movie.cpp; the GPU's follows in phase 6.)
+// (imaging/CpuImager.h); the GPU's blink splat wraps it, gpu/SplatStages.h.)
 #pragma once
 
+#include "imaging/ExpectedBatch.h"
 #include "structure/BlinkEvent.h"
 
 #include <cstddef>
@@ -37,6 +38,22 @@ class Imager
 {
 public:
    virtual ~Imager() = default;
+   // A batch of frames f0 .. f0 + frames - 1: its start, before the frames' terms (the blinks of different frames may
+   // come from different threads), and its end, after them: images[k] is frame f0 + k's expected photons, here or --
+   // an imager of a device -- there (ExpectedBatch::device). The detector takes the batch (detector::Camera::Batch).
+   virtual void BeginBatch(long f0, long frames)
+   {
+      (void)f0;
+      (void)frames;
+   }
+   virtual ExpectedBatch EndBatch(long f0, long frames, std::vector<std::vector<float>>& images)
+   {
+      (void)f0;
+      ExpectedBatch b;
+      b.host = &images;
+      b.frames = frames;
+      return b;
+   }
    // The frame's background: assigns img (the first term).
    virtual void Background(const ImagerFrame& fr, std::vector<float>& img) = 0;
    // A group's blinks of the frame (+=): binned, else splatted.

@@ -373,6 +373,9 @@
     <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp">
       <Filter>engine\gpu</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\gpu\SplatStages.cpp">
+      <Filter>engine\gpu</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\world_abi\capi.cpp">
       <Filter>engine\world_abi</Filter>
     </ClCompile>
@@ -804,6 +807,9 @@
     <ClInclude Include="..\..\engine\gpu\SplatGpu.h">
       <Filter>engine\gpu</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\gpu\SplatStages.h">
+      <Filter>engine\gpu</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\gpu\WidefieldGpuHlsl.inc">
       <Filter>engine\gpu</Filter>
     </ClInclude>
@@ -856,6 +862,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\imaging\EmitterSplat.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\ExpectedBatch.h">
       <Filter>engine\imaging</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\imaging\Imager.h">

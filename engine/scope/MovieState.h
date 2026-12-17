@@ -61,7 +61,7 @@
 #include "imaging/CpuImager.h"
 #include "imaging/Imager.h"
 #include "imaging/ImagerSetup.h"
-#include "gpu/SplatGpu.h"
+#include "gpu/SplatStages.h"
 #include "imaging/PlaneConvolution.h"
 
 #include "insiliscope/insiliscope.h"
@@ -339,9 +339,10 @@ struct scope::Movie::Impl
       uint32_t phSeed = 0;
       std::vector<std::vector<float>> phBg;
       std::vector<float> phTerm;
-      SplatGpuHost* gpuSplat = nullptr;
-      std::vector<int> gpuKernelOf;
-      std::vector<std::vector<GpuSplatEmitter>> gpuEms;
+      // Image formation as the frames' terms reach it: the movie's CPU imager, or the device's blink splat around it
+      // (RenderBackends).
+      imaging::Imager* imager = nullptr;
+      std::unique_ptr<gpu::BlinkSplatImager> gpuImager;
    };
    // A frame's focus: the host's or the movie's stage height; under the spec's drift dz lower in the sample.
    double ZBaseAt(const RenderWork& rw, long f) const { return rw.opt->zStageUm ? rw.opt->zStageUm(f) : zStage; }
@@ -371,8 +372,7 @@ struct scope::Movie::Impl
    void ResolveImagerSetup();
    void RenderInfo(ScopeMovieInfo& info);
    void RenderPhotonColours();
-   void RenderGpuSplatSetup(RenderWork& rw);
-   void CpuSplatGpuGroups(RenderWork& rw, long f0, long k);
+   void RenderBackends(RenderWork& rw);
    void FrameBlinks(RenderWork& rw, long f0, unsigned k);
    void BatchLight(long f0, long nb);
    bool BatchNoise(RenderWork& rw, long f0, long nb);

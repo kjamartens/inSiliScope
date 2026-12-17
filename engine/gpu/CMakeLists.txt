@@ -5,6 +5,7 @@ isc_engine_library(gpu
     PlaneGpuHost.cpp
     SplatD3D11.cpp
     SplatGpu.cpp
+    SplatStages.cpp
   DEPS base imaging detector lightfield
 )
 if(WIN32 AND NOT EMSCRIPTEN)
