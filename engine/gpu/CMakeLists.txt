@@ -1,4 +1,4 @@
-# engine/gpu: GPU backends: the plane convolution and the blink splat + camera noise over a GpuBackend (WGSL: WebGPU in the viewer, HLSL on Direct3D 11), and the fused D3D11 splat.
+# engine/gpu: GPU backends: the plane convolution and the blink splat + camera noise over a GpuBackend (WGSL: WebGPU in the viewer, HLSL on Direct3D 11), and the adapter's D3D11 splat.
 isc_engine_library(gpu
   SOURCES
     PlaneGpuD3D11.cpp

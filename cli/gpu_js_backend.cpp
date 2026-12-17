@@ -35,8 +35,6 @@
 
 // Pointers above 2 GB are negative i32 in JS: >>> 0. Sizes go as doubles.
 EM_JS(int, isc_js_gpu_present, (), { return Module.iscGpu && !Module.iscGpu.lost ? 1 : 0; });
-// (a measurement switch of the page: the splat and the noise in one dispatch, SplatGpuHost::SetFused)
-EM_JS(int, isc_js_gpu_fused, (), { return Module.iscGpu && Module.iscGpu.fused ? 1 : 0; });
 EM_JS(double, isc_js_gpu_max_binding, (), { return Module.iscGpu ? Module.iscGpu.maxBinding : 0; });
 EM_JS(int, isc_js_gpu_name, (char* out, int cap), {
    return stringToUTF8((Module.iscGpu && Module.iscGpu.name) || 'WebGPU', out >>> 0, cap);
@@ -246,8 +244,6 @@ ISC_API int32_t isc_gpu_splat(int32_t on)
          }
          std::unique_ptr<sim::SplatGpuHost> h = sim::MakeSplatGpuHost(SharedBackend(), info);
          g_state = h ? 2 : -1;
-         if (h)
-            h->SetFused(isc_js_gpu_fused() != 0);
          if (!h)
             std::fprintf(stderr, "the blink splat and noise on the CPU: %s\n", info.c_str());
          return h;

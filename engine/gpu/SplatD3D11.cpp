@@ -23,10 +23,10 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-// The splat and the noise kernels, one source compiled three ways (PASS): 1 = the splat pass (image formation: a
+// The splat and the noise kernels, one source compiled two ways (PASS): 1 = the splat pass (image formation: a
 // frame's expected photons per pixel, kept in Out as their float bits), 2 = the noise pass (the detector: reads them
 // there and leaves the frame in ADU in the same place, so the expected image never leaves the GPU and takes no memory
-// of its own), 0 = both fused in one pass (as before 2026-12-16; kept to measure the two against). The RNG and noise
+// of its own; one fused pass until 2026-12-16: the same frames). The RNG and noise
 // transforms mirror CounterRng.h LINE FOR LINE (change one, change both); the splat mirrors SplatPsfKernel's
 // block-sum read (PsfKernelCache.cpp) and the noise chain mirrors ApplyNoiseChain (Camera.cpp).
 const char kShaderSource[] = R"HLSL(
@@ -265,11 +265,7 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
    if (fi.extra != 0xffffffffu)
       acc += Extra[fi.extra + i];
 
-#if PASS == 1
    Out[id.z * W * H + i] = asuint(acc);
-#else
-   Out[id.z * W * H + i] = NoiseAdu(acc, px, fi.frame, i);
-#endif
 }
 
 #endif
@@ -328,8 +324,7 @@ struct GpuSimulator::Impl
 {
    ComPtr<ID3D11Device> dev;
    ComPtr<ID3D11DeviceContext> ctx;
-   ComPtr<ID3D11ComputeShader> cs, csSplat, csNoise;   // fused; the splat pass; the noise pass
-   bool fused = false;
+   ComPtr<ID3D11ComputeShader> csSplat, csNoise;   // the splat pass; the noise pass
    uint32_t pixBase = 0;
    ComPtr<ID3D11Buffer> cb;
    ComPtr<ID3D11Buffer> kcb;   // KernelsCB
@@ -436,12 +431,12 @@ std::unique_ptr<GpuSimulator> GpuSimulator::Create(std::string& outInfo)
       }
    }
 
-   // The three ways of the one source: fused, the splat pass, the noise pass.
+   // The two ways of the one source: the splat pass, the noise pass.
    const struct
    {
       const char* pass;
       ComPtr<ID3D11ComputeShader>* cs;
-   } ways[3] = { { "0", &impl->cs }, { "1", &impl->csSplat }, { "2", &impl->csNoise } };
+   } ways[2] = { { "1", &impl->csSplat }, { "2", &impl->csNoise } };
    for (const auto& way : ways)
    {
       const D3D_SHADER_MACRO defines[2] = { { "PASS", way.pass }, { nullptr, nullptr } };
@@ -620,11 +615,6 @@ void GpuSimulator::SetPixelBase(uint32_t pixelBase)
    impl_->pixBase = pixelBase;
 }
 
-void GpuSimulator::SetFused(bool on)
-{
-   impl_->fused = on;
-}
-
 size_t GpuSimulator::MaxBatchFrames() const
 {
    const size_t n = std::max<size_t>(1, static_cast<size_t>(impl_->w) * impl_->h);
@@ -774,19 +764,11 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    m.ctx->CSSetShaderResources(0, 9, srvs);
    m.ctx->CSSetUnorderedAccessViews(0, 1, uavs, nullptr);
    m.ctx->CSSetConstantBuffers(0, 2, cbs);
-   if (m.fused)
-   {
-      m.ctx->CSSetShader(m.cs.Get(), nullptr, 0);
-      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
-   }
-   else
-   {
-      // Image formation, then the detector: the frames' expected photons stay in Out between the two.
-      m.ctx->CSSetShader(m.csSplat.Get(), nullptr, 0);
-      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
-      m.ctx->CSSetShader(m.csNoise.Get(), nullptr, 0);
-      m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
-   }
+   // Image formation, then the detector: the frames' expected photons stay in Out between the two.
+   m.ctx->CSSetShader(m.csSplat.Get(), nullptr, 0);
+   m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
+   m.ctx->CSSetShader(m.csNoise.Get(), nullptr, 0);
+   m.ctx->Dispatch((m.w + 15) / 16, (m.h + 15) / 16, static_cast<UINT>(nf));
    ID3D11UnorderedAccessView* nullUav[1] = {nullptr};
    m.ctx->CSSetUnorderedAccessViews(0, 1, nullUav, nullptr);
    D3D11_BOX box = {0, 0, 0, static_cast<UINT>(sizeof(uint32_t) * n * nf), 1, 1};
@@ -850,7 +832,6 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    return false;
 }
 void GpuSimulator::SetPixelBase(uint32_t) {}
-void GpuSimulator::SetFused(bool) {}
 size_t GpuSimulator::MaxBatchFrames() const { return 1; }
 
 #endif

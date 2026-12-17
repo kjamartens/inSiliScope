@@ -65,7 +65,6 @@ struct SplatGpuHost::State
    uint64_t statKey = 0;
    std::vector<uint32_t> pix;   // 4 words per pixel
    bool statDirty = true;
-   bool fused = false;
    GpuBackend::BufPtr stat, dyn, out, none;
    std::vector<uint32_t> dynWords;
    std::vector<uint16_t> outAdu;
@@ -73,11 +72,6 @@ struct SplatGpuHost::State
 
 SplatGpuHost::SplatGpuHost(std::shared_ptr<GpuBackend> backend) : backend_(std::move(backend)), s_(new State) {}
 SplatGpuHost::~SplatGpuHost() = default;
-
-void SplatGpuHost::SetFused(bool on)
-{
-   s_->fused = on;
-}
 
 bool SplatGpuHost::SetKernels(const std::vector<const PsfKernelCache*>& kernels, std::string& err)
 {
@@ -454,19 +448,11 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
       GpuBackend::Buffer* b[7] = {m.bufs[0].get(), m.bufs[1].get(), m.bufs[2].get(), m.bufs[3].get(),
                                   m.stat.get(),    m.dyn.get(),     m.out.get()};
       const unsigned gx = (m.w + 15) / 16, gy = (m.h + 15) / 16, gz = static_cast<unsigned>(nf);
-      if (m.fused)
-      {
-         if (!be.Dispatch("splat_frames", p, 16, b, 7, gx, gy, gz, err))
-            return false;
-      }
-      else
-      {
-         // Image formation, then the detector on the expected photons it left in the output buffer (no read-back between).
-         GpuBackend::Buffer* nb[3] = {m.stat.get(), m.dyn.get(), m.out.get()};
-         if (!be.Dispatch("splat_expected", p, 16, b, 7, gx, gy, gz, err) ||
-             !be.Dispatch("noise_frames", p, 16, nb, 3, gx, gy, gz, err))
-            return false;
-      }
+      // Image formation, then the detector on the expected photons it left in the output buffer (no read-back between).
+      GpuBackend::Buffer* nb[3] = {m.stat.get(), m.dyn.get(), m.out.get()};
+      if (!be.Dispatch("splat_expected", p, 16, b, 7, gx, gy, gz, err) ||
+          !be.Dispatch("noise_frames", p, 16, nb, 3, gx, gy, gz, err))
+         return false;
       m.outAdu.resize(n * nf);
       if (!be.ReadBackLow16(*m.out, n * nf, m.outAdu.data(), err))
          return false;

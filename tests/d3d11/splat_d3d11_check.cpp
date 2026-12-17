@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // ctest splat_d3d11: the adapter's Direct3D 11 blink splat + noise (engine/gpu/SplatD3D11) against the CPU on a batch
-// of frames with a background map, per-frame scales and extra photons, sCMOS and EMCCD, in two passes (image
-// formation, then the detector) and fused in one: the same frames. A window of the sensor's rows (the pixel base) =
+// of frames with a background map, per-frame scales and extra photons, sCMOS and EMCCD (two passes: image
+// formation, then the detector). A window of the sensor's rows (the pixel base) =
 // those rows of the whole frames. Prints a hash of the GPU frames, and with --ref <file> compares it with the one
 // kept there (written when the file is missing): a GPU's frames are its own, so the kept hash holds on one machine
-// and driver only. --bench: the two-pass and the fused path timed against each other (no checks).
+// and driver only. --bench: batches timed (no checks).
 //
 //   Windows: ctest splat_d3d11 (skipped -- exit code 77 -- when there is no hardware Direct3D 11 device).
 #include "gpu/SplatD3D11.h"
@@ -39,8 +39,7 @@ static double Now()
    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// Batches of 32 frames of `side` x `side` px with `perFrame` blinks each: the median ms per batch, two passes and fused,
-// run alternately.
+// Batches of 32 frames of `side` x `side` px with `perFrame` blinks each: the median ms per batch.
 static void Bench(GpuSimulator& gpu, const PsfKernelCache& kernel, unsigned side, size_t perFrame)
 {
    const unsigned W = side, H = side;
@@ -85,28 +84,21 @@ static void Bench(GpuSimulator& gpu, const PsfKernelCache& kernel, unsigned side
       std::printf("bench: %s\n", err.c_str());
       return;
    }
-   std::vector<double> ms[2];
-   for (int round = 0; round < 24; ++round)
-      for (int k = 0; k < 2; ++k)
+   std::vector<double> ms;
+   for (int round = 0; round < 48; ++round)
+   {
+      const double t = Now();
+      if (!gpu.RenderFrames(ems, frames, scales, cam, 5u, outs, err, &extras))
       {
-         const int fused = (round + k) % 2;
-         gpu.SetFused(fused != 0);
-         const double t = Now();
-         if (!gpu.RenderFrames(ems, frames, scales, cam, 5u, outs, err, &extras))
-         {
-            std::printf("bench: %s\n", err.c_str());
-            return;
-         }
-         if (round >= 4)   // (the first rounds warm the buffers up)
-            ms[fused].push_back(1000.0 * (Now() - t));
+         std::printf("bench: %s\n", err.c_str());
+         return;
       }
-   gpu.SetFused(false);
-   for (auto& v : ms)
-      std::sort(v.begin(), v.end());
-   std::printf("%4u px, %5zu emitters a frame, 32 frames: two passes median %.2f min %.2f ms | fused median %.2f min %.2f ms | "
-               "%+.1f %% (median), %+.1f %% (min)\n",
-               side, emitters / NF, ms[0][ms[0].size() / 2], ms[0][0], ms[1][ms[1].size() / 2], ms[1][0],
-               100.0 * (ms[0][ms[0].size() / 2] / ms[1][ms[1].size() / 2] - 1.0), 100.0 * (ms[0][0] / ms[1][0] - 1.0));
+      if (round >= 8)   // (the first rounds warm the buffers up)
+         ms.push_back(1000.0 * (Now() - t));
+   }
+   std::sort(ms.begin(), ms.end());
+   std::printf("%4u px, %5zu emitters a frame, 32 frames: median %.2f min %.2f ms\n", side, emitters / NF,
+               ms[ms.size() / 2], ms[0]);
 }
 
 int main(int argc, char** argv)
@@ -227,19 +219,6 @@ int main(int argc, char** argv)
       {
          std::printf("%s: GPU failed (%s)\n", emccd ? "EMCCD" : "sCMOS", err.c_str());
          return 1;
-      }
-      // The same batch fused in one pass: the same frames.
-      {
-         std::vector<std::vector<uint16_t>> fusedAdu(static_cast<size_t>(NF));
-         std::vector<std::vector<uint16_t>*> fusedOuts;
-         for (auto& v : fusedAdu)
-            fusedOuts.push_back(&v);
-         gpu->SetFused(true);
-         const bool ok = gpu->RenderFrames(ems, frames, scales, cam, 777u, fusedOuts, err, &extras);
-         gpu->SetFused(false);
-         const bool equal = ok && fusedAdu == gpuAdu;
-         std::printf("%s: two passes = fused: %s\n", emccd ? "EMCCD" : "sCMOS", equal ? "yes" : "NO");
-         okAll = okAll && equal;
       }
       // A window: rows 20 .. 43 of the sensor, with their maps, background and extras and the pixel base = those rows
       // of the whole frames.

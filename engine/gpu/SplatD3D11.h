@@ -94,11 +94,6 @@ public:
    // drawn at the sensor's pixels and a window's frame is the whole frame's rows (0: the whole sensor).
    void SetPixelBase(uint32_t pixelBase);
 
-   // The splat and the noise in one pass, as before 2026-12-16 (off: two passes, image formation then the detector,
-   // the frames' expected photons kept on the GPU between them; the same frames). For measuring one against the
-   // other.
-   void SetFused(bool on);
-
    // How many frames of this size one RenderFrames dispatch handles.
    size_t MaxBatchFrames() const;
 

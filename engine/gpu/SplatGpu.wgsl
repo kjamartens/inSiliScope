@@ -6,11 +6,10 @@
 // and weights) and adds the frame's other light (Extra: what the CPU renders besides the splatted blinks: the
 // background, the continuous populations, binned blinks); the expected photons stay in Out as float bits. The detector
 // (noise_frames) rewrites them in place to ADU: the sCMOS or EMCCD noise chain with the counter-based pcg4d stream of
-// base/CounterRng.h, mirrored line for line (change one, change all three). splat_frames is both in one pass (the
-// fused kernel of before 2026-12-17, kept to measure against: SplatGpuHost::SetFused). Frames equal the CPU's up to
-// float32 rounding.
+// base/CounterRng.h, mirrored line for line (change one, change all three). One fused kernel until
+// 2026-12-17: the same frames. Frames equal the CPU's up to float32 rounding.
 //
-// Bindings of the splat kernels (seven storage buffers: within WebGPU's default limit of eight):
+// Bindings of splat_expected (seven storage buffers: within WebGPU's default limit of eight):
 //   0  P     the parameters (64 bytes)
 //   1-4 S0..S3 the kernels' block sums (one buffer per distinct kernel: a default one is ~200 MB)
 //   5  Stat  per pixel: offset ADU, gain photons/ADU, read noise e-, background photons before the fade (f32 bits);
@@ -21,7 +20,7 @@
 //            frame its extra image and its tile table (per 16 x 16 tile, row-major, the word position of its list, one
 //            more for the end; then the lists: emitter numbers)
 //   7  Out   the frames, frame k at k * W * H: the expected photons (f32 bits) after splat_expected, the ADU after
-//            noise_frames or splat_frames
+//            noise_frames
 // Bindings of noise_frames (a pipeline's layout holds the buffers its kernel uses): 0 P, 1 Stat, 2 Dyn, 3 Out.
 
 //// common
@@ -130,7 +129,7 @@ fn noiseAdu(acc: f32, px: vec4<f32>, frame: u32, i: u32) -> u32
    return u32(adu);
 }
 
-//// kernel splat_frames, splat_expected
+//// kernel splat_expected
 struct Em
 {
    x0: i32, y0: i32, bx: i32, by: i32,
@@ -324,18 +323,6 @@ fn splat_expected(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_i
    let acc = expectedAt(id, li, gid, inside, i, pixelAt(inside, i));
    if (!inside) { return; }
    Out[gid.z * P.W * P.H + i] = bitcast<u32>(acc);
-}
-
-@compute @workgroup_size(16, 16, 1)
-fn splat_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_invocation_index) li: u32,
-                @builtin(workgroup_id) gid: vec3<u32>)
-{
-   let inside = id.x < P.W && id.y < P.H;
-   let i = id.y * P.W + id.x;
-   let px = pixelAt(inside, i);
-   let acc = expectedAt(id, li, gid, inside, i, px);
-   if (!inside) { return; }
-   Out[gid.z * P.W * P.H + i] = noiseAdu(acc, px, Dyn[32u + 8u * gid.z + 2u], i);
 }
 
 //// kernel noise_frames
