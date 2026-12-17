@@ -75,10 +75,6 @@ struct PlaneGpuHost::State
    Resident* cur = nullptr;
    unsigned long long clock = 0;
 
-   // Frames.
-   unsigned fw = 0, fh = 0;
-   Buf pix, frameOut;
-
    // The resident pool's slots for a half spectrum of SS complex fp16 pairs: at most 512 MB, at most one binding.
    size_t PoolBytes(size_t mb) const { return std::min<size_t>(gpu.MaxBinding(), mb << 20); }
 
@@ -467,94 +463,6 @@ bool PlaneGpuHost::ImagesImpl(const PlaneGpuJob& job, std::vector<std::vector<fl
    return true;
 }
 
-bool PlaneGpuHost::SetFrameStatic(unsigned width, unsigned height, const std::vector<float>& offset,
-                                      const std::vector<float>& gain, const std::vector<float>& readNoise,
-                                      const std::vector<float>& background, double flatBg,
-                                      const CameraNoiseParams& cam, std::string& err)
-{
-   std::lock_guard<std::recursive_mutex> lock(backend_->mu);
-   State& m = *s_;
-   const size_t n = static_cast<size_t>(width) * height;
-   std::vector<float> pix(4 * n);
-   for (size_t i = 0; i < n; ++i)
-   {
-      pix[4 * i + 0] = offset.size() == n ? offset[i] : 0.0f;
-      pix[4 * i + 1] = gain.size() == n ? gain[i] : static_cast<float>(cam.gainPhotonsPerAdu);
-      pix[4 * i + 2] = readNoise.size() == n ? readNoise[i] : static_cast<float>(cam.readNoiseElectrons);
-      pix[4 * i + 3] = background.size() == n ? background[i] : static_cast<float>(flatBg);
-   }
-   m.fw = width;
-   m.fh = height;
-   return m.Make(pix.size() * 4, pix.data(), m.pix, err);
-}
-
-bool PlaneGpuHost::RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
-                                    const std::vector<uint32_t>& frames, const std::vector<double>& bgScale,
-                                    const CameraNoiseParams& cam, uint32_t seed,
-                                    const std::vector<std::vector<uint16_t>*>& outs, std::string& err)
-{
-   std::lock_guard<std::recursive_mutex> lock(backend_->mu);
-   State& m = *s_;
-   if (!m.pix || images.cw != m.fw * images.upscale || images.ch != m.fh * images.upscale)
-   {
-      err = "frame inputs not set for this size";
-      return false;
-   }
-   const size_t cs = static_cast<size_t>(images.cw) * images.ch, n = static_cast<size_t>(m.fw) * m.fh;
-   const bool hasP = !images.persistent.empty();
-   const unsigned nB = static_cast<unsigned>(images.bleach.size());
-   std::vector<float> all((hasP ? 1 : 0) * cs + nB * cs);
-   if (hasP)
-      std::copy(images.persistent.begin(), images.persistent.end(), all.begin());
-   for (unsigned j = 0; j < nB; ++j)
-      std::copy(images.bleach[j].begin(), images.bleach[j].end(), all.begin() + ((hasP ? 1 : 0) + j) * cs);
-   if (all.empty())
-      all.assign(1, 0.0f);
-   Buf imgs;
-   if (!m.Make(all.size() * 4, all.data(), imgs, err))
-      return false;
-   // Batches bounded by 64 MB of output.
-   const size_t batch = std::max<size_t>(1, std::min<size_t>(64, (size_t(64) << 20) / (4 * n)));
-   if (!m.frameOut || m.frameOut->bytes < batch * n * 4)
-      if (!m.Make(batch * n * 4, nullptr, m.frameOut, err))
-         return false;
-   const double maxAdu = std::ldexp(1.0, std::min(16, std::max(1, cam.bitDepth))) - 1.0;
-   std::vector<uint32_t> host(batch * n);
-   for (size_t f0 = 0; f0 < frames.size(); f0 += batch)
-   {
-      const size_t nf = std::min(batch, frames.size() - f0);
-      std::vector<float> c(std::max<size_t>(1, nf * nB), 0.0f);
-      std::vector<uint32_t> fr(2 * nf);
-      for (size_t k = 0; k < nf; ++k)
-      {
-         for (unsigned j = 0; j < nB && j < coef[f0 + k].size(); ++j)
-            c[k * nB + j] = static_cast<float>(coef[f0 + k][j]);
-         fr[2 * k] = frames[f0 + k];
-         fr[2 * k + 1] = Bits(static_cast<float>(bgScale[f0 + k]));
-      }
-      Buf bc, bf;
-      if (!m.Make(c.size() * 4, c.data(), bc, err) || !m.Make(fr.size() * 4, fr.data(), bf, err))
-         return false;
-      if (!m.Dispatch("wf_frame",
-                      {m.fw, m.fh, images.cw, images.upscale, nB, hasP ? 1u : 0u, static_cast<uint32_t>(nf), seed,
-                       cam.emccd ? 1u : 0u, Bits(static_cast<float>(cam.quantumEfficiency)),
-                       Bits(static_cast<float>(cam.darkCurrentElectrons)), Bits(static_cast<float>(cam.cicElectrons)),
-                       Bits(static_cast<float>(std::max(1.0, cam.emGain))), Bits(static_cast<float>(maxAdu)), 0, 0},
-                      {imgs.get(), bc.get(), bf.get(), m.pix.get(), m.frameOut.get()}, (m.fw + 15) / 16,
-                      (m.fh + 15) / 16, static_cast<unsigned>(nf), err) ||
-          !m.gpu.ReadBack(*m.frameOut, nf * n * 4, host.data(), err))
-         return false;
-      for (size_t k = 0; k < nf; ++k)
-      {
-         std::vector<uint16_t>& o = *outs[f0 + k];
-         o.resize(n);
-         for (size_t i = 0; i < n; ++i)
-            o[i] = static_cast<uint16_t>(host[k * n + i]);
-      }
-   }
-   return true;
-}
-
 // Self-check: a synthetic scene (random dyes over a few planes, Gaussian
 // PSF, sub-cell shift, both populations) on the GPU against the CPU.
 bool PlaneGpuHost::SelfCheck(std::string& err)
@@ -627,38 +535,6 @@ bool PlaneGpuHost::SelfCheck(std::string& err)
       std::ostringstream os;
       os << "self-check: GPU images differ from the CPU's by " << rms << " rms";
       err = os.str();
-      return false;
-   }
-   // Frames: the same noise chain as the CPU (float vs double transcendentals
-   // may move a count at a boundary).
-   CameraNoiseParams cam;
-   cam.gainPhotonsPerAdu = 0.25;
-   cam.readNoiseElectrons = 1.2;
-   PixelOffsetMap off;
-   PixelGainMap gm;
-   PixelReadNoiseMap rn;
-   std::mt19937_64 r64(7);
-   off.Generate(s.width, s.height, 100.0, 0.5, r64);
-   gm.Generate(s.width, s.height, cam.gainPhotonsPerAdu, 0.05, r64);
-   rn.Generate(s.width, s.height, cam.readNoiseElectrons, 0.2, r64);
-   if (!SetFrameStatic(s.width, s.height, off.offset, gm.gainPhotonsPerAdu, rn.readNoiseElectrons, {}, 2.0, cam, err))
-      return false;
-   std::vector<double> a;
-   cpu.BleachCoefficients(wb, a);
-   std::vector<uint16_t> gf;
-   if (!RenderFrames(ref, {a}, {5}, {1.0}, cam, 99, {&gf}, err))
-      return false;
-   std::vector<float> ph(static_cast<size_t>(s.width) * s.height, 2.0f);
-   ref.Render(a, ph);
-   std::vector<uint16_t> cf;
-   ApplyNoiseChain(ph, cf, s.width, s.height, cam, off, gm, rn, 99, 5);
-   size_t same = 0;
-   for (size_t i = 0; i < cf.size(); ++i)
-      same += gf[i] == cf[i] ? 1 : 0;
-   if (same < cf.size() * 9 / 10)
-   {
-      err = "self-check: GPU frame noise differs from the CPU's (" + std::to_string(same) + "/" +
-            std::to_string(cf.size()) + " pixels equal)";
       return false;
    }
    return true;

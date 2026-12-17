@@ -66,7 +66,8 @@ static const struct { const char* name; const char* hlsl; } kWfGpuKernels[] = {
 ${body}};
 `;
   if (check) {
-    const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
+    // (a Windows checkout has CRLF line ends: the text is compared without them)
+    const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';
     if (cur !== text) { console.error(`${path.relative(ROOT, OUT)} is stale: run node tools/gen_wf_gpu.mjs`); process.exit(1); }
     console.log(`${path.relative(ROOT, OUT)} is up to date`);
   } else {

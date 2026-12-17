@@ -11,14 +11,10 @@
 //
 //                As a PlaneAccelerator it takes a scene's focus work: plane
 //                spectra (resident as fp16 pairs, keyed across jobs), the
-//                re-pairing with the kernel spectra, the images. RenderFrames
-//                then makes whole stack batches on the GPU: dyes from the
-//                images, background, the camera noise chain (the counter-based
-//                stream of CounterRng.h), read back as ADU.
+//                re-pairing with the kernel spectra, the images.
 //
 //                SelfCheck: a synthetic scene's images against the CPU's
-//                (<= 1e-3 rms) and its frame noise (>= 90 % of the pixels
-//                equal), so a driver or compiler that gets the kernels wrong
+//                (<= 1e-3 rms), so a driver or compiler that gets the kernels wrong
 //                leaves the CPU path in charge. One host may be used from any
 //                thread (the backend's mutex serializes its calls).
 //
@@ -85,21 +81,6 @@ public:
    bool HasPlane(unsigned long long geometry, unsigned long long key) const override;
    bool Images(const PlaneGpuJob& job, std::vector<std::vector<float>>& out, std::string& err) override;
    bool Fits(unsigned long long geometry, unsigned NX, unsigned NY, size_t planes) override;
-
-   // Per-pixel frame inputs (width x height; empty maps = the scalar from
-   // cam): offset ADU, gain photons/ADU, read noise e-, background photons
-   // before the per-frame fade (empty = flatBg).
-   bool SetFrameStatic(unsigned width, unsigned height, const std::vector<float>& offset,
-                       const std::vector<float>& gain, const std::vector<float>& readNoise,
-                       const std::vector<float>& background, double flatBg, const CameraNoiseParams& cam,
-                       std::string& err);
-   // Frames k = 0..n-1: images (the scene's, for its focus) with bleach
-   // coefficients coef[k], background x bgScale[k], noise keyed by
-   // (seed, frames[k]); outs[k] receives width x height ADU.
-   bool RenderFrames(const PlaneImages& images, const std::vector<std::vector<double>>& coef,
-                     const std::vector<uint32_t>& frames, const std::vector<double>& bgScale,
-                     const CameraNoiseParams& cam, uint32_t seed, const std::vector<std::vector<uint16_t>*>& outs,
-                     std::string& err);
 
    // The synthetic scene against the CPU (see the file comment); err says how it failed.
    bool SelfCheck(std::string& err);

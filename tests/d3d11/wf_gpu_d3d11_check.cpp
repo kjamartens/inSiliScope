@@ -1,7 +1,6 @@
 // The adapter's WideField GPU host (engine/gpu/PlaneGpuD3D11) against the
 // CPU on a real cell-field scene: focus changes through the accelerator
-// (plane spectra resident across them), images within 1e-3 rms of the CPU's,
-// and stack frames with noise against the CPU noise chain.
+// (plane spectra resident across them), images within 1e-3 rms of the CPU's.
 //
 //   Windows: ctest wf_gpu_d3d11 (skipped -- exit code 77, SKIP_RETURN_CODE -- when there is no hardware
 //            Direct3D 11 device).
@@ -39,18 +38,6 @@ int main() {
     std::printf("focus %.2f: FFT %ux%u, GPU %s (%.3f s) vs CPU (%.3f s): images rms %.2e, accel %d %s\n", f, g.FftSizeX(), g.FftSizeY(), ok?"ok":"FAIL", tg, tc, r, g.UsingAccelerator(), g.GpuError().c_str());
     okAll = okAll && ok && g.UsingAccelerator() && r >= 0 && r < 1e-3;
   }
-  // Stack frames on the GPU vs CPU noise chain.
-  CameraNoiseParams cam; cam.gainPhotonsPerAdu=0.25; cam.readNoiseElectrons=1.2;
-  gpu->SetFrameStatic(64,64,{},{},{},{},3.0,cam,err);
-  std::vector<std::vector<double>> coef; std::vector<uint32_t> fr; std::vector<double> bgs; std::vector<std::vector<uint16_t>> outs(10); std::vector<std::vector<uint16_t>*> op;
-  std::vector<float> wb;
-  for (int f=0; f<10; f++) { g.FreshBleachWeights(f, wb); std::vector<double> a; g.BleachCoefficients(wb, a); coef.push_back(a); fr.push_back(f); bgs.push_back(1.0); op.push_back(&outs[f]); }
-  double t=now(); bool fok = gpu->RenderFrames(g.Images(), coef, fr, bgs, cam, 77, op, err); double tf=now()-t;
-  size_t same=0, tot=0;
-  for (int f=0; f<10; f++) { std::vector<float> ph(64*64, 3.0f); g.Images().Render(coef[f], ph); std::vector<uint16_t> cfr; ApplyNoiseChain(ph, cfr, 64,64, cam, PixelOffsetMap(), PixelGainMap(), PixelReadNoiseMap(), 77, f);
-    for (size_t i=0;i<cfr.size();i++){ same += cfr[i]==outs[f][i]; tot++; } }
-  std::printf("10 GPU frames %s in %.3f s: %.2f%% pixels identical to the CPU noise chain %s\n", fok?"ok":"FAIL", tf, 100.0*same/tot, err.c_str());
-  okAll = okAll && fok && same > tot*95/100;
   std::printf(okAll ? "ALL OK\n" : "FAILED\n");
   return okAll ? 0 : 1;
 }
