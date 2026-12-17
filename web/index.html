@@ -4828,7 +4828,6 @@ function iscEngine(M) {
     if (!M._isc_gpu_splat) return;
     if (d.noGpu || !self.IscSplatGpu || !self.ISC_SPLAT_WGSL || !self.IscWfGpu || !self.ISC_WF_WGSL) { M._isc_gpu_splat(0); return; }
     if (!M.iscGpu) M.iscGpu = await warmGpu(d);
-    if (M.iscGpu && d.fusedSplat) M.iscGpu.fused = true;   // (a measurement: read when the host is made, bench_gpu_splat.mjs --fused)
     M._isc_gpu_splat(M.iscGpu ? 1 : 0);
   }
   // The GPU a movie used: the mean-field scenes' (wfName) or the splat's (a host that passed its self-check).
