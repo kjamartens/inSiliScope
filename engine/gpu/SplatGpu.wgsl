@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The blink splat + camera noise, fused: the WGSL twin of the adapter's HLSL kernel (GpuSimD3D11.cpp kShaderSource),
-// run by SplatGpuHost (SplatGpu.cpp) on the viewer's WebGPU (cli/gpu_js_backend.cpp, web/splat_gpu.js).
-// One invocation per output pixel gathers its frame's emitters from the kernels' block sums (PsfKernelCache::BlockSums,
-// row-major per plane: the numbers the CPU splat reads, with SplatSetup's indices and weights), adds the frame's other
-// light (Extra: what the CPU renders besides the splatted blinks: the background, the continuous populations, binned
-// blinks), and applies the sCMOS or EMCCD noise chain with the counter-based pcg4d stream of SMLMCounterRng.h, mirrored
-// line for line (change one, change all three). Frames equal the CPU's up to float32 rounding.
+// The blink splat and the camera noise as two passes: the WGSL twin of the adapter's HLSL (gpu/SplatD3D11.cpp
+// kShaderSource), run by SplatGpuHost (SplatGpu.cpp) on the viewer's WebGPU (cli/gpu_js_backend.cpp, web/splat_gpu.js).
+// Image formation (splat_expected): one invocation per output pixel gathers its frame's emitters from the kernels'
+// block sums (PsfKernelCache::BlockSums, row-major per plane: the numbers the CPU splat reads, with SplatSetup's indices
+// and weights) and adds the frame's other light (Extra: what the CPU renders besides the splatted blinks: the
+// background, the continuous populations, binned blinks); the expected photons stay in Out as float bits. The detector
+// (noise_frames) rewrites them in place to ADU: the sCMOS or EMCCD noise chain with the counter-based pcg4d stream of
+// base/CounterRng.h, mirrored line for line (change one, change all three). splat_frames is both in one pass (the
+// fused kernel of before 2026-12-17, kept to measure against: SplatGpuHost::SetFused). Frames equal the CPU's up to
+// float32 rounding.
 //
-// Bindings (seven storage buffers: within WebGPU's default limit of eight):
+// Bindings of the splat kernels (seven storage buffers: within WebGPU's default limit of eight):
 //   0  P     the parameters (64 bytes)
 //   1-4 S0..S3 the kernels' block sums (one buffer per distinct kernel: a default one is ~200 MB)
 //   5  Stat  per pixel: offset ADU, gain photons/ADU, read noise e-, background photons before the fade (f32 bits);
@@ -17,9 +20,11 @@
 //            extra start or 0xffffffff, tile table start); then the emitters (16 words each, GpuSplatEmitter); then per
 //            frame its extra image and its tile table (per 16 x 16 tile, row-major, the word position of its list, one
 //            more for the end; then the lists: emitter numbers)
-//   7  Out   the frames' ADU, frame k at k * W * H
+//   7  Out   the frames, frame k at k * W * H: the expected photons (f32 bits) after splat_expected, the ADU after
+//            noise_frames or splat_frames
+// Bindings of noise_frames (a pipeline's layout holds the buffers its kernel uses): 0 P, 1 Stat, 2 Dyn, 3 Out.
 
-//// kernel splat_frames
+//// common
 struct Params
 {
    W: u32, H: u32, NFrames: u32, Seed: u32,
@@ -28,6 +33,104 @@ struct Params
    EmAt: u32, Pad0: u32, Pad1: u32, Pad2: u32,
 };
 
+@group(0) @binding(0) var<uniform> P: Params;
+
+fn pcg4d(v0: vec4<u32>) -> vec4<u32>
+{
+   var v = v0 * 1664525u + 1013904223u;
+   v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+   v ^= v >> vec4<u32>(16u);
+   v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+   return v;
+}
+
+var<private> gFrame: u32;
+var<private> gPix: u32;
+var<private> gCtr: u32;
+var<private> gBuf: vec4<u32>;
+var<private> gK: u32;
+
+fn uniform01() -> f32
+{
+   if (gK == 4u)
+   {
+      gBuf = pcg4d(vec4<u32>(P.Seed, gFrame, gPix, gCtr));
+      gCtr++;
+      gK = 0u;
+   }
+   let x = gBuf[gK];
+   gK++;
+   return (f32(x >> 9u) + 0.5) * 1.1920928955078125e-7;
+}
+
+fn gauss() -> f32
+{
+   let r = sqrt(-2.0 * log(uniform01()));
+   return r * cos(6.283185307179586 * uniform01());
+}
+
+fn poisson(l: f32) -> f32
+{
+   if (l > 60.0) { return max(0.0, floor(l + sqrt(l) * gauss() + 0.5)); }
+   if (!(l > 0.0)) { return 0.0; }
+   let L = exp(-l);
+   var k = 0;
+   var p = 1.0;
+   loop
+   {
+      k++;
+      p *= uniform01();
+      if (!(p > L && k < 1000)) { break; }
+   }
+   return f32(k - 1);
+}
+
+fn gammaDraw(k: f32) -> f32
+{
+   let d = k - 1.0 / 3.0;
+   let c = 1.0 / sqrt(9.0 * d);
+   for (var it = 0; it < 1000; it++)
+   {
+      let x = gauss();
+      let t = 1.0 + c * x;
+      if (t <= 0.0) { continue; }
+      let v = t * t * t;
+      let w = uniform01();
+      if (w < 1.0 - 0.0331 * x * x * x * x) { return d * v; }
+      if (log(w) < 0.5 * x * x + d * (1.0 - v + log(v))) { return d * v; }
+   }
+   return d;
+}
+
+// The detector: pixel i's expected photons to ADU, on the pixel's own counter stream (a window's pixels at their place
+// on the sensor). px: offset ADU, gain photons/ADU, read noise e-.
+fn noiseAdu(acc: f32, px: vec4<f32>, frame: u32, i: u32) -> u32
+{
+   gFrame = frame;
+   gPix = P.PixBase + i;
+   gCtr = 0u;
+   gK = 4u;
+   gBuf = vec4<u32>(0u);
+   let photons = max(acc, 0.0);
+   var adu: f32;
+   if (P.Emccd != 0u)
+   {
+      let ne = poisson(photons * P.Qe + P.Dark + P.Cic);
+      var o = 0.0;
+      if (ne > 0.0) { o = gammaDraw(ne); }
+      adu = floor(px.x + (o + (px.z / P.EmGain) * gauss()) / px.y + 0.5);
+      adu = clamp(adu, 0.0, P.MaxAdu);
+   }
+   else
+   {
+      let ne = poisson(photons * P.Qe + P.Dark);
+      adu = px.x + (ne + px.z * gauss()) / px.y;
+      adu = floor(clamp(adu, 0.0, 65535.0) + 0.5);
+   }
+   return u32(adu);
+}
+
+//// kernel splat_frames, splat_expected
 struct Em
 {
    x0: i32, y0: i32, bx: i32, by: i32,
@@ -35,7 +138,6 @@ struct Em
    wx: vec4<f32>, wy: vec4<f32>,
 };
 
-@group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read> S0: array<f32>;
 @group(0) @binding(2) var<storage, read> S1: array<f32>;
 @group(0) @binding(3) var<storage, read> S2: array<f32>;
@@ -114,73 +216,6 @@ fn taps3(base: u32, r0: i32, c0: i32, bw: i32, em: Em) -> f32
    return s;
 }
 
-fn pcg4d(v0: vec4<u32>) -> vec4<u32>
-{
-   var v = v0 * 1664525u + 1013904223u;
-   v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-   v ^= v >> vec4<u32>(16u);
-   v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-   return v;
-}
-
-var<private> gFrame: u32;
-var<private> gPix: u32;
-var<private> gCtr: u32;
-var<private> gBuf: vec4<u32>;
-var<private> gK: u32;
-
-fn uniform01() -> f32
-{
-   if (gK == 4u)
-   {
-      gBuf = pcg4d(vec4<u32>(P.Seed, gFrame, gPix, gCtr));
-      gCtr++;
-      gK = 0u;
-   }
-   let x = gBuf[gK];
-   gK++;
-   return (f32(x >> 9u) + 0.5) * 1.1920928955078125e-7;
-}
-
-fn gauss() -> f32
-{
-   let r = sqrt(-2.0 * log(uniform01()));
-   return r * cos(6.283185307179586 * uniform01());
-}
-
-fn poisson(l: f32) -> f32
-{
-   if (l > 60.0) { return max(0.0, floor(l + sqrt(l) * gauss() + 0.5)); }
-   if (!(l > 0.0)) { return 0.0; }
-   let L = exp(-l);
-   var k = 0;
-   var p = 1.0;
-   loop
-   {
-      k++;
-      p *= uniform01();
-      if (!(p > L && k < 1000)) { break; }
-   }
-   return f32(k - 1);
-}
-
-fn gammaDraw(k: f32) -> f32
-{
-   let d = k - 1.0 / 3.0;
-   let c = 1.0 / sqrt(9.0 * d);
-   for (var it = 0; it < 1000; it++)
-   {
-      let x = gauss();
-      let t = 1.0 + c * x;
-      if (t <= 0.0) { continue; }
-      let v = t * t * t;
-      let w = uniform01();
-      if (w < 1.0 - 0.0331 * x * x * x * x) { return d * v; }
-      if (log(w) < 0.5 * x * x + d * (1.0 - v + log(v))) { return d * v; }
-   }
-   return d;
-}
-
 fn emAt(e: u32) -> Em
 {
    let a = P.EmAt + 16u * e;
@@ -208,20 +243,10 @@ var<workgroup> sEm: array<Em, 256>;
 var<workgroup> sCount: u32;
 var<workgroup> sStart: u32;
 
-@compute @workgroup_size(16, 16, 1)
-fn splat_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_invocation_index) li: u32,
-                @builtin(workgroup_id) gid: vec3<u32>)
+// Image formation: pixel i's expected photons of its frame (0 outside the frame). Every invocation of the group takes
+// part in the staging (barriers), also those outside the frame; one group is one frame (gid.z < NFrames).
+fn expectedAt(id: vec3<u32>, li: u32, gid: vec3<u32>, inside: bool, i: u32, px: vec4<f32>) -> f32
 {
-   // Every invocation of the group takes part in the staging (barriers), also those outside the frame; one group is
-   // one frame (gid.z < NFrames).
-   let inside = id.x < P.W && id.y < P.H;
-   let i = id.y * P.W + id.x;
-   var px = vec4<f32>(0.0, 0.0, 1.0, 0.0);
-   if (inside)
-   {
-      px = vec4<f32>(bitcast<f32>(Stat[4u * i]), bitcast<f32>(Stat[4u * i + 1u]), bitcast<f32>(Stat[4u * i + 2u]),
-                     bitcast<f32>(Stat[4u * i + 3u]));
-   }
    let fa = 32u + 8u * gid.z;
    // The tile's list: Dyn[tileAt + t] .. Dyn[tileAt + t + 1] are the word positions of its emitter numbers.
    let tileAt = Dyn[fa + 5u];
@@ -233,7 +258,6 @@ fn splat_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
    }
    let emCount = workgroupUniformLoad(&sCount);
    let listStart = workgroupUniformLoad(&sStart);
-   let frame = Dyn[fa + 2u];
    let bgScale = bitcast<f32>(Dyn[fa + 3u]);
    let extra = Dyn[fa + 4u];
 
@@ -275,30 +299,57 @@ fn splat_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
       }
       workgroupBarrier();
    }
-   if (!inside) { return; }
+   if (!inside) { return 0.0; }
    if (extra != 0xffffffffu) { acc += bitcast<f32>(Dyn[extra + i]); }
+   return acc;
+}
 
-   // Noise: this pixel's own counter stream (a window's pixels at their place on the sensor).
-   gFrame = frame;
-   gPix = P.PixBase + i;
-   gCtr = 0u;
-   gK = 4u;
-   gBuf = vec4<u32>(0u);
-   let photons = max(acc, 0.0);
-   var adu: f32;
-   if (P.Emccd != 0u)
+fn pixelAt(inside: bool, i: u32) -> vec4<f32>
+{
+   var px = vec4<f32>(0.0, 0.0, 1.0, 0.0);
+   if (inside)
    {
-      let ne = poisson(photons * P.Qe + P.Dark + P.Cic);
-      var o = 0.0;
-      if (ne > 0.0) { o = gammaDraw(ne); }
-      adu = floor(px.x + (o + (px.z / P.EmGain) * gauss()) / px.y + 0.5);
-      adu = clamp(adu, 0.0, P.MaxAdu);
+      px = vec4<f32>(bitcast<f32>(Stat[4u * i]), bitcast<f32>(Stat[4u * i + 1u]), bitcast<f32>(Stat[4u * i + 2u]),
+                     bitcast<f32>(Stat[4u * i + 3u]));
    }
-   else
-   {
-      let ne = poisson(photons * P.Qe + P.Dark);
-      adu = px.x + (ne + px.z * gauss()) / px.y;
-      adu = floor(clamp(adu, 0.0, 65535.0) + 0.5);
-   }
-   Out[gid.z * P.W * P.H + i] = u32(adu);
+   return px;
+}
+
+@compute @workgroup_size(16, 16, 1)
+fn splat_expected(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_invocation_index) li: u32,
+                  @builtin(workgroup_id) gid: vec3<u32>)
+{
+   let inside = id.x < P.W && id.y < P.H;
+   let i = id.y * P.W + id.x;
+   let acc = expectedAt(id, li, gid, inside, i, pixelAt(inside, i));
+   if (!inside) { return; }
+   Out[gid.z * P.W * P.H + i] = bitcast<u32>(acc);
+}
+
+@compute @workgroup_size(16, 16, 1)
+fn splat_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_invocation_index) li: u32,
+                @builtin(workgroup_id) gid: vec3<u32>)
+{
+   let inside = id.x < P.W && id.y < P.H;
+   let i = id.y * P.W + id.x;
+   let px = pixelAt(inside, i);
+   let acc = expectedAt(id, li, gid, inside, i, px);
+   if (!inside) { return; }
+   Out[gid.z * P.W * P.H + i] = noiseAdu(acc, px, Dyn[32u + 8u * gid.z + 2u], i);
+}
+
+//// kernel noise_frames
+@group(0) @binding(1) var<storage, read> Stat: array<u32>;
+@group(0) @binding(2) var<storage, read> Dyn: array<u32>;
+@group(0) @binding(3) var<storage, read_write> Out: array<u32>;
+
+@compute @workgroup_size(16, 16, 1)
+fn noise_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_id) gid: vec3<u32>)
+{
+   if (id.x >= P.W || id.y >= P.H) { return; }
+   let i = id.y * P.W + id.x;
+   let px = vec4<f32>(bitcast<f32>(Stat[4u * i]), bitcast<f32>(Stat[4u * i + 1u]), bitcast<f32>(Stat[4u * i + 2u]),
+                      bitcast<f32>(Stat[4u * i + 3u]));
+   let at = gid.z * P.W * P.H + i;
+   Out[at] = noiseAdu(bitcast<f32>(Out[at]), px, Dyn[32u + 8u * gid.z + 2u], i);
 }

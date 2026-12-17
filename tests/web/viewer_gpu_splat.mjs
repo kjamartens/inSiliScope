@@ -23,6 +23,8 @@ const near = (a, b) => {
       `(${lo}..${hi}, ${(100 * sat / a.length).toFixed(1)} % saturated)` };
 };
 
+const fnv = a => { let h = 0x811c9dc5; for (const v of a) { h = Math.imul(h ^ (v & 255), 16777619); h = Math.imul(h ^ (v >>> 8), 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
+
 await runViewer('viewer GPU splat', {
   watchdogSec: 270, viewport: { width: 1200, height: 800 },
   args: ['--enable-unsafe-webgpu', '--disable-dawn-features=use_dxc', ...(process.platform === 'linux' ? ['--enable-features=Vulkan'] : [])],
@@ -70,6 +72,8 @@ await runViewer('viewer GPU splat', {
     check(n.ok && n.sat < 0.01, `${kind}: the GPU frames = the CPU's within rounding, below saturation: ${n.text}`);
     check(same, `${kind}: a second GPU Record = the first, sample for sample (the engine: GPU ${g.ms.toFixed(0)} ms first, ` +
       `${g2.ms.toFixed(0)} ms again; CPU ${c.ms.toFixed(0)} ms; the first Record also builds the sample and its PSF)`);
+    // (a GPU's frames are its own: the hash shows a change of the shader on the machine at hand)
+    console.log(`hash  ${kind}: GPU frames ${fnv(g.frames)}`);
     return { g, c, backends, n };
   };
   // DNA-PAINT (the default scene: the pores and the microtubules blink)

@@ -60,6 +60,9 @@ public:
                      const std::vector<const std::vector<float>*>& extras, const CameraNoiseParams& cam,
                      uint32_t seed, const std::vector<std::vector<uint16_t>*>& outs, std::string& err);
    size_t MaxBatchFrames() const;
+   // Splat and noise in one dispatch (the kernel splat_frames, as before 2026-12-17) instead of two (splat_expected,
+   // then noise_frames on the expected photons left in the output buffer): the same frames, kept to measure against.
+   void SetFused(bool on);
 
    // A small kernel's blinks on the GPU against RenderPhotonImage + ApplyNoiseChain (>= 90 % of the pixels equal, the
    // rest within a few ADU on average), so a driver that gets the kernel wrong leaves the CPU in charge.
