@@ -210,9 +210,13 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
    };
    // The camera's fixed pattern from the seed (the stack's NoiseSetup order), its live noise on a seed of its own
    // with a frame counter (the adapter's liveNoiseSeed).
+   // (the camera holds its numbers too: the frame's dark counts, the QE, the EM gain ... are in the key)
+   const CameraNoiseParams cn = p.Camera();
    const std::vector<double> key = { static_cast<double>(R.W), static_cast<double>(R.H), static_cast<double>(R.seed),
                                      p.offsetAdu, p.offsetStdAdu, p.gainPhotonsPerAdu, p.pixelGainStdFraction,
-                                     p.readNoiseElectrons, p.pixelReadNoiseStdFraction };
+                                     p.readNoiseElectrons, p.pixelReadNoiseStdFraction, cn.quantumEfficiency,
+                                     cn.darkCurrentElectrons, cn.emccd ? 1.0 : 0.0, cn.emGain, cn.cicElectrons,
+                                     static_cast<double>(cn.bitDepth) };
    if (key != noiseKey_ || !camera_)
    {
       noiseKey_ = key;
