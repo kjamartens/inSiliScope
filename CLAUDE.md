@@ -807,6 +807,23 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   checkbox gone). The user's choices kept: `blink-min-photons` and the core threshold count detected electrons;
   the test specimen's densities are solved on the photons at the sensor (it saturates at 1.1 / QE kW/cm²: 1.15-1.3).
   Re-frozen: `tests/golden_scenes/ref`, `tools/adapter_pixel_hash_ref.txt`.
+  Phase 8 (done 2026-12-18; no engine source changed, every output as it was): four libraries have a C ABI of their
+  own and build as shared libraries, `engine/CMakeLists.txt` `isc_engine_capi(<name> INCLUDE SOURCES LIBS)` ->
+  `insiliscope_<name>` (native only; `ISC_SHARED_BUILD` makes the header's `ISC_API` export; only the C functions
+  leave the library; the engine's static libraries are position-independent code for it): `insiliscope_lightfield`
+  (`engine/lightfield/include/insiliscope/lightfield.h` + `capi.cpp`: an `Excitation` behind a handle,
+  `isc_lightfield_set / _info / _at / _section`), `insiliscope_imaging` (`imaging.h`: the GibsonLanniZernike PSF
+  stack, `isc_imaging_psf_set / _compute / _planes`; no JVM model), `insiliscope_detector` (`detector.h`:
+  `isc_detector_camera_set / _frame / _detect / _map`) and `insiliscope_world` (the existing world ABI,
+  `insiliscope.h`, as it is: structure and photophysics get no second ABI, the user's choice). The style of
+  `insiliscope.h`: opaque handles, settings by name and number with the engine's defaults (**no spec text**: a
+  facade does not link the orchestrator), caller buffers, -1 with an `..._error` text, an
+  `isc_<library>_abi_version()` each (1). `examples/python/`: one ctypes + NumPy script per facade, each a ctest
+  `example_<name>` (`excitation_section`, `psf_stack`, `noisy_frame`, `dye_sites`, `blink_events`; ~0.5 s each;
+  left out where there is no Python 3 with NumPy; CI's Linux job installs `python3-numpy` and checks that five ran).
+  User page `docs/libraries.md`. A facade's `capi.cpp` and `include/` are not in the adapter's vcxproj (the map
+  tool's `LIST_EXCEPT`). A new setting of a facade: a row in its `set` table and in the header's list; a change of
+  a function's meaning or arguments: bump that library's `ISC_<LIBRARY>_ABI_VERSION`. Not shipped in releases yet.
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip

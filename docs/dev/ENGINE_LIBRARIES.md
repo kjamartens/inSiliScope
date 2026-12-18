@@ -10,7 +10,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 5 `ScopeMovie` split (2026-12-16; results below)
 - [x] 6 GPU as a backend (2026-12-17; results below)
 - [x] 7 Output changes (shot noise, dark current, QE) and the re-freeze (2026-12-18; results below)
-- [ ] 8 C ABI facades and standalone use
+- [x] 8 C ABI facades and standalone use (2026-12-18; results below)
 
 ## Baseline (2026-12-08, main at 0d3bfca, the laptop, 12 threads)
 
@@ -546,6 +546,45 @@ detector", spec/PORT.md 39). `ISC_ABI_VERSION`, `ISC_WORLD_VERSION` and `spec/go
   ms, SIM2D 256 px 20.3 -> 20.6 ms. The adapter's live frame rates (`bench_live.py`): at the exposure's cap as
   before, the uncapped cases level or faster. The cost is three draws per pixel in place of one, plus the second
   image. **Accepted by the user (2026-12-18)**; not profiled further.
+
+## Phase 8 results (2026-12-18)
+
+Four libraries with a C ABI of their own, each a shared library, and a Python example per facade. No engine source
+changed: every output as it was.
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | f5c81e2 | `isc_engine_capi` (engine/CMakeLists.txt): a library's C ABI as the shared library `insiliscope_<name>`; `insiliscope_lightfield` (`lightfield.h`, `capi.cpp`); `examples/python/excitation_section.py` |
+| 2 | 604b558 | `insiliscope_imaging`: the PSF z stack (`imaging.h`); `psf_stack.py` |
+| 3 | 651a7bf | `insiliscope_detector`: a camera frame from a photon image (`detector.h`); `noisy_frame.py` |
+| 4 | this commit | `insiliscope_world`: the world ABI (`insiliscope.h`) as a shared library; `dye_sites.py`, `blink_events.py`; `docs/libraries.md`; CI |
+
+- **The user's choices (2026-12-18, "All first"):** the five facades the plan names; structure and photophysics
+  reuse the world ABI (no second one); one shared library per facade; settings by name and number in the world
+  ABI's style, no spec text; one ctypes + NumPy example per facade, each a ctest and run in the Linux CI job;
+  `engine/<library>/include/insiliscope/<library>.h` + `capi.cpp`, functions `isc_<library>_...`, an ABI version
+  each.
+- **Differs from the plan.** No `capi/` folder per library: `capi.cpp` beside the sources and the header under
+  `include/insiliscope/`, as `world_abi` has it. Four shared libraries for five examples (dye sites and blink
+  events are both the world's). The imaging facade offers the engine's C++ model only (GibsonLanniZernike): the
+  PSFGenerator models stay out, so every shared library is BSD-3-Clause.
+- **What the examples check (Windows, MSVC):** TIRF's decay depth 154 nm at 640 nm and u 1.03, SIM2D's fringe period
+  from a section's Fourier peak 200 nm against 203 nm reported; PSF planes sum to 1, FWHM 243 nm against 0.51 lambda
+  / NA = 240 nm, astigmatism turns the long axis through focus; an sCMOS flat field's mean 428.04 ADU and variance
+  665.5 against 428.00 and 665.1, an EMCCD's variance / mean 2.00; nanoruler spots 80.2 nm apart, the same window
+  the same dyes bit for bit, a part of a window the whole's dyes; a uniform dose map = the window query bit for bit,
+  half the light the same 3007 blinks at twice the times, dyes outside the light frozen.
+- **Found:** a clock grid falls to 0 over one cell beyond its outer nodes (the nodes outside count as 0); the
+  header said "0 beyond them". The comment is corrected, the behaviour untouched.
+- **Checks:** the full gate on the last step: native ctest 52 / 52 (101 s; the five `example_*` among them, ~0.5 s
+  each), golden scenes 99 / 99 bit for bit (199 s), the adapter pixel hash equal on the first run, WASM ctest
+  20 / 20, the web module's bytes unchanged (`embed --check`), the map check. Linux (GCC, WSL): the server and the
+  four shared libraries build (95 s) and load, the light field gives MSVC's numbers and exports its 8 C functions
+  only, `server_check.mjs` passes on the server rebuilt as position-independent code (8.4 s). **Not run there:**
+  the example scripts (WSL has no NumPy); CI's Linux job installs `python3-numpy` and fails unless five ran, a
+  step not yet run (nothing is pushed).
+- **Open:** the shared libraries are build targets only, not release assets; no MATLAB example; the facades cover
+  what the plan named (no structured-light BFP maps or CSLM in the light field's settings, no splat in imaging).
 
 ## Phases
 

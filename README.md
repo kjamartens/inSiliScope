@@ -106,6 +106,10 @@ docs/  gallery/            the project site (mkdocs) and the manifest rendered i
 Every source file with a line on what it is, and which folder uses which: [docs/code-map.md](docs/code-map.md)
 (generated from the tree by `node tools/gen_engine_map.mjs`; CI fails when it is out of date).
 
+Four of the engine's libraries can be used on their own from Python, MATLAB or C, as shared libraries with a small
+C interface: the light field, the world model (dye sites, blinks from a dose), the PSF stack and the camera.
+[docs/libraries.md](docs/libraries.md), examples in `examples/python/`.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/extending.md](docs/extending.md). Ideas: [docs/roadmap.md](docs/roadmap.md).

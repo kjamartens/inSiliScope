@@ -10,6 +10,13 @@ if(NOT EMSCRIPTEN)
   target_include_directories(isc_world_abi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_library(insiliscope_core INTERFACE)
   target_link_libraries(insiliscope_core INTERFACE isc_world_abi)
+  # The same C ABI as a shared library (phase 8: the world model from Python / MATLAB / C): insiliscope_world.
+  isc_engine_capi(world
+    INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include
+    SOURCES
+      capi.cpp
+    LIBS isc_base isc_structure isc_photophysics
+  )
 else()
   # Under Emscripten the world model is one library of every library's WORLD_SOURCES. Floating point: no contraction
   # into FMA, no fast-math, so native and WASM evaluate every expression exactly as written (and as JS did).

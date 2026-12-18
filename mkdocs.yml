@@ -90,6 +90,7 @@ nav:
       - Validation: physics/validation.md
       - References: references.md
   - Extending: extending.md
+  - Libraries (Python, C): libraries.md
   - Benchmarks: benchmarks.md
   - Roadmap: roadmap.md
   - Privacy: privacy.md

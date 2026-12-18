@@ -99,12 +99,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: sudo apt-get install -y ninja-build
+      # python3-numpy: the examples of the libraries' C ABIs (examples/python, ctest example_*) run only with NumPy
+      - run: sudo apt-get install -y ninja-build python3-numpy
       - name: Configure + build + ctest (Release)
         run: |
           cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native
           ctest --test-dir build/native -j 8 --output-on-failure
+      - name: The libraries' Python examples ran (not left out for want of NumPy)
+        run: ctest --test-dir build/native -N -R example_ | grep -q 'Total Tests: 5'
       - name: Remote server (its jobs = the viewer's module byte for byte; the launcher)
         run: |
           node tests/remote/server_check.mjs --server build/native/cli/insiliscope_server

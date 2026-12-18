@@ -65,6 +65,10 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
 #define ISC_API EMSCRIPTEN_KEEPALIVE
+#elif defined(ISC_SHARED_BUILD) && defined(_WIN32)
+#define ISC_API __declspec(dllexport) /* the shared library insiliscope_world (engine/CMakeLists.txt isc_engine_capi) */
+#elif defined(ISC_SHARED_BUILD)
+#define ISC_API __attribute__((visibility("default")))
 #else
 #define ISC_API
 #endif
@@ -383,7 +387,8 @@ ISC_API int32_t isc_world_prefetch(IscWorld* w, double x0, double y0, double x1,
  * depth (-1: 1), ox, oy, zp, sx, sy, scale. Its value at (x, y, z) is its
  * constant (totalC, rateC, a step's c; 0 for a bound) plus, term by term in
  * order, scale x grid(x - ox - (z - zp) sx, y - oy - (z - zp) sy) x depth(z);
- * a grid is bilinear between its nodes and 0 beyond them. Returns 0; -1 on bad
+ * a grid is bilinear between its nodes, the nodes outside it counting as 0 (it
+ * falls to 0 over one cell beyond its outer nodes). Returns 0; -1 on bad
  * input (nothing changes then). n = 0 removes the map (the map queries are
  * then the ABI 11 ones). A uniform map answers as the ABI 11 queries, bit for
  * bit and in order: DOSE without terms, totalC 0, rateC 1, tOpen 0; ACTIVATION
