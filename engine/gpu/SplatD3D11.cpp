@@ -916,7 +916,8 @@ bool GpuSimulator::SetStatic(unsigned, unsigned, const std::vector<float>&, cons
    return false;
 }
 bool GpuSimulator::RenderFrame(const std::vector<GpuSplatEmitter>&, const CameraNoiseParams&, double, uint32_t,
-                               uint32_t, std::vector<uint16_t>&, std::string& e, const std::vector<float>*)
+                               uint32_t, std::vector<uint16_t>&, std::string& e, const std::vector<float>*,
+                               const std::vector<float>*)
 {
    e = "unsupported";
    return false;
@@ -924,6 +925,7 @@ bool GpuSimulator::RenderFrame(const std::vector<GpuSplatEmitter>&, const Camera
 bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&, const std::vector<uint32_t>&,
                                 const std::vector<double>&, const CameraNoiseParams&, uint32_t,
                                 const std::vector<std::vector<uint16_t>*>&, std::string& e,
+                                const std::vector<const std::vector<float>*>*,
                                 const std::vector<const std::vector<float>*>*)
 {
    e = "unsupported";

@@ -1813,22 +1813,26 @@ void scope::Movie::Impl::SourceCut(RenderWork& rw, size_t k)
       rw.sources[k].emplace_back(rw.termName[k], std::move(term));
 }
 
+// The same for the ground truth's blink-free image (gtOther -> gtSensor), before each term that is drawn into it
+// (the continuous populations, the slide, the test specimen; not the blinks or the beads): only those, so a run
+// that keeps the frames and one that drops them make the same float sums.
+void scope::Movie::Impl::GtTerm(RenderWork& rw, size_t k, double q)
+{
+   if (!rw.gt || k >= rw.gtSensor.size())
+      return;
+   const double r = q > 0 ? 1.0 / q : 1.0;
+   if (r == rw.gtTermR[k])
+      return;
+   const float d = static_cast<float>(rw.gtTermR[k] - r);
+   const std::vector<float>& s = rw.gtOther[k];
+   std::vector<float>& p = rw.gtSensor[k];
+   for (size_t i = 0; i < p.size() && i < s.size(); ++i)
+      p[i] += d * s[i];
+   rw.gtTermR[k] = r;
+}
+
 void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g)
 {
-   if (rw.gt && k < rw.gtSensor.size())
-   {
-      // (the ground truth's blink-free image as photons at the sensor: the same sum over its own terms)
-      const double r = q > 0 ? 1.0 / q : 1.0;
-      if (r != rw.gtTermR[k])
-      {
-         const float d = static_cast<float>(rw.gtTermR[k] - r);
-         const std::vector<float>& s = rw.gtOther[k];
-         std::vector<float>& p = rw.gtSensor[k];
-         for (size_t i = 0; i < p.size() && i < s.size(); ++i)
-            p[i] += d * s[i];
-         rw.gtTermR[k] = r;
-      }
-   }
    if (!rw.sensorOn)
       return;
    if (rw.sourcesOn)
@@ -2005,6 +2009,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       Population& p = m.pops[pi];
       const Group& g = m.groups[p.group];
       m.Term(rw, static_cast<size_t>(k), g.em.qe, PopulationName(p.state), &g);
+      m.GtTerm(rw, static_cast<size_t>(k), g.em.qe);
       const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
       if (drawn == imaging::Drawn::BlinkMeanField)
       {
@@ -2057,6 +2062,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    {
       const auto ts = TimingClock::now();
       m.Term(rw, static_cast<size_t>(k), rw.qSlide, "slide");
+      m.GtTerm(rw, static_cast<size_t>(k), rw.qSlide);
       imager.Slide(ifr, img);
       if (img2)
          imager.Slide(ifr, *img2);
@@ -2076,6 +2082,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    {
       const auto ts = TimingClock::now();
       m.Term(rw, static_cast<size_t>(k), rw.qTt, "test specimen");
+      m.GtTerm(rw, static_cast<size_t>(k), rw.qTt);
       imager.TestTarget(ifr, img);
       if (img2)
          imager.TestTarget(ifr, *img2);

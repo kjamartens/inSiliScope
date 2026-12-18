@@ -390,6 +390,7 @@ struct scope::Movie::Impl
    void RenderBackends(RenderWork& rw);
    void TermQes(RenderWork& rw);
    double BackgroundTermQe() const;
+   void GtTerm(RenderWork& rw, size_t k, double q);
    void Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g = nullptr);
    void SourceCut(RenderWork& rw, size_t k);
    void TermsEnd(RenderWork& rw, size_t k);
