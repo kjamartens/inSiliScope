@@ -103,6 +103,7 @@ void Pcg4d(inout uint4 v)
 
 static uint g_frame;
 static uint g_pix;
+static uint g_seed;
 static uint g_ctr;
 static uint4 g_buf;
 static uint g_k;
@@ -111,7 +112,7 @@ float Uniform()
 {
    if (g_k == 4u)
    {
-      uint4 v = uint4(Seed, g_frame, g_pix, g_ctr);
+      uint4 v = uint4(g_seed, g_frame, g_pix, g_ctr);
       Pcg4d(v);
       g_buf = v;
       g_ctr++;
@@ -145,6 +146,43 @@ float Poisson(float l)
    return (float)(k - 1);
 }
 
+// Binomial(n, q): the photons a pixel of quantum efficiency q keeps (CounterBinomial, base/CounterRng.h).
+float Binomial(float n, float q)
+{
+   if (!(n > 0.0f) || !(q > 0.0f))
+      return 0.0f;
+   if (q >= 1.0f)
+      return n;
+   bool lost = q > 0.5f;
+   float p = lost ? 1.0f - q : q, mean = n * p;
+   float k;
+   if (mean > 60.0f)
+      k = min(n, max(0.0f, floor(mean + sqrt(mean * (1.0f - p)) * Gauss() + 0.5f)));
+   else
+   {
+      float x = Uniform(), odds = p / (1.0f - p);
+      float pk = exp(n * log(1.0f - p)), cum = pk;
+      k = 0.0f;
+      [loop] while (x > cum && k < n && k < 1000.0f)
+      {
+         pk *= (n - k) / (k + 1.0f) * odds;
+         k += 1.0f;
+         cum += pk;
+      }
+   }
+   return lost ? n - k : k;
+}
+
+void Stream(uint seed, uint frame, uint i)
+{
+   g_seed = seed;
+   g_frame = frame;
+   g_pix = PixBase + i;
+   g_ctr = 0u;
+   g_k = 4u;
+   g_buf = uint4(0u, 0u, 0u, 0u);
+}
+
 float GammaDraw(float k)
 {
    float d = k - 1.0f / 3.0f, c = 1.0f / sqrt(9.0f * d);
@@ -162,26 +200,28 @@ float GammaDraw(float k)
    return d;
 }
 
-// The detector: a pixel's expected photons -> ADU, on this pixel's own counter stream (frame, sensor pixel).
-uint NoiseAdu(float acc, float4 px, uint frame, uint i)
+// A pixel's expected photons at the sensor -> ADU: image formation's shot noise on its stream (the seed ^ "SHOT":
+// imaging::DrawShotNoise), then the detector on its own (seed): the photons kept with the quantum efficiency qe, the
+// dark counts, on the EMCCD the clock-induced charge, the register; read noise, gain, offset (ApplyDetectorChain).
+uint NoiseAdu(float acc, float qe, float4 px, uint frame, uint i)
 {
-   g_frame = frame;
-   g_pix = PixBase + i;
-   g_ctr = 0u;
-   g_k = 4u;
-   g_buf = uint4(0u, 0u, 0u, 0u);
-   float photons = max(acc, 0.0f);
+   Stream(Seed ^ 0x53484F54u, frame, i);
+   float photons = Poisson(max(acc, 0.0f));
+   Stream(Seed, frame, i);
    float adu;
    if (Emccd != 0u)
    {
-      float ne = Poisson(photons * Qe + Dark + Cic);
+      float ne = Binomial(photons, qe);
+      ne += Poisson(Dark);
+      ne += Poisson(Cic);
       float o = ne > 0.0f ? GammaDraw(ne) : 0.0f;
       adu = floor(px.x + (o + (px.z / EmGain) * Gauss()) / px.y + 0.5f);
       adu = clamp(adu, 0.0f, MaxAdu);
    }
    else
    {
-      float ne = Poisson(photons * Qe + Dark);
+      float ne = Binomial(photons, qe);
+      ne += Poisson(Dark);
       adu = px.x + (ne + px.z * Gauss()) / px.y;
       adu = floor(clamp(adu, 0.0f, 65535.0f) + 0.5f);
    }
@@ -197,7 +237,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID)
       return;
    uint i = id.y * W + id.x;
    uint at = id.z * W * H + i;
-   Out[at] = NoiseAdu(asfloat(Out[at]), Pix[i], Frames[gid.z].frame, i);
+   Out[at] = NoiseAdu(asfloat(Out[at]), Qe, Pix[i], Frames[gid.z].frame, i);
 }
 
 #else

@@ -212,8 +212,9 @@ void ApplyDetectorChain(const std::vector<float>& photonImage,
          const double photons = std::max(0.0, static_cast<double>(photonImage[i]));
          // Each photon becomes an electron with the pixel's quantum efficiency (a binomial draw); the dark
          // counts originate in the sensor, not in incident light: a Poisson draw of their own.
-         const double ne = CounterBinomial(photons, qe ? static_cast<double>(qe[i]) : cam.quantumEfficiency, u)
-                           + CounterPoisson(cam.darkCurrentElectrons, u);
+         // (Two statements: the order of two draws in one expression is the compiler's.)
+         double ne = CounterBinomial(photons, qe ? static_cast<double>(qe[i]) : cam.quantumEfficiency, u);
+         ne += CounterPoisson(cam.darkCurrentElectrons, u);
          const double readNoise = haveReadNoiseMap ? readNoiseMap.readNoiseElectrons[i] : cam.readNoiseElectrons;
          const double gain = haveGainMap ? gainMap.gainPhotonsPerAdu[i] : cam.gainPhotonsPerAdu;
          const double offset = haveOffsetMap ? offsetMap.offset[i] : 0.0;

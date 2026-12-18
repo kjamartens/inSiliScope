@@ -45,6 +45,7 @@ fn pcg4d(v0: vec4<u32>) -> vec4<u32>
 
 var<private> gFrame: u32;
 var<private> gPix: u32;
+var<private> gSeed: u32;
 var<private> gCtr: u32;
 var<private> gBuf: vec4<u32>;
 var<private> gK: u32;
@@ -53,7 +54,7 @@ fn uniform01() -> f32
 {
    if (gK == 4u)
    {
-      gBuf = pcg4d(vec4<u32>(P.Seed, gFrame, gPix, gCtr));
+      gBuf = pcg4d(vec4<u32>(gSeed, gFrame, gPix, gCtr));
       gCtr++;
       gK = 0u;
    }
@@ -84,6 +85,48 @@ fn poisson(l: f32) -> f32
    return f32(k - 1);
 }
 
+// Binomial(n, q): the photons a pixel of quantum efficiency q keeps (CounterBinomial, base/CounterRng.h).
+fn binomial(n: f32, q: f32) -> f32
+{
+   if (!(n > 0.0) || !(q > 0.0)) { return 0.0; }
+   if (q >= 1.0) { return n; }
+   let lost = q > 0.5;
+   var p = q;
+   if (lost) { p = 1.0 - q; }
+   let mean = n * p;
+   var k = 0.0;
+   if (mean > 60.0)
+   {
+      k = min(n, max(0.0, floor(mean + sqrt(mean * (1.0 - p)) * gauss() + 0.5)));
+   }
+   else
+   {
+      let x = uniform01();
+      let odds = p / (1.0 - p);
+      var pk = exp(n * log(1.0 - p));
+      var cum = pk;
+      loop
+      {
+         if (!(x > cum && k < n && k < 1000.0)) { break; }
+         pk *= (n - k) / (k + 1.0) * odds;
+         k += 1.0;
+         cum += pk;
+      }
+   }
+   if (lost) { return n - k; }
+   return k;
+}
+
+fn stream(seed: u32, frame: u32, i: u32)
+{
+   gSeed = seed;
+   gFrame = frame;
+   gPix = P.PixBase + i;
+   gCtr = 0u;
+   gK = 4u;
+   gBuf = vec4<u32>(0u);
+}
+
 fn gammaDraw(k: f32) -> f32
 {
    let d = k - 1.0 / 3.0;
@@ -101,20 +144,21 @@ fn gammaDraw(k: f32) -> f32
    return d;
 }
 
-// The detector: pixel i's expected photons to ADU, on the pixel's own counter stream (a window's pixels at their place
-// on the sensor). px: offset ADU, gain photons/ADU, read noise e-.
-fn noiseAdu(acc: f32, px: vec4<f32>, frame: u32, i: u32) -> u32
+// Pixel i's expected photons at the sensor to ADU (a window's pixels at their place on the sensor): image formation's
+// shot noise on its stream (the seed ^ "SHOT": imaging::DrawShotNoise), then the detector on its own (the seed): the
+// photons kept with the quantum efficiency qe, the dark counts, on the EMCCD the clock-induced charge, the register;
+// read noise, gain, offset (ApplyDetectorChain). px: offset ADU, gain photons/ADU, read noise e-.
+fn noiseAdu(acc: f32, qe: f32, px: vec4<f32>, frame: u32, i: u32) -> u32
 {
-   gFrame = frame;
-   gPix = P.PixBase + i;
-   gCtr = 0u;
-   gK = 4u;
-   gBuf = vec4<u32>(0u);
-   let photons = max(acc, 0.0);
+   stream(P.Seed ^ 0x53484F54u, frame, i);
+   let photons = poisson(max(acc, 0.0));
+   stream(P.Seed, frame, i);
    var adu: f32;
    if (P.Emccd != 0u)
    {
-      let ne = poisson(photons * P.Qe + P.Dark + P.Cic);
+      var ne = binomial(photons, qe);
+      ne += poisson(P.Dark);
+      ne += poisson(P.Cic);
       var o = 0.0;
       if (ne > 0.0) { o = gammaDraw(ne); }
       adu = floor(px.x + (o + (px.z / P.EmGain) * gauss()) / px.y + 0.5);
@@ -122,7 +166,8 @@ fn noiseAdu(acc: f32, px: vec4<f32>, frame: u32, i: u32) -> u32
    }
    else
    {
-      let ne = poisson(photons * P.Qe + P.Dark);
+      var ne = binomial(photons, qe);
+      ne += poisson(P.Dark);
       adu = px.x + (ne + px.z * gauss()) / px.y;
       adu = floor(clamp(adu, 0.0, 65535.0) + 0.5);
    }
@@ -338,5 +383,5 @@ fn noise_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup
    let px = vec4<f32>(bitcast<f32>(Stat[4u * i]), bitcast<f32>(Stat[4u * i + 1u]), bitcast<f32>(Stat[4u * i + 2u]),
                       bitcast<f32>(Stat[4u * i + 3u]));
    let at = gid.z * P.W * P.H + i;
-   Out[at] = noiseAdu(bitcast<f32>(Out[at]), px, Dyn[32u + 8u * gid.z + 2u], i);
+   Out[at] = noiseAdu(bitcast<f32>(Out[at]), P.Qe, px, Dyn[32u + 8u * gid.z + 2u], i);
 }
