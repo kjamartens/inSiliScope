@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>12 files"]
   photons["4a Photon generation<br/>19 files"]
   fieldprop["4b Field propagation<br/>4 files"]
-  imaging["5 Image formation<br/>60 files"]
+  imaging["5 Image formation<br/>62 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>13 files"]
   outputs["Side outputs<br/>8 files"]
@@ -267,7 +267,7 @@ Folder: `engine/fieldprop/`. May use: `base`, `catalog`, `motion`, `lightfield`,
 
 ## 5 Image formation
 
-Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`.
+Folder: `engine/imaging/`, `engine/imaging/include/insiliscope/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-java/psfbridge/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`.
 
 | File | What it is |
 |---|---|
@@ -305,6 +305,8 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`UnitSplat`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/UnitSplat.h) .cpp .h | Unit splats into a running image in double: one emitter's Gaussian or PSF kernel footprint added or taken away (sign), each pixel's term rounded to float first, as a... |
 | [`ZernikeModes`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ZernikeModes.h) .cpp .h | Parse/format helpers and named presets for the 28-value positional Zernike-coefficient string exposed as the PsfZernikeCoefficients MM property (GibsonLanniZernike... |
 | [`ZernikePsf`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/ZernikePsf.h) .cpp .h | The GibsonLanniZernike PSF in C++: a scalar Gibson-Lanni pupil (sample-depth and immersion-defocus OPD terms, unit amplitude, no apodization or polarization) plus a... |
+| [`capi`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/capi.cpp) .cpp | Image formation's C ABI (include/insiliscope/imaging.h): a PSF kernel stack behind an opaque handle |
+| [`include/insiliscope/imaging`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/include/insiliscope/imaging.h) .h | Image formation's C ABI (the engine as libraries, phase 8): the microscope's point spread function as a z stack, for use without the rest of the engine (the shared... |
 | [`jvm/JvmPsf`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/jvm/JvmPsf.h) .cpp .h | The JVM backend of the PSF kernels (JvmPsf.cpp): one kernel stack of a RichardsWolf / GibsonLanni request, computed by PSFGenerator in the embedded JVM |
 | [`jvm/PsfResource`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/jvm/PsfResource.h) .h | Resource ID for the embedded PSFGenerator+bridge jar (inSiliScope.rc) |
 | [`jvm/psfbridge-java/psfbridge/GibsonLanniZernikePSF`](https://github.com/kjamartens/inSiliScope/blob/main/engine/imaging/jvm/psfbridge-java/psfbridge/GibsonLanniZernikePSF.java) .java | A scalar Gibson-Lanni PSF with Zernike pupil aberrations as a PSFGenerator model (chirp-Z): the reference for the C++ ZernikePsf |

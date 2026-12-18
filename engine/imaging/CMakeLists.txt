@@ -50,3 +50,10 @@ isc_engine_library(imaging_jvm
 if(WIN32 AND NOT EMSCRIPTEN)
   target_include_directories(isc_imaging_jvm PRIVATE ${PROJECT_SOURCE_DIR}/third_party/jni ${PROJECT_SOURCE_DIR}/third_party/jni/win32)
 endif()
+# The C ABI (include/insiliscope/imaging.h): the shared library insiliscope_imaging (the PSF kernel stack).
+isc_engine_capi(imaging
+  INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include
+  SOURCES
+    capi.cpp
+  LIBS isc_imaging
+)
