@@ -5,6 +5,7 @@
 #include "base/Parallel.h"
 #include "imaging/ShotNoise.h"
 
+#include <mutex>
 #include <string>
 
 namespace sim {
@@ -69,7 +70,52 @@ private:
    uint32_t seed_;
 };
 
+class HostMapsCamera final : public Camera
+{
+public:
+   HostMapsCamera(const PixelOffsetMap& offset, const PixelGainMap& gain, const PixelReadNoiseMap& readNoise, unsigned W,
+                  unsigned H, const CameraNoiseParams& cam, uint32_t seed, uint32_t pixelBase)
+      : off_(offset), gain_(gain), rn_(readNoise), W_(W), H_(H), cam_(cam), seed_(seed), pixelBase_(pixelBase)
+   {
+   }
+   void Frame(const std::vector<float>& expected, uint32_t frame, bool rowBands,
+              std::vector<uint16_t>& adu) const override
+   {
+      ApplyNoiseChain(expected, adu, W_, H_, cam_, off_, gain_, rn_, seed_, frame, rowBands, pixelBase_);
+   }
+   void FrameInPlace(std::vector<float>& photons, std::vector<float>* electrons, uint32_t frame, bool rowBands,
+                     std::vector<uint16_t>& adu) const override
+   {
+      imaging::DrawShotNoise(photons, electrons, W_, H_, seed_, frame, rowBands, pixelBase_);
+      ApplyDetectorChain(photons, electrons, adu, W_, H_, cam_, off_, gain_, rn_, seed_, frame, rowBands, pixelBase_);
+   }
+   const NoiseSetup& Maps() const override
+   {
+      std::call_once(once_, [this] { maps_.reset(new NoiseSetup(off_, gain_, rn_, seed_, pixelBase_)); });
+      return *maps_;
+   }
+   const CameraNoiseParams& Params() const override { return cam_; }
+   uint32_t Seed() const override { return seed_; }
+
+private:
+   const PixelOffsetMap& off_;
+   const PixelGainMap& gain_;
+   const PixelReadNoiseMap& rn_;
+   unsigned W_, H_;
+   CameraNoiseParams cam_;
+   uint32_t seed_, pixelBase_;
+   mutable std::once_flag once_;
+   mutable std::unique_ptr<NoiseSetup> maps_;
+};
+
 } // namespace
+
+std::unique_ptr<Camera> MakeCameraOver(const PixelOffsetMap& offset, const PixelGainMap& gain,
+                                       const PixelReadNoiseMap& readNoise, unsigned W, unsigned H,
+                                       const CameraNoiseParams& cam, uint32_t seed, uint32_t pixelBase)
+{
+   return std::unique_ptr<Camera>(new HostMapsCamera(offset, gain, readNoise, W, H, cam, seed, pixelBase));
+}
 
 std::unique_ptr<Camera> MakeCamera(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, bool window,
                                    const CameraParams& p, const uint32_t* noiseSeed)

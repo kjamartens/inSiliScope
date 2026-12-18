@@ -78,7 +78,8 @@ public:
    // (continuous populations, a transmitted lamp's image).
    bool RenderFrame(const std::vector<GpuSplatEmitter>& emitters, const CameraNoiseParams& cam,
                     double backgroundScale, uint32_t noiseSeed, uint32_t frame, std::vector<uint16_t>& out,
-                    std::string& outError, const std::vector<float>* extra = nullptr);
+                    std::string& outError, const std::vector<float>* extra = nullptr,
+                    const std::vector<float>* extraSensor = nullptr);
 
    // Same for a batch of frames in ONE dispatch and ONE read-back -- the
    // per-frame GPU round trip is what dominates otherwise. emitters[k],
@@ -88,7 +89,16 @@ public:
    bool RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters, const std::vector<uint32_t>& frames,
                      const std::vector<double>& backgroundScales, const CameraNoiseParams& cam, uint32_t noiseSeed,
                      const std::vector<std::vector<uint16_t>*>& outs, std::string& outError,
-                     const std::vector<const std::vector<float>*>* extras = nullptr);
+                     const std::vector<const std::vector<float>*>* extras = nullptr,
+                     const std::vector<const std::vector<float>*>* extrasSensor = nullptr);
+
+   // The quantum efficiency of each kernel's light (SetKernels' order) and of the background (2026-12-18): the
+   // emitters' photons, the background and the extra images are then electrons in the mean (photons x QE), the
+   // device makes the frames' photons at the sensor (an emitter's over its kernel's QE, the background's over its
+   // own, the extra light from (*extrasSensor)[k]) and the detector draws with their ratio per pixel, as the CPU with
+   // imaging::DrawShotNoise's map. backgroundQe <= 0 (and before any call): the frames as given are photons and the
+   // detector draws with cam.quantumEfficiency.
+   void SetLightQe(const std::vector<double>& kernelQe, double backgroundQe);
 
    // A window of the sensor: the index on the sensor of the frame's first pixel (rowY0 x width), so the noise is
    // drawn at the sensor's pixels and a window's frame is the whole frame's rows (0: the whole sensor).

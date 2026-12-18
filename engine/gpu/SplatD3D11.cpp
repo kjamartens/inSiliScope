@@ -44,13 +44,18 @@ cbuffer Kernels : register(b1)
 {
    int4 KGeo[4];
    uint4 KMisc[4];
+   // (2026-12-18) Per kernel 1 / the quantum efficiency of its light, the same of the background, and whether the
+   // detector takes the QE per pixel (GpuSimulator::SetLightQe; else the camera's Qe).
+   float4 KRq;
+   float BgRq; uint QeMap; float KPad0; float KPad1;
 };
 
 // One frame of the batch: its emitters are Ems[emStart .. emStart+emCount);
-// extra != 0xffffffff: its photon image (W x H) starts at Extra[extra].
+// extra != 0xffffffff: its image of other light (W x H: electrons in the mean) starts at Extra[extra]; extraP: the
+// same light as photons at the sensor (0xffffffff: the same image).
 struct FrameInfo
 {
-   uint emStart; uint emCount; uint frame; float bgScale; uint extra;
+   uint emStart; uint emCount; uint frame; float bgScale; uint extra; uint extraP;
 };
 
 struct Em
@@ -237,7 +242,8 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID)
       return;
    uint i = id.y * W + id.x;
    uint at = id.z * W * H + i;
-   Out[at] = NoiseAdu(asfloat(Out[at]), Qe, Pix[i], Frames[gid.z].frame, i);
+   float qe = QeMap != 0u ? asfloat(Out[NFrames * W * H + at]) : Qe;
+   Out[at] = NoiseAdu(asfloat(Out[at]), qe, Pix[i], Frames[gid.z].frame, i);
 }
 
 #else
@@ -259,7 +265,9 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
    FrameInfo fi = Frames[gid.z];
 
    // Splat: gather this frame's emitters, in list order, onto this pixel.
+   // (acc: the expected electrons, each term's photons x its quantum efficiency; accP: the photons at the sensor)
    float acc = px.w * fi.bgScale;
+   float accP = acc * BgRq;
    int X = (int)id.x, Y = (int)id.y;
    [loop] for (uint e0 = 0; e0 < fi.emCount; e0 += CHUNK)
    {
@@ -297,15 +305,29 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
          else
             s = Taps(Sums3, base, r0, c0, g.z, em);
          acc += em.photons * s;
+         accP += em.photons * s * KRq[min(kk, 3u)];
       }
       GroupMemoryBarrierWithGroupSync();
    }
    if (!inside)
       return;
    if (fi.extra != 0xffffffffu)
-      acc += Extra[fi.extra + i];
-
-   Out[id.z * W * H + i] = asuint(acc);
+   {
+      float x = Extra[fi.extra + i];
+      acc += x;
+      accP += fi.extraP != 0xffffffffu ? Extra[fi.extraP + i] : x;
+   }
+   // (imaging::DrawShotNoise's map: the electrons over the photons, within 0..1, 0 where no light falls)
+   float photons = max(accP, 0.0f);
+   float qe = photons > 0.0f ? min(1.0f, max(acc, 0.0f) / photons) : 0.0f;
+   uint at = id.z * W * H + i;
+   if (QeMap != 0u)
+   {
+      Out[at] = asuint(accP);
+      Out[NFrames * W * H + at] = asuint(qe);
+   }
+   else
+      Out[at] = asuint(acc);
 }
 
 #endif
@@ -326,8 +348,12 @@ struct KernelsCB
 {
    int32_t geo[4][4];     // camRad, os, bw, off
    uint32_t misc[4][4];   // planeStride, useSpans, spanBase, buffer
+   float rq[4] = {1, 1, 1, 1};   // 1 / QE per kernel
+   float bgRq = 1;
+   uint32_t qeMap = 0;
+   float pad[2] = {};
 };
-static_assert(sizeof(KernelsCB) == 128, "cbuffer layout");
+static_assert(sizeof(KernelsCB) == 160, "cbuffer layout");
 static_assert(sizeof(GpuSplatEmitter) == 64, "emitter layout must match the HLSL struct Em");
 
 struct FrameInfoCpu
@@ -335,8 +361,9 @@ struct FrameInfoCpu
    uint32_t emStart, emCount, frame;
    float bgScale;
    uint32_t extra;
+   uint32_t extraP;
 };
-static_assert(sizeof(FrameInfoCpu) == 20, "frame layout must match the HLSL struct FrameInfo");
+static_assert(sizeof(FrameInfoCpu) == 24, "frame layout must match the HLSL struct FrameInfo");
 constexpr uint32_t kNoExtra = 0xffffffffu;
 
 // Output buffer budget: frames per dispatch = this / (4 bytes * pixels).
@@ -526,7 +553,14 @@ bool GpuSimulator::SetKernels(const std::vector<const PsfKernelCache*>& kernels,
       return false;
    }
    Impl& m = *impl_;
-   m.kernels = {};
+   {
+      // (the light's quantum efficiencies stay: SetLightQe)
+      const KernelsCB was = m.kernels;
+      m.kernels = {};
+      std::memcpy(m.kernels.rq, was.rq, sizeof was.rq);
+      m.kernels.bgRq = was.bgRq;
+      m.kernels.qeMap = was.qeMap;
+   }
    for (ComPtr<ID3D11Buffer>& b : m.sums)
       b.Reset();
    for (ComPtr<ID3D11ShaderResourceView>& v : m.sumsSrv)
@@ -610,7 +644,8 @@ bool GpuSimulator::SetStatic(unsigned width, unsigned height, const std::vector<
    {
       const size_t batch = std::max<size_t>(1, std::min(kMaxBatchFrames, kBatchBytes / (sizeof(uint32_t) * n)));
       D3D11_BUFFER_DESC d = {};
-      d.ByteWidth = static_cast<UINT>(sizeof(uint32_t) * n * batch);
+      // (twice the frames: their photons at the sensor, then their quantum efficiency per pixel)
+      d.ByteWidth = static_cast<UINT>(2 * sizeof(uint32_t) * n * batch);
       d.Usage = D3D11_USAGE_DEFAULT;
       d.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
       d.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
@@ -650,6 +685,15 @@ bool GpuSimulator::SetStatic(unsigned width, unsigned height, const std::vector<
    return true;
 }
 
+void GpuSimulator::SetLightQe(const std::vector<double>& kernelQe, double backgroundQe)
+{
+   Impl& m = *impl_;
+   for (size_t k = 0; k < kMaxKernels; ++k)
+      m.kernels.rq[k] = static_cast<float>(1.0 / (k < kernelQe.size() && kernelQe[k] > 0 ? kernelQe[k] : 1.0));
+   m.kernels.bgRq = static_cast<float>(1.0 / (backgroundQe > 0 ? backgroundQe : 1.0));
+   m.kernels.qeMap = backgroundQe > 0 ? 1u : 0u;
+}
+
 void GpuSimulator::SetPixelBase(uint32_t pixelBase)
 {
    impl_->pixBase = pixelBase;
@@ -663,18 +707,21 @@ size_t GpuSimulator::MaxBatchFrames() const
 
 bool GpuSimulator::RenderFrame(const std::vector<GpuSplatEmitter>& emitters, const CameraNoiseParams& cam,
                                double backgroundScale, uint32_t noiseSeed, uint32_t frame,
-                               std::vector<uint16_t>& out, std::string& outError, const std::vector<float>* extra)
+                               std::vector<uint16_t>& out, std::string& outError, const std::vector<float>* extra,
+                               const std::vector<float>* extraSensor)
 {
    const std::vector<const std::vector<float>*> extras{extra};
+   const std::vector<const std::vector<float>*> sensors{extraSensor};
    return RenderFrames({emitters}, {frame}, {backgroundScale}, cam, noiseSeed, {&out}, outError,
-                       extra ? &extras : nullptr);
+                       extra ? &extras : nullptr, extra && extraSensor ? &sensors : nullptr);
 }
 
 bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters,
                                 const std::vector<uint32_t>& frames, const std::vector<double>& backgroundScales,
                                 const CameraNoiseParams& cam, uint32_t noiseSeed,
                                 const std::vector<std::vector<uint16_t>*>& outs, std::string& outError,
-                                const std::vector<const std::vector<float>*>* extras)
+                                const std::vector<const std::vector<float>*>* extras,
+                                const std::vector<const std::vector<float>*>* extrasSensor)
 {
    Impl& m = *impl_;
    if (!m.sumsSrv[0] || !m.pixSrv || !m.outUav)
@@ -694,9 +741,13 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
          std::vector<double> bs(backgroundScales.begin() + s, backgroundScales.begin() + e);
          std::vector<std::vector<uint16_t>*> os(outs.begin() + s, outs.begin() + e);
          std::vector<const std::vector<float>*> ex;
+         std::vector<const std::vector<float>*> exS;
          if (extras)
             ex.assign(extras->begin() + s, extras->begin() + e);
-         if (!RenderFrames(em, fr, bs, cam, noiseSeed, os, outError, extras ? &ex : nullptr))
+         if (extras && extrasSensor)
+            exS.assign(extrasSensor->begin() + s, extrasSensor->begin() + e);
+         if (!RenderFrames(em, fr, bs, cam, noiseSeed, os, outError, extras ? &ex : nullptr,
+                           extras && extrasSensor ? &exS : nullptr))
             return false;
       }
       return true;
@@ -718,6 +769,7 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
       info[k].frame = frames[k];
       info[k].bgScale = static_cast<float>(backgroundScales[k]);
       info[k].extra = kNoExtra;
+      info[k].extraP = kNoExtra;
       all.insert(all.end(), emitters[k].begin(), emitters[k].end());
       const std::vector<float>* x = extras && k < extras->size() ? (*extras)[k] : nullptr;
       if (x)
@@ -729,6 +781,12 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
          }
          info[k].extra = static_cast<uint32_t>(allExtra.size());
          allExtra.insert(allExtra.end(), x->begin(), x->end());
+         const std::vector<float>* xs = extrasSensor && k < extrasSensor->size() ? (*extrasSensor)[k] : nullptr;
+         if (xs && xs->size() == n)
+         {
+            info[k].extraP = static_cast<uint32_t>(allExtra.size());
+            allExtra.insert(allExtra.end(), xs->begin(), xs->end());
+         }
       }
    }
 
@@ -872,6 +930,7 @@ bool GpuSimulator::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
    return false;
 }
 void GpuSimulator::SetPixelBase(uint32_t) {}
+void GpuSimulator::SetLightQe(const std::vector<double>&, double) {}
 size_t GpuSimulator::MaxBatchFrames() const { return 1; }
 
 #endif

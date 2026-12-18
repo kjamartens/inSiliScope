@@ -28,6 +28,12 @@ struct NoiseSetup
       rnMap.Generate(W, H, p.readNoiseElectrons, p.pixelReadNoiseStdFraction, rng);
       noiseSeed = static_cast<uint32_t>(static_cast<uint64_t>(seed) ^ 0x9E3779B9ULL);
    }
+   // A host's own maps (copied).
+   NoiseSetup(const PixelOffsetMap& offset, const PixelGainMap& gain, const PixelReadNoiseMap& readNoise, uint32_t seed,
+              uint32_t firstPixel)
+      : offsetMap(offset), gainMap(gain), rnMap(readNoise), noiseSeed(seed), pixelBase(firstPixel)
+   {
+   }
    // A window (window-rows): the sensor's maps' rows rowY0 .. rowY0 + H - 1, the noise drawn at the sensor's pixels.
    NoiseSetup(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, const CameraParams& p)
    {

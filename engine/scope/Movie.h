@@ -284,6 +284,7 @@ struct FluorescenceSimpleGroup
    const PsfKernelCache* kernel = nullptr;   // nullptr: the Gaussian of sigmaPx
    double photonsPerBlink = 0, sigmaPx = 1;
    double minPhotons = 0;   // blink-min-photons: dimmer blinks in a frame are not splatted
+   double qe = 1;           // the quantum efficiency of its light: photonsPerBlink is electrons in the mean (2026-12-18)
    const std::vector<BlinkEvent>* events = nullptr;
    std::vector<char> splatFrame;
 };
@@ -299,6 +300,15 @@ struct FluorescenceSimplePlan
    bool ok = false;
    std::vector<FluorescenceSimpleGroup> groups;
    double backgroundPhotons = 0;
+   // The background's quantum efficiency (one for the term): backgroundPhotons and the map are electrons in the mean.
+   double backgroundQe = 1;
+   std::vector<double> GroupQes() const
+   {
+      std::vector<double> q;
+      for (const FluorescenceSimpleGroup& g : groups)
+         q.push_back(g.qe);
+      return q;
+   }
    // The excitation's background per pixel (a shaped beam, the imager's column; photons per frame before the fade),
    // nullptr: backgroundPhotons everywhere. Borrowed from the movie.
    const std::vector<float>* backgroundMap = nullptr;

@@ -16,6 +16,7 @@
 #include "base/CacheDir.h"
 #include "base/Parallel.h"
 #include "catalog/Catalog.h"
+#include "detector/CameraStage.h"
 #include "Simulation/SharedStageState.h"
 #include "scope/BrightfieldLive.h"
 #include "base/Timing.h"
@@ -198,8 +199,8 @@ void CInSiliScopeCamera::RenderBrightfieldStack(std::vector<std::vector<uint16_t
                for (float& v : photons)
                   v = static_cast<float>(v * flux);
             }
-            sim::ApplyNoiseChain(drawn[k] ? photons : *src[k], stack[static_cast<size_t>(f)], w, h, cam, offsetMap,
-                                 gainMap, readNoiseMap, noiseSeed, static_cast<uint32_t>(f));
+            sim::detector::MakeCameraOver(offsetMap, gainMap, readNoiseMap, w, h, cam, noiseSeed)
+               ->Frame(drawn[k] ? photons : *src[k], static_cast<uint32_t>(f), false, stack[static_cast<size_t>(f)]);
          }
          --sim::ParallelDepth();
       };
@@ -433,8 +434,8 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       const std::vector<float> dark(static_cast<size_t>(fullW) * fullH, 0.0f);
       for (long f = 0; f < stackLength; ++f)
       {
-         sim::ApplyNoiseChain(dark, newStack[static_cast<size_t>(f)], fullW, fullH, cam, localOffsetMap, localGainMap,
-                              localReadNoiseMap, noiseSeed, static_cast<uint32_t>(f), true);
+         sim::detector::MakeCameraOver(localOffsetMap, localGainMap, localReadNoiseMap, fullW, fullH, cam, noiseSeed)
+            ->Frame(dark, static_cast<uint32_t>(f), true, newStack[static_cast<size_t>(f)]);
          stackFramesGenerated_ = f + 1;
       }
       where = "the CPU (dark: no light source open)";
@@ -507,8 +508,10 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
       double lampDriftFocus = std::numeric_limits<double>::quiet_NaN();
       bool lampOk = false;
       const bool lampDrifting = both && params.drift.On();
+      // (the lamp's photons at the sensor per pixel of the empty field, and the QE at its wavelength)
       const double lampFlux = std::max(0.0, St().brightField[isc::BF_PHOTONS_PER_PX_PER_SEC].load()) *
-                              params.frameDurationSec * isc::BrightFieldQe(St());
+                              params.frameDurationSec;
+      const double lampQe = isc::BrightFieldQe(St());
       auto lampFocus = [&](double z) {
          return isc::SampleQueryFor(St(), stageXUm, stageYUm, z, fullW, fullH, params, 0.0, 0.0, 0.0, 0.0, 0, 0.0,
                                        0.0).zCullCentreUm;
@@ -526,8 +529,8 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
          if (!lampOk)
             LogMessage("BrightField (with the fluorescence): nothing rendered (" + lampErr + ")", false);
       }
-      // Frame f's lamp photons (x QE) added to photons.
-      auto addLamp = [&](long f, std::vector<float>& photons) {
+      // Frame f's lamp photons x scale added to photons (1: at the sensor; lampQe: the electrons in the mean).
+      auto addLamp = [&](long f, std::vector<float>& photons, double scale) {
          if (!lampOk)
             return;
          std::string lampErr;
@@ -555,7 +558,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
          }
          if (img && img->size() == photons.size())
             for (size_t i = 0; i < photons.size(); ++i)
-               photons[i] += static_cast<float>((*img)[i] * lampFlux);
+               photons[i] += static_cast<float>((*img)[i] * lampFlux * scale);
       };
       sim::FluorescenceMovie fm;
       std::string err;
@@ -606,14 +609,16 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
             long zc = 0, zt = 0;
             // The batch's extra photons (populations, lamp), by frame - f0.
             const bool withExtra = plan.populations || both;
+            // (extraImg: the electrons in the mean; extraSensor: the same light as photons at the sensor)
             std::vector<std::vector<float>> extraImg(withExtra ? static_cast<size_t>(batch) : 0);
+            std::vector<std::vector<float>> extraSensor(extraImg.size());
             // Frames f0..f1-1 on the GPU (false: failed, the stack goes to the CPU).
             auto dispatch = [&](long f0, long f1) {
                std::vector<std::vector<sim::GpuSplatEmitter>> ems(static_cast<size_t>(f1 - f0));
                std::vector<uint32_t> frameIds;
                std::vector<double> bgScales;
                std::vector<std::vector<uint16_t>*> outs;
-               std::vector<const std::vector<float>*> extraPtrs;
+               std::vector<const std::vector<float>*> extraPtrs, sensorPtrs;
                for (long f = f0; f < f1; ++f)
                {
                   const sim::DriftNm& d = stackDrift[static_cast<size_t>(f)];
@@ -635,10 +640,15 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                   bgScales.push_back(extras.backgroundScale);
                   outs.push_back(&newStack[static_cast<size_t>(f)]);
                   if (withExtra)
+                  {
                      extraPtrs.push_back(&extraImg[static_cast<size_t>(f - f0)]);
+                     sensorPtrs.push_back(&extraSensor[static_cast<size_t>(f - f0)]);
+                  }
                }
+               // (each light's own quantum efficiency: the device makes the photons at the sensor and the QE per pixel)
+               gpu->SetLightQe(plan.GroupQes(), plan.backgroundQe);
                if (!gpu->RenderFrames(ems, frameIds, bgScales, cam, noiseSeed, outs, err,
-                                      withExtra ? &extraPtrs : nullptr))
+                                      withExtra ? &extraPtrs : nullptr, withExtra ? &sensorPtrs : nullptr))
                {
                   LogMessage("GPU frame render failed, rendering the stack on the CPU: " + err, false);
                   SetGpuStatus("CPU (GPU render failed: " + err + ")");
@@ -657,8 +667,11 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                   for (long f = f0; f < f1 && both; ++f)
                   {
                      std::vector<float>& x = extraImg[static_cast<size_t>(f - f0)];
+                     std::vector<float>& xs = extraSensor[static_cast<size_t>(f - f0)];
                      x.assign(static_cast<size_t>(fullW) * fullH, 0.0f);
-                     addLamp(f, x);
+                     xs.assign(static_cast<size_t>(fullW) * fullH, 0.0f);
+                     addLamp(f, x, lampQe);
+                     addLamp(f, xs, 1.0);
                   }
                   if (!dispatch(f0, f1))
                      break;
@@ -671,11 +684,16 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                opt.zStageUm = zOf;   // the movie subtracts the spec's z drift
                opt.populationsOnly = true;
                long fBase = 0;
-               opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
+               opt.onPhotons = [&](long f, const std::vector<float>& sensor, const std::vector<float>& electrons) {
                   std::vector<float>& x = extraImg[static_cast<size_t>(f - fBase)];
-                  x = photons;
+                  std::vector<float>& xs = extraSensor[static_cast<size_t>(f - fBase)];
+                  x = electrons;
+                  xs = sensor;
                   if (both)
-                     addLamp(f, x);
+                  {
+                     addLamp(f, x, lampQe);
+                     addLamp(f, xs, 1.0);
+                  }
                   if (f + 1 - fBase < batch && f + 1 < stackLength)
                      return true;
                   const bool ok = dispatch(fBase, f + 1);
@@ -713,17 +731,19 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                opt.backgroundScale = [&](long f) {
                   return sim::BackgroundFadeScale(fadeAt(f), decaySec);
                };
-            std::vector<float> sum;
-            opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
-               const std::vector<float>* p = &photons;
+            std::vector<float> sum, sumE;
+            const std::unique_ptr<sim::detector::Camera> camera =
+               sim::detector::MakeCameraOver(localOffsetMap, localGainMap, localReadNoiseMap, fullW, fullH, cam, noiseSeed);
+            opt.onPhotons = [&](long f, const std::vector<float>& sensor, const std::vector<float>& electrons) {
+               // (the photons at the sensor and the electrons in the mean; the lamp's beside them)
+               sum = sensor;
+               sumE = electrons;
                if (both)
                {
-                  sum = photons;
-                  addLamp(f, sum);
-                  p = &sum;
+                  addLamp(f, sum, 1.0);
+                  addLamp(f, sumE, lampQe);
                }
-               sim::ApplyNoiseChain(*p, newStack[static_cast<size_t>(f)], fullW, fullH, cam, localOffsetMap,
-                                    localGainMap, localReadNoiseMap, noiseSeed, static_cast<uint32_t>(f), true);
+               camera->FrameInPlace(sum, &sumE, static_cast<uint32_t>(f), true, newStack[static_cast<size_t>(f)]);
                stackFramesGenerated_ = f + 1;
                return true;
             };
@@ -1420,16 +1440,16 @@ void CInSiliScopeCamera::LiveProducerLoop()
       {
          // No light source open: a dark frame (offset, read noise, dark current).
          photonImg.assign(static_cast<size_t>(w) * h, 0.0f);
-         sim::ApplyNoiseChain(photonImg, nextFrame, w, h, params.Camera(), offsetMap, gainMap, readNoiseMap,
-                              liveNoiseSeed, noiseFrame, true);
+         sim::detector::MakeCameraOver(offsetMap, gainMap, readNoiseMap, w, h, params.Camera(), liveNoiseSeed)
+            ->Frame(photonImg, noiseFrame, true, nextFrame);
          lap("live.noise");
       }
       else if (bfActive && !epiOn)
       {
          // BrightField alone: the lamp (the noise chain applies its QE).
          lampInto(photonImg, 1.0);
-         sim::ApplyNoiseChain(photonImg, nextFrame, w, h, params.Camera(), offsetMap, gainMap, readNoiseMap,
-                              liveNoiseSeed, noiseFrame, true);
+         sim::detector::MakeCameraOver(offsetMap, gainMap, readNoiseMap, w, h, params.Camera(), liveNoiseSeed)
+            ->Frame(photonImg, noiseFrame, true, nextFrame);
          lap("live.noise");
       }
       else
@@ -1445,6 +1465,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
          lit.patternFrame = Stg().patternFrame.load();
          flLight = liveLightAt(currentConfigVersion, posX, posY, zOffsetUm - liveDriftZUm);
          lap("live.spec+clock");
+         std::vector<float> sensorImg;   // the frame's photons at the sensor (photonImg: its electrons in the mean)
          sim::FluorescenceMovie fm;
          fm.CarryRunningImages(true);
          fm.AnchorMeanField(params.drift.On());   // (a pose that moves every frame)
@@ -1475,15 +1496,16 @@ void CInSiliScopeCamera::LiveProducerLoop()
             if (useGpu && aheadStatics && PrepareLiveGpu(plan, w, h, *aheadStatics, params))
             {
                const size_t n = static_cast<size_t>(w) * h;
-               std::vector<float> extraImg;
+               std::vector<float> extraImg, extraSensor;   // the electrons in the mean, the photons at the sensor
                bool extraOk = true;
                if (plan.populations)
                {
                   const auto tPops = sim::TimingClock::now();
                   sim::FluorescenceFrameOptions opt;
                   opt.populationsOnly = true;
-                  opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
-                     extraImg = photons;
+                  opt.onPhotons = [&](long, const std::vector<float>& sensor, const std::vector<float>& electrons) {
+                     extraImg = electrons;
+                     extraSensor = sensor;
                      return true;
                   };
                   sim::ScopeMovieInfo info;
@@ -1493,13 +1515,20 @@ void CInSiliScopeCamera::LiveProducerLoop()
                }
                if (extraOk && bfActive)
                {
-                  // Both lights: the lamp's photons x the QE at its wavelength.
+                  // Both lights: the lamp's photons at the sensor, and x the QE at its wavelength.
                   std::vector<float> lampPhotons;
-                  lampInto(lampPhotons, isc::BrightFieldQe(St()));
-                  if (extraImg.size() != n)
+                  lampInto(lampPhotons, 1.0);
+                  const float lampQe = static_cast<float>(isc::BrightFieldQe(St()));
+                  if (extraImg.size() != n || extraSensor.size() != n)
+                  {
                      extraImg.assign(n, 0.0f);
+                     extraSensor.assign(n, 0.0f);
+                  }
                   for (size_t i = 0; i < n && i < lampPhotons.size(); ++i)
-                     extraImg[i] += lampPhotons[i];
+                  {
+                     extraSensor[i] += lampPhotons[i];
+                     extraImg[i] += lampPhotons[i] * lampQe;
+                  }
                }
                std::vector<sim::GpuSplatEmitter> ems;
                const auto tGpu = sim::TimingClock::now();
@@ -1517,9 +1546,13 @@ void CInSiliScopeCamera::LiveProducerLoop()
                sim::TimingLog("gpu.collect", sim::TimingSince(tGpu));
                const auto tGpuRender = sim::TimingClock::now();
                if (extraOk)
+               {
+                  liveGpu_.splat->SetLightQe(plan.GroupQes(), plan.backgroundQe);
                   rendered = liveGpu_.splat->RenderFrame(ems, params.Camera(), extras.backgroundScale, liveNoiseSeed,
                                                          noiseFrame, nextFrame, err,
-                                                         extraImg.size() == n ? &extraImg : nullptr);
+                                                         extraImg.size() == n ? &extraImg : nullptr,
+                                                         extraSensor.size() == n ? &extraSensor : nullptr);
+               }
                sim::TimingLog("gpu.splat+noise", sim::TimingSince(tGpuRender));
                if (!rendered && extraOk)
                {
@@ -1536,8 +1569,9 @@ void CInSiliScopeCamera::LiveProducerLoop()
                const double bgScale = extras.backgroundScale;
                if (bgScale != 1.0)
                   opt.backgroundScale = [bgScale](long) { return bgScale; };
-               opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
-                  photonImg = photons;
+               opt.onPhotons = [&](long, const std::vector<float>& sensor, const std::vector<float>& electrons) {
+                  photonImg = electrons;
+                  sensorImg = sensor;
                   return true;
                };
                sim::ScopeMovieInfo info;
@@ -1557,17 +1591,23 @@ void CInSiliScopeCamera::LiveProducerLoop()
          {
             if (!rendered || photonImg.size() != static_cast<size_t>(w) * h)
                photonImg.assign(static_cast<size_t>(w) * h, 0.0f);
+            if (!rendered || sensorImg.size() != photonImg.size())
+               sensorImg = photonImg;
             if (bfActive)
             {
-               // Both lights: the lamp's photons x the QE at its wavelength
-               // (the fluorescence chain runs at QE 1).
+               // Both lights: the lamp's photons at the sensor, and x the QE at its wavelength as electrons.
                std::vector<float> lampPhotons;
-               lampInto(lampPhotons, isc::BrightFieldQe(St()));
+               lampInto(lampPhotons, 1.0);
+               const float lampQe = static_cast<float>(isc::BrightFieldQe(St()));
                for (size_t i = 0; i < photonImg.size() && i < lampPhotons.size(); ++i)
-                  photonImg[i] += lampPhotons[i];
+               {
+                  sensorImg[i] += lampPhotons[i];
+                  photonImg[i] += lampPhotons[i] * lampQe;
+               }
             }
-            sim::ApplyNoiseChain(photonImg, nextFrame, w, h, params.Camera(), offsetMap, gainMap, readNoiseMap,
-                                 liveNoiseSeed, noiseFrame, true);
+            // (the photons at the sensor with the frame's quantum efficiency per pixel: both images are used up)
+            sim::detector::MakeCameraOver(offsetMap, gainMap, readNoiseMap, w, h, params.Camera(), liveNoiseSeed)
+               ->FrameInPlace(sensorImg, &photonImg, noiseFrame, true, nextFrame);
          }
          lap("live.noise");
          if (rendered)

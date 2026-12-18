@@ -17,6 +17,7 @@
 
 #include "InSiliScopeCamera.h"
 #include "base/Timing.h"
+#include "detector/CameraStage.h"
 
 #include <algorithm>
 #include <chrono>
@@ -192,17 +193,19 @@ void CInSiliScopeCamera::LiveAheadLoop()
       bool gpuReady = job.useGpu && PrepareLiveGpu(plan, job.w, job.h, st, job.params);
       // The continuous populations of the batch (CPU, in frame order), added
       // on the GPU before the noise.
-      std::vector<std::vector<float>> popImg;
+      std::vector<std::vector<float>> popImg, popSensor;   // the electrons in the mean, the photons at the sensor
       if (gpuReady && plan.populations)
       {
          const auto tPops = sim::TimingClock::now();
          popImg.assign(static_cast<size_t>(K), std::vector<float>());
+         popSensor.assign(static_cast<size_t>(K), std::vector<float>());
          sim::FluorescenceFrameOptions opt;
          opt.populationsOnly = true;
-         opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
+         opt.onPhotons = [&](long f, const std::vector<float>& sensor, const std::vector<float>& electrons) {
             if (cancelled() || f >= K)
                return false;
-            popImg[static_cast<size_t>(f)] = photons;
+            popImg[static_cast<size_t>(f)] = electrons;
+            popSensor[static_cast<size_t>(f)] = sensor;
             return true;
          };
          sim::ScopeMovieInfo info;
@@ -224,7 +227,7 @@ void CInSiliScopeCamera::LiveAheadLoop()
          std::vector<uint32_t> ids;
          std::vector<double> bgScales;
          std::vector<std::vector<uint16_t>*> outs;
-         std::vector<const std::vector<float>*> extraPtrs;
+         std::vector<const std::vector<float>*> extraPtrs, sensorPtrs;
          std::vector<sim::BlinkEvent> evs;
          for (long f = 0; f < K; ++f)
          {
@@ -244,15 +247,20 @@ void CInSiliScopeCamera::LiveAheadLoop()
             bgScales.push_back(extras.backgroundScale);
             outs.push_back(&out.frames[static_cast<size_t>(f)]);
             if (!popImg.empty())
+            {
                extraPtrs.push_back(&popImg[static_cast<size_t>(f)]);
+               sensorPtrs.push_back(&popSensor[static_cast<size_t>(f)]);
+            }
          }
          sim::TimingLog("ahead.gpu.collect", sim::TimingSince(tGpu));
          if (cancelled())
             return;
          const auto tSplat = sim::TimingClock::now();
          std::string err;
+         // (each light's own quantum efficiency: the device makes the photons at the sensor and the QE per pixel)
+         liveGpu_.splat->SetLightQe(plan.GroupQes(), plan.backgroundQe);
          if (liveGpu_.splat->RenderFrames(ems, ids, bgScales, cam, job.noiseSeed, outs, err,
-                                          popImg.empty() ? nullptr : &extraPtrs))
+                                          popImg.empty() ? nullptr : &extraPtrs, popImg.empty() ? nullptr : &sensorPtrs))
          {
             sim::TimingLog("ahead.gpu.splat+noise", sim::TimingSince(tSplat));
             out.ok = true;
@@ -271,11 +279,13 @@ void CInSiliScopeCamera::LiveAheadLoop()
       if (job.decaySec <= 0)
          opt.backgroundScale = nullptr;
       long done = 0;
-      opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
-         if (cancelled() || photons.size() != n)
+      const std::unique_ptr<sim::detector::Camera> camera =
+         sim::detector::MakeCameraOver(st.offsetMap, st.gainMap, st.readNoiseMap, job.w, job.h, cam, job.noiseSeed);
+      opt.onPhotons = [&](long f, const std::vector<float>& sensor, const std::vector<float>& electrons) {
+         if (cancelled() || sensor.size() != n)
             return false;
-         sim::ApplyNoiseChain(photons, out.frames[static_cast<size_t>(f)], job.w, job.h, cam, st.offsetMap, st.gainMap,
-                              st.readNoiseMap, job.noiseSeed, job.noiseBase + static_cast<uint32_t>(f), true);
+         camera->FrameOf(sensor, electrons, job.noiseBase + static_cast<uint32_t>(f), true,
+                         out.frames[static_cast<size_t>(f)]);
          ++done;
          return true;
       };

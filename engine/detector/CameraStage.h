@@ -54,6 +54,12 @@ public:
 std::unique_ptr<Camera> MakeCamera(long seed, unsigned W, unsigned H, unsigned sensorH, unsigned rowY0, bool window,
                                    const CameraParams& p, const uint32_t* noiseSeed = nullptr);
 
+// A host's camera over maps the host keeps (they outlive it; nothing is copied unless Maps() is asked for): the same
+// chain on the host's seed, for a host that counts its own frames and draws its own maps (the adapter).
+std::unique_ptr<Camera> MakeCameraOver(const PixelOffsetMap& offset, const PixelGainMap& gain,
+                                       const PixelReadNoiseMap& readNoise, unsigned W, unsigned H,
+                                       const CameraNoiseParams& cam, uint32_t seed, uint32_t pixelBase = 0);
+
 // A live host's camera: the same fixed pattern (the movie's maps of the whole sensor), its noise on a seed of its
 // own, so a live frame's noise is not a recorded movie's; the host counts the frames (Frame's rame).
 std::unique_ptr<Camera> MakeLiveCamera(long seed, unsigned W, unsigned H, const CameraParams& p);

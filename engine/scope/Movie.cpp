@@ -1453,6 +1453,7 @@ FluorescenceSimplePlan scope::Movie::SimplePlan() const
       FluorescenceSimpleGroup sg;
       sg.kernel = m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr;
       sg.photonsPerBlink = g.em.perFrame;
+      sg.qe = g.em.qe;
       sg.minPhotons = m.S.blinkMinPhotons;
       sg.sigmaPx = m.Opt(g).sigmaPx;
       sg.events = &m.blinks.byGroup[gi];
@@ -1472,6 +1473,7 @@ FluorescenceSimplePlan scope::Movie::SimplePlan() const
                                          // pinhole's sweep map
    sp.ok = true;
    sp.backgroundPhotons = m.bg;
+   sp.backgroundQe = m.BackgroundTermQe();
    sp.backgroundMap = m.imager.bgMap.empty() ? nullptr : &m.imager.bgMap;
    return sp;
 }
@@ -1755,19 +1757,23 @@ void scope::Movie::Impl::RenderBackends(RenderWork& rw)
 // with each term over its q; they are made from the running image, with no image per term: with r = 1 / q of the term
 // being drawn and S the image so far, sum_i r_i (S_i - S_(i-1)) = r_n S_n + sum_(i<n) (r_i - r_(i+1)) S_i. So a term
 // whose q differs from the one before costs one pass (Term, before it is drawn), and the end one more (TermsEnd).
-void scope::Movie::Impl::TermQes(RenderWork& rw)
+// The background: the flat background at the QE of the emission filter's centre, each free imager at its dye's
+// (weighted by their light over the chamber's height: one QE for the term, the user's choice).
+double scope::Movie::Impl::BackgroundTermQe() const
 {
-   Impl& m = *this;
-   const ScopeSetup& S = m.S;
    const double um = S.p.pixelSizeNm / 1000.0;
-   // The background: the flat background at the QE of the emission filter's centre, each free imager at its dye's
-   // (weighted by their light over the chamber's height: one QE for the term, the user's choice).
    photons::MixQe bg;
    bg.Add(S.p.backgroundPhotons, BackgroundQe(S.lp));
    for (size_t s = 0; s < S.labels.size(); ++s)
       if (S.Mounted(static_cast<int>(s)))
          bg.Add(S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec, S.labels[s].main.qe);
-   rw.qBg = bg.Value();
+   return bg.Value();
+}
+
+void scope::Movie::Impl::TermQes(RenderWork& rw)
+{
+   Impl& m = *this;
+   rw.qBg = m.BackgroundTermQe();
    photons::MixQe beads;
    if (m.imager.fid)
       for (const auto& c : m.imager.fid->comps)

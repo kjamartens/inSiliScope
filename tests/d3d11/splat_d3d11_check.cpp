@@ -10,6 +10,7 @@
 #include "gpu/SplatD3D11.h"
 #include "imaging/EmitterSplat.h"
 #include "imaging/PsfKernelCache.h"
+#include "imaging/ShotNoise.h"
 
 #include <algorithm>
 #include <chrono>
@@ -177,7 +178,7 @@ int main(int argc, char** argv)
       for (size_t i = 0; i < n; ++i)
          extra[static_cast<size_t>(f)][i] = static_cast<float>(3.0 + 2.0 * std::sin(0.01 * i + f));
    bool okAll = true;
-   uint64_t hash = 1469598103934665603ULL;
+   uint64_t hash = 1469598103934665603ULL, qHash = 1469598103934665603ULL;
    for (int emccd = 0; emccd < 2; ++emccd)
    {
       CameraNoiseParams cam;
@@ -257,6 +258,56 @@ int main(int argc, char** argv)
                      y0 + h - 1, equal ? "yes" : "NO", ok ? "" : err.c_str());
          okAll = okAll && equal;
       }
+      // The light's own quantum efficiencies (SetLightQe): the blinks at 0.9, the background at 0.8, the extra light at
+      // 0.7 = the CPU's frame of the photons at the sensor with the QE per pixel (DrawShotNoise, ApplyDetectorChain).
+      {
+         const double qK = 0.9, qBg = 0.8, qX = 0.7;
+         std::vector<std::vector<float>> xP(static_cast<size_t>(NF));
+         std::vector<const std::vector<float>*> xPs;
+         std::vector<std::vector<uint16_t>> qGpu(static_cast<size_t>(NF)), qCpu(static_cast<size_t>(NF));
+         std::vector<std::vector<uint16_t>*> qOuts;
+         for (long f = 0; f < NF; ++f)
+         {
+            const size_t k = static_cast<size_t>(f);
+            const float scale = static_cast<float>(scales[k]);
+            std::vector<float> e(n), blinks(n, 0.0f), p(n);
+            RenderExtras into;
+            into.accumulate = true;
+            RenderPhotonImage(blinks, W, H, evs, f, 100.0, 1.3, 1500.0, 0.0, 0.3, -0.2, &kernel, 0.05, nullptr, nullptr, &into);
+            xP[k].resize(n);
+            for (size_t i = 0; i < n; ++i)
+            {
+               const float x = f == 2 ? 0.0f : extra[k][i];
+               xP[k][i] = static_cast<float>(extra[k][i] / qX);
+               e[i] = bg[i] * scale + blinks[i] + x;
+               p[i] = static_cast<float>(bg[i] * scale / qBg + blinks[i] / qK + (f == 2 ? 0.0 : xP[k][i]));
+            }
+            imaging::DrawShotNoise(p, &e, W, H, 777u, static_cast<uint32_t>(100 + f));
+            ApplyDetectorChain(p, &e, qCpu[k], W, H, cam, off, gain, rn, 777u, static_cast<uint32_t>(100 + f), false, 0);
+            xPs.push_back(f == 2 ? nullptr : &xP[k]);
+            qOuts.push_back(&qGpu[k]);
+         }
+         gpu->SetLightQe({ qK }, qBg);
+         const bool ok = gpu->SetStatic(W, H, off.offset, gain.gainPhotonsPerAdu, rn.readNoiseElectrons, bg, 0.0, cam, err) &&
+                         gpu->RenderFrames(ems, frames, scales, cam, 777u, qOuts, err, &extras, &xPs);
+         gpu->SetLightQe({}, 0.0);
+         size_t qSame = 0;
+         double qDiff = 0, qMean = 0;
+         for (long f = 0; ok && f < NF; ++f)
+            for (size_t i = 0; i < n; ++i)
+            {
+               const size_t k = static_cast<size_t>(f);
+               qSame += qCpu[k][i] == qGpu[k][i];
+               qDiff += std::abs(static_cast<double>(qCpu[k][i]) - qGpu[k][i]);
+               qMean += qCpu[k][i];
+            }
+         const double qShare = static_cast<double>(qSame) / (n * NF);
+         std::printf("%s: with the light's own QE per pixel: %.3f %% of the pixels equal to the CPU's, mean |diff| %.4f ADU of %.1f %s\n",
+                     emccd ? "EMCCD" : "sCMOS", 100.0 * qShare, qDiff / (n * NF), qMean / (n * NF), ok ? "" : err.c_str());
+         okAll = okAll && ok && qShare > 0.99 && qDiff < 0.005 * qMean;
+         for (long f = 0; ok && f < NF; ++f)
+            qHash = Fnv(qHash, qGpu[static_cast<size_t>(f)]);
+      }
       size_t same = 0, emitters = 0;
       double diff = 0, mean = 0;
       for (long f = 0; f < NF; ++f)
@@ -283,7 +334,7 @@ int main(int argc, char** argv)
    }
    char text[32];
    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(hash));
-   std::printf("GPU frames hash %s\n", text);
+   std::printf("GPU frames hash %s (with the light's own QE: %016llx)\n", text, static_cast<unsigned long long>(qHash));
    if (!refPath.empty())
    {
       std::ifstream in(refPath);
