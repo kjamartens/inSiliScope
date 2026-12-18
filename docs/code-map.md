@@ -23,7 +23,7 @@ flowchart TD
   outputs["Side outputs<br/>8 files"]
   scope["Orchestrator<br/>37 files"]
   adapter["adapter (Micro-Manager devices)<br/>23 files"]
-  cli["cli/ (program, module entry points, checks)<br/>43 files"]
+  cli["cli/ (program, module entry points, checks)<br/>44 files"]
   motion --> base
   lightfield --> base
   lightfield --> catalog
@@ -426,6 +426,7 @@ Folder: `cli/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`,
 | [`live_bench`](https://github.com/kjamartens/inSiliScope/blob/main/cli/live_bench.cpp) .cpp | live_bench: live frames of one spec through sim::LiveScope (the viewer's isc_live_frame, one frame per call), timed one by one -- the live speed of a scene... |
 | [`live_scope_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/live_scope_check.cpp) .cpp | ctest live_scope: live imaging of one sample (engine/scope/LiveScope.h, the viewer's isc_live_*): - the FOV centre's dose (LightHistory::DoseAt) grows by the same... |
 | [`module_hooks`](https://github.com/kjamartens/inSiliScope/blob/main/cli/module_hooks.h) .h | The viewer module's callbacks to its host (scope_wasm.cpp) in a native build: in the browser they are the page's Module.onMovieProgress / onGtFile / onMovieFrame /... |
+| [`noise_stats_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/noise_stats_check.cpp) .cpp | The camera chain's statistics against theory (ctest noise_stats): a flat field's mean and variance in ADU per camera type, light level and quantum efficiency, and the... |
 | [`photon_arrivals_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/photon_arrivals_check.cpp) .cpp | ctest photon_arrivals: the ground truth's single photon arrivals (engine/outputs/PhotonArrivals.h, spec/ALGORITHM.md "Photon arrivals") |
 | [`probes_check`](https://github.com/kjamartens/inSiliScope/blob/main/cli/probes_check.cpp) .cpp | ctest cli_probes: the cli's diagnostic outputs (scope_probes.h, scope/Resolved.h) show what a movie renders |
 | [`remote_server`](https://github.com/kjamartens/inSiliScope/blob/main/cli/remote_server.cpp) .cpp | insiliscope_server: the viewer's engine on a remote Linux machine (docs/remote.md) |
