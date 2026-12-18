@@ -1689,3 +1689,25 @@ spec/ALGORITHM.md "Test specimen". Core ABI 22: `ISC_SPECIMEN_TESTTARGET` 4, `IS
 `testTarget` (`mv_tt-polarity`, `mv_tt-site-spacing-nm` Advanced), the Chrome label group, world-view layer `tt.layer`
 (a `testtarget` job on a cell worker: `isc_testtarget_coverage` BF mode over the view; `#hud data-tt`). Checks: ctest
 `test_target` (`cli/test_target_check.cpp`), `tools/test_specimens.py` (TestTarget).
+
+## 39. Photons at the sensor, then the detector (2026-12-18)
+
+The engine as libraries, phase 7 (spec/ALGORITHM.md "Photons at the sensor, then the detector"). What a port or a
+host must keep in step:
+
+- `imaging::DrawShotNoise(photons, electrons*, W, H, seed, frame, parallel, pixelBase)`: photons -> Poisson counts in
+  place on the stream `seed ^ 0x53484F54`; electrons -> the QE map min(1, E / P), 0 where P is 0.
+- `ApplyDetectorChain(counts, qeMap*, out, ...)` on the stream `seed`, draws in this order as separate statements:
+  Binomial(counts, q) (`CounterBinomial`), Poisson(dark), EMCCD: Poisson(CIC), the register's Gamma; the read
+  noise's Gauss. `ApplyNoiseChain` = both with the camera's scalar QE (one expected image).
+- `detector::Camera`: `FrameInPlace(photons, electrons*, frame, rowBands, adu)`, `FrameOf`, `Batch` (takes
+  `ExpectedBatch::electrons`); `MakeCameraOver` for a host's own maps.
+- The GPU twins: `SplatGpu.wgsl` (`noiseAdu(acc, qe, ...)`, `Binomial`, the Dyn head's 40 words, the output buffer's
+  second half) and `SplatD3D11`'s HLSL (`KRq`, `BgRq`, `QeMap`, `FrameInfo::extraP`): change one, change all three.
+- Each term's quantum efficiency: `StatePhysics::qe`, `EmitterGroup::qe`, `FiducialComponent::qe`,
+  `SlideComponent::qe`, the background's `Impl::BackgroundTermQe`; `FluorescenceSimplePlan` carries them to the
+  adapter's GPU path.
+- Ground truth: `GroundTruth::Label::qe`, `Emitter::qe`; columns `electrons_detected` (localizations, fiducials),
+  `electrons_detected_total` (dyes); photon arrivals at the sensor, `sources=dark` gives nothing.
+- Re-frozen: `tests/golden_scenes/ref` (every camera frame; the photon images are now photons at the sensor) and
+  `tools/adapter_pixel_hash_ref.txt`. Not moved: `spec/golden`, `ISC_WORLD_VERSION`, `ISC_ABI_VERSION`.

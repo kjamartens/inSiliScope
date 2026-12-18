@@ -592,9 +592,12 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
   affordable. The switch is per frame on the expected emitters (density in the focal slab, or the count in the z range).
 - **The per-dye running image** adds and removes unit splats only where windows start or end (a double accumulator,
   float-rounded unit splats) instead of re-splatting every dye every frame; partial frames are added by overlap.
-- **The QE lives in the detected fraction**, so a dye's detected rate already holds QE(lambda) and the noise chain runs
-  at QE 1 (BrightField, which has no dye spectrum, uses the curve at the lamp wavelength). The flat background is
-  multiplied by the QE at the filter's centre.
+- **The QE lives in the detected fraction**, so a dye's detected rate already holds QE(lambda); until 2026-12-18 the
+  noise chain ran at QE 1 on that. Since then the detected rates are still what the images are made of (the
+  expected electrons: every image and its summation order as before), each light term also carries its quantum
+  efficiency q, and the camera gets the photons at the sensor with the QE per pixel ("Photons at the sensor, then
+  the detector" below). BrightField, which has no dye spectrum, uses the curve at the lamp wavelength; the flat
+  background the QE at the filter's centre.
 - **One PSF per effective wavelength, rounded to 2 nm**: two dye states closer than that share a kernel (the kernel memo
   holds groups + 1), which keeps multi-state movies to a few kernels without a visible difference.
 - **dSTORM times scale with the excitation rate** relative to the measurement's (Dempsey et al. 2011), so photons per
@@ -1862,7 +1865,9 @@ shape is its "Blobby"); the engine's and the viewer's field of view `size` 128 -
 ## Photon arrivals (2026-11-29)
 
 An optional part of the ground truth (`engine/outputs/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
-"Photon arrivals"): a list of single detected photons (time, pixel; optionally the sub-pixel landing point, source,
+"Photon arrivals"): a list of single photons arriving at the sensor (since 2026-12-18: before its quantum
+efficiency, p and the pixel terms over each light's QE, no dark counts, the wavelengths from the spectra at the
+sensor; detected photons before) (time, pixel; optionally the sub-pixel landing point, source,
 emitter id, wavelength). The frames stay what they are: the expected light per pixel and one noise chain. The list is
 a second random draw of the same expected light (the user's choice: making the frames the binned list would change
 every seeded movie and cost the GPU and mean-field paths). So a movie is bit for bit the same with and without it.
@@ -1943,6 +1948,64 @@ not apply.
 **Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
 `vox::Deflate`, kept when smaller; an `.npy` instead when a column would pass 4 GB: no Zip64), `.csv`; in parts of
 2^20 rows (`GroundTruth::FileSink`: a name given again right after itself continues that file).
+
+## Photons at the sensor, then the detector (2026-12-18)
+
+The engine as libraries, phase 7: the one deliberate change of the noisy frames in that work. Before, a frame was
+`Poisson(E + dark)` per pixel, E the expected electrons (each dye's detected rate holds the QE), then read noise,
+gain and offset. Now image formation and the detector are two stages with photons at the sensor between them.
+
+**The chain.** Image formation (`engine/imaging/ShotNoise.*`, `DrawShotNoise`): N ~ Poisson(P), P the expected
+photons at the pixel. Detector (`engine/detector/Camera.*`, `ApplyDetectorChain`): n ~ Binomial(N, q) with the
+pixel's quantum efficiency q, + Poisson(dark), on an EMCCD + Poisson(CIC) and the register, then read noise, gain,
+offset, clamp as before. Thinning a Poisson variable with probability q gives Poisson(q P) = Poisson(E): the frames'
+distribution is the old one exactly (ctest `noise_stats`: mean and variance of a flat field at 6 light levels x 3
+QEs, sCMOS and EMCCD, within 5 standard errors, on the old chain and on the new). What P is does not change a frame's
+statistics; it is what a host gets as "photons" and what the ground truth counts.
+
+**Why two images and not one image with a QE.** Sources have different QEs (the camera's curve weighted by each
+source's spectrum behind the filters: `StatePhysics::qe` = its detected fraction with the QE curve over the one
+without). The movie keeps making the electron image E term by term, unchanged (so every noise-free output, the
+bleach bases, the GPU extras and the golden photon images stay bit for bit), and builds P beside it: with r = 1 / q
+of the term about to be drawn, P = sum_terms r_i (E_i - E_(i-1)), which telescopes to one pass per change of r
+(`Movie::Impl::Term`, `TermsEnd`) -- no second splat of anything. The detector's map is q = E / P per pixel (0
+where no light falls), made in `DrawShotNoise` from the two images. A term of several colours (a bead's components
+with gold's scatter, the slide's Mix, the test specimen, several free imagers in the background) has **one q, the
+mean of its components weighted by their light** (`photons::MixQe`; the user's choice: exact per component would
+need an image per component); its P is exact in total and off per pixel only where the components' shapes differ.
+The ground truth's rows are per component and exact.
+
+**Draws.** Counter-based as before (`CounterRng`: seed, frame, sensor pixel): image formation on `seed ^ "SHOT"`,
+the detector on `seed` -- two streams, so a stage's draws do not depend on the other's and strips = whole, live =
+movie, serial = parallel hold (ctest `strips`, `live_scope`, `noise_stats`). The binomial (`CounterBinomial`):
+on the rarer outcome p = min(q, 1 - q); a mean n p of 60 or less by inversion from one uniform (exact), beyond it
+a rounded normal clamped to 0..n (the user's choice). **Each draw is a statement of its own**: the first version
+drew the binomial and the dark counts in one expression and MSVC evaluated the dark draw first (the D3D11 check:
+15 % of the pixels equal); the same rule as the old sCMOS finding.
+
+**GPU.** Both splats keep the two-pass form of phase 6 with one more value per pixel: image formation accumulates E
+and P (an emitter's photons are its record's over its kernel's QE; the background over its own; the rest of the
+frame's light as two extra images) and leaves P and q = E / P in the output buffer (twice the frames: no new
+binding, the batch size as before); the detector's pass makes the same three draws as the CPU
+(`SplatGpu.wgsl`, `SplatD3D11`'s HLSL; `SplatGpuHost::SetKernelQe`, `GpuSimulator::SetLightQe`). GPU = CPU in
+99.95-100 % of the pixels (WebGPU), 99.997 % (D3D11 in the adapter), 100 % on the D3D11 check's own-QE case.
+
+**Hosts.** `FluorescenceFrameOptions::onPhotons(f, photons, electrons)` hands over both images (P and E; the lamp
+beside the lasers adds its photons to P and those x the QE at its wavelength to E); `onSource` each term as photons
+at the sensor (`insiliscope_cli --sources-out`: a page per frame and source; the terms add up to the frame). The
+adapter's seven direct noise calls go through `detector::MakeCameraOver` (the camera over the adapter's own maps).
+`--photons-out` and the golden scenes' photon images are photons at the sensor.
+
+**Not changed, on purpose (the user's choices).** The thresholds `blink-min-photons` and the ground truth's core
+count detected electrons, so the same blinks are drawn and listed. The test specimen's densities are solved on the
+photons at the sensor: its saturation power moved from 1.1 kW/cm² to 1.1 / q (docs/samples/test-target.md).
+`ISC_WORLD_VERSION` and the core's goldens did not move.
+
+**Ground truth.** The tables' photon columns are photons at the sensor (rows keep electrons, the writers divide by
+the row's q), with `electrons_detected` beside; the light under a blink is read from the blink-free image as
+photons at the sensor, stepped only at the terms drawn into it (`GtTerm`: a run that keeps the frames and one that
+drops them must make the same float sums -- the first version stepped at the blink terms too and the viewer's
+table differed from the cli's by a few roundings). Photon arrivals: at the sensor, no dark counts.
 
 ## Known limitations / not yet done
 

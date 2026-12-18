@@ -9,7 +9,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 4 Mixed files split along the component lines (2026-12-10; results below)
 - [x] 5 `ScopeMovie` split (2026-12-16; results below)
 - [x] 6 GPU as a backend (2026-12-17; results below)
-- [ ] 7 Output changes (shot noise, dark current, QE) and the re-freeze
+- [x] 7 Output changes (shot noise, dark current, QE) and the re-freeze (2026-12-18; results below)
 - [ ] 8 C ABI facades and standalone use
 
 ## Baseline (2026-12-08, main at 0d3bfca, the laptop, 12 threads)
@@ -489,6 +489,63 @@ Every part of the cell-field specimen carries the `cell_` prefix, so a folder li
 
 A structure added later follows the same rule (`cell_<name>.*` for a cell part). The golden-vector tools, the
 `world_checks` includes and `tools/gen_origami_designs.mjs` follow the new names in the same commit.
+
+## Phase 7 results (2026-12-18)
+
+The one phase that changes outputs: every noisy frame, once (spec/ALGORITHM.md "Photons at the sensor, then the
+detector", spec/PORT.md 39). `ISC_ABI_VERSION`, `ISC_WORLD_VERSION` and `spec/golden` did not move.
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | 4f48526, a57f398 | ctest `noise_stats` (`cli/noise_stats_check.cpp`): a flat field's mean and variance per camera type, 6 light levels x 3 QEs, and the chain's properties; passes on the old chain and on the new |
+| 2 | d5ff5ee | the CPU chain: `imaging/ShotNoise.*` `DrawShotNoise`, `ApplyDetectorChain` (binomial QE, dark and CIC as draws of their own), `CounterBinomial`, `Camera::FrameInPlace` / `FrameOf` |
+| 3 | cf2aa87 | the same draws in `SplatD3D11`'s HLSL and `SplatGpu.wgsl`; the binomial and the dark draw as two statements |
+| 4 | fd22da8 | each light term's quantum efficiency; the photons at the sensor beside the electrons (`Impl::Term`, `TermsEnd`, `TermQes`) |
+| 5 | 68cf6d1 | hosts get both images: `onPhotons(f, photons, electrons)`, `ScopePhotonSink`; `LiveScope` on `FrameOf` |
+| 6 | 08fea7d | the test specimen's densities solved on the photons at the sensor |
+| 7 | 157a2ac | `insiliscope_cli --sources-out`: one image per light source (`onSource`) |
+| 8 | 3d995fe | the WebGPU splat keeps the QE per pixel on the device (`SplatGpuHost::SetKernelQe`, `Imager::EndBatch(..., sensor)`) |
+| 9 | 9bcb3f8 | the D3D11 splat the same (`GpuSimulator::SetLightQe`); the adapter's seven noise calls through `detector::MakeCameraOver` |
+| 10 | 1880d60, 3a2749e | ground truth and photon arrivals as photons at the sensor; `electrons_detected` columns; `GtTerm` |
+| 11 | 9b05c72 | `tests/golden_scenes/ref` and `tools/adapter_pixel_hash_ref.txt` re-frozen |
+
+- **The user's choices (2026-12-18):** the binomial exact to a mean of 60 and a rounded normal beyond; a second
+  device value so the GPU makes the CPU's draws; hosts get the expected photons at the sensor with the electrons
+  beside; the thresholds `blink-min-photons` and the ground truth's core stay in detected electrons; ground-truth
+  columns keep their names with `electrons_detected` added; the photon arrivals are photons at the sensor without
+  dark counts; the test specimen's densities on sensor photons; one image per source as a cli probe only; the
+  adapter's noise through `detector::Camera`; one QE per light term of several colours.
+- **Differs from the plan.** (a) Image formation does not accumulate a second image term by term: the electron image
+  is made as before (every noise-free output bit for bit until the hand-over changed) and the photons at the
+  sensor come from it by a telescoping sum, one pass per change of QE. (b) The sources do not "stop folding the QE
+  into `detectedPerSec`": the detected rates stay, each term also carries its q. (c) No "stage index in the key":
+  image formation draws on `seed ^ "SHOT"`, the detector on `seed`. (d) The second GPU value lives in the output
+  buffer's second half, no new binding. (e) The thresholds were not restated in sensor photons (the user's 4b).
+- **The plan's finding "`SceneSettings.cpp` computes the background without the QE"** is no bug (phase 1 found the
+  value is overwritten before its only reader); nothing to fix here.
+- **Two bugs of my own, found by the checks.** The CPU's binomial and dark draws were one expression and MSVC drew
+  the dark first (ctest `splat_d3d11`: 15 % of the pixels equal; fixed in cf2aa87). The light under a blink was
+  stepped at the blink terms too, which a run that drops the frames skips: the viewer's `localizations.csv` was a
+  few float roundings off the cli's (`viewer_save.mjs`; fixed in 3a2749e).
+- **Statistics:** `noise_stats` within 5 standard errors on both chains; against the phase-6 cli, 96 px DNA-PAINT /
+  WideField / beads / slide / EMCCD movies agree in the mean to 0.012 % and in the temporal variance to 0.996-1.006.
+- **GPU = CPU:** WebGPU 99.95 % (DNA-PAINT) and 100 % (WideField) of the pixels; D3D11 99.997 % (sCMOS) / 99.993 %
+  (EMCCD), 100 % with the light's own QE per pixel, a window with its pixel base = the whole frames' rows; the
+  adapter's GPU 99.997 % (`test_insiliscope.py`).
+- **Checks on the final code, all pass:** native ctest 47 / 47 (94 s), WASM ctest 20 / 20, golden scenes 99 / 99 on
+  the new references (160 s), the adapter pixel hash (2 of 3 runs; `dstorm-ixon` flipped once, as it does under
+  load), the Linux (GCC) build in WSL, `server_check` 12 s, `viewer_remote` 28 s, `gt_unit` 14 s, `viewer_save`
+  50 s, `viewer_mda` 25 s, `viewer_gpu_splat` 27 s, `viewer_gpu_live` 84 s, `viewer_live_record` 28 s,
+  `settings_unit`, `strips_unit`, `mda_unit`, `mm_config_check`, `bf_split_check`; `test_history.py` 51 s,
+  `test_sim.py` 21 s, `test_specimens.py` 64 s, `test_fiducials.py` 7 s, `test_cellfield_stage.py` 93 s,
+  `test_insiliscope.py` 261 s. Not run: `tests/web/wf_gpu_check.mjs` (no adapter in headless Chromium here).
+- **Speed against the phase-5 end build (`build\gpu_base`; seven alternating benchmark pairs, load 17-27 %): the
+  new chain costs time, past the 3 % rule, reported to the user.** Movies: cold sum of medians 46.35 -> 49.00 s
+  (+5.7 %), of minima 44.12 -> 45.45 s (+3.0 %); warm 9.93 -> 10.28 s (+3.6 %), minima 9.01 -> 9.22 s (+2.4 %).
+  Live frames, best of four: DNA-PAINT 512 px 50.1 -> 55.6 ms (medians 51.6 -> 57.8), WideField 256 px 11.0 -> 12.0
+  ms, SIM2D 256 px 20.3 -> 20.6 ms. The adapter's live frame rates (`bench_live.py`): at the exposure's cap as
+  before, the uncapped cases level or faster. The cost is three draws per pixel in place of one, plus the second
+  image.
 
 ## Phases
 

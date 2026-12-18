@@ -2,19 +2,35 @@
 
 ## Noise chain
 
-Per pixel, in this order:
+A frame is made in two stages (since 2026-12-18). Image formation hands the camera the photons that arrive at the
+sensor; the camera turns them into counts. Per pixel, in this order:
 
-1. quantum efficiency (`Camera.QuantumEfficiency`, default 0.85, an *estimate*; the Kinetix22's peak QE is 95 %
-   [[kinetix-datasheet](../references.md#kinetix-datasheet)]),
-2. plus dark current (`Camera.DarkCurrentElectronsPerSec`, 1.03 e-/s
-   [[kinetix-datasheet](../references.md#kinetix-datasheet)]),
-3. Poisson shot noise,
+1. **shot noise** (image formation): the number of photons arriving at the pixel is a Poisson draw of the expected
+   photons there,
+2. **quantum efficiency** (the camera): each photon becomes an electron with the pixel's QE, a binomial draw. The QE
+   is per pixel and per frame: every light source has the QE of its own colours (the camera's QE curve weighted by
+   the light's spectrum behind the dichroic and emission filter), and a pixel's QE is those weighted by how much of
+   each source's light falls on it. Light with no spectrum of its own (the flat background, a frame from an
+   application that hands over photons only) takes `Camera.QuantumEfficiency` (default 0.85, an *estimate*; the
+   Kinetix22's peak QE is 95 % [[kinetix-datasheet](../references.md#kinetix-datasheet)]) or the curve at the
+   emission filter's centre,
+3. **dark current** (`Camera.DarkCurrentElectronsPerSec`, 1.03 e-/s
+   [[kinetix-datasheet](../references.md#kinetix-datasheet)]): a Poisson draw of its own, in electrons (they are made
+   in the sensor, they are not photons); on an EMCCD the clock-induced charge is one more,
 4. Gaussian read noise (`Camera.ReadNoiseElectrons`, 1.2 e- [[kinetix-datasheet](../references.md#kinetix-datasheet)]),
    optionally with a per-pixel spread (`Camera.sCMOS_ReadNoiseStdPctPerPixel`, 20%, an *estimate*),
 5. gain (`Camera.GainElectronsPerADU`, 0.25 e⁻/ADU [[kinetix-datasheet](../references.md#kinetix-datasheet)]; per-pixel
    spread `Camera.sCMOS_GainStdPctPerPixel`, 0.5%, an *estimate*),
 6. a static per-pixel offset (`Camera.OffsetADU` 100, std `Camera.OffsetStdADU` 0.5; both *estimates*),
 7. 16-bit clamp.
+
+Thinning Poisson photons with a probability gives Poisson electrons, so a frame's statistics are those of the
+earlier single draw of `Poisson(photons × QE + dark)`: its mean and variance did not change, its seeded pixel values
+did (one deliberate change of every noisy frame, 2026-12-18). What changed in meaning is what lies between the two
+stages: photons at the sensor, the quantity a photon-counting analysis or another detector model starts from. A
+light term of several colours (a bead's dye components, the slide's dye mix, several free imagers in the
+background) has one QE, the mean of its components weighted by their light. The binomial draw is exact up to a
+mean of 60 kept or lost photons and a rounded normal beyond.
 
 Read noise, dark current and gain follow the Photometrics Kinetix22 sCMOS (Sensitivity mode) datasheet
 [[kinetix-datasheet](../references.md#kinetix-datasheet)]; the QE, the offset and the per-pixel spreads are *estimates*
@@ -60,8 +76,10 @@ The two presets and an ideal camera on one frame:
 
 <!-- fig:cam-presets -->
 
-Noise draws are counter-based (`pcg4d`), so frames are independent and the CPU and GPU paths agree except for float32 rounding
-(at least 99.8% of pixels identical; the rest differ by one electron in a Poisson draw). Two draws from one sequential stream
+Noise draws are counter-based (`pcg4d`, keyed by seed, frame and sensor pixel; image formation and the camera each on a
+stream of their own), so frames are independent, a movie rendered in strips equals the whole, and the CPU and GPU paths
+agree except for float32 rounding (at least 99.8% of pixels identical; the rest differ by one electron in a draw). The GPU
+paths keep the photons at the sensor and the QE per pixel on the device between the two stages. Two draws from one sequential stream
 are never put in one C++ expression (evaluation order is unspecified); this once made the sCMOS noise non-reproducible across
 rebuilds.
 
@@ -78,9 +96,10 @@ A flat background (`SampleHolder.BackgroundPhotonsPerSec`) multiplies an illumin
   `Lasers.IlluminationProfile`, `Lasers.IlluminationFwhmPct`; default a Gaussian with a FWHM of the FOV's longer side) multiplies the
   background ([Dyes and light path](dyes-and-light-path.md#illumination-geometry)).
 
-For fluorescence the background is in detected photons: it is multiplied by the camera's QE at the emission filter's
-centre, and the noise chain runs at QE 1 because each dye's detected fraction already holds the QE curve
-([Dyes and light path](dyes-and-light-path.md)). Camera presets (`camera-preset`, MM `Camera.CameraPreset`:
+The background is in photons at the sensor; the camera detects it with its QE at the emission filter's centre. Each
+dye, bead and slide component is detected with the QE curve weighted by its own emission
+([Dyes and light path](dyes-and-light-path.md)); until 2026-12-18 that QE was folded into the light and the noise
+chain ran at QE 1, which gave the same frames in the mean. Camera presets (`camera-preset`, MM `Camera.CameraPreset`:
 Kinetix22, iXon Ultra 897, Custom) set the noise values and the QE curve (`qe-curve`, MM `Camera.QeCurve`;
 `Custom` = flat at `qe`). BrightField uses the curve's QE at its lamp wavelength.
 

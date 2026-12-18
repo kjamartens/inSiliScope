@@ -780,6 +780,33 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   phases `gpu.splat-expected`, `gpu.splat-noise` (was `gpu.splat-frames`). Not changed: the adapter's own direct
   noise calls and `MeanFieldScene()` / `SimplePlan()` (phase 7 rewrites the noise chain). `tests/web/wf_gpu_check.mjs`
   cannot run on this machine (headless Chromium has no adapter for it, the installed Chrome refuses remote debugging).
+  Phase 7 (done 2026-12-18, the one deliberate change of the noisy frames; spec/ALGORITHM.md "Photons at the sensor,
+  then the detector", spec/PORT.md 39; ABI and world version unchanged, `spec/golden` not moved): a frame is made in two
+  stages with **photons at the sensor** between them. Image formation draws the shot noise
+  (`imaging/ShotNoise.*` `DrawShotNoise`: Poisson of the expected photons, stream `seed ^ "SHOT"`), the detector
+  (`ApplyDetectorChain`, stream `seed`) a binomial with the QE per pixel (`CounterBinomial`: exact to a mean of 60,
+  a rounded normal beyond), the dark counts (and the EMCCD's CIC) as draws of their own, then read noise, gain,
+  offset. The same distribution as the old `Poisson(E + dark)` (thinning; ctest `noise_stats`, 4-28 s). **The
+  electron image E is still what every term is drawn into** (unchanged code and summation order: noise-free outputs
+  bit for bit); each term carries its quantum efficiency (`StatePhysics::qe`, `EmitterGroup::qe`,
+  `FiducialComponent::qe`, `SlideComponent::qe`, `Impl::BackgroundTermQe`; a term of several colours one q, the
+  light-weighted mean, `photons::MixQe`: the user's choice) and the movie builds the photon image P beside E by a
+  telescoping sum (`Impl::Term` before each term, `TermsEnd`; `RenderWork::sensor`), the detector's map is E / P.
+  **Never two draws in one expression** (the first version's binomial + dark in one: MSVC drew the dark first).
+  Hosts: `onPhotons(f, photons, electrons)`, `onSource(f, name, photons)` (cli `--sources-out`: a page per frame
+  and source), `--photons-out` and the golden photon images are photons at the sensor; `detector::Camera::
+  FrameInPlace` / `FrameOf`, `MakeCameraOver` (a host's own maps: the adapter's seven noise calls). Both GPU splats
+  keep P and q = E / P in the output buffer (twice the frames) and make the CPU's three draws
+  (`SplatGpuHost::SetKernelQe`, `ExpectedFrames(..., sensor)`, `Imager::EndBatch(..., sensor)`;
+  `GpuSimulator::SetLightQe`, `RenderFrames(..., extrasSensor)`; `FluorescenceSimplePlan::backgroundQe` /
+  `GroupQes()`). Ground truth: the photon columns are photons at the sensor (rows keep electrons, the writers
+  divide by `Emitter::qe` / `Label::qe`), new columns `electrons_detected` (localizations, fiducials) and
+  `electrons_detected_total` (dyes); the light under a blink from `RenderWork::gtSensor`, stepped only at the
+  terms drawn into it (`GtTerm`: a run that keeps the frames and one that drops them must make the same float
+  sums); photon arrivals at the sensor, no dark counts (`sources=dark` taken, gives nothing; the Save box's
+  checkbox gone). The user's choices kept: `blink-min-photons` and the core threshold count detected electrons;
+  the test specimen's densities are solved on the photons at the sensor (it saturates at 1.1 / QE kW/cm²: 1.15-1.3).
+  Re-frozen: `tests/golden_scenes/ref`, `tools/adapter_pixel_hash_ref.txt`.
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip
