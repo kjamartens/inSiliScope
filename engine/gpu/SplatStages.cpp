@@ -23,6 +23,7 @@ void BlinkSplatImager::BeginBatch(long f0, long frames)
    f0_ = f0;
    onDevice_ = false;
    images_ = nullptr;
+   sensor_ = nullptr;
    records_.resize(static_cast<size_t>(std::max(0L, frames)));
    kept_.resize(records_.size());
    for (auto& r : records_)
@@ -60,16 +61,30 @@ void BlinkSplatImager::Replay()
    for (size_t k = 0; k < kept_.size() && k < images_->size(); ++k)
    {
       for (const Kept& b : kept_[k])
+      {
+         // (the photons at the sensor: + the group's blinks over its QE, as r x (the image after - the image before))
+         std::vector<float>* const p = sensor_ && k < sensor_->size() ? &(*sensor_)[k] : nullptr;
+         const std::vector<float>& e = (*images_)[k];
+         const float r = static_cast<float>(1.0 / std::max(1e-6, b.group < groups_.size() ? groups_[b.group].qe : 1.0));
+         if (p)
+            for (size_t i = 0; i < p->size() && i < e.size(); ++i)
+               (*p)[i] -= r * e[i];
          cpu_.Blinks(b.fr, b.group, b.events, false, (*images_)[k]);
+         if (p)
+            for (size_t i = 0; i < p->size() && i < e.size(); ++i)
+               (*p)[i] += r * e[i];
+      }
       kept_[k].clear();
       records_[k].clear();
    }
 }
 
-imaging::ExpectedBatch BlinkSplatImager::EndBatch(long f0, long frames, std::vector<std::vector<float>>& images)
+imaging::ExpectedBatch BlinkSplatImager::EndBatch(long f0, long frames, std::vector<std::vector<float>>& images,
+                                                  std::vector<std::vector<float>>* sensor)
 {
-   imaging::ExpectedBatch b = cpu_.EndBatch(f0, frames, images);
+   imaging::ExpectedBatch b = cpu_.EndBatch(f0, frames, images, sensor);
    images_ = &images;
+   sensor_ = sensor;
    onDevice_ = false;
    const size_t nf = std::min(records_.size(), static_cast<size_t>(std::max(0L, frames)));
    if (!on_ || b.device || nf == 0 ||
@@ -81,12 +96,20 @@ imaging::ExpectedBatch BlinkSplatImager::EndBatch(long f0, long frames, std::vec
       Replay();   // (more frames than the device's buffer holds: this batch here)
       return b;
    }
-   std::vector<const std::vector<float>*> extras(nf);
+   std::vector<const std::vector<float>*> extras(nf), atSensor(nf);
    for (size_t k = 0; k < nf; ++k)
+   {
       extras[k] = &images[k];
+      atSensor[k] = sensor ? &(*sensor)[k] : nullptr;
+   }
+   std::vector<double> kernelQe(SplatGpuHost::kMaxKernels, 1.0);
+   for (const SplatGroup& g : groups_)
+      if (g.kernel >= 0 && static_cast<size_t>(g.kernel) < kernelQe.size())
+         kernelQe[static_cast<size_t>(g.kernel)] = g.qe;
+   host_.SetKernelQe(kernelQe);
    std::string err;
    const auto t = TimingClock::now();
-   const bool ok = host_.ExpectedFrames(records_, extras, err);
+   const bool ok = host_.ExpectedFrames(records_, extras, err, sensor ? &atSensor : nullptr);
    TimingLog("gpu.splat-expected", TimingSince(t), ok ? nullptr : err.c_str());
    if (!ok)
    {

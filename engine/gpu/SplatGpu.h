@@ -56,8 +56,15 @@ public:
                   uint64_t key, std::string& err);
    // Image formation for a batch of up to MaxBatchFrames() frames: emitters[k] splatted onto (*extras[k]) (width*height
    // photons; nullptr: none); the expected photons stay in the output buffer on the device.
+   // extras are the expected electrons of the frame's other light; sensor[k], when given, its photons at the sensor
+   // (2026-12-18): the device then keeps, beside the frames' photons at the sensor, their effective quantum efficiency
+   // per pixel (an emitter's photons are its record's over its kernel's SetKernelQe), and NoiseFrames draws with it.
+   // Without sensor images the frame is taken as photons and the detector draws with the camera's QE.
    bool ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters,
-                       const std::vector<const std::vector<float>*>& extras, std::string& err);
+                       const std::vector<const std::vector<float>*>& extras, std::string& err,
+                       const std::vector<const std::vector<float>*>* sensor = nullptr);
+   // The quantum efficiency of each kernel's light (SetKernels' order; 1 where not given).
+   void SetKernelQe(const std::vector<double>& qe);
    // The detector on that batch: frame k's noise keyed by (seed, frames[k]); outs[k] receives the ADU. Once per batch.
    bool NoiseFrames(const std::vector<uint32_t>& frames, const CameraNoiseParams& cam, uint32_t seed,
                     const std::vector<std::vector<uint16_t>*>& outs, std::string& err);

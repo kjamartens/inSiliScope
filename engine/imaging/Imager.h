@@ -46,11 +46,15 @@ public:
       (void)f0;
       (void)frames;
    }
-   virtual ExpectedBatch EndBatch(long f0, long frames, std::vector<std::vector<float>>& images)
+   // sensor (2026-12-18), when given: the frames' expected photons at the sensor, images then being their expected
+   // electrons (each term's photons x its quantum efficiency): the batch carries both.
+   virtual ExpectedBatch EndBatch(long f0, long frames, std::vector<std::vector<float>>& images,
+                                  std::vector<std::vector<float>>* sensor = nullptr)
    {
       (void)f0;
       ExpectedBatch b;
-      b.host = &images;
+      b.host = sensor ? sensor : &images;
+      b.electrons = sensor ? &images : nullptr;
       b.frames = frames;
       return b;
    }

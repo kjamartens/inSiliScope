@@ -1717,6 +1717,7 @@ void scope::Movie::Impl::RenderBackends(RenderWork& rw)
          continue;
       groups[gi].kernel = static_cast<int>(ks.size());
       groups[gi].photonsPerFrame = g.em.perFrame;
+      groups[gi].qe = g.em.qe;
       groups[gi].psf = &m.Opt(g).blinkKernel;
       ks.push_back(&m.Opt(g).blinkKernel);
    }
@@ -2296,12 +2297,8 @@ bool scope::Movie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
             adu[static_cast<size_t>(k)].assign(n, 0);
       return false;
    }
-   imaging::ExpectedBatch batch = rw.imager->EndBatch(f0, nb, rw.photons);
-   if (rw.sensorOn && !batch.device)
-   {
-      batch.host = &rw.sensor;       // the photons at the sensor,
-      batch.electrons = &rw.photons; // and what the sensor makes of them in the mean
-   }
+   // (the photons at the sensor, and what the sensor makes of them in the mean)
+   const imaging::ExpectedBatch batch = rw.imager->EndBatch(f0, nb, rw.photons, rw.sensorOn ? &rw.sensor : nullptr);
    if (rw.hostAdu)
    {
       if (!batch.device)
@@ -2510,9 +2507,9 @@ bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint1
    rw.cores = cores;
    rw.popsOnly = opt.populationsOnly && opt.onPhotons;
    m.RenderBackends(rw);
-   // The photons at the sensor beside the electrons, for the movie's CPU camera and for a host that takes the photons
-   // (a device's splat: not yet; its frames take the electrons at QE 1).
-   rw.sensorOn = !rw.gpuImager && !rw.noPixels;
+   // The photons at the sensor beside the electrons: for the movie's camera (a device's too) and for a host that takes
+   // the photons.
+   rw.sensorOn = !rw.noPixels;
    if (rw.sensorOn)
    {
       m.TermQes(rw);

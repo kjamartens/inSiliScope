@@ -29,6 +29,7 @@ struct SplatGroup
    int kernel = -1;
    double photonsPerFrame = 0;
    const PsfKernelCache* psf = nullptr;
+   double qe = 1;   // the quantum efficiency of its light (its photons at the sensor = its records' over this)
 };
 
 // Image formation with the splatted blinks of some groups on the device: every other term goes to the imager it
@@ -47,7 +48,8 @@ public:
    const std::string& Error() const { return error_; }
 
    void BeginBatch(long f0, long frames) override;
-   imaging::ExpectedBatch EndBatch(long f0, long frames, std::vector<std::vector<float>>& images) override;
+   imaging::ExpectedBatch EndBatch(long f0, long frames, std::vector<std::vector<float>>& images,
+                                   std::vector<std::vector<float>>* sensor) override;
    void Background(const imaging::ImagerFrame& fr, std::vector<float>& img) override { cpu_.Background(fr, img); }
    void Blinks(const imaging::ImagerFrame& fr, size_t group, const std::vector<BlinkEvent>& events, bool binned,
                std::vector<float>& img) override;
@@ -88,6 +90,7 @@ private:
    std::vector<std::vector<GpuSplatEmitter>> records_;   // per frame of the batch
    std::vector<std::vector<Kept>> kept_;
    std::vector<std::vector<float>>* images_ = nullptr;
+   std::vector<std::vector<float>>* sensor_ = nullptr;
    bool onDevice_ = false;   // the batch's expected photons are in the host's output buffer
 };
 

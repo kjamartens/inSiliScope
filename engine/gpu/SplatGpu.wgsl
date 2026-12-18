@@ -15,12 +15,15 @@
 //   5  Stat  per pixel: offset ADU, gain photons/ADU, read noise e-, background photons before the fade (f32 bits);
 //            then the halo cut's spans (columns [lo, hi] per (plane, dy)) from word P.spanAt
 //   6  Dyn   words 0..31: the kernel table (KGeo[4] = camera radius, oversampling, block-sum width, offset; KMisc[4] =
-//            plane stride, spans on, first span, buffer); then 8 words per frame (emitter start, count, frame, bgScale,
-//            extra start or 0xffffffff, tile table start); then the emitters (16 words each, GpuSplatEmitter); then per
+//            plane stride, spans on, first span, buffer); words 32..35: per kernel 1 / its light's quantum efficiency,
+//            36: the same of the background, 37: 1 when the detector takes the QE per pixel (else the camera's);
+//            from word 40 8 words per frame (emitter start, count, frame, bgScale, extra start or 0xffffffff, tile
+//            table start, the extra image at the sensor or 0xffffffff); then the emitters (16 words each, GpuSplatEmitter); then per
 //            frame its extra image and its tile table (per 16 x 16 tile, row-major, the word position of its list, one
 //            more for the end; then the lists: emitter numbers)
-//   7  Out   the frames, frame k at k * W * H: the expected photons (f32 bits) after splat_expected, the ADU after
-//            noise_frames
+//   7  Out   the frames, frame k at k * W * H: the expected photons at the sensor (f32 bits) after splat_expected,
+//            the ADU after noise_frames; and from NFrames * W * H the frames' effective quantum efficiency per pixel
+//            (f32 bits: the expected electrons over those photons; 2026-12-18)
 // Bindings of noise_frames (a pipeline's layout holds the buffers its kernel uses): 0 P, 1 Stat, 2 Dyn, 3 Out.
 
 //// common
@@ -289,9 +292,10 @@ var<workgroup> sStart: u32;
 
 // Image formation: pixel i's expected photons of its frame (0 outside the frame). Every invocation of the group takes
 // part in the staging (barriers), also those outside the frame; one group is one frame (gid.z < NFrames).
-fn expectedAt(id: vec3<u32>, li: u32, gid: vec3<u32>, inside: bool, i: u32, px: vec4<f32>) -> f32
+// (x: the expected electrons, each term's photons x its quantum efficiency, as before 2026-12-18; y: the photons.)
+fn expectedAt(id: vec3<u32>, li: u32, gid: vec3<u32>, inside: bool, i: u32, px: vec4<f32>) -> vec2<f32>
 {
-   let fa = 32u + 8u * gid.z;
+   let fa = 40u + 8u * gid.z;
    // The tile's list: Dyn[tileAt + t] .. Dyn[tileAt + t + 1] are the word positions of its emitter numbers.
    let tileAt = Dyn[fa + 5u];
    let t = gid.y * ((P.W + 15u) / 16u) + gid.x;
@@ -304,9 +308,11 @@ fn expectedAt(id: vec3<u32>, li: u32, gid: vec3<u32>, inside: bool, i: u32, px: 
    let listStart = workgroupUniformLoad(&sStart);
    let bgScale = bitcast<f32>(Dyn[fa + 3u]);
    let extra = Dyn[fa + 4u];
+   let extraP = Dyn[fa + 6u];
 
    // Splat: gather this frame's emitters, in list order, onto this pixel.
    var acc = px.w * bgScale;
+   var accP = acc * bitcast<f32>(Dyn[36u]);
    let X = i32(id.x);
    let Y = i32(id.y);
    for (var e0 = 0u; e0 < emCount; e0 += CHUNK)
@@ -340,12 +346,19 @@ fn expectedAt(id: vec3<u32>, li: u32, gid: vec3<u32>, inside: bool, i: u32, px: 
          else if (q.w == 2u) { s = taps2(base, r0, c0, g.z, em); }
          else { s = taps3(base, r0, c0, g.z, em); }
          acc += em.photons * s;
+         accP += em.photons * s * bitcast<f32>(Dyn[32u + min(kk, 3u)]);
       }
       workgroupBarrier();
    }
-   if (!inside) { return 0.0; }
-   if (extra != 0xffffffffu) { acc += bitcast<f32>(Dyn[extra + i]); }
-   return acc;
+   if (!inside) { return vec2<f32>(0.0); }
+   if (extra != 0xffffffffu)
+   {
+      let x = bitcast<f32>(Dyn[extra + i]);
+      acc += x;
+      if (extraP != 0xffffffffu) { accP += bitcast<f32>(Dyn[extraP + i]); }
+      else { accP += x; }
+   }
+   return vec2<f32>(acc, accP);
 }
 
 fn pixelAt(inside: bool, i: u32) -> vec4<f32>
@@ -367,7 +380,13 @@ fn splat_expected(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_i
    let i = id.y * P.W + id.x;
    let acc = expectedAt(id, li, gid, inside, i, pixelAt(inside, i));
    if (!inside) { return; }
-   Out[gid.z * P.W * P.H + i] = bitcast<u32>(acc);
+   // (imaging::DrawShotNoise's map: the electrons over the photons, within 0..1, 0 where no light falls)
+   let photons = max(acc.y, 0.0);
+   var qe = 0.0;
+   if (photons > 0.0) { qe = min(1.0, max(acc.x, 0.0) / photons); }
+   let at = gid.z * P.W * P.H + i;
+   Out[at] = bitcast<u32>(acc.y);
+   Out[P.NFrames * P.W * P.H + at] = bitcast<u32>(qe);
 }
 
 //// kernel noise_frames
@@ -383,5 +402,7 @@ fn noise_frames(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup
    let px = vec4<f32>(bitcast<f32>(Stat[4u * i]), bitcast<f32>(Stat[4u * i + 1u]), bitcast<f32>(Stat[4u * i + 2u]),
                       bitcast<f32>(Stat[4u * i + 3u]));
    let at = gid.z * P.W * P.H + i;
-   Out[at] = noiseAdu(bitcast<f32>(Out[at]), P.Qe, px, Dyn[32u + 8u * gid.z + 2u], i);
+   var qe = P.Qe;
+   if (Dyn[37u] != 0u) { qe = bitcast<f32>(Out[P.NFrames * P.W * P.H + at]); }
+   Out[at] = noiseAdu(bitcast<f32>(Out[at]), qe, px, Dyn[40u + 8u * gid.z + 2u], i);
 }

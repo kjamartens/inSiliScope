@@ -21,7 +21,7 @@ constexpr size_t kBatchBytes = 64ull << 20;
 constexpr size_t kMaxBatchFrames = 64;
 constexpr size_t kKeepKernels = 8;   // resident buffers (a kernel past one binding: one per range of its planes)
 constexpr uint32_t kNoExtra = 0xffffffffu;
-constexpr uint32_t kTableWords = 32;   // KGeo[4] + KMisc[4]
+constexpr uint32_t kTableWords = 40;   // KGeo[4] + KMisc[4], then 4 kernels' 1 / QE, the background's, the map flag, 2 spare
 constexpr uint32_t kFrameWords = 8;
 constexpr unsigned kTile = 16;   // the shader's workgroup: 16 x 16 pixels
 
@@ -69,6 +69,7 @@ struct SplatGpuHost::State
    std::vector<uint32_t> dynWords;
    std::vector<uint16_t> outAdu;
    size_t pending = 0, pendingEmAt = 0;   // ExpectedFrames' batch in the output buffer, for NoiseFrames
+   double kernelQe[kMaxKernels] = {1, 1, 1, 1};
 };
 
 SplatGpuHost::SplatGpuHost(std::shared_ptr<GpuBackend> backend) : backend_(std::move(backend)), s_(new State) {}
@@ -271,6 +272,12 @@ bool SplatGpuHost::SetStatic(unsigned width, unsigned height, uint32_t pixelBase
    return true;
 }
 
+void SplatGpuHost::SetKernelQe(const std::vector<double>& qe)
+{
+   for (size_t k = 0; k < kMaxKernels; ++k)
+      s_->kernelQe[k] = k < qe.size() && qe[k] > 0 ? qe[k] : 1.0;
+}
+
 size_t SplatGpuHost::MaxBatchFrames() const
 {
    const size_t n = std::max<size_t>(1, static_cast<size_t>(s_->w) * s_->h);
@@ -302,7 +309,8 @@ bool SplatGpuHost::RenderFrames(const std::vector<std::vector<GpuSplatEmitter>>&
 }
 
 bool SplatGpuHost::ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>>& emitters,
-                                  const std::vector<const std::vector<float>*>& extras, std::string& err)
+                                  const std::vector<const std::vector<float>*>& extras, std::string& err,
+                                  const std::vector<const std::vector<float>*>* sensor)
 {
    std::lock_guard<std::recursive_mutex> lock(backend_->mu);
    State& m = *s_;
@@ -334,7 +342,8 @@ bool SplatGpuHost::ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>
    }
    if (!m.out)
    {
-      m.out = be.Make(sizeof(uint32_t) * n * maxBatch, nullptr, err);
+      // (twice the frames: their photons at the sensor, then their quantum efficiency per pixel)
+      m.out = be.Make(2 * sizeof(uint32_t) * n * maxBatch, nullptr, err);
       if (!m.out)
       {
          err = "output: " + err;
@@ -417,6 +426,7 @@ bool SplatGpuHost::ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>
          fi[2] = 0;   // (the frame's number: NoiseFrames)
          fi[3] = Bits(0.0f);
          fi[4] = kNoExtra;
+         fi[6] = kNoExtra;
          if (!es.empty())
             std::memcpy(d.data() + emAt + 16 * em, es.data(), es.size() * sizeof(GpuSplatEmitter));
          if (m.split)
@@ -442,8 +452,30 @@ bool SplatGpuHost::ExpectedFrames(const std::vector<std::vector<GpuSplatEmitter>
             const size_t was = d.size();
             d.resize(was + n);
             std::memcpy(d.data() + was, x->data(), n * sizeof(float));
+            const std::vector<float>* xs = sensor && sensor->size() > s0 + k ? (*sensor)[s0 + k] : nullptr;
+            if (xs && xs->size() == n)
+            {
+               fi = d.data() + kTableWords + kFrameWords * k;
+               fi[6] = static_cast<uint32_t>(d.size());
+               const size_t wasS = d.size();
+               d.resize(wasS + n);
+               std::memcpy(d.data() + wasS, xs->data(), n * sizeof(float));
+            }
          }
       }
+      // Each kernel entry's 1 / QE (a kernel split over entries: each of its entries), the background's (it comes in
+      // the extra images: 1), and whether the detector takes the QE per pixel.
+      for (uint32_t e = 0; e < kMaxKernels; ++e)
+      {
+         size_t owner = e;
+         if (m.split)
+            for (size_t kk = 0; kk < kMaxKernels; ++kk)
+               if (m.perChunk[kk] > 0 && m.entry0[kk] <= static_cast<int>(e))
+                  owner = kk;
+         d[32 + e] = Bits(static_cast<float>(1.0 / m.kernelQe[std::min<size_t>(owner, kMaxKernels - 1)]));
+      }
+      d[36] = Bits(1.0f);
+      d[37] = sensor ? 1u : 0u;
       if (!m.dyn || m.dyn->bytes < d.size() * 4)
       {
          size_t cap = std::max<size_t>(1 << 16, m.dyn ? m.dyn->bytes : 0);
