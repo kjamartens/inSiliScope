@@ -19,6 +19,9 @@ struct StatePhysics
 {
    bool emits = false;   // false: a dark state (nothing else is set)
    double excitationPerSec = 0, emissionPerSec = 0, detectedFraction = 0, lambdaNm = 0, detectedPerSec = 0;
+   // The camera's quantum efficiency for this state's light at the sensor (2026-12-18): the QE curve weighted by the
+   // emission through the dichroic and the emission filter. detectedPerSec (electrons) = photons at the sensor x qe.
+   double qe = 1;
    const char* color = nullptr;
    double lifetimeSec = 0;   // the state's fluorescence lifetime (StateData::lifetimeNs)
    // Each laser line's share of the excitation (lines with none left out; Excitation.h: TIRF's depth depends on the

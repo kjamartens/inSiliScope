@@ -3,6 +3,7 @@
 #include "detector/CameraStage.h"
 
 #include "base/Parallel.h"
+#include "imaging/ShotNoise.h"
 
 #include <string>
 
@@ -15,6 +16,18 @@ void Camera::Batch(const imaging::ExpectedBatch& expected, uint32_t frame0,
    std::string err;
    if (!expected.host || expected.frames <= 0 || (expected.device && !expected.device->ToHost(err)))
       return;
+   if (expected.electrons)
+   {
+      // (The batch's images are used up: photons become the drawn photons, electrons the QE map.)
+      std::vector<std::vector<float>>& ph = *expected.host;
+      std::vector<std::vector<float>>& el = *expected.electrons;
+      if (expected.frames == 1)
+         FrameInPlace(ph[0], &el[0], frame0, true, adu[0]);
+      else
+         ParallelFor(static_cast<unsigned>(expected.frames),
+                     [&](unsigned k) { FrameInPlace(ph[k], &el[k], frame0 + k, false, adu[k]); });
+      return;
+   }
    const std::vector<std::vector<float>>& img = *expected.host;
    if (expected.frames == 1)
       // (One frame, a live frame or a snap: its noise in row bands on all cores; the draws are per pixel, the same.)
@@ -37,6 +50,13 @@ public:
    {
       ApplyNoiseChain(expected, adu, W_, H_, cam_, maps_->offsetMap, maps_->gainMap, maps_->rnMap, seed_,
                       frame, rowBands, maps_->pixelBase);
+   }
+   void FrameInPlace(std::vector<float>& photons, std::vector<float>* electrons, uint32_t frame, bool rowBands,
+                     std::vector<uint16_t>& adu) const override
+   {
+      imaging::DrawShotNoise(photons, electrons, W_, H_, seed_, frame, rowBands, maps_->pixelBase);
+      ApplyDetectorChain(photons, electrons, adu, W_, H_, cam_, maps_->offsetMap, maps_->gainMap, maps_->rnMap, seed_,
+                         frame, rowBands, maps_->pixelBase);
    }
    const NoiseSetup& Maps() const override { return *maps_; }
    const CameraNoiseParams& Params() const override { return cam_; }

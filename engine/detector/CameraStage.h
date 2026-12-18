@@ -24,6 +24,11 @@ public:
    // (a single frame; the same image), else on the calling thread (frames already made in parallel).
    virtual void Frame(const std::vector<float>& expected, uint32_t frame, bool rowBands,
                       std::vector<uint16_t>& adu) const = 0;
+   // One frame from its expected photons at the sensor and, when given, its expected electrons, both used up: the shot
+   // noise of image formation (imaging::DrawShotNoise: photons becomes the drawn photons, electrons the effective
+   // quantum efficiency per pixel), then the detector with that map (without one: the camera's QE).
+   virtual void FrameInPlace(std::vector<float>& photons, std::vector<float>* electrons, uint32_t frame, bool rowBands,
+                             std::vector<uint16_t>& adu) const = 0;
    // A batch from image formation (imaging::Imager::EndBatch): frame frame0 + k from its image k into adu[k]. Host
    // images: Frame per image (a single frame in row bands, more on all cores); a device's images are brought to the
    // host first (a camera of the device takes them there instead).

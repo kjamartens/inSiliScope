@@ -83,6 +83,7 @@ bool SlidePhotophysics(const SlideOptions& o, const LightPath& lp, double pixelU
       c.perPxUmSec = perUm3 * pixelUm * pixelUm * st.detectedPerSec;
       c.bleachPerSec = o.halfSec > 0 && kEmRef > 0 ? st.emissionPerSec / kEmRef * kLn2 / o.halfSec : 0.0;
       c.lambdaNm = st.lambdaNm;
+      c.qe = st.qe;
       for (const StatePhysics::LineShare& l : st.lineShares)
          c.lineShares.push_back({ l.nm, l.share });
       out.push_back(c);

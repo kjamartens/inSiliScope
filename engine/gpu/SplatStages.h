@@ -103,6 +103,11 @@ public:
    {
       cpu_->Frame(expected, frame, rowBands, adu);
    }
+   void FrameInPlace(std::vector<float>& photons, std::vector<float>* electrons, uint32_t frame, bool rowBands,
+                     std::vector<uint16_t>& adu) const override
+   {
+      cpu_->FrameInPlace(photons, electrons, frame, rowBands, adu);
+   }
    void Batch(const imaging::ExpectedBatch& expected, uint32_t frame0,
               std::vector<std::vector<uint16_t>>& adu) const override;
    const NoiseSetup& Maps() const override { return cpu_->Maps(); }

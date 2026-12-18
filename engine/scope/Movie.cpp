@@ -1748,6 +1748,68 @@ void scope::Movie::Impl::RenderBackends(RenderWork& rw)
    camera.reset(new gpu::SplatCamera(std::move(camera), *h));
 }
 
+// The frame's photons at the sensor beside its electrons (2026-12-18). The light terms add into one image of
+// expected electrons, each as photons x its quantum efficiency q, in the output's summation order (as before the
+// quantum efficiency became the detector's draw: the image is the same). The photons at the sensor are the same sum
+// with each term over its q; they are made from the running image, with no image per term: with r = 1 / q of the term
+// being drawn and S the image so far, sum_i r_i (S_i - S_(i-1)) = r_n S_n + sum_(i<n) (r_i - r_(i+1)) S_i. So a term
+// whose q differs from the one before costs one pass (Term, before it is drawn), and the end one more (TermsEnd).
+void scope::Movie::Impl::TermQes(RenderWork& rw)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const double um = S.p.pixelSizeNm / 1000.0;
+   // The background: the flat background at the QE of the emission filter's centre, each free imager at its dye's
+   // (weighted by their light over the chamber's height: one QE for the term, the user's choice).
+   photons::MixQe bg;
+   bg.Add(S.p.backgroundPhotons, BackgroundQe(S.lp));
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      if (S.Mounted(static_cast<int>(s)))
+         bg.Add(S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec, S.labels[s].main.qe);
+   rw.qBg = bg.Value();
+   photons::MixQe beads;
+   if (m.imager.fid)
+      for (const auto& c : m.imager.fid->comps)
+         beads.Add(BeadRatePerSec(c.c, c.c.refDiameterNm), c.c.qe);
+   rw.qBeads = beads.Value();
+   photons::MixQe slide;
+   if (m.imager.slide)
+      for (const SlideMovie::Comp& c : m.imager.slide->comps)
+         slide.Add(c.c.perPxUmSec, c.c.qe);
+   rw.qSlide = slide.Value();
+   photons::MixQe tt;
+   if (m.imager.tt)
+      for (const TtMovie::Comp& c : m.imager.tt->comps)
+         tt.Add(c.c.perPxUmSec, c.c.qe);
+   rw.qTt = tt.Value();
+}
+
+void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q)
+{
+   if (!rw.sensorOn)
+      return;
+   const double r = q > 0 ? 1.0 / q : 1.0;
+   if (r == rw.termR[k])
+      return;
+   const float d = static_cast<float>(rw.termR[k] - r);
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& p = rw.sensor[k];
+   for (size_t i = 0; i < p.size(); ++i)
+      p[i] += d * s[i];
+   rw.termR[k] = r;
+}
+
+void scope::Movie::Impl::TermsEnd(RenderWork& rw, size_t k)
+{
+   if (!rw.sensorOn)
+      return;
+   const float r = static_cast<float>(rw.termR[k]);
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& p = rw.sensor[k];
+   for (size_t i = 0; i < p.size(); ++i)
+      p[i] += r * s[i];
+}
+
 // A frame's blinks, slot k of the batch from f0: the background into its image (the frame before its blinks: the
 // ground truth's and the photon arrivals' copies), then group by group the frame's events -- binned or splatted
 // through the imager (a device's keeps the splatted ones for the batch's end); a frame a group draws mean-field is
@@ -1786,6 +1848,11 @@ void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
    }
    const imaging::ImagerFrame ifr = m.FrameOf(rw, f);
    imager.Background(ifr, photons[k]);
+   if (rw.sensorOn)
+   {
+      rw.sensor[k].assign(photons[k].size(), 0.0f);
+      rw.termR[k] = rw.qBg > 0 ? 1.0 / rw.qBg : 1.0;
+   }
    if (gt)
       gtOther[k] = photons[k];   // (the frame before its blinks)
    if (ps)
@@ -1830,11 +1897,13 @@ void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
          frameBinned[k] = 1;
          if (noPixels)
             continue;   // (the ground truth takes the events, not the frame)
+         m.Term(rw, k, g.em.qe);
          imager.Blinks(ifr, gi, fe[k], true, photons[k]);
          continue;
       }
       if (noPixels)
          continue;
+      m.Term(rw, k, g.em.qe);
       imager.Blinks(ifr, gi, fe[k], false, photons[k]);
    }
 }
@@ -1861,6 +1930,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
          break;   // (nothing reads it: Begin)
       Population& p = m.pops[pi];
       const Group& g = m.groups[p.group];
+      m.Term(rw, static_cast<size_t>(k), g.em.qe);
       const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
       if (drawn == imaging::Drawn::BlinkMeanField)
       {
@@ -1891,6 +1961,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    {
       const auto tb = TimingClock::now();
       // (into the frame only: the ground truth's copy has no beads)
+      m.Term(rw, static_cast<size_t>(k), rw.qBeads);
       imager.Beads(ifr, photons[static_cast<size_t>(k)]);
       if (ps && ps->Wants(PhotonBead))
       {
@@ -1910,6 +1981,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    if (m.imager.slide)
    {
       const auto ts = TimingClock::now();
+      m.Term(rw, static_cast<size_t>(k), rw.qSlide);
       imager.Slide(ifr, img);
       if (img2)
          imager.Slide(ifr, *img2);
@@ -1928,6 +2000,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    if (m.imager.tt)
    {
       const auto ts = TimingClock::now();
+      m.Term(rw, static_cast<size_t>(k), rw.qTt);
       imager.TestTarget(ifr, img);
       if (img2)
          imager.TestTarget(ifr, *img2);
@@ -1943,9 +2016,12 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    }
    // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
    // each pixel's pinhole image this frame), before the lamp and the noise.
+   m.TermsEnd(rw, static_cast<size_t>(k));   // (the photons at the sensor: before the sweep, which takes both images)
    if (m.pinhole && !(m.gtNoImages && noPixels))
    {
       const auto tp = TimingClock::now();
+      if (rw.sensorOn)
+         imager.PinholeSweep(ifr, rw.sensor[static_cast<size_t>(k)], nullptr);
       // (img: the frame, or the blink-free copy of a run that drops the frames; img2: the copy beside a frame)
       imager.PinholeSweep(ifr, img, img2);
       TimingLog("fl.pinhole-sweep", TimingSince(tp));
@@ -2180,7 +2256,12 @@ bool scope::Movie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
             adu[static_cast<size_t>(k)].assign(n, 0);
       return false;
    }
-   const imaging::ExpectedBatch batch = rw.imager->EndBatch(f0, nb, rw.photons);
+   imaging::ExpectedBatch batch = rw.imager->EndBatch(f0, nb, rw.photons);
+   if (rw.sensorOn && !batch.device)
+   {
+      batch.host = &rw.sensor;       // the photons at the sensor,
+      batch.electrons = &rw.photons; // and what the sensor makes of them in the mean
+   }
    if (rw.hostAdu)
    {
       if (!batch.device)
@@ -2383,6 +2464,15 @@ bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint1
    rw.cores = cores;
    rw.popsOnly = opt.populationsOnly && opt.onPhotons;
    m.RenderBackends(rw);
+   // The photons at the sensor beside the electrons: where the movie's CPU camera takes the frames (a device's splat
+   // and a host with its own noise: not yet).
+   rw.sensorOn = rw.camera && !rw.hostAdu && !rw.gpuImager && !rw.noPixels;
+   if (rw.sensorOn)
+   {
+      m.TermQes(rw);
+      rw.sensor.resize(rw.slots);
+      rw.termR.assign(rw.slots, 1.0);
+   }
    for (long f0 = 0; f0 < N; f0 += batch)
    {
       const long nb = std::min(batch, N - f0);

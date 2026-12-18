@@ -32,6 +32,7 @@ struct FiducialComponent
    bool scatter = false;          // gold's elastic scatter of one laser line
    double lambdaNm = 0;           // its PSF wavelength
    double detectedPerSec = 0, detectedFraction = 0;
+   double qe = 1;                 // the camera's quantum efficiency for its light (a dye's: StatePhysics::qe; scatter: at the line)
    ExcitationShares lineShares;
    double bleachPerSec = 0;       // the bleach hazard at excitation 1 (0: does not bleach)
    double emitters = 0, refDiameterNm = 100;

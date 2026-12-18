@@ -29,6 +29,7 @@ EmitterGroup MakeEmitterGroup(const EmittingState& w, double kernelLambdaNm, dou
    g.detectedFraction = w.st->detectedFraction;
    g.detectedPerSec = w.st->detectedPerSec;
    g.perFrame = w.st->detectedPerSec * expSec;
+   g.qe = w.st->qe;
    g.excitationPerSec = w.st->excitationPerSec;
    g.lifetimeSec = w.st->lifetimeSec;
    for (const StatePhysics::LineShare& l : w.st->lineShares)

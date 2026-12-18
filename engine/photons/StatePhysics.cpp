@@ -64,6 +64,10 @@ bool StatePhotophysics(const StateData& st, const LightPath& lp, StatePhysics& o
    out.detectedFraction = det.fraction;
    out.lambdaNm = std::isfinite(det.lambdaNm) ? det.lambdaNm : st.emMaxNm;
    out.detectedPerSec = kEm * lp.eta * det.fraction;
+   {
+      const Detection atSensor = Detect(em, { &lp.dichroicT, &lp.emissionT });
+      out.qe = atSensor.fraction > 0 ? std::min(1.0, det.fraction / atSensor.fraction) : 1.0;
+   }
    out.color = st.emHex;
    out.lifetimeSec = Given(st.lifetimeNs) ? st.lifetimeNs * 1e-9 : 0.0;
    return true;

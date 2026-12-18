@@ -27,6 +27,9 @@ struct ExpectedBatch
    // the device did not make (it has it, added to its own, as its frames' expected photons).
    std::vector<std::vector<float>>* host = nullptr;
    long frames = 0;
+   // Host images only: the expected electrons beside the expected photons at the sensor (each light term's photons x
+   // its quantum efficiency); null: one quantum efficiency for the frame (the camera's).
+   std::vector<std::vector<float>>* electrons = nullptr;
    DeviceImages* device = nullptr;
 };
 

@@ -321,6 +321,11 @@ struct scope::Movie::Impl
       size_t slots = 0;
       std::vector<std::vector<uint16_t>> adu;
       std::vector<std::vector<float>> photons;
+      // The frames' photons at the sensor beside their electrons (photons above): Term, TermsEnd.
+      bool sensorOn = false;
+      std::vector<std::vector<float>> sensor;
+      std::vector<double> termR;
+      double qBg = 1, qBeads = 1, qSlide = 1, qTt = 1;
       std::vector<std::vector<BlinkEvent>> fe;
       std::vector<long> frameBlinks;
       std::vector<char> frameBinned, frameMf;
@@ -373,6 +378,9 @@ struct scope::Movie::Impl
    void RenderInfo(ScopeMovieInfo& info);
    void RenderPhotonColours();
    void RenderBackends(RenderWork& rw);
+   void TermQes(RenderWork& rw);
+   void Term(RenderWork& rw, size_t k, double q);
+   void TermsEnd(RenderWork& rw, size_t k);
    void FrameBlinks(RenderWork& rw, long f0, unsigned k);
    void BatchLight(long f0, long nb);
    bool BatchNoise(RenderWork& rw, long f0, long nb);

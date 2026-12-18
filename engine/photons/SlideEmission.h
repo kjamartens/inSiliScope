@@ -30,6 +30,7 @@ struct SlideComponent
    double perPxUmSec = 0;        // detected photons per pixel per um of layer per second
    double bleachPerSec = 0;      // the bleach hazard (0: does not bleach)
    double lambdaNm = 0;
+   double qe = 1;                // the camera's quantum efficiency for its light (StatePhysics::qe)
    ExcitationShares lineShares;
 };
 // The slide's dyes through lp at camera pixels of pixelUm (left out: those no laser excites or the path does not detect).

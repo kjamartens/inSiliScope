@@ -76,6 +76,7 @@ bool FiducialPhotophysics(int t, const LightPath& lp, const FiducialLightOptions
       fc.lambdaNm = st.lambdaNm;
       fc.detectedPerSec = st.detectedPerSec;
       fc.detectedFraction = st.detectedFraction;
+      fc.qe = st.qe;
       for (const StatePhysics::LineShare& l : st.lineShares)
          fc.lineShares.push_back({ l.nm, l.share });
       fc.bleachPerSec = c.bleaches && o.halfSec > 0 && kEmRef > 0 ? st.emissionPerSec / kEmRef * kLn2 / o.halfSec : 0.0;
@@ -101,6 +102,7 @@ bool FiducialPhotophysics(int t, const LightPath& lp, const FiducialLightOptions
          fc.scatter = true;
          fc.lambdaNm = l.nm;
          fc.perUm2 = flux * lp.eta * tr;
+         fc.qe = SampleAt(lp.qe, l.nm);
          fc.lineShares.push_back({ l.nm, 1.0 });
          out.push_back(fc);
       }

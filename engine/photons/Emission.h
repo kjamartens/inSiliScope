@@ -38,6 +38,7 @@ struct EmitterGroup
    bool pre = false;       // role 'pre' (PALM pre state), else 'main'
    double lambdaNm = 0;
    double detectedFraction = 0, detectedPerSec = 0, perFrame = 0;
+   double qe = 1;   // the state's quantum efficiency (StatePhysics::qe): its electrons / its photons at the sensor
    double excitationPerSec = 0, lifetimeSec = 0;
    ExcitationShares shares;   // its state's excitation per laser line (Excitation.h)
 };
@@ -69,6 +70,22 @@ double ImagerPerFrameThrough(const std::vector<LabelPhysics>& labels, const std:
                              double expSec, const std::vector<double>& column);
 // The flat background per pixel per frame: the camera-side background photons plus the free imager's.
 inline double FlatBackground(double backgroundPhotons, double imagerPerFrame) { return backgroundPhotons + imagerPerFrame; }
+
+// One quantum efficiency for a light term of several colours (2026-12-18, the user's choice): its electrons over its
+// photons at the sensor, each component's electrons e at its own quantum efficiency q. Add(e, q) per component.
+struct MixQe
+{
+   double electrons = 0, photons = 0;
+   void Add(double e, double q)
+   {
+      if (e > 0 && q > 0)
+      {
+         electrons += e;
+         photons += e / q;
+      }
+   }
+   double Value() const { return photons > 0 ? electrons / photons : 1.0; }
+};
 
 // A query's blinks kept for their groups (in place, the order kept): those whose structure has a main group
 // (groupOf(structure) >= 0), each with its factor under a shaped beam (sharesOf(group): the group's line shares).
