@@ -589,9 +589,10 @@ int main()
    Check(okW && g2.Dyes().size() > 10 && rateOver <= 0, b);
    const auto wfFiles = g2.Files(300, 10, 10);
    Check(has(wfFiles, "dyes.csv") && !has(wfFiles, "localizations_"), "WideField: dyes.csv, no localization table");
+   // (the stack holds photons at the sensor: each dye's detected electrons over its label's quantum efficiency)
    double detected = 0;
    for (const GroundTruth::Dye& d : g2.Dyes())
-      detected += d.detectedTotal;
+      detected += d.detectedTotal / g2.labels[static_cast<size_t>(d.label)].qe;
    {
       Tiff t;
       int vols = 0;

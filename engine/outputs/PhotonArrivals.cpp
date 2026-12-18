@@ -1115,10 +1115,10 @@ std::string PhotonSink::Readme() const
    const std::string name = FileName();
    if (opt.binMs > 0)
       std::snprintf(b, sizeof b, "%-18s single photon arrivals counted in time bins of %g ms: %lld images of %u x %u px, "
-                    "%lld detected photons:", name.c_str(), opt.binMs, static_cast<long long>(stackPages_), width, height,
+                    "%lld photons at the sensor:", name.c_str(), opt.binMs, static_cast<long long>(stackPages_), width, height,
                     static_cast<long long>(Total()));
    else
-      std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor, %lld detected photons in time order:",
+      std::snprintf(b, sizeof b, "%-18s single photon arrivals on the sensor (before its quantum efficiency), %lld photons in time order:",
                     name.c_str(), static_cast<long long>(Total()));
    s = b;
    for (int k = 0; k < PhotonSourceCount; ++k)
@@ -1146,19 +1146,19 @@ std::string PhotonSink::Readme() const
    if (opt.subPixel)
       s += "; x_sub, y_sub: the landing point in pixels (an integer = a\n                   pixel's centre)";
    if (opt.withSource)
-      s += "; source: 0 dye, 1 bead, 2 background (imager, slide, lamp), 3 dark count";
+      s += "; source: 0 dye, 1 bead, 2 background (imager, slide)";
    if (opt.withId)
       s += "; id: the dye's id as in the other tables (0: no single emitter)";
    if (opt.withWavelength)
-      s += "; wavelength_nm: drawn from the source's detected spectrum\n                   (emission x dichroic x "
-           "emission filter x camera QE; 0: none)";
+      s += "; wavelength_nm: drawn from the source's spectrum at the sensor\n                   (emission x dichroic x "
+           "emission filter; 0: none)";
    }
    s += ".\n"
         "                   A random draw of its own of the light the frames show (not the movie's shot noise).\n";
    if (opt.antibunch)
       s += "                   A dye emits one photon per cycle of excitation and decay (its fluorescence lifetime):\n"
-           "                   its photons are antibunched and its rate saturates; beads, background and dark counts\n"
-           "                   are Poisson.\n";
+           "                   its photons are antibunched and its rate saturates; beads and background are Poisson.\n"
+           "                   The camera's dark counts are electrons made in the sensor, not photons: they are not here.\n";
    else
       s += "                   Every source is Poisson (the dyes' single-photon cycle is off).\n";
    if (opt.binMs > 0)

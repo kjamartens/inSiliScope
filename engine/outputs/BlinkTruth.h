@@ -83,6 +83,7 @@ inline void BlinkRows(GroundTruth& gt, std::vector<std::vector<float>>& scratch,
       r.bgCentre = fp.bgCentre;
       r.core = em.photons * fp.core * cfe;
       r.excite = e.excite;
+      r.qe = label >= 0 && label < static_cast<int>(gt.labels.size()) ? gt.labels[static_cast<size_t>(label)].qe : 1.0;
       keep[ei] = r.core >= gt.minCorePhotons;
    }
    });

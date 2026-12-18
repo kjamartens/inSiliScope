@@ -65,6 +65,9 @@ public:
       std::string target, dye, mode;
       double wavelengthNm = 0;          // the detected light's (the PSF's) wavelength
       double emittedPerDetected = 0;    // emitted photons per detected one (1 / (collection x path x QE))
+      // The quantum efficiency of its light on the camera (2026-12-18): the rows hold detected electrons in the mean,
+      // the tables' photon columns are photons at the sensor = those over this.
+      double qe = 1;
    };
    struct Frame
    {
@@ -89,9 +92,13 @@ public:
       double xPx = 0, yPx = 0;            // camera px, drift in (an integer: a pixel's centre)
       double zFocusNm = 0;                // height above the focal plane (nm), drift in
       double onFraction = 1;              // the part of the frame it was on
-      double detected = 0, onCamera = 0, emitted = 0;   // expected photons (before shot noise)
-      double bg = 0, bgCentre = 0;        // the non-blink light per pixel under its PSF (PSF-weighted), at its centre
-      double core = 0;                    // expected photons in its core (kCoreBoxNm square, on the camera)
+      // detected, onCamera, core: expected detected electrons (before shot noise; the thresholds count these); the
+      // tables write them as photons at the sensor (/ qe) with the electrons beside (2026-12-18). emitted: photons.
+      double detected = 0, onCamera = 0, emitted = 0;
+      // The non-blink light per pixel under its PSF (PSF-weighted) and at its centre: photons at the sensor.
+      double bg = 0, bgCentre = 0;
+      double core = 0;                    // in its core (kCoreBoxNm square, on the camera)
+      double qe = 1;                      // the quantum efficiency of its light (a blink's label's, a bead component's)
       double excite = 1;                  // the excitation factor at its site
       double beadNm = 0;                  // a bead's diameter
       // The dye's target site (world um) and mean dipole (degrees: polar from z, azimuth from x; NaN: free) -- filled
@@ -107,7 +114,7 @@ public:
       uint32_t run = 0;                   // the movie of the recording that added it (EndMovie's merge)
       double xUm = 0, yUm = 0, zUm = 0;   // world um
       double tOnSec = 0, tOffSec = 0;     // its window in the sample's time (s; tOff: bleached / switched off)
-      double photonsPerSec = 0;           // detected, at its excitation (0: no light reaches it)
+      double photonsPerSec = 0;           // detected electrons, at its excitation (0: no light reaches it)
       // Over the recorded frames (every movie that saw it: its window's overlap with each movie's time x its rate):
       // the photons it gave, detected and emitted (the density volume's weight).
       double detectedTotal = 0, emittedTotal = 0;

@@ -341,6 +341,10 @@ struct scope::Movie::Impl
       std::vector<std::vector<char>> gtBin;
       std::vector<int> gtLabel;
       std::vector<std::vector<float>> gtOther, gtScratch;
+      // gtOther as photons at the sensor (each of its terms over its quantum efficiency; Term), and the 1 / QE of
+      // the term being drawn into it.
+      std::vector<std::vector<float>> gtSensor;
+      std::vector<double> gtTermR;
       // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
       struct GtBeadFp { double zf = std::numeric_limits<double>::quiet_NaN(), dx = 0, dy = 0; SparseFootprint fp; };
       std::vector<std::vector<GtBeadFp>> gtBeadFp;
@@ -349,7 +353,7 @@ struct scope::Movie::Impl
       PhotonSink* ps = nullptr;
       uint32_t phSeed = 0;
       std::vector<std::vector<float>> phBg;
-      std::vector<float> phTerm;
+      std::vector<float> phTerm, phScaled;
       // Image formation as the frames' terms reach it: the movie's CPU imager, or the device's blink splat around it
       // (RenderBackends).
       imaging::Imager* imager = nullptr;
@@ -397,12 +401,23 @@ struct scope::Movie::Impl
    void FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr, std::vector<float>& img,
                         std::vector<float>* img2, std::vector<std::string>& paths);
    // One term of a frame's light with no emitter as photons (the photon arrivals; nothing without their sink).
+   // image: the term's expected electrons; qe: its light's quantum efficiency -- the list holds photons at the sensor
+   // (2026-12-18), the image over qe at single precision.
    void PhotonPixels(RenderWork& rw, long f, const float* image, double flat, uint32_t salt, PhotonSource src,
-                     const WavelengthSampler* colour)
+                     const WavelengthSampler* colour, double qe = 1)
    {
-      if (rw.ps)
-         outputs::PhotonPixelTerm(*rw.gt, *rw.ps, rw.W, rw.H, S.t0Sec, S.expSec, rw.phSeed, rw.gtBase, f, image, flat,
-                                  salt, src, colour);
+      if (!rw.ps)
+         return;
+      if (image && qe > 0 && qe != 1)
+      {
+         const float r = static_cast<float>(1.0 / qe);
+         rw.phScaled.resize(rw.n);
+         for (size_t i = 0; i < rw.n; ++i)
+            rw.phScaled[i] = image[i] * r;
+         image = rw.phScaled.data();
+      }
+      outputs::PhotonPixelTerm(*rw.gt, *rw.ps, rw.W, rw.H, S.t0Sec, S.expSec, rw.phSeed, rw.gtBase, f, image, flat,
+                               salt, src, colour);
    }
    bool BeginWorld(BeginWork& bw, std::string& err);
    void BeginGroups(BeginWork& bw);

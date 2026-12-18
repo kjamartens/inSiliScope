@@ -92,7 +92,7 @@ void Usage()
                "  --gt-volume xy,z       density stacks' voxel in nm (10,10; 0 = none)\n"
                "  --gt-photons <opts>    also the single photon arrivals on the sensor (t, x, y; a dye one photon per\n"
                "                         excitation-and-decay cycle): 1 for the defaults, or key=value pairs in quotes:\n"
-               "                         format=npy|npz|csv sources=dyes,beads,background,dark subpixel=1\n"
+               "                         format=npy|npz|csv sources=dyes,beads,background subpixel=1\n"
                "                         columns=source,id,wavelength max=<photons> antibunch=0\n"
                "                         bin-ms=<ms> an image stack of the photons per time bin and pixel (photon_bins.tif,\n"
                "                         one image per bin) instead of the list (the viewer's Save box offers 1 ms)\n"

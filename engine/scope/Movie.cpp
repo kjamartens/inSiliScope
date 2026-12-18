@@ -30,6 +30,7 @@ GroundTruth::Label GroundTruthLabel(const ScopeSetup& S, const Group& g)
       l.mode = DyeModeNames()[static_cast<size_t>(L.mode)];
       const StatePhysics& st = g.em.pre ? L.pre : L.main;
       l.emittedPerDetected = st.detectedPerSec > 0 ? st.emissionPerSec / st.detectedPerSec : 0;
+      l.qe = st.qe > 0 ? st.qe : 1.0;
    }
    l.wavelengthNm = g.em.lambdaNm;
    return l;
@@ -300,7 +301,7 @@ void scope::Movie::Impl::BeginGroups(BeginWork& bw)
          Spectrum ex, em;
          std::string e;
          if (StateSpectra(g.em.pre ? dd.pre : dd.main, ex, em, e))
-            m.colours[i].Mix(em, { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe });
+            m.colours[i].Mix(em, { &S.lp.dichroicT, &S.lp.emissionT });   // (at the sensor: no QE curve, 2026-12-18)
          m.colours[i].Finish();
       }
    }
@@ -977,8 +978,9 @@ bool scope::Movie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& err)
             const int label = gt->LabelOf(lab);
             const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
             const outputs::DyeArrivals::Source src{ m.Opt(g).kernel,         m.Opt(g).sigmaPx,      m.colours[g.index],
-                                                    g.em.shares,             g.em.excitationPerSec, g.em.detectedPerSec,
-                                                    g.em.lifetimeSec,        p.kin.rate,
+                                                    g.em.shares,             g.em.excitationPerSec,
+                                                    g.em.detectedPerSec / lab.qe,   // (photons at the sensor)
+                                                    g.em.lifetimeSec,        p.kin.rate / lab.qe,
                                                     m.light.Varies() && !p.kin.meanLight };
             for (size_t wi = 0; wi < windows.size(); ++wi)
             {
@@ -1633,8 +1635,10 @@ void scope::Movie::Impl::RenderPhotonColours()
    Impl& m = *this;
    const ScopeSetup& S = m.S;
    const double pixelNm = S.p.pixelSizeNm;
-   // The wavelengths of the light with no emitter: mixes of its parts' detected spectra.
-   const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT, &S.lp.qe };
+   // The wavelengths of the light with no emitter: mixes of its parts' spectra at the sensor (no QE curve), each
+   // weighted by its photons there (its electrons over its quantum efficiency; 2026-12-18).
+   const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT };
+   const auto over = [](double w, double qe) { return qe > 0 ? w / qe : w; };
    m.phBgColour = WavelengthSampler();
    m.phSlideColour = WavelengthSampler();
    m.phBeadColour = WavelengthSampler();
@@ -1646,10 +1650,10 @@ void scope::Movie::Impl::RenderPhotonColours()
          std::string e;
          const double w = S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec;
          if (w > 0 && StateSpectra(S.labels[s].eff.dye.main, ex, em, e))
-            m.phBgColour.Mix(em, path, w);
+            m.phBgColour.Mix(em, path, over(w, S.labels[s].main.qe));
       }
    // (the flat background has no spectrum of its own: white light through the path)
-   m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, S.p.backgroundPhotons);
+   m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, over(S.p.backgroundPhotons, BackgroundQe(S.lp)));
    auto emOf = [&](const std::string& id) -> const Spectrum* {
       for (const std::string& t : FiducialTypeIds())
       {
@@ -1670,11 +1674,11 @@ void scope::Movie::Impl::RenderPhotonColours()
          std::string e;
          const int di = IndexOf(DyeIds(), C.c.id);
          if (const Spectrum* sp = emOf(C.c.id))
-            m.phSlideColour.Mix(*sp, path, mean);
+            m.phSlideColour.Mix(*sp, path, over(mean, C.c.qe));
          else if (di >= 0 && StateSpectra(DyeAt(di).main, ex, em, e))
-            m.phSlideColour.Mix(em, path, mean);
+            m.phSlideColour.Mix(em, path, over(mean, C.c.qe));
          else
-            m.phSlideColour.MixLine(C.c.lambdaNm, mean);
+            m.phSlideColour.MixLine(C.c.lambdaNm, over(mean, C.c.qe));
       }
    if (m.imager.fid)
       for (const FiducialMovieComponent& F : m.imager.fid->comps)
@@ -1683,9 +1687,9 @@ void scope::Movie::Impl::RenderPhotonColours()
          for (const FiducialBeadSite& e : F.beads)
             rate += e.rate;
          if (const Spectrum* sp = emOf(F.c.id))
-            m.phBeadColour.Mix(*sp, path, rate);
+            m.phBeadColour.Mix(*sp, path, over(rate, F.c.qe));
          else
-            m.phBeadColour.MixLine(F.lambdaNm, rate);   // (gold's scatter: the laser line)
+            m.phBeadColour.MixLine(F.lambdaNm, over(rate, F.c.qe));   // (gold's scatter: the laser line)
       }
    m.phBgColour.Finish();
    m.phSlideColour.Finish();
@@ -1811,6 +1815,20 @@ void scope::Movie::Impl::SourceCut(RenderWork& rw, size_t k)
 
 void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g)
 {
+   if (rw.gt && k < rw.gtSensor.size())
+   {
+      // (the ground truth's blink-free image as photons at the sensor: the same sum over its own terms)
+      const double r = q > 0 ? 1.0 / q : 1.0;
+      if (r != rw.gtTermR[k])
+      {
+         const float d = static_cast<float>(rw.gtTermR[k] - r);
+         const std::vector<float>& s = rw.gtOther[k];
+         std::vector<float>& p = rw.gtSensor[k];
+         for (size_t i = 0; i < p.size() && i < s.size(); ++i)
+            p[i] += d * s[i];
+         rw.gtTermR[k] = r;
+      }
+   }
    if (!rw.sensorOn)
       return;
    if (rw.sourcesOn)
@@ -1837,6 +1855,14 @@ void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q, const char* na
 
 void scope::Movie::Impl::TermsEnd(RenderWork& rw, size_t k)
 {
+   if (rw.gt && k < rw.gtSensor.size())
+   {
+      const float r = static_cast<float>(rw.gtTermR[k]);
+      const std::vector<float>& s = rw.gtOther[k];
+      std::vector<float>& p = rw.gtSensor[k];
+      for (size_t i = 0; i < p.size() && i < s.size(); ++i)
+         p[i] += r * s[i];
+   }
    if (!rw.sensorOn)
       return;
    if (rw.sourcesOn)
@@ -1898,7 +1924,11 @@ void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
       }
    }
    if (gt)
+   {
       gtOther[k] = photons[k];   // (the frame before its blinks)
+      rw.gtSensor[k].assign(photons[k].size(), 0.0f);
+      rw.gtTermR[k] = rw.qBg > 0 ? 1.0 / rw.qBg : 1.0;
+   }
    if (ps)
       phBg[k] = photons[k];
    double dx = 0.0, dy = 0.0;
@@ -1983,7 +2013,8 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
             // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
             phTerm.assign(n, 0.0f);
             imager.Continuous(ifr, pi, phTerm, nullptr);
-            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &m.colours[g.index]);
+            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &m.colours[g.index],
+                           g.em.qe);
          }
          p.meanFieldFrames++;
          paths.push_back("blinks: mean-field (FFT)");
@@ -2011,7 +2042,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       {
          phTerm.assign(n, 0.0f);
          imager.Beads(ifr, phTerm);
-         m.PhotonPixels(rw, f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour, rw.qBeads);
       }
       const double sec = TimingSince(tb);
       m.imager.fid->sec += sec;
@@ -2033,7 +2064,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       {
          phTerm.assign(n, 0.0f);
          imager.Slide(ifr, phTerm);
-         m.PhotonPixels(rw, f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour, rw.qSlide);
       }
       m.imager.slide->sec += TimingSince(ts);
       paths.push_back("slide: " + std::to_string(m.imager.slide->comps.size()) + " dyes, " +
@@ -2052,7 +2083,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       {
          phTerm.assign(n, 0.0f);
          imager.TestTarget(ifr, phTerm);
-         m.PhotonPixels(rw, f, phTerm.data(), 0, 5, PhotonBackground, nullptr);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 5, PhotonBackground, nullptr, rw.qTt);
       }
       m.imager.tt->sec += TimingSince(ts);
       paths.push_back("test specimen: " + std::to_string(m.imager.tt->comps.size()) +
@@ -2066,6 +2097,8 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       const auto tp = TimingClock::now();
       if (rw.sensorOn)
          imager.PinholeSweep(ifr, rw.sensor[static_cast<size_t>(k)], nullptr);
+      if (rw.gt)
+         imager.PinholeSweep(ifr, rw.gtSensor[static_cast<size_t>(k)], nullptr);
       if (rw.sourcesOn)
          for (auto& src : rw.sources[static_cast<size_t>(k)])
             imager.PinholeSweep(ifr, src.second, nullptr);
@@ -2135,7 +2168,8 @@ void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double
       gt->frames.push_back(fr);
    gt->frameBase = gtBase + f + 1;   // (the next movie's frames follow this one's)
    // The frame's non-blink light: the frame before its blinks, with its continuous light and no beads.
-   const std::vector<float>& gtBg = gtOther[static_cast<size_t>(k)];
+   // (as photons at the sensor: each of its terms over its quantum efficiency)
+   const std::vector<float>& gtBg = rw.gtSensor[static_cast<size_t>(k)];
    const double gtCoreHalf = GroundTruth::kCoreBoxNm / 2 / pixelNm;   // the core's half side, camera px
    const RenderExtras& gi = blinkInto;
    const bool beads = m.imager.fid && !m.imager.fid->comps.empty();
@@ -2210,6 +2244,7 @@ void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double
          r.bg = fp.bg;
          r.bgCentre = fp.bgCentre;
          r.core = ph * fp.core;
+         r.qe = F.c.qe > 0 ? F.c.qe : 1.0;
          r.beadNm = e.d;
          keep[b] = r.core >= gt->minCorePhotons;
       }
@@ -2232,7 +2267,9 @@ void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double
          if (ev.empty() || !(g.em.excitationPerSec > 0))
             continue;
          const PsfKernelCache* kern = m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr;
-         outputs::BlinkArrivals(*gt, *ps, ev, kern, m.Opt(g).sigmaPx, g.em.perFrame, g.em.excitationPerSec, g.em.detectedPerSec,
+         // (photons at the sensor: the blink's light and its chance per cycle over its quantum efficiency)
+         const double gq = g.em.qe > 0 ? g.em.qe : 1.0;
+         outputs::BlinkArrivals(*gt, *ps, ev, kern, m.Opt(g).sigmaPx, g.em.perFrame / gq, g.em.excitationPerSec, g.em.detectedPerSec / gq,
                                 g.em.lifetimeSec, m.colours[g.index], f, gtBase, phSeed, W, H, pixelNm, gdx, gdy, zf, gi.illumField,
                                 S.t0Sec, S.expSec);
       }
@@ -2241,8 +2278,8 @@ void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double
    if (ps)
    {
       const auto tp = TimingClock::now();
-      m.PhotonPixels(rw, f, phBg[static_cast<size_t>(k)].data(), 0, 1, PhotonBackground, &m.phBgColour);
-      m.PhotonPixels(rw, f, nullptr, cam.darkCurrentElectrons, 4, PhotonDark, nullptr);
+      m.PhotonPixels(rw, f, phBg[static_cast<size_t>(k)].data(), 0, 1, PhotonBackground, &m.phBgColour, rw.qBg);
+      // (The dark counts are electrons made in the sensor, not photons arriving at it: not in the list, 2026-12-18.)
       ps->NoteSpan(S.t0Sec + f * S.expSec, S.t0Sec + (f + 1) * S.expSec);
       if (gt->window.frames)
          ps->framesSeen = gtBase + f + 1;
@@ -2466,6 +2503,8 @@ bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint1
    // per slot: its frame's light but the blinks and beads (the background, then the continuous light added as to the
    // frame: the offset under each blink; was the frame less its blinks drawn again alone and its beads, 2026-11-04)
    rw.gtOther.resize(gt ? slots : 0);
+   rw.gtSensor.resize(gt ? slots : 0);
+   rw.gtTermR.assign(gt ? slots : 0, 1.0);
    std::vector<std::vector<float>>& gtOther = rw.gtOther;
    // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
    using GtBeadFp = Impl::RenderWork::GtBeadFp;
@@ -2516,6 +2555,8 @@ bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint1
    // The photons at the sensor beside the electrons: for the movie's camera (a device's too) and for a host that takes
    // the photons.
    rw.sensorOn = !rw.noPixels;
+   if (rw.gt && !rw.sensorOn)
+      m.TermQes(rw);   // (the ground truth's light under a blink is photons at the sensor)
    if (rw.sensorOn)
    {
       m.TermQes(rw);

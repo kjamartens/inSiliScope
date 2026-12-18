@@ -13,13 +13,14 @@
 //
 //                A dye is a single-photon emitter: one cycle is an excitation
 //                (rate k) and the excited state's decay (lifetime tau), and a
-//                cycle ends in a detected photon with probability p (quantum
-//                yield x collection x light path x QE). The gap between two
-//                detected photons is the sum of n ~ Geometric(p) cycles:
+//                cycle ends in a photon at the sensor with probability p (quantum
+//                yield x collection x light path; before the sensor's QE since
+//                2026-12-18). The gap between two
+//                such photons is the sum of n ~ Geometric(p) cycles:
 //                Gamma(n) / k + Gamma(n) tau (EmitterTrain). Its mean rate is
 //                p k / (1 + k tau): the engine's at low power, saturating at
 //                p / tau. Light of many emitters (beads, the slide, the
-//                background and free imager, dark counts) is Poisson per pixel,
+//                background and free imager) is Poisson per pixel,
 //                uniform in the frame (PixelPhotons).
 //
 //                Every draw is a counter-based function of (seed, frame, emitter
@@ -50,13 +51,15 @@ struct PhotonOptions
 {
    bool on = false;
    // The light that goes in: dyes (blinking and continuous: single-photon emitters), beads, the light with no emitter
-   // (background, free imager, slide, mean-field blink frames, the transmitted lamp), the camera's dark counts.
+   // (background, free imager, slide, mean-field blink frames, the transmitted lamp). The fourth, the camera's dark
+   // counts, gives nothing since 2026-12-18 (electrons made in the sensor, not photons arriving at it); the name is
+   // still taken.
    bool sources[PhotonSourceCount] = { true, true, true, false };
    bool antibunch = true;       // false: a dye is a Poisson source at the engine's rate (no cycle, no saturation)
    bool subPixel = false;       // columns x_sub, y_sub: the landing point (camera px, an integer = a pixel's centre)
    bool withSource = false;     // column source (PhotonSource)
    bool withId = false;         // column id (a dye's id as in localizations.csv / dyes.csv; 0 for the others)
-   bool withWavelength = false; // column wavelength_nm: drawn from the source's detected spectrum (0: none, a dark count)
+   bool withWavelength = false; // column wavelength_nm: drawn from the source's spectrum at the sensor (0: none)
    // More photons than this: the list is refused (PhotonSink::refused) and the run goes on without it.
    int64_t maxPhotons = DefaultMax();
    enum Format { Npy = 0, Npz = 1, Csv = 2 } format = Npy;

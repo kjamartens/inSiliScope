@@ -563,7 +563,7 @@ int main()
       // the dyes' and the beads' photons against the rows' expected photons on the camera
       double dye = 0, bead = 0;
       for (const GroundTruth::Emitter& e : gt.emitters)
-         (e.kind == GroundTruth::Fiducial ? bead : dye) += e.onCamera;
+         (e.kind == GroundTruth::Fiducial ? bead : dye) += e.onCamera / e.qe;   // (photons at the sensor)
       std::snprintf(b, sizeof b, "dyes: %.0f photons, the blinks' expected photons on the camera %.0f", n[PhotonDye], dye);
       Check(dye > 1000 && Near(n[PhotonDye], dye, 6, 0.01), b);
       std::snprintf(b, sizeof b, "beads: %.0f photons, their expected photons on the camera %.0f", n[PhotonBead], bead);
@@ -732,14 +732,14 @@ int main()
       Stack s1;
       const bool ok1 = Movie(storm, &g1, fb, err) && ReadStack(PhotonFile(g1), s1);
       Check(ok1 && s1.bits == 16 && s1.pages.size() == 1, "bin-ms=1000: one 16-bit image (the counts pass 255)");
-      // the limit counts cells when binned: 520000 is under the list's 562701 photons and over the 495737 cells
+      // the limit counts cells when binned: 590000 is under the list's 603363 photons and over the cells
       GroundTruth capL, capB;
-      AllColumns(capL, "max=520000");
-      AllColumns(capB, "max=520000 bin-ms=1");
+      AllColumns(capL, "max=590000");
+      AllColumns(capB, "max=590000 bin-ms=1");
       const bool okL = Movie(storm, &capL, fb, err), okBc = Movie(storm, &capB, fb, err);
       std::string nameB;
       const std::string fileB = PhotonFile(capB, &nameB);
-      std::snprintf(b, sizeof b, "max=520000: the list refused (%s), the same photons binned written (%s, %lld cells of %lld photons)",
+      std::snprintf(b, sizeof b, "max=590000: the list refused (%s), the same photons binned written (%s, %lld cells of %lld photons)",
                     capL.photons.refused ? "yes" : "NO", nameB.c_str(), static_cast<long long>(capB.photons.Rows()),
                     static_cast<long long>(capB.photons.Total()));
       Check(okL && okBc && capL.photons.refused && !capB.photons.refused && nameB == "photon_bins.tif" && !fileB.empty(), b);

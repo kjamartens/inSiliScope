@@ -337,7 +337,7 @@ std::string GroundTruth::EmittersCsv(double minCore, bool fiducials) const
 {
    // ThunderSTORM's names where it has one (frame, x [nm], y [nm], z [nm], intensity [photon], offset [photon]).
    std::string out = "frame,t_s,kind,id,target,dye,mode,state,x [nm],y [nm],z [nm],x_world_um,y_world_um,z_world_um,"
-                     "site_x_world_um,site_y_world_um,site_z_world_um,on_fraction,photons_detected,intensity [photon],"
+                     "site_x_world_um,site_y_world_um,site_z_world_um,on_fraction,photons_detected,electrons_detected,intensity [photon],"
                      "photons_emitted,offset [photon],bg_centre_photons,core_photons,wavelength_nm,"
                      "excitation,regime,bead_diameter_nm,orient_polar_deg,orient_azimuth_deg\n";
    out.reserve(out.size() + emitters.size() * 260);
@@ -378,12 +378,15 @@ std::string GroundTruth::EmittersCsv(double minCore, bool fiducials) const
       Num(o, e.siteYUm, "%.6f");
       Num(o, e.siteZUm, "%.6f");
       Num(o, e.onFraction, "%.6g");
+      // (photons at the sensor: the expected electrons over the light's quantum efficiency; the electrons beside)
+      const double rq = e.qe > 0 ? 1.0 / e.qe : 1.0;
+      Num(o, e.detected * rq, "%.4f");
       Num(o, e.detected, "%.4f");
-      Num(o, e.onCamera, "%.4f");
+      Num(o, e.onCamera * rq, "%.4f");
       Num(o, e.emitted, "%.4f");
       Num(o, e.bg, "%.4f");
       Num(o, e.bgCentre, "%.4f");
-      Num(o, e.core, "%.4f");
+      Num(o, e.core * rq, "%.4f");
       Num(o, L ? L->wavelengthNm : nan, "%.4g");
       Num(o, e.excite, "%.6g");
       o += regimes[std::min<int>(e.regime, 2)];
@@ -398,7 +401,7 @@ std::string GroundTruth::EmittersCsv(double minCore, bool fiducials) const
 std::string GroundTruth::FiducialsCsv() const
 {
    std::string out = "frame,t_s,x [nm],y [nm],z [nm],x_world_um,y_world_um,z_world_um,bead_diameter_nm,photons_detected,"
-                     "intensity [photon],offset [photon],bg_centre_photons,core_photons\n";
+                     "electrons_detected,intensity [photon],offset [photon],bg_centre_photons,core_photons\n";
    const double nan = std::numeric_limits<double>::quiet_NaN();
    Rows(out, emitters.size(), [&](size_t i, std::string& o) {
       const Emitter& e = emitters[i];
@@ -414,11 +417,13 @@ std::string GroundTruth::FiducialsCsv() const
       Num(o, e.yUm, "%.6f");
       Num(o, e.zUm, "%.6f");
       Num(o, e.beadNm, "%.4g");
+      const double rq = e.qe > 0 ? 1.0 / e.qe : 1.0;
+      Num(o, e.detected * rq, "%.4f");
       Num(o, e.detected, "%.4f");
-      Num(o, e.onCamera, "%.4f");
+      Num(o, e.onCamera * rq, "%.4f");
       Num(o, e.bg, "%.4f");
       Num(o, e.bgCentre, "%.4f");
-      Num(o, e.core, "%.4f");
+      Num(o, e.core * rq, "%.4f");
       o += '\n';
    });
    return out;
@@ -427,7 +432,7 @@ std::string GroundTruth::FiducialsCsv() const
 std::string GroundTruth::DyesCsv() const
 {
    std::string out = "id,target,dye,mode,state,x_world_um,y_world_um,z_world_um,site_x_world_um,site_y_world_um,"
-                     "site_z_world_um,t_on_s,t_off_s,photons_per_s,photons_detected_total,photons_emitted_total,"
+                     "site_z_world_um,t_on_s,t_off_s,photons_per_s,photons_detected_total,electrons_detected_total,photons_emitted_total,"
                      "orient_polar_deg,orient_azimuth_deg\n";
    out.reserve(out.size() + dyes_.size() * 170);   // (~155 bytes a row: one allocation)
    std::vector<std::string> prefix(labels.size());
@@ -446,7 +451,10 @@ std::string GroundTruth::DyesCsv() const
       Num(o, d.siteZUm, "%.6f");
       Num(o, d.tOnSec, "%.6f");
       Num(o, d.tOffSec, "%.6f");
-      Num(o, d.photonsPerSec, "%.6g");
+      const double qe = d.label >= 0 && d.label < static_cast<int>(labels.size()) ? labels[static_cast<size_t>(d.label)].qe : 1.0;
+      const double rq = qe > 0 ? 1.0 / qe : 1.0;
+      Num(o, d.photonsPerSec * rq, "%.6g");
+      Num(o, d.detectedTotal * rq, "%.6g");
       Num(o, d.detectedTotal, "%.6g");
       Num(o, d.emittedTotal, "%.6g");
       Num(o, d.polarDeg, "%.4f");
@@ -499,7 +507,11 @@ std::vector<GroundTruth::Volume> GroundTruth::Volumes(double lateralNm, double a
       g->x.push_back(d.xUm);
       g->y.push_back(d.yUm);
       g->z.push_back(d.zUm);
-      g->w.push_back(d.detectedTotal);
+      {
+         // (photons at the sensor, as dyes.csv's photons_detected_total)
+         const double qe = d.label >= 0 && d.label < static_cast<int>(labels.size()) ? labels[static_cast<size_t>(d.label)].qe : 1.0;
+         g->w.push_back(qe > 0 ? d.detectedTotal / qe : d.detectedTotal);
+      }
       box.Add(d.xUm, d.yUm, d.zUm);
    }
    if (groups.empty())
@@ -641,8 +653,9 @@ void GroundTruth::Files(const FileSink& sink, double minCore, double volumeLater
 {
    std::string readme =
       "inSiliScope ground truth. Columns: https://kjamartens.github.io/inSiliScope/docs/ground-truth/\n"
-      "Photons are expected values (no noise). World positions in um, z above the coverslip; camera x, y in nm from\n"
-      "the image's top-left corner.\n\n";
+      "Photons are expected values (no noise) at the sensor, before its quantum efficiency; the electrons_detected\n"
+      "columns are what the sensor makes of them in the mean (photons x the QE at the light's colours). World positions\n"
+      "in um, z above the coverslip; camera x, y in nm from the image's top-left corner.\n\n";
    auto t0 = TimingClock::now();
    std::string framesCsv = FramesCsv();
    TimingLog("gt.frames-csv", TimingSince(t0));
@@ -659,7 +672,7 @@ void GroundTruth::Files(const FileSink& sink, double minCore, double volumeLater
       TimingLog("gt.localizations-csv", TimingSince(t0));
       sink("localizations.csv", std::move(csv));
       readme += std::string("localizations.csv  every blink") + (beads ? " and bead" : "") + " with >= " +
-                Fmt("%g", minCore) + " photons in the " + Fmt("%g", kCoreBoxNm) + " x " + Fmt("%g", kCoreBoxNm) +
+                Fmt("%g", minCore) + " detected electrons in the " + Fmt("%g", kCoreBoxNm) + " x " + Fmt("%g", kCoreBoxNm) +
                 " nm square around it, one row per frame\n";
    }
    else if (beads)

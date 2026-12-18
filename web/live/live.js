@@ -1646,13 +1646,13 @@ function download(blob, name) {
 const SAVE_DEF = { settings: true, gt: false, minCore: 300, dyes: true };
 // The photon arrivals (docs/ground-truth.md "Photon arrivals"; engine/outputs/PhotonArrivals.h): a part of the ground truth,
 // Advanced and Expert. on; fmt npy | npz | csv; the light that goes in (dyes, beads, bg: background, free imager and
-// slide, dark: the camera's dark counts); the optional columns (sub: the landing point, src: source and emitter id,
+// slide; the camera's dark counts are no photons and left the list on 2026-12-18); the optional columns (sub: the landing point, src: source and emitter id,
 // wl: wavelength); bin + binMs: counts per time bin of binMs ms (an image stack, one image per bin) instead of the list.
-const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, dark: false, sub: false, src: false, wl: false, bin: false, binMs: 1 };
+const PHOT_DEF = { on: false, fmt: 'npy', dyes: true, beads: true, bg: true, sub: false, src: false, wl: false, bin: false, binMs: 1 };
 const photOn = p => { const o = Object.assign({}, PHOT_DEF, p || {}); return o.on && document.body.dataset.level !== 'basic' ? o : null; };
 // The run's options (which photons: a run made for them serves any format and columns) and the files' (all of it).
 // (a binned run counts the photons as they come, so its bin size is part of the run)
-const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg', 'dark'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none') +
+const photRunText = p => !p ? '' : 'on=1 sources=' + (['dyes', 'beads', 'bg'].filter(k => p[k]).map(k => k === 'bg' ? 'background' : k).join(',') || 'none') +
   (p.bin && +p.binMs > 0 ? ` bin-ms=${+p.binMs}` : '');
 const photText = p => !p ? '' : `${photRunText(p)} format=${['npy', 'npz', 'csv'].includes(p.fmt) ? p.fmt : 'npy'} subpixel=${p.sub ? 1 : 0}` +
   ` columns=${[p.src && 'source', p.src && 'id', p.wl && 'wavelength'].filter(Boolean).join(',') || 'none'}`;
@@ -1664,7 +1664,7 @@ const photRows = () => document.body.dataset.level === 'basic' ? '' :
   '<div class="row" id="svPhotOpts"><label for="svPhotFmt">File</label><select id="svPhotFmt"><option value="npy">.npy (NumPy)</option>' +
   '<option value="npz">.npz (NumPy, a column each)</option><option value="csv">.csv</option></select>' +
   '<label><input type="checkbox" id="svPhotDyes"> dyes</label><label><input type="checkbox" id="svPhotBeads"> beads</label>' +
-  '<label><input type="checkbox" id="svPhotBg"> background</label><label><input type="checkbox" id="svPhotDark"> dark counts</label></div>' +
+  '<label><input type="checkbox" id="svPhotBg"> background</label></div>' +
   '<div class="row" id="svPhotBinRow"><label title="Not the list of photons: an image stack (gt/photon_bins.tif), one image per time bin, each pixel the photons ' +
   'detected in it (the sources summed). The bin size is in the file\'s description. The photons are not held, so there is no limit on photons ' +
   '(the stack must fit a TIFF of 4 GB, deflated: use larger bins for long recordings). The file format and the columns do not apply.">' +
@@ -1672,7 +1672,7 @@ const photRows = () => document.body.dataset.level === 'basic' ? '' :
   '<div class="row" id="svPhotCols"><label>Columns</label><span>time, pixel</span>' +
   '<label><input type="checkbox" id="svPhotSub"> sub-pixel position</label><label><input type="checkbox" id="svPhotSrc"> source and emitter</label>' +
   '<label><input type="checkbox" id="svPhotWl"> wavelength</label></div>';
-const PHOT_IDS = { on: 'svPhot', dyes: 'svPhotDyes', beads: 'svPhotBeads', bg: 'svPhotBg', dark: 'svPhotDark', sub: 'svPhotSub', src: 'svPhotSrc', wl: 'svPhotWl', bin: 'svPhotBin' };
+const PHOT_IDS = { on: 'svPhot', dyes: 'svPhotDyes', beads: 'svPhotBeads', bg: 'svPhotBg', sub: 'svPhotSub', src: 'svPhotSrc', wl: 'svPhotWl', bin: 'svPhotBin' };
 function photFill(q, o) {
   if (!q('#svPhot')) return;
   const p = Object.assign({}, PHOT_DEF, o.phot || {});
@@ -1701,7 +1701,7 @@ function photSync(q) {
   q('#svPhotBinMs').disabled = !on || !q('#svPhotBin').checked;
   for (const id of ['svPhotFmt', 'svPhotSub', 'svPhotSrc', 'svPhotWl']) q('#' + id).disabled = !on || q('#svPhotBin').checked;
 }
-const PHOT_RUN_IDS = ['#svPhot', '#svPhotDyes', '#svPhotBeads', '#svPhotBg', '#svPhotDark'];
+const PHOT_RUN_IDS = ['#svPhot', '#svPhotDyes', '#svPhotBeads', '#svPhotBg'];
 // A ground truth's README (bytes or a Blob) says when the list was over the limit: its line, or ''.
 async function photRefused(files) {
   const r = files.find(([n]) => n === 'README.txt');
