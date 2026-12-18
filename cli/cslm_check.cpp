@@ -26,10 +26,10 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BfpField.h"
-#include "Excitation.h"
-#include "ScanSpot.h"
-#include "ScopeMovie.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/Excitation.h"
+#include "lightfield/ScanSpot.h"
+#include "scope/Movie.h"
 
 #include <algorithm>
 #include <chrono>
@@ -75,7 +75,8 @@ std::shared_ptr<const BfpLight> Make(double na, double fill, double fieldUm, dou
    p.fill = fill;
    p.zSampleUm = 12;
    std::string err;
-   auto L = MakeScanLight(p, err);
+   static BfpLightMemo memo;   // (the check's own: a light asked for again is the one made)
+   auto L = MakeScanLight(memo, p, err);
    if (!L)
       std::printf("MakeScanLight: %s\n", err.c_str());
    return L;
@@ -397,7 +398,7 @@ double CentreMean(const std::string& text, int frame = 0, int rowLo = -1, int ro
    bool ok = ParseScopeSpec(text, spec, err);
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       out.push_back(ph);
       return true;
    };
@@ -458,7 +459,7 @@ std::vector<float> Frame(const std::string& text)
    bool ok = ParseScopeSpec(text, spec, err);
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       if (out.empty())
          out = ph;
       return true;

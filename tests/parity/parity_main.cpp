@@ -5,18 +5,19 @@
 // checks native and WASM against the goldens.
 //
 //   isc_parity <cases.txt> <out.txt>
-#include "cells.h"
-#include "cytomesh.h"
-#include "dyes.h"
-#include "jsmath.h"
-#include "microtubules.h"
-#include "npcs.h"
-#include "origami.h"
-#include "fiducials.h"
-#include "packing.h"
-#include "params.h"
-#include "rng.h"
-#include "world.h"
+#include "structure/cell_outline.h"
+#include "structure/cell_cytoplasm.h"
+#include "photophysics/schedules.h"
+#include "structure/dye_sites.h"
+#include "base/jsmath.h"
+#include "structure/cell_microtubules.h"
+#include "structure/cell_pores.h"
+#include "structure/origami.h"
+#include "structure/beads.h"
+#include "structure/cell_packing.h"
+#include "structure/params.h"
+#include "base/rng.h"
+#include "structure/world.h"
 
 #include <chrono>
 #include <cinttypes>
@@ -28,6 +29,8 @@
 #include <string>
 
 using namespace isc;
+using namespace isc::structure;
+using namespace isc::photophysics;
 
 namespace {
 

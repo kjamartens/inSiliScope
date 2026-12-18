@@ -3,7 +3,7 @@
 // Not a test: the viewer's ● Record timed with the blink splat + camera noise on WebGPU and on the CPU (?gpu=0's
 // switch), DNA-PAINT and dSTORM at a few sizes, each after a warm-up Record of the same spec (the sample, PSF and GPU
 // pipelines made). Prints the engine's ms (the movie job) and the page's wall ms per Record.
-//   node tests/web/bench_gpu_splat.mjs [--cases=256x40,512x40]  (~1-2 min)
+//   node tests/web/bench_gpu_splat.mjs [--cases=256x40,512x40] [--modes=DNA-PAINT,dSTORM]  (~1-2 min)
 import { runViewer } from './browser.mjs';
 
 const arg = process.argv.find(a => a.startsWith('--cases='));
@@ -34,7 +34,8 @@ await runViewer('bench GPU splat', {
       back: (liveState.rec.info && liveState.rec.info.backends || []).join('; ') }));
     return { ...r, wall: Date.now() - t0 };
   };
-  for (const mode of ['DNA-PAINT', 'dSTORM']) {
+  const marg = process.argv.find(a => a.startsWith('--modes='));
+  for (const mode of (marg ? marg.slice(8) : 'DNA-PAINT,dSTORM').split(',')) {
     if (mode === 'dSTORM') { await set('mv_mt-mode', 0); await set('mv_npc-dye', 'None'); }
     for (const [size, frames] of CASES) {
       await set('mv_size', size);

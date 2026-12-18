@@ -14,11 +14,11 @@
 
 #include "InSiliScopeCamera.h"
 #include "LiveClock.h"
-#include "Simulation/CacheDir.h"
+#include "base/CacheDir.h"
 #include "Simulation/SharedStageState.h"
-#include "Simulation/Timing.h"
-#include "Simulation/Parallel.h"
-#include "Simulation/ScopeMovie.h"
+#include "base/Timing.h"
+#include "base/Parallel.h"
+#include "scope/Movie.h"
 
 #include "CameraImageMetadata.h"
 #include "ModuleInterface.h"
@@ -172,7 +172,7 @@ int CInSiliScopeCamera::Initialize()
       // The sample drift of the last frame taken ("x y z", nm).
       pAct = new CPropertyAction(this, &CInSiliScopeCamera::OnDriftNm);
       CreateStringProperty("Test_DriftNm", "0 0 0", true, pAct);
-      // The phase profile (Simulation/Timing.h; tools/bench_live.py --profile):
+      // The phase profile (engine/base/Timing.h; tools/bench_live.py --profile):
       // collecting On starts afresh, WriteTo writes the phases since then as
       // JSON to the given file and starts afresh again.
       pAct = new CPropertyAction(this, &CInSiliScopeCamera::OnProfileCollect);
@@ -209,7 +209,7 @@ int CInSiliScopeCamera::Initialize()
    // first frame finds it in the memo instead of waiting for it; a live loop
    // asking for the same kernel meanwhile waits for this thread rather than
    // computing it again.
-   sim::SetPsfKernelDiskCacheDir(St().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
+   sim::SetScopePsfKernelDiskCacheDir(St().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
    // The JVM models (RichardsWolf, GibsonLanni) for the engine's dye states:
    // this camera's request at the state's emission wavelength.
    sim::SetScopePsfRequestHook([this](const sim::ScopeSpec&, double wavelengthNm, sim::PsfGeneratorRequest& req) {
@@ -220,9 +220,9 @@ int CInSiliScopeCamera::Initialize()
       return true;
    });
    StartPsfPreload();
-   // Focus moves: the shaped background maps of the neighbouring grid foci are made ahead (ScopeMovie.h).
+   // Focus moves: the shaped background maps of the neighbouring grid foci are made ahead (scope/Movie.h).
    sim::SetBackgroundMapPrefetch(true);
-   // Live: the next bleach basis of a steady view made ahead (WidefieldRender.h SetAsyncBasis).
+   // Live: the next bleach basis of a steady view made ahead (PlaneConvolution.h SetAsyncBasis).
    sim::SetLiveAsyncBasis(true);
    if (acqMode_ == SMLM_MODE_LIVE)
       StartLiveProducer();
@@ -317,9 +317,7 @@ int CInSiliScopeCamera::Shutdown()
       stackGenThread_.join();
    // The render threads are done: join the ParallelFor pool's workers (the
    // DLL may be unloaded next).
-   sim::BackgroundMapPrefetchShutdown();
-   sim::DyeIndexPrefetchShutdown();
-   sim::WidefieldAsyncBasisShutdown();
+   sim::ScopeShutdown();
    sim::ParallelPoolShutdown();
    sim::SetScopePsfRequestHook(nullptr);
    if (Hub())

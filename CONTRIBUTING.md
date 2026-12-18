@@ -4,7 +4,7 @@ Thanks for helping. inSiliScope has one C++ world model consumed by three target
 
 1. **Read [docs/extending.md](docs/extending.md)** for the layers and recipes, and `spec/ALGORITHM.md` before touching an
    algorithm (it records what was fixed on purpose).
-2. **Core rules** (details in [CLAUDE.md](CLAUDE.md), the project's working notes; building: [BUILDING.md](BUILDING.md)): `core/` has no MMDevice, GPU or OS dependencies; every cell, microtubule
+2. **Core rules** (details in [CLAUDE.md](CLAUDE.md), the project's working notes; building: [BUILDING.md](BUILDING.md)): the world model (`engine/structure/`, `engine/photophysics/`, `engine/world_abi/`) has no MMDevice, GPU or OS dependencies; every cell, microtubule
    and dye is a pure function of `(seed, address)`; use `isc::jsm::*` instead of `<cmath>` transcendentals where the retired JS
    prototype used `Math.*` (it keeps the frozen goldens); no `-ffast-math`.
 3. **Run the tests** before a PR: native `ctest`, WASM `ctest`, `node tools/embed_web_module.mjs --check` (regenerate after a core

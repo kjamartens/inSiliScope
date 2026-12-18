@@ -1,4 +1,4 @@
-// ctest fiducials: the fiducial beads' light and image (Simulation/Fiducials.h).
+// ctest fiducials: the fiducial beads' light and image (photons/BeadEmission.h, imaging/BeadKernel.h, imaging/BeadMovie.h).
 // Where the beads are is world_checks.fiducials.
 //   - the light: the bleach half-time at the reference intensity = the option; a dark-red bead at 561 nm bleaches
 //     ~100x slower (~1 % excitation); gold's laser scatter is blocked by the filters (OD 6) and bright without them;
@@ -8,13 +8,15 @@
 //     half-time later has half the light.
 //
 //   fiducials_check          exit code 0 = all checks passed
-#include "DyeLibrary.h"
-#include "Fiducials.h"
-#include "LightHistory.h"
-#include "PsfGeneratorBridge.h"
-#include "ScopeMovie.h"
-#include "ScopeResolved.h"
-#include "Spectra.h"
+#include "catalog/Catalog.h"
+#include "imaging/BeadMovie.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "scope/Movie.h"
+#include "scope/Resolved.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <chrono>
@@ -154,7 +156,7 @@ std::vector<double> FrameSums(const std::string& text, bool& ok)
    ScopeMovieInfo info;
    std::string err;
    std::vector<double> sums;
-   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long, const std::vector<float>& ph) {
+   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long, const std::vector<float>&, const std::vector<float>& ph) {
            double s = 0;
            for (float v : ph) s += v;
            sums.push_back(s);
@@ -176,7 +178,7 @@ std::vector<std::vector<float>> HistoryPhotons(const std::string& text, LightHis
    spec["start-sec"] = h.T();
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       out.push_back(ph);
       return true;
    };
@@ -195,7 +197,7 @@ std::vector<float> FirstPhotons(const std::string& text, bool& ok)
    ScopeMovieInfo info;
    std::string err;
    std::vector<float> first;
-   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long f, const std::vector<float>& ph) {
+   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long f, const std::vector<float>&, const std::vector<float>& ph) {
            if (f == 0)
               first = ph;
            return true;
@@ -252,7 +254,7 @@ void Movies()
    std::snprintf(b, sizeof b, "the bead signal halves after its half-time (%.4f after %.0f s at 640 nm)", q, std::log(2.0) / L);
    Check(L > 0 && std::fabs(q - 0.5) < 2e-3, b);
    // The beads' depth: not the dyes' cut (z-range-um, 7: +-3.5 um), which once dropped every bead 3.5 um off focus;
-   // beyond their own stack (fid-psf-z-range-um) a Gaussian growing with the defocus, faded in (Fiducials.h
+   // beyond their own stack (fid-psf-z-range-um) a Gaussian growing with the defocus, faded in (imaging/BeadMovie.h
    // kBeadFarFadeUm): no step at the stack's edge; fid-far-defocus 0 draws none there.
    bool ok3 = false, ok4 = false, ok5 = false, ok6 = false, ok7 = false, ok8 = false, ok9 = false;
    const std::string glass = base + " frames=1 start-sec=0 fid-height=Coverslip";
@@ -266,7 +268,7 @@ void Movies()
                  "fid-far-defocus 0", s5, sIn, sDyeCut, sInside, sOutside, sFar, sOff);
    Check(ok3 && ok4 && ok5 && ok6 && ok7 && ok8 && ok9 && s5 > 0.01 * sIn && sDyeCut == sIn &&
          std::fabs(sOutside / sInside - 1) < 0.15 && sFar > 0.01 * sIn && sOff == 0, b);
-   // The past under another light (Slide.h LightPastAt; the slide's step, the user's report, 2026-10-30): 1 s of epi
+   // The past under another light (photophysics/LightPast.h LightPastAt; the slide's step, the user's report, 2026-10-30): 1 s of epi
    // under a Gaussian beam, then HILO near the critical angle focused at 1.5 um, its sheet ~15 um aside at the
    // coverslip, the field on its flank (~3 % of its peak). A bead keeps the epi's bleaching, its column alike (dose /
    // the local rate gave the epi's past the HILO's heights: the bead 0.1 um up, where the tilted sheet is several times

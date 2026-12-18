@@ -1,11 +1,11 @@
 // scope_probes -- insiliscope_cli's diagnostic outputs: read-only views of what
-// a movie of the spec renders (the adapter's Simulation/ code, ScopeResolved.h),
+// a movie of the spec renders (engine/scope/Resolved.h),
 // for the docs' physics figures (tools/build_physics_figures.py). None changes
 // the movie. Each writes its file(s) and returns false with err on a failure.
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <memory>
 #include <string>
@@ -28,8 +28,12 @@ bool PresetsJson(const std::string& path, std::string& err);
 // frames continue from that state under the spec's (a light history of two
 // records, as the adapter's keeps it: RenderScopePhotons); without it the movie's
 // settings hold from 0.
+// sourcesPath (optional, --sources-out): each light source of each frame on its own, a float32 TIFF with one page per
+// frame and source in the order drawn, the page's description "frame <f> source <name>" (the background, each
+// label's blinks or continuous dyes, the beads, the slide, the test specimen, the lamp: expected photons at the
+// sensor; their sum is the frame's photon image).
 bool Photons(const sim::ScopeSpec& spec, const std::string& path, sim::ScopeMovieInfo& info, std::string& err,
-             const sim::ScopeSpec* past = nullptr);
+             const sim::ScopeSpec* past = nullptr, const std::string& sourcesPath = std::string());
 
 // The movie's PSF (MakeScopePsfPreview): <prefix>.planes.tif (oversampled
 // planes, sum 1 each), <prefix>.cams.tif (camera images of one 1-photon

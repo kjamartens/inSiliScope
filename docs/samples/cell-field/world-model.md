@@ -74,7 +74,7 @@ outputs are frozen in the golden vectors; the rules that kept it bit-exact keep 
 
 ## The C ABI
 
-Consumers see only `core/include/insiliscope/insiliscope.h`: `extern "C"`, flat buffers, opaque handles, no exceptions or
+Consumers see only `engine/world_abi/include/insiliscope/insiliscope.h`: `extern "C"`, flat buffers, opaque handles, no exceptions or
 STL across it. Queries return cells, assets (cell geometry and microtubules), dye sites, dye events in a time window
 (`isc_events_in_window`), z-resolved dye density (`isc_density3d_in_window`, used by widefield) and the optical volume
 (`isc_optical_volume_in_window`: cytoplasm, nucleus and microtubule volume fractions per voxel, used by brightfield).

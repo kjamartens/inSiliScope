@@ -1,9 +1,9 @@
 // scope_setup -- see scope_setup.h. LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #include "scope_setup.h"
 
-#include "ScopeResolved.h"
+#include "scope/Resolved.h"
 
-#include "Excitation.h"
+#include "lightfield/Excitation.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -416,7 +416,7 @@ static void MapsPreview(const sim::Excitation& ex, const sim::ExcitationShares& 
    std::vector<float> sumI;
    std::vector<std::vector<float>> first;
    std::string err;
-   if (!sim::BfpLight::RasterSum(prm, nr, slots, nm, sumI, first, err))
+   if (!sim::BfpLight::RasterSum(sim::ScopeBfpImages(), prm, nr, slots, nm, sumI, first, err))
       return;
    const int nSlots = static_cast<int>(slots.size());
    if (nSlots > 0)

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest test_target: the test specimen (specimen 4, core/src/testtarget.h), through the core's C ABI.
+// ctest test_target: the test specimen (specimen 4, engine/structure/testtarget.h), through the core's C ABI.
 //   - geometry: the flat field covers its square, the Ronchi rulings half their cells, the 100 um grid's lines at
 //     their pitch, a line grating's 10 lines at its pitch, the gradation's two columns opposite;
 //   - polarity: positive + negative chrome layer = the slide;
@@ -14,7 +14,7 @@
 //   test_target_check --pgm <file> x0 y0 x1 y1 px [neg] [bf|fl]
 //                                             writes the window's cover (world um, px um per pixel) as an 8-bit PGM
 #include "insiliscope/insiliscope.h"
-#include "ScopeMovie.h"
+#include "scope/Movie.h"
 
 #include <algorithm>
 #include <chrono>
@@ -114,6 +114,9 @@ int Pgm(int argc, char** argv)
    return 0;
 }
 
+// The photons at the sensor of the last Movie(..., true), frame by frame (beside its expected electrons).
+std::vector<std::vector<float>> g_sensor;
+
 // A movie of a spec: with wantPhotons its photon images (noise-free; onPhotons takes the frames' place), else its
 // frames (ADU).
 bool Movie(const std::string& text, std::vector<std::vector<float>>& photons, std::vector<std::vector<uint16_t>>& adu,
@@ -126,7 +129,9 @@ bool Movie(const std::string& text, std::vector<std::vector<float>>& photons, st
    bool ok = sim::ParseScopeSpec(text, spec, err);
    sim::FluorescenceMovie fm;
    sim::FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   g_sensor.clear();
+   opt.onPhotons = [&](long, const std::vector<float>& sensor, const std::vector<float>& ph) {   // (ph: the expected electrons)
+      g_sensor.push_back(sensor);
       photons.push_back(ph);
       return true;
    };
@@ -149,7 +154,7 @@ bool Movie(const std::string& text, std::vector<std::vector<float>>& photons, st
    return ok;
 }
 
-double Mean(const std::vector<uint16_t>& v, int w, int x0, int x1)
+template <class T> double Mean(const std::vector<T>& v, int w, int x0, int x1)
 {
    double s = 0;
    long n = 0;
@@ -189,6 +194,13 @@ void EngineChecks()
       std::vector<std::vector<uint16_t>> f1, f2;
       std::snprintf(b, sizeof b, " light-preset=%s laser-%d=", presets[i], lines[i]);
       const bool ok1 = Movie(base + b + "1", ph, f1), ok2 = Movie(base + b + "2", ph, f2);
+      // The chrome's quantum efficiency under this preset: its expected electrons over its photons at the sensor. The
+      // densities are solved so the photons at the sensor fill the range at 1.1 kW/cm^2 (2026-12-18): the electrons,
+      // and so the frame, reach that x the QE.
+      std::vector<std::vector<uint16_t>> none;
+      const bool ok0 = Movie(base + b + "1", ph, none, true);
+      const double qe = ok0 && !ph.empty() && !g_sensor.empty() && Mean(g_sensor[0], 32, 0, 32) > 0
+         ? Mean(ph[0], 32, 0, 32) / Mean(g_sensor[0], 32, 0, 32) : 0.0;
       double full = 0;
       if (ok2 && !f2.empty())
          for (uint16_t v : f2[0])
@@ -197,9 +209,10 @@ void EngineChecks()
       const double m1 = ok1 && !f1.empty() ? Mean(f1[0], 32, 0, 32) : 0;
       const double offset = 100;
       const double frac = (m1 - offset) / std::max(1.0, full - offset);
-      std::snprintf(b, sizeof b, "%s at 1 kW/cm^2: %.0f ADU = %.3f of the range (1/1.1 = 0.909); at 2: %.0f of %.0f",
-                    presets[i], m1, frac, clipped, full);
-      Check(ok1 && ok2 && std::fabs(frac - 1 / 1.1) < 0.05 && clipped > full - 2, b);
+      std::snprintf(b, sizeof b, "%s at 1 kW/cm^2: %.0f ADU = %.3f of the range (QE %.3f / 1.1 = %.3f); at 2: %.0f of %.0f",
+                    presets[i], m1, frac, qe, qe / 1.1, clipped, full);
+      Check(ok0 && ok1 && ok2 && qe > 0.3 && qe <= 1 && std::fabs(frac - qe / 1.1) < 0.05 &&
+            (2 * qe / 1.1 < 1.05 || clipped > full - 2), b);
    }
    // BrightField: the flat field (left half of a 64 px window over its right edge) dark, the glass bright.
    {

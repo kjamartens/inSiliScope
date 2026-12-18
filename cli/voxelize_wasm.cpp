@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // web/voxelize.html's module (target insiliscope_voxelize): the voxel grid, the stack made plane by plane, its
-// description and slice labels and the TIFF's layout are Simulation/Voxelize.* -- the code of the ground truth's
+// description and slice labels and the TIFF's layout are engine/outputs/Voxelize.* -- the code of the ground truth's
 // density stacks -- so the page and the ground truth make their stacks one way. The page keeps reading the CSV,
 // choosing the rows and storing the planes; they are compressed here (vox::Deflate). Embedded in the page by
 // tools/embed_web_module.mjs; ~180 KB.
-#include "Voxelize.h"
+#include "outputs/Voxelize.h"
 
 #include <emscripten/emscripten.h>
 

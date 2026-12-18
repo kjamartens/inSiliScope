@@ -25,11 +25,11 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "BfpExpr.h"
-#include "BfpField.h"
-#include "BfpMaps.h"
-#include "Excitation.h"
-#include "SimPattern.h"
+#include "lightfield/BfpExpr.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
+#include "lightfield/Excitation.h"
+#include "lightfield/SimPattern.h"
 
 #include <chrono>
 #include <cmath>
@@ -38,6 +38,18 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+// The check's own light memo and image store (a context holds a host's).
+static sim::BfpLightMemo& CheckMemo()
+{
+   static sim::BfpLightMemo m;
+   return m;
+}
+static sim::BfpImageStore& CheckImages()
+{
+   static sim::BfpImageStore s;
+   return s;
+}
 
 using namespace sim;
 
@@ -225,14 +237,15 @@ void Images()
             worst = std::max(worst, std::fabs(im.Sample(ux, uy, t, umax) - (ux + 2 * uy + (t < 0.5 ? 0 : 10))));
    Check(worst < 1e-5, "TIFF map = the equation (" + Num(worst) + ")");
    Check(im.Sample(1.2, 0, 0.2, umax) == 0.0, "0 outside the pupil square");
-   BfpRegisterImage("check_map.tif", tif.data(), tif.size());
+   BfpImageStore store;
+   store.Register("check_map.tif", tif.data(), tif.size());
    BfpProgram p;
    Check(p.Compile("I = img(\"check_map.tif\")", err) && p.Images().size() == 1, "img() compiles");
-   auto found = BfpFindImage("check_map.tif", err);
+   auto found = store.Find("check_map.tif", err);
    Check(found && found->pages == pages, "the store finds it");
    Check(p.DependsOn(BM_I, { pages }) == (BD_U | BD_T) && p.DependsOn(BM_I, { 1 }) == BD_U, "a stack depends on t");
-   BfpRegisterImage("check_map.tif", nullptr, 0);
-   Check(!BfpFindImage("check_map.tif", err), "removed from the store");
+   store.Register("check_map.tif", nullptr, 0);
+   Check(!store.Find("check_map.tif", err), "removed from the store");
 }
 
 BfpLightParams Base()
@@ -257,7 +270,7 @@ std::shared_ptr<const BfpLight> Make(BfpLightParams p, const std::string& text, 
    p.text = text;
    std::string err;
    const auto t0 = std::chrono::steady_clock::now();
-   auto L = BfpLight::Make(p, err);
+   auto L = BfpLight::Make(CheckMemo(), CheckImages(), p, err);
    if (sec)
       *sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
    Check(L != nullptr, "BfpLight::Make: " + err);
@@ -464,10 +477,10 @@ void Field()
       std::vector<float> sum, ref(static_cast<size_t>(n) * n, 0.0f);
       std::vector<std::vector<float>> first, m;
       std::string err;
-      bool ok = BfpLight::RasterSum(p, n, slots, 640, sum, first, err);
+      bool ok = BfpLight::RasterSum(CheckImages(), p, n, slots, 640, sum, first, err);
       for (int s = 0; s < 16 && ok; ++s)
       {
-         ok = BfpLight::Rasters(p, n, s, 640, m, err);
+         ok = BfpLight::Rasters(CheckImages(), p, n, s, 640, m, err);
          for (size_t q = 0; ok && q < ref.size(); ++q)
             ref[q] += m[BM_I][q];
       }

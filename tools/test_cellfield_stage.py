@@ -96,7 +96,7 @@ def _ls_shift(a, b, r=24):
 
 
 def _drift_nm(seed, frames, frame_sec, sxy, sz):
-    """Simulation/Drift.cpp's random walk in Python: the sample drift (x, y, z nm) of each frame."""
+    """engine/motion/Drift.cpp's random walk in Python: the sample drift (x, y, z nm) of each frame."""
     m = 0xFFFFFFFF
 
     def pcg4d(a, b, c, d):

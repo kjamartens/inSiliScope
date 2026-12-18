@@ -20,16 +20,16 @@
 #include "PropertyTable.h"
 
 #include "../InSiliScopeHub.h"
-#include "../Simulation/BfpExpr.h"
-#include "../Simulation/BfpField.h"
-#include "../Simulation/BfpMaps.h"
-#include "../Simulation/CacheDir.h"
-#include "../Simulation/DyeLibrary.h"
-#include "../Simulation/Excitation.h"
-#include "../Simulation/RenderPresets.h"
-#include "../Simulation/ScopeMovie.h"
-#include "../Simulation/SMLMZernike.h"
-#include "../Simulation/Slide.h"
+#include "lightfield/BfpExpr.h"
+#include "lightfield/BfpField.h"
+#include "lightfield/BfpMaps.h"
+#include "base/CacheDir.h"
+#include "catalog/Catalog.h"
+#include "lightfield/Excitation.h"
+#include "scope/RenderPresets.h"
+#include "scope/Movie.h"
+#include "imaging/ZernikeModes.h"
+#include "catalog/SlideDyes.h"
 #include "SceneSettings.h"
 
 #include "insiliscope/insiliscope.h"
@@ -1103,7 +1103,7 @@ std::vector<PropDef> BuildTable()
          add(d);
       }
       {
-         // The BFP light maps (spec/ALGORITHM.md "BFP light maps", Simulation/BfpField.h): the equations; the type's
+         // The BFP light maps (spec/ALGORITHM.md "BFP light maps", engine/lightfield/BfpField.h): the equations; the type's
          // own shown under LightSheet and RingTIRF, an edit makes the type Maps.
          PropDef d = Row(L, "BfpMaps", Tier::Expert, "bfp-maps",
                          "The back focal plane's light as maps over the pupil, statements separated by ';': I "
@@ -1131,7 +1131,7 @@ std::vector<PropDef> BuildTable()
             if (!text.empty() && !p.Compile(text, err))
                return false;
             for (const std::string& name : p.Images())   // (a map image must be there: a file by its path)
-               if (!sim::BfpFindImage(name, err))
+               if (!sim::ScopeFindBfpImage(name, err))
                   return false;
             const int type = static_cast<int>(h.State().Option("sim-type"));
             if (sim::SimTypeIsMaps(type) && sim::BfpOneLine(text) == sim::BfpOneLine(sim::BfpTypeEquations(type)))
@@ -1646,7 +1646,7 @@ std::vector<PropDef> BuildTable()
    }
 
    // =========================== FluorescentSlide ===========================
-   // The fluorescent slide (specimen 3, data/specimens.json Slide; the engine's slide-* options, Simulation/Slide.h): a
+   // The fluorescent slide (specimen 3, data/specimens.json Slide; the engine's slide-* options, photons/SlideEmission.h): a
    // uniform dye layer on the coverslip. Its settings change no world (the light history stays).
    {
       const char* D = "FluorescentSlide";
@@ -1674,7 +1674,7 @@ std::vector<PropDef> BuildTable()
    }
 
    // =========================== TestTarget ===========================
-   // The test specimen (specimen 4, data/specimens.json TestTarget; core/src/testtarget.*, the engine's tt-* options):
+   // The test specimen (specimen 4, data/specimens.json TestTarget; engine/structure/testtarget.*, the engine's tt-* options):
    // chrome patterns on glass, fluorescent in every channel; its one target, Chrome, carries single-molecule sites.
    {
       const char* D = "TestTarget";
@@ -1720,7 +1720,7 @@ std::vector<PropDef> BuildTable()
                       "Speed vs fidelity: Fast, Realistic (the reference settings) or Exhaustive. Custom: set by hand.");
       d.kind = PropKind::Text;
       // (BrightField quality level, PSF oversampling, mean-field upscaling, blink halo cut) per quality:
-      // Simulation/RenderPresets.h (the cli's --presets-json prints the same table).
+      // engine/scope/RenderPresets.h (the cli's --presets-json prints the same table).
       using Q = sim::QualityPreset;
       static const auto& qs = sim::kQualityPresets;
       d.getText = [](H& h) {
@@ -1796,7 +1796,7 @@ std::vector<PropDef> BuildTable()
          d.setText = [set](H& h, const std::string& s) {
             if (!set(h, s))
                return false;
-            sim::SetPsfKernelDiskCacheDir(h.State().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
+            sim::SetScopePsfKernelDiskCacheDir(h.State().diskCacheMode.load() >= 2 ? sim::DefaultCacheDir() : std::string());
             return true;
          };
       }

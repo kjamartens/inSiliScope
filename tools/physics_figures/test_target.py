@@ -6,7 +6,7 @@ import numpy as np
 
 from .common import figure, img, register, stack, table
 
-# The patterns' places (world um; core/src/testtarget.cpp Build, isc_testtarget_place), as test_target_check --places
+# The patterns' places (world um; engine/structure/testtarget.cpp Build, isc_testtarget_place), as test_target_check --places
 # prints them; that binary, when built beside the cli, is asked first. The figure's fields sit on the items.
 PLACES = {"usaf7": (0.0, 0.0), "gratings": (-7923.438, -2485.464), "gradation": (-7923.438, -495.464),
           "rings": (-7923.438, 499.536), "nanostar": (-7923.438, 4479.536)}

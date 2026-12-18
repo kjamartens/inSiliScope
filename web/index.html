@@ -925,9 +925,9 @@ self.iscCoi = (() => {
 <script src="live/mm_config.js"></script>
 <script src="live/bfp_examples.js"></script>
 <script src="origami_designs.js"></script>
-<script src="insiliscope_module.js?v=d3ac0c347177"></script>
+<script src="insiliscope_module.js?v=bce691538bf2"></script>
 <!-- The threaded module (ISC_MODULE_MT_SRC) only on a cross-origin isolated page: the live worker runs it. -->
-<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=d04bf2a2d078"><\/script>');</script>
+<script>if (self.iscCoi.threads) document.write('<script src="insiliscope_module_mt.js?v=4d04dc2e3a37"><\/script>');</script>
 <script src="live/scope_panels.js"></script>
 <script src="wf_gpu.js"></script>
 <script src="splat_gpu.js"></script>
@@ -1359,7 +1359,7 @@ const UI_GROUPS = [
     range('jitter', 'Position jitter', '× chunk', 'How far a cell centre may move from its chunk centre, as a fraction of the chunk (a jittered grid). Below 1 two neighbours stay at least chunk × (1 − jitter) apart.', 0.1, 1, 0.02, d0(1, 0.8), { adv, show: CF, fmt: fx(2) }),
     num('chunkSize', 'Chunk size', 'µm', 'Side of the square chunk grid. One candidate cell per chunk, so this sets the mean cell spacing. <code>CellField.ChunkSizeUm</code>', 4, 200, 1, 26, { adv, show: CF }),
   ] },
-  // The DNA-origami nanorulers (core params origami*, core/src/origami.*; Micro-Manager: Nanorulers).
+  // The DNA-origami nanorulers (core params origami*, engine/structure/origami.*; Micro-Manager: Nanorulers).
   { id: 'origami', title: 'Nanorulers', open: true, show: NR, items: [
     select('origamiDesign', 'Design', 'The DNA-origami design (data/origami/designs.json): the 1D nanoruler is a 13 nm rod with three spots of docking strands one site spacing apart and 20 nm beyond the outer ones (at 80 nm: a 200 nm rod, spots at 20, 100 and 180 nm); the 2D origami is a rigid plate lying face up with one strand on each of the 37 hexagons of the TU Delft logo. <code>Nanorulers.Design</code>',
       DESIGNS.map((d, i) => [String(i), d.name]), '0'),
@@ -1450,7 +1450,7 @@ const UI_GROUPS = [
     range('mtMaxZSlope', 'Max z slope', '× xy', 'Largest height change per unit of lateral path.', 1, 20, 0.5, 5, { adv, fmt: fx(1) }),
     range('mtLineWidth', 'Drawn thickness', 'µm', 'Stroke width of the drawn microtubules. Display only.', 0.02, 0.5, 0.01, 0.02, { adv, fmt: fx(2) }),
   ] },
-  // The nuclear pore complexes (issue 15; core params npc*, core/src/npcs.*): Nup96 rings on the envelope.
+  // The nuclear pore complexes (issue 15; core params npc*, engine/structure/cell_pores.*): Nup96 rings on the envelope.
   { id: 'npc', title: 'Nuclear pores', show: CF, items: [
     range('mv_npc-density', 'Density', '/µm²', 'Nuclear pore complexes per µm² of nuclear envelope, over the whole envelope (8; measured 5-8.6 /µm² in HeLa and U2OS interphase nuclei: Maeshima et al. 2006, Dultz & Ellenberg 2010). Placed uniformly by area, each along the envelope\'s normal (cytoplasmic ring outside, nucleoplasmic inside), no two closer than Min distance; above the jamming limit fewer fit. 0 = no pores, the target is off. <code>CellField.NuclearPoreDensityPerUm2</code>', 0, 30, 0.1, 8, { fmt: fx(1) }),
     num('npcMinDistNm', 'Min distance', 'nm', 'Smallest centre distance of two pores (180 nm; a pore is about 120 nm across, Maeshima et al. 2006). <code>CellField.NuclearPoreMinDistNm</code>', 0, 500, 5, 180, { adv }),
@@ -1466,7 +1466,7 @@ const UI_GROUPS = [
   ] },
 
   ...TARGETS.map(labelGroup),
-  // The fluorescent slide (Sample: Fluorescent slide; engine options slide-*, Simulation/Slide.h; Micro-Manager:
+  // The fluorescent slide (Sample: Fluorescent slide; engine options slide-*, engine/photons/SlideEmission.h; Micro-Manager:
   // FluorescentSlide): a uniform dye layer on the coverslip, its only settings.
   { id: 'slide', title: 'Fluorescent slide', show: SLIDE, items: [
     num('mv_slide-thickness-um', 'Thickness', 'µm', 'The dye layer\'s thickness on the coverslip. The light of every height reaches the camera, collected out of focus (the free DNA-PAINT imager\'s model): a uniform layer looks the same at any focus, only the beam\'s profile shows. <code>FluorescentSlide.ThicknessUm</code>', 0, 1000, 0.5, 5),
@@ -1475,7 +1475,7 @@ const UI_GROUPS = [
     num('mv_slide-conc-micromolar', 'Concentration', 'µM', 'Each dye\'s concentration in the layer (10 µM; an estimate). The brightness scales with it and with the thickness: at the defaults ~8800 photons per pixel per 50 ms frame at the centre of the 561 nm beam at 0.02 kW/cm². <code>FluorescentSlide.ConcentrationMicroMolar</code>', 0, 1e4, 1, 10),
     num('mv_slide-bleach-half-sec', 'Bleach half-time', 's', 'The layer\'s fluorescence half-time at 1 kW/cm² at its dye\'s excitation peak (900 s; an estimate); slower off the peak and at less light (~ 1 / the excitation: 12.5 h at 0.02 kW/cm²). Each pixel bleaches with the light its column has had (the sample\'s light history: a bright beam centre fades first); 0 = no bleaching. <code>FluorescentSlide.BleachHalfTimeSec</code>', 0, 1e9, 60, 900),
   ] },
-  // The test specimen (Sample: Test specimen; engine options tt-*, core/src/testtarget.*; Micro-Manager: TestTarget):
+  // The test specimen (Sample: Test specimen; engine options tt-*, engine/structure/testtarget.*; Micro-Manager: TestTarget):
   // chrome patterns on glass, fluorescent in every channel; its Chrome target's label is the group above.
   { id: 'testTarget', title: 'Test specimen', show: TT, items: [
     select('mv_tt-polarity', 'Polarity', 'Positive: chrome patterns on clear glass (as the Thorlabs R1L1S1P). Negative: the chrome layer inverted, clear patterns in a chrome field (R1L1S1N); the test zone\'s 3D items (spheres, stairs, rings, wedge) stay chrome. The chrome is dark in BrightField and fluoresces in every channel (TetraSpeck\'s four colours), saturating the camera at about 1.1 kW/cm² under the Slide light presets. <code>TestTarget.Polarity</code>',
@@ -1661,7 +1661,7 @@ const UI_GROUPS = [
   ] },
   // the simulation itself (not the instrument): where a frame's time and memory go, how the image is formed
   { sect: 'Simulation', id: 'perf', title: 'Performance', open: true, items: [
-    { kind: 'html', expert: true, html: '<div id="lv_perfBox" title="Where each frame’s time goes: the engine’s phases (Simulation/Timing.h), the worker and the display; the worker’s memory (Expert)"><div id="lv_perfNote"></div><div id="lv_perfOut"></div><div id="lv_memOut"></div></div>' },
+    { kind: 'html', expert: true, html: '<div id="lv_perfBox" title="Where each frame’s time goes: the engine’s phases (engine/base/Timing.h), the worker and the display; the worker’s memory (Expert)"><div id="lv_perfNote"></div><div id="lv_perfOut"></div><div id="lv_memOut"></div></div>' },
   ] },
   { id: 'formation', title: 'Image formation', items: [
     num('mv_wf-upscale', 'Mean-field upscaling', '× per px', 'Mean-field (FFT) grid cells per camera pixel, per axis: WideField dyes, pre states and the dSTORM initial ON while they are dense. <code>Renderer.WideFieldUpscaling</code>', 1, 4, 1, 1, { adv, show: FL }),
@@ -3679,7 +3679,7 @@ function ensureMtGl(entry, mts, tolUm) {
   if (m.size > 2) { const [k0, l0] = m.entries().next().value; gl.deleteBuffer(l0.vbo); gl.deleteVertexArray(l0.vao); m.delete(k0); }
   return l;
 }
-// Nuclear pores (webSMLM's Nup96 model, Thevathasan et al. 2019; core/src/npcs.*): per pore its two rings (the
+// Nuclear pores (webSMLM's Nup96 model, Thevathasan et al. 2019; engine/structure/cell_pores.*): per pore its two rings (the
 // nucleoplasmic at -sep/2 along the outward normal n, the cytoplasmic at +sep/2) as closed octagons through the 8
 // corners at radius R (corner 0 along e1, e2 = n x e1); with arcs, each corner's 4 Nup96 sites (an arc of diameter
 // spread at -67.5 .. 67.5 deg about the corner) as a short line too. Returns polylines in cell-local um as
@@ -4561,7 +4561,7 @@ function iscEngine(M) {
     M._free(v);
     labelKey = key;
   }
-  // core/src/world.cpp CellReachUm: how far a cell's footprint can reach from its home chunk.
+  // engine/structure/world.cpp CellReachUm: how far a cell's footprint can reach from its home chunk.
   function cellReachUm(p) {
     const worstSemiMajor = (p.cellDiamMax / 2) / Math.sqrt(Math.max(0.05, p.cellElongMin));
     return 2 * worstSemiMajor * 1.65 * (p.cellRough > 0 && p.cellBlob > 0 ? 1.3 : 1) + p.chunkSize;
@@ -5170,7 +5170,7 @@ function iscEngine(M) {
       if (d.type === 'live' && !liveSplat && warmFlags && warmFlags.liveGpu) {
         liveSplat = true;
         // With ?wfgpu=live (gpuFlags' wfGpuLive) the mean-field scenes' convolutions too (isc_gpu_wf_live: the
-        // module's WidefieldGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
+        // module's PlaneGpuHost on the same device). Opt-in: on an integrated GPU a WideField focus step took
         // twice the threaded CPU's time (Iris Xe, 2026-11-29: ~410 + ~1170 ms against ~180 + ~650 ms; every
         // bleach-basis image uploads and transforms all its planes, and reads back through two canvas passes).
         splatGpu(warmFlags).then(() => {
@@ -5766,7 +5766,7 @@ let packCache = null;
 const blockPending = new Map();   // 'bx,by' -> {id, key}
 let blockRound = 0, packId = 0;
 const BLOCK_CACHE_MAX = 600;      // blocks kept (a few hundred cells each at most)
-// core/src/world.cpp CellReachUm and the blocks a rect's cell query touches (the engine's blocksOf).
+// engine/structure/world.cpp CellReachUm and the blocks a rect's cell query touches (the engine's blocksOf).
 function cellReachUmMain(p) {
   const worstSemiMajor = (p.cellDiamMax / 2) / Math.sqrt(Math.max(0.05, p.cellElongMin));
   return 2 * worstSemiMajor * 1.65 * (p.cellRough > 0 && p.cellBlob > 0 ? 1.3 : 1) + p.chunkSize;
@@ -5817,7 +5817,7 @@ function cellMap(cells) {
 }
 // The pack worker's packed blocks a cell or dye job should hand its worker (ABI 7
 // isc_world_set_block): the cell's own block, or every block the dye rect's cell
-// query can touch (reach as core/src/world.cpp CellReachUm). A block not here is
+// query can touch (reach as engine/structure/world.cpp CellReachUm). A block not here is
 // packed by that worker itself.
 function blocksForCell(cell) {
   if (!packCache) return [];

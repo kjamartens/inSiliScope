@@ -117,7 +117,7 @@ of an existing component. A new device needs, in one commit: its class (`Devices
   `Lasers.Preset` `Auto` (the default) combines the light presets of the mounted specimen's labelled targets (each
   laser at its largest power among them; where their filters differ, the multi-band cube
   `ChromaZT405-488-561-640rpc+ChromaZET405-488-561-640m`), recomputed on every label or mode change.
-- The geometry of a new specimen or target lives in `core/` behind the C ABI, so the viewer, the cli and webSMLM get
+- The geometry of a new specimen or target lives in `engine/structure/` behind the C ABI, so the viewer, the cli and webSMLM get
   it too. The adapter never generates geometry of its own.
 
 ## 5. Light sources
@@ -137,7 +137,7 @@ false)`), and a mount leaves it too: only `BfpPosition`, `Lasers.Preset`, the gr
 pick move it. The shipped configs' group `Illumination` (Epi / HILO / TIRF) is its dropdown and `BfpPosition` its field
 (Advanced and Expert configs only); neither is in the Startup group (a fresh hub starts at the default labels' Auto
 preset's: HILO).
-The light history keeps the exact dose at every place and height (`LightHistory.h`, 2026-10-16, spec/PORT.md 23), so
+The light history keeps the exact dose at every place and height (`engine/lightfield/LightRecords.h`, 2026-10-16, spec/PORT.md 23), so
 light that reached only the bottom of a cell leaves the dyes above it fresh, and the bleached area has the beam's soft
 edge.
 
@@ -171,7 +171,7 @@ rows exist in a session; a row above it is never created and its setting keeps i
 
 ## 8. The engine contract
 
-- Every physical setting is an engine option of `ScopeSpec` (`Simulation/ScopeMovie`; the viewer), so the cli, the viewer and webSMLM can render the same frame.
+- Every physical setting is an engine option of `ScopeSpec` (`engine/scope/ScopeMovie`; the viewer), so the cli, the viewer and webSMLM can render the same frame.
   `Registry/SceneSettings.cpp` turns the settings into the spec; `Renderer.WriteScopeSpecTo` writes it to a file.
 - MM-only plumbing (shutters, turret positions, Test rows, caches) stays in the adapter.
 - Specimens and targets go through the registry (`data/specimens.json`), never through adapter code.

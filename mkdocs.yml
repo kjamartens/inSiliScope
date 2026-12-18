@@ -25,7 +25,11 @@ markdown_extensions:
   - tables
   - toc: { permalink: true }
   - pymdownx.arithmatex: { generic: true }
-  - pymdownx.superfences
+  - pymdownx.superfences:   # the mermaid fence draws docs/code-map.md's diagram
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.details
   - attr_list
   - md_in_html
@@ -56,6 +60,7 @@ exclude_docs: |
 # The pages that moved (2026-10-12) redirect to their new place; the viewer reference is linked from the Quickstart.
 not_in_nav: |
   try-viewer.md
+  code-map.md
   physics/world-model.md
   physics/structures.md
 
@@ -85,6 +90,7 @@ nav:
       - Validation: physics/validation.md
       - References: references.md
   - Extending: extending.md
+  - Libraries (Python, C): libraries.md
   - Benchmarks: benchmarks.md
   - Roadmap: roadmap.md
   - Privacy: privacy.md

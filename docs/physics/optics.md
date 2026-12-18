@@ -22,7 +22,7 @@
 
 `GibsonLanniZernike` is a **scalar** model: a unit-amplitude pupil (no apodization, no polarization) whose phase is the
 Gibson-Lanni optical path difference (sample depth and immersion defocus), the Zernike sum and an optional mask. It is the
-same model as webSMLM's, computed in C++ (`Simulation/ZernikePsf.cpp`), identical to webSMLM's JavaScript to the last
+same model as webSMLM's, computed in C++ (`engine/imaging/ZernikePsf.cpp`), identical to webSMLM's JavaScript to the last
 float32 bit on the reference cases at webSMLM's 64-sample pupil (ctest `zernike_psf`; the default grid is finer, below) and to the original Java class (`GibsonLanniZernikePSF.java`, kept
 as a reference) to ~1e-12 relative L2. It needs no Java. `RichardsWolf` and `GibsonLanni` run in PSFGenerator's JVM and only in a DLL built with
 PSFGenerator ([BUILDING.md](https://github.com/kjamartens/inSiliScope/blob/main/BUILDING.md)); the released DLL has

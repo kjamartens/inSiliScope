@@ -10,7 +10,7 @@ An entry with "z_sweep": [lo, hi, step] is a focus sweep: one frame per height (
 An entry with "gt": ["mt", "npc"] is a still image of the ground truth instead of a movie: the microtubules and/or
 the nuclear pores of its field of view (insiliscope_cli --geometry-json, the same world the movies image).
 A row with "show_time": true adds each movie's render time per frame to its label: the cli's own timing (ISC_TIMING=1,
-Simulation/Timing.h), fl.total minus fl.setup (world, events, PSF kernel) over the frames, on the machine that builds
+engine/base/Timing.h), fl.total minus fl.setup (world, events, PSF kernel) over the frames, on the machine that builds
 the gallery (frames render in parallel batches, so it is wall time per frame, not one core's).
 The page follows the manifest's "sections": a story per section, then rows of side-by-side panels (an entry id or
 [id, label]) with a caption; a row with "shared": true shows its panels on one display range (<row key>-<id>.gif).

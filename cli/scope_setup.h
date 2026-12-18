@@ -3,9 +3,9 @@
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #pragma once
 
-#include "DyeLibrary.h"
-#include "ScopeMovie.h"
-#include "Spectra.h"
+#include "photons/LabelPhysics.h"
+#include "scope/Movie.h"
+#include "catalog/Spectra.h"
 
 #include <cmath>
 #include <cstdio>

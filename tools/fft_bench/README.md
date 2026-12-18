@@ -1,6 +1,6 @@
 # FFT library benchmark
 
-This compares the forward real 2D FFT of the WideField mean-field scene (`WidefieldScene::PlaneSpectrum` →
+This compares the forward real 2D FFT of the WideField mean-field scene (`PlaneConvolution::PlaneSpectrum` →
 `sim::RealFft2d`) with other FFT libraries whose licences allow use in the viewer (BSD-3), on the scene's own grid
 sizes. It is not part of the main build.
 

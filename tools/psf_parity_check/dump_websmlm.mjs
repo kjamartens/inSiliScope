@@ -176,7 +176,7 @@ const CASES = [
 ];
 // --fixture <file>: every plane of every case (nz = NZ), little-endian
 // float32, after a header "ZPSF" + int32 cases, nx, ny, nz -- the reference
-// the C++ port (Simulation/ZernikePsf.cpp) is checked against by ctest
+// the C++ port (engine/imaging/ZernikePsf.cpp) is checked against by ctest
 // zernike_psf (cli/zernike_psf_check.cpp; tests/psf/zernike_ref.bin).
 const fixture = process.argv[2] === '--fixture';
 const out = [];

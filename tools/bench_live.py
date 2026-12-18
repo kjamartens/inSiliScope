@@ -10,7 +10,7 @@ in the first 1.5 s of each case, AF647 dSTORM showed 0 fps since rc9; it runs at
 is the median of --repeats (3) windows of --seconds (1.5) one after another in the same acquisition, so one stall in
 one window (a bleach basis made at once) does not set the case's rate.
 
---profile also records where the time goes: the adapter's phase profile (Simulation/Timing.h, collected in memory with
+--profile also records where the time goes: the adapter's phase profile (engine/base/Timing.h, collected in memory with
 ISC_PROFILE=1 and written by the Camera's Test_ProfileWriteTo) for the configuration's load and first image, every
 live case and every action. --history adds the result to a benchmarks.json entry (the release workflow's; rendered on
 the project site's Benchmarks page by tools/benchmarks_page.py).

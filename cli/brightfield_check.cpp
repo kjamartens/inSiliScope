@@ -1,14 +1,14 @@
-// ctest brightfield: the BrightField engine (Simulation/BrightfieldRender.*)
+// ctest brightfield: the BrightField engine (engine/scope/BrightfieldRender.*)
 // against weak-phase-grating theory (thin and multislice), the empty field,
 // and on the real world: energy, determinism (serial = parallel), caching.
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
 #include "test_field.h"
-#include "BrightfieldRender.h"
-#include "Drift.h"
-#include "SampleSource.h"
-#include "Parallel.h"
+#include "scope/BrightfieldRender.h"
+#include "motion/Drift.h"
+#include "sample/Sample.h"
+#include "base/Parallel.h"
 
 #include <algorithm>
 #include <chrono>
@@ -231,7 +231,7 @@ int main()
       Check(ok, "real world: every call succeeded");
    }
 
-   // A drifting sample (BrightfieldDriftFrames): the fine-grid image shifted in
+   // A drifting sample (TransmittedDriftFrames): the fine-grid image shifted in
    // its spectrum and interpolated on the focus grid, against scenes posed and
    // focused where the drift puts the sample.
    {
@@ -254,7 +254,7 @@ int main()
       DriftBounds b;
       b.zLo = -40.0;
       b.zHi = 40.0;
-      BrightfieldDriftFrames frames;
+      TransmittedDriftFrames frames;
       frames.Begin(b, std::vector<double>(1, 0.5));
       ok = ok && frames.Refresh(A, 0, err);
       std::vector<float> img, ref;

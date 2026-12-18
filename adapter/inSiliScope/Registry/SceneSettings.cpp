@@ -9,9 +9,9 @@
 
 #include "SceneSettings.h"
 
-#include "../Simulation/CacheDir.h"
-#include "../Simulation/DyeLibrary.h"
-#include "../Simulation/Spectra.h"
+#include "base/CacheDir.h"
+#include "catalog/Catalog.h"
+#include "catalog/Spectra.h"
 #include "insiliscope/insiliscope.h"
 
 #include <algorithm>
@@ -38,7 +38,8 @@ sim::SimulationParams SnapshotParams(const SceneState& s)
 
    sim::SimulationParams p;
    p.pixelSizeNm = s.PixelSizeNm();
-   p.backgroundPhotons = s.backgroundPhotonsPerSec.load() * expSec;
+   // (No flat background here: the engine's plan gives it, with the QE, to the only reader, PrepareGpu.)
+   p.backgroundPhotons = 0.0;
    // Fluorescence: the movie's photon images are already detected photons
    // (the camera's QE curve at each dye's emission is in the light path), so
    // the noise chain runs at QE 1, as the cli/viewer's. BrightField: the
@@ -118,7 +119,7 @@ sim::PsfGeneratorRequest BuildPsfGeneratorRequest(const SceneState& s)
 
 sim::StackShapingFields BuildShapingFields(const SceneState& s, unsigned w, unsigned h, double* meanFactor)
 {
-   // The excitation is the engine's (illum-profile, illum-fwhm, illum-bfp: Simulation/Excitation.h); the fields
+   // The excitation is the engine's (illum-profile, illum-fwhm, illum-bfp: engine/lightfield/Excitation.h); the fields
    // left are the background's (none).
    (void)s;
    (void)w;

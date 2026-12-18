@@ -9,12 +9,13 @@
 //   blink_regimes_check          exit code 0 = all checks passed
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 #include "test_field.h"
-#include "BinnedBlinks.h"
-#include "BlinkExpectation.h"
-#include "Parallel.h"
-#include "PsfGeneratorBridge.h"
-#include "SMLMSimulation.h"
-#include "ScopeMovie.h"
+#include "imaging/BinnedBlinks.h"
+#include "photophysics/BlinkExpectation.h"
+#include "base/Parallel.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "imaging/EmitterSplat.h"
+#include "scope/Movie.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -181,7 +182,8 @@ void BinnedVsSplat()
    for (int u : { 1, 2, 3 })
    {
       BinnedBlinkRenderer r;
-      r.Setup(&blink, 1.0, W, H, u);
+      BinnedSpectraMemo spectra;
+      r.Setup(spectra, &blink, 1.0, W, H, u);
       std::vector<FrameEmitter> ems;
       CollectFrameEmitters(events, 0, W, H, pixelNm, perBlink, 0.0, 0.0, &blink, zStage, nullptr, ems);
       std::vector<float> a(W * H, 0.0f), b(W * H, 0.0f);

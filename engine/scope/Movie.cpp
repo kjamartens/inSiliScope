@@ -1,0 +1,2986 @@
+///////////////////////////////////////////////////////////////////////////////
+// FILE:          scope/Movie.cpp
+// PROJECT:       insiliscope
+// SUBSYSTEM:     Simulation engine (no MMDevice dependency)
+//-----------------------------------------------------------------------------
+// DESCRIPTION:   See scope/Movie.h (issue 16).
+//
+// LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
+
+#include "scope/MovieState.h"
+
+namespace sim {
+
+namespace {
+
+// A group as the ground truth names it (GroundTruth.h): its target, dye, mode, the detected light's wavelength and
+// emitted photons per detected one.
+GroundTruth::Label GroundTruthLabel(const ScopeSetup& S, const Group& g)
+{
+   GroundTruth::Label l;
+   l.structure = g.em.structure;
+   l.pre = g.em.pre;
+   for (int t = 0; t < TargetCount(); ++t)
+      if (TargetAt(t).structure == g.em.structure)
+         l.target = TargetAt(t).name;
+   if (g.em.structure >= 0 && g.em.structure < static_cast<int>(S.labels.size()))
+   {
+      const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
+      l.dye = L.eff.dye.name ? L.eff.dye.name : "";
+      l.mode = DyeModeNames()[static_cast<size_t>(L.mode)];
+      const StatePhysics& st = g.em.pre ? L.pre : L.main;
+      l.emittedPerDetected = st.detectedPerSec > 0 ? st.emissionPerSec / st.detectedPerSec : 0;
+      l.qe = st.qe > 0 ? st.qe : 1.0;
+   }
+   l.wavelengthNm = g.em.lambdaNm;
+   return l;
+}
+
+const char* PopulationName(int state)
+{
+   return state == ISC_STATE_ALWAYS_ON    ? "WideField dyes"
+          : state == ISC_STATE_INITIAL_ON ? "initial ON"
+          : state == ISC_STATE_BLINK      ? "blinks"
+                                          : "pre state";
+}
+
+std::string JsonEscape(const std::string& s)
+{
+   std::string o;
+   for (char c : s)
+   {
+      if (c == '"' || c == '\\')
+         o += '\\';
+      o += c;
+   }
+   return o;
+}
+
+} // namespace
+
+scope::Movie::Movie() : impl_(new Impl(scope::DefaultContext())) {}
+void scope::Movie::CarryRunningImages(bool on)
+{
+   impl_->carry = on;
+}
+void scope::Movie::AnchorMeanField(bool on)
+{
+   impl_->anchor = on;
+}
+scope::Movie::~Movie() = default;
+
+// A movie's own light (no host): a Flat beam's field stop grown to its map's box and 1 um more (no dye or mean-field
+// tile of the movie is beyond it).
+static void GrowFieldStop(LightState& light, double x0, double y0, double x1, double y1)
+{
+   for (LightPose& p : light.poses)
+   {
+      p.x0 = std::min(p.x0, x0 - 1.0);
+      p.y0 = std::min(p.y0, y0 - 1.0);
+      p.x1 = std::max(p.x1, x1 + 1.0);
+      p.y1 = std::max(p.y1, y1 + 1.0);
+   }
+}
+
+// A host's map over a population (2026-10-15; the mean-field switch and the windows query): on a kSurveyStepUm raster
+// of the query at its dyes' heights (kSurveyHeights quantiles of the structure's dye heights there; one height when the
+// map does not change with it), the share of the places the light reaches now (a shaped beam's factor above 0, and a
+// DOSE clock's rate), their mean survival at frame 0, and the decay rate averaged with the survival as its weight. The
+// places' clock pairs are kept per map and query (MovieCache::surveys): a live frame computes the survivals only.
+void scope::Movie::Impl::Survey(Population& p, double zMin, double zMax)
+{
+   const auto tSurvey = TimingClock::now();
+   const ClockMapView& mp = *states.map;
+   const int st = p.structure;
+   const MapClock& mc = mp.s[static_cast<size_t>(st)];
+   const Group& g = groups[p.group];
+   std::vector<double> zs;
+   // (a window: the whole sensor's raster, so it switches as the whole movie does; positions in the window's frame)
+   const SampleQuery& Q = S.qWhole;
+   if (MapZDependent(mp, st))
+      cache.SlabQuantilesKept(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, st, kSurveyHeights, zs);
+   TimingLog("fl.survey.heights", TimingSince(tSurvey));
+   if (zs.empty())
+      zs.push_back(S.q.zCullCentreUm);
+   std::vector<double> key = { static_cast<double>(mp.serial), Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, S.q.originXUm,
+                               S.q.originYUm, static_cast<double>(st), static_cast<double>(p.state), shaped ? 1.0 : 0.0 };
+   key.insert(key.end(), zs.begin(), zs.end());
+   if (shaped)
+   {
+      // (Not the focus, nor the pivot of a beam that is not tilted: the plane factor's key.)
+      std::vector<double> ek(exciteKey.begin(), exciteKey.end() - 1);
+      if (!light.Base().Tilted())
+         ek[kExciteKeyPivot] = 0.0;
+      key.insert(key.end(), ek.begin(), ek.end());
+      // (The lit test reads the first frame's pattern state: not in exciteKey without a phase drift.)
+      key.push_back(static_cast<double>(light.StateOf(0)));
+      for (const ExcitationLine& l : g.em.shares)
+      {
+         key.push_back(l.nm);
+         key.push_back(l.share);
+      }
+   }
+   MovieCache::SurveyPoints& sp = cache.surveys[st * 4 + p.state];
+   if (sp.key != key)
+   {
+      sp = MovieCache::SurveyPoints();
+      photons::MakeSurveyPoints(sp, mp, st, Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, S.q.originXUm, S.q.originYUm, S.q.zRefUm, zs,
+                                shaped ? &light : nullptr, g.em.shares);
+      sp.key.swap(key);
+   }
+   photons::SurveySurvival(sp, mc, p.kin.lam, S.t0Sec, p.nZ, p.survival);
+   TimingLog("fl.survey", TimingSince(tSurvey));
+}
+
+void SetScopeShortcuts(bool on)
+{
+   scope::DefaultContext().State().movies.shortcuts = on;
+   scope::DefaultContext().State().background->kernelsPerRect = !on;
+}
+
+bool ScopeShortcuts()
+{
+   return scope::DefaultContext().State().movies.shortcuts.load();
+}
+
+void SetLiveAsyncBasis(bool on)
+{
+   scope::DefaultContext().State().liveAsyncBasis = on;
+}
+
+void SetDefaultBlinkSplatGpu(std::function<std::unique_ptr<SplatGpuHost>(std::string& info)> make)
+{
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
+   std::lock_guard<std::mutex> lock(d.mu);
+   d.make = std::move(make);
+   d.host.reset();
+   d.info.clear();
+   d.tried = false;
+}
+
+SplatGpuHost* DefaultBlinkSplatGpu()
+{
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
+   std::lock_guard<std::mutex> lock(d.mu);
+   if (!d.tried && d.make)
+   {
+      d.tried = true;
+      const auto t = TimingClock::now();
+      d.host = d.make(d.info);
+      TimingLog("gpu.create-splat", TimingSince(t), d.info.c_str());
+   }
+   return d.host.get();
+}
+
+void SetDefaultLiveWidefieldAccel(std::function<std::unique_ptr<PlaneAccelerator>(std::string& info)> make)
+{
+   scope::DefaultGpuHost<PlaneAccelerator>& d = *scope::DefaultContext().State().liveAccel;
+   std::lock_guard<std::mutex> lock(d.mu);
+   // (the scenes that hold the old host: forgotten with it)
+   {
+      MovieCache& cache = scope::DefaultContext().State().movies;
+      std::lock_guard<std::mutex> cl(cache.mutex);
+      cache.meanField.clear();
+   }
+   d.make = std::move(make);
+   d.host.reset();
+   d.info.clear();
+   d.tried = false;
+}
+
+PlaneAccelerator* DefaultLiveWidefieldAccel()
+{
+   scope::DefaultGpuHost<PlaneAccelerator>& d = *scope::DefaultContext().State().liveAccel;
+   std::lock_guard<std::mutex> lock(d.mu);
+   if (!d.tried && d.make)
+   {
+      d.tried = true;
+      const auto t = TimingClock::now();
+      d.host = d.make(d.info);
+      TimingLog("gpu.create-wf-live", TimingSince(t), d.info.c_str());
+   }
+   return d.host.get();
+}
+
+std::string DefaultBlinkSplatGpuInfo()
+{
+   scope::DefaultGpuHost<SplatGpuHost>& d = *scope::DefaultContext().State().splat;
+   std::lock_guard<std::mutex> lock(d.mu);
+   return d.info;
+}
+
+void SetBackgroundMapPrefetch(bool on)
+{
+   scope::DefaultContext().State().bgMaps.SetPrefetch(on);
+}
+
+void ScopeShutdown()
+{
+   scope::DefaultContext().Shutdown();
+}
+
+// ---- Begin's steps (MovieState.h Impl::BeginWork: what one hands on to the next), in Begin's order ----
+
+// The setup of the spec, the shared cache taken for this movie and its world configured.
+bool scope::Movie::Impl::BeginWorld(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   m.t0 = std::chrono::steady_clock::now();
+   m.spec = spec;
+   m.gpuMode = bw.gpuMode;
+   m.accel = bw.accel;
+   if (!MakeScopeSetup(spec, m.S, err))
+      return false;
+   TimingLog("fl.make-setup", TimingSince(m.t0));
+   const ScopeSetup& S = m.S;
+   bw.pixelNm = S.p.pixelSizeNm;
+   bw.um = bw.pixelNm / 1000.0;
+   m.zStage = ScopeSpecGet(spec, "z");
+   bw.tPhase = TimingClock::now();
+#if defined(__EMSCRIPTEN__)
+   // One thread: a second movie while a session is open (between its begin and
+   // end) would wait for itself.
+   if (!m.lock.owns_lock() && !m.lock.try_lock())
+   {
+      err = "another movie is being rendered in this process";
+      return false;
+   }
+#else
+   if (!m.lock.owns_lock())
+      m.lock.lock();
+#endif
+   if (!ConfigureShared(m.cache, S.cf, err))
+      return false;
+   bw.source = &m.cache.source;
+   m.cache.live = m.carry;
+   TimingLog("fl.configure", TimingSince(bw.tPhase));
+   bw.tGap = TimingClock::now();   // (the stretches between the named phases: fl.setup.*)
+   return true;
+}
+
+// The groups: (structure, state) with their PSF and detected photons per frame.
+void scope::Movie::Impl::BeginGroups(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm;
+   std::vector<char>& mountedMask = bw.mountedMask;
+   mountedMask.assign(S.labels.size(), 0);
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      mountedMask[s] = S.Mounted(static_cast<int>(s)) ? 1 : 0;
+   const std::vector<photons::EmittingState> wanted = photons::EmittingStates(S.labels, mountedMask);
+   // The beads' components whose PSF no group's kernel serves need one of their own (at most): a group's serves within
+   // kFiducialKernelReuseNm when its z span covers the beads' (fid-psf-z-range-um).
+   const bool groupSpanServes = bw.groupSpanServes =
+      ScopeSpecGet(spec, "psf-z-range-um") >= ScopeSpecGet(spec, "fid-psf-z-range-um");
+   size_t ownKernels = 0;
+   if (S.fidOn)
+   {
+      std::vector<double> beadNm, groupNm;
+      for (const FiducialComponent& c : S.fidComps)
+         beadNm.push_back(KernelWavelengthNm(c.lambdaNm));
+      for (const photons::EmittingState& e : wanted)
+         groupNm.push_back(KernelWavelengthNm(e.st->lambdaNm));
+      ownKernels = imaging::OwnBeadKernels(beadNm, groupNm, groupSpanServes);
+   }
+   m.ctx.kernels->SetEntries(wanted.size() + 1 + ownKernels);
+   m.groups.resize(wanted.size());
+   m.colours.resize(wanted.size());
+   m.imager.optics.resize(wanted.size());
+   for (size_t i = 0; i < wanted.size(); ++i)
+   {
+      Group& g = m.groups[i];
+      g.index = i;
+      g.em = photons::MakeEmitterGroup(wanted[i], KernelWavelengthNm(wanted[i].st->lambdaNm), S.expSec);
+      m.Opt(g).sigmaPx = GaussianSigmaPx(g.em.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
+      if (ActiveGroundTruth() && ActiveGroundTruth()->photons.opt.on)
+      {
+         const DyeData& dd = S.labels[static_cast<size_t>(g.em.structure)].eff.dye;
+         Spectrum ex, em;
+         std::string e;
+         if (StateSpectra(g.em.pre ? dd.pre : dd.main, ex, em, e))
+            m.colours[i].Mix(em, { &S.lp.dichroicT, &S.lp.emissionT });   // (at the sensor: no QE curve, 2026-12-18)
+         m.colours[i].Finish();
+      }
+   }
+   m.anyBlinks = false;
+   for (int s : S.mounted)
+      m.anyBlinks = m.anyBlinks || S.labels[static_cast<size_t>(s)].mode != MODE_WIDEFIELD;
+}
+
+// The light (lightfield): under a CSLM pinhole the scan's light kept apart and the emission at the setting's uniform
+// light; the light field in the FOV's frame with every state the frames take; its key; and the clock map every dye
+// reads its kinetics from (a host's history, or the movie's own past under a shaped beam).
+bool scope::Movie::Impl::BeginLight(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
+   auto& tPhase = bw.tPhase;
+   // The excitation geometry (Excitation.h; JS fluorescence.js): a dye
+   // state's factor at its site in the FOV frame (the axis at the FOV centre),
+   // none when it is 1 everywhere. The light-driven rates follow it too:
+   //   dSTORM: its kinetic clock is its dose (the 405 nm return taken to fall
+   //     off as the main line);
+   //   PALM: its activation at spont + lin a + quad a^2, its blinks after it on
+   //     the sample's time;
+   //   DNA-PAINT: binding needs no light; bleaching by a photon budget
+   //     (WideField, the PALM pre state): at a x the rate.
+   // Every dye reads its clock from a clock map (spec/ALGORITHM.md "Exact light
+   // history"): a host's (its light history and this movie's light) or, under a
+   // shaped beam without one, the movie's own (the past start-sec under the
+   // movie's light, then the movie: one record); the mean field per weight
+   // entry of either (MapEntries). Neither: start-sec everywhere.
+   // The CSLM pinhole: the scan's light kept for the sweep maps and the kernels, the emission at the setting's
+   // uniform light (the kinetics keep the scan's mean through the clock map, made from the spec).
+   m.pinhole = false;
+   m.light = lightfield::LightField();
+   m.imager.pinPass.clear();
+   if (S.excite.Scan() && ScopePinholeRadiusUm(spec, 600) > 0)
+   {
+      m.pinhole = true;
+      m.light.SetScan(S.excite.Spec().maps);
+      ExcitationSpec u = S.excite.Spec();
+      u.maps.reset();
+      u.beams = BeamSet();
+      u.profile = ILLUM_FLAT;
+      u.bfp = 0;
+      m.S.excite.Make(u);
+      // One sweep map for every label: at the detected light's mean wavelength (the maps of the labels' radii differ
+      // only within a radius of the scan's edges).
+      double lam = 0, wsum = 0;
+      for (const Group& g : m.groups)
+      {
+         lam += g.em.detectedPerSec * g.em.lambdaNm;
+         wsum += g.em.detectedPerSec;
+      }
+      // (re-scanned M times: the camera's sweep of the pinhole's disk is a / M in the sample's units)
+      m.light.SetSpotRadiusUm(ScopePinholeRadiusUm(spec, wsum > 0 ? lam / wsum : 640) / ScopeRescan(spec));
+   }
+   m.shaped = !S.excite.Uniform();
+   const bool hostMap = history != nullptr && light != nullptr;
+   // (a window: the sensor's centre row, in the window's frame)
+   m.light.SetAxis((S.W - 1) / 2.0 * um, S.window ? ((S.sensorH - 1) / 2.0 - S.rowY0) * um : (S.H - 1) / 2.0 * um);
+   {
+      const ExcitationSpec es = ScopeExcitationSpec(spec);
+      m.exciteKey = lightfield::LightKey(es, m.light.AxisX(), m.light.AxisY(), S.q.zRefUm, m.pinhole,
+                                         m.pinhole ? ScopeSpecGet(spec, "cslm-pinhole-au") : 0.0);
+      // The light as the movie reads it, every state's Excitation made here (LightField::Of memoizes lazily; frames
+      // render in parallel batches and the beads' frame scale reads it per frame).
+      m.light.Make(S.excite, S.q.zRefUm, static_cast<long long>(S.frame0), S.N,
+                   es.beams.driftTurnsPerSqrtSec > 0 || es.beams.driftTurnsPerSec != 0 || S.excite.PerFrameStates());
+   }
+   m.states = photons::States();
+   m.states.t0Sec = S.t0Sec;
+   m.states.expSec = S.expSec;
+   if (hostMap || m.shaped || m.pinhole)
+   {
+      tPhase = TimingClock::now();
+      const double zLo = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : -1e3;
+      const double zHi = S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : 1e3;
+      const double g = kMapMarginUm;
+      double x0 = S.q.x0Um - g, y0 = S.q.y0Um - g, x1 = S.q.x1Um + g, y1 = S.q.y1Um + g;
+      if (hostMap)
+      {
+         // A host's map over the box grown to whole um (2026-11-29): the same values wherever it is read (the box only
+         // says which nodes are copied), and a field that creeps -- drift, a few nm a frame -- asks for the same map
+         // frame after frame, so the history's memo answers and the mean field's entries on it stand. Every frame
+         // under drift made the map, its entries and their weights again.
+         x0 = std::floor(x0);
+         y0 = std::floor(y0);
+         x1 = std::ceil(x1);
+         y1 = std::ceil(y1);
+         m.states.map = history->BuildMap(spec, *light, x0, y0, x1, y1, zLo, zHi, err);
+      }
+      else
+      {
+         LightState own;
+         if (!MakeLightState(spec, true, own, err))
+            return false;
+         GrowFieldStop(own, x0, y0, x1, y1);
+         LightHistory past;
+         past.Advance(S.t0Sec, own);
+         m.states.map = past.BuildMap(spec, own, x0, y0, x1, y1, zLo, zHi, err);
+      }
+      if (!m.states.map)
+         return false;
+      TimingLog("fl.clock-map", TimingSince(tPhase), std::to_string(m.states.map->buffer.size()).c_str());
+   }
+   return true;
+}
+
+// The blink render regimes (photons; spec/ALGORITHM.md "Blink render regimes"): per blinking group the frames that
+// render mean-field, decided before the events query from the expected ON emitters on the reference clock; whether
+// any blinks are queried at all; and what a ground-truth run that reads no image leaves out.
+bool scope::Movie::Impl::BeginBlinkRegimes(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   // Decided before the events query from the expected ON emitters on the
+   // reference clock: a frame that renders mean-field draws no events, and a
+   // movie mean-field throughout queries none. Not for a map's light-driven
+   // clock under drift (its weighted scene does not follow the drift; a GLOBAL
+   // clock, the same everywhere, renders unweighted).
+   m.fovArea = S.W * S.sensorH * um * um;
+   m.windowArea = S.W * S.H * um * um;
+   bool queryBlinks = false;
+   const bool blinkMfPossible = S.blinkMeanFieldDensityPerUm2 < 1e9 || S.blinkMeanFieldMaxEmitters < 1e9;
+   for (Group& g : m.groups)
+   {
+      const LabelPhysics& L = S.labels[static_cast<size_t>(g.em.structure)];
+      if (g.em.pre || L.mode == MODE_WIDEFIELD)
+         continue;
+      g.regime.mode = L.mode;
+      if (blinkMfPossible && !(S.driftOn && !m.states.GlobalClock(g.em.structure)))
+      {
+         const double inf = std::numeric_limits<double>::infinity();
+         const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
+         const double zMin = S.q.zHalfRangeUm > 0 ? focus - S.q.zHalfRangeUm : -inf;
+         const double zMax = S.q.zHalfRangeUm > 0 ? focus + S.q.zHalfRangeUm : inf;
+         // (counted over the whole sensor: a window switches as the whole movie does)
+         const SampleQuery& Q = S.qWhole;
+         const double ox = Q.originXUm, oy = Q.originYUm;
+         const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
+         g.regime.nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << g.em.structure);
+         g.regime.nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << g.em.structure) : 0;
+         if (g.regime.nZ < 0 || g.regime.nSlab < 0)
+         {
+            err = "cell-field dye count failed";
+            return false;
+         }
+         g.regime.refClock = S.t0Sec;
+         g.regime.refRate = 1.0;
+         if (m.states.Mapped())
+         {
+            // At the FOV centre and the focal plane (the slab the switch counts).
+            const MapClock& mc = m.states.map->s[static_cast<size_t>(g.em.structure)];
+            std::vector<double> bd(mc.bound.size());
+            double a = 0, b = 0;
+            ClockPairAt(*m.states.map, g.em.structure, true, S.qWhole.originXUm + (S.W - 1) * um / 2,
+                        S.qWhole.originYUm + (S.sensorH - 1) * um / 2, focus, a, b, bd.data());
+            BlinkClockAt(mc, a, b, bd.data(), S.t0Sec, g.regime.refClock, g.regime.refRate, g.regime.refSegs);
+         }
+         else
+            m.LabelSegments(g.em.structure, g.regime.refSegs);
+         photons::BlinkMeanFieldFrames(g.regime, L.mode, S.N, S.expSec, m.fovArea, S.blinkMeanFieldDensityPerUm2,
+                                       S.blinkMeanFieldMaxEmitters);
+      }
+      queryBlinks = queryBlinks || !g.regime.allMf;
+   }
+
+   // A ground truth's run that drops the frames, with WideField labels alone and no beads or slide (GroundTruth.h):
+   // no image is read (no blink's footprint, no bead's), so it makes no PSF kernel, mean-field scene or continuous
+   // light per frame; the dye list and density stacks come from the dyes' windows, rates and light (the same files;
+   // 2026-11-04: a cold 128 px run in the viewer's module spent ~6 of its ~9 s on them).
+   m.gtNoImages = ActiveGroundTruth() && ActiveGroundTruth()->framesUnused && ScopeSpecimen(spec) <= 1 &&
+                  !(ScopeSpecGet(spec, "fid-density") > 0) && !m.groups.empty();
+   for (const Group& g : m.groups)
+      if (g.em.pre || S.labels[static_cast<size_t>(g.em.structure)].mode != MODE_WIDEFIELD)
+         m.gtNoImages = false;
+   // The photon arrivals of the dyes (PhotonArrivals.h): every continuous dye's windows, and the kernels their
+   // photons' landing points are drawn from (also in a run that reads no image).
+   const bool phDyes = ActiveGroundTruth() && ActiveGroundTruth()->photons.Wants(PhotonDye);
+   bw.queryBlinks = queryBlinks;
+   bw.phDyes = phDyes;
+   return true;
+}
+
+// The PSF kernels and the blinks: the groups' kernels are made (the imager's) while the blinks are queried (the
+// sample's, under the clock map each event with its factor); serially under Emscripten.
+bool scope::Movie::Impl::BeginKernelsAndEvents(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   SampleSource& source = *bw.source;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   const bool queryBlinks = bw.queryBlinks, phDyes = bw.phDyes;
+   std::vector<BlinkEvent>& all = bw.all;
+   // The PSF kernels compute while the blinks are queried (as the camera's
+   // stack generation does); serially under Emscripten.
+   std::string psfErr;
+   bool psfOk = true, eventsOk = true;
+   double psfSec = 0.0, eventsSec = 0.0;
+   m.ResolveImagerSetup();
+   auto kernels = [&]() {
+      const auto tk = TimingClock::now();
+      psfOk = m.imager.GroupKernels(phDyes, psfErr);
+      psfSec = TimingSince(tk);
+   };
+   // The blinks under a clock map (JS mapEvents): every dye on its own clock (isc_events_in_map; a dye the light does
+   // not reach emits nothing), each event's photons x its factor under a shaped beam. Without one: at start-sec.
+   // (the kept ones moved down in place: a long movie's blinks are its largest list, 2026-11-20)
+   double evMapSetSec = 0, evExciteSec = 0, evCore[11] = {};
+   auto mapEvents = [&]() -> bool {
+      std::vector<BlinkEvent> got;
+      if (!sample::Events(source, S.q, &m.states.map->buffer, got, &evMapSetSec))
+         return false;
+      isc::QueryTimesOut(evCore, 11);   // (this thread's last block walk: the events query's)
+      const auto tPart = TimingClock::now();
+      photons::KeepGrouped(got, m.shaped, m.light, [&m](int s) { return m.GroupOf(s, false); },
+                           [&m](int gi) -> decltype(auto) { return (m.groups[static_cast<size_t>(gi)].em.shares); });
+      if (all.empty())
+         all.swap(got);
+      else
+         all.insert(all.end(), got.begin(), got.end());
+      evExciteSec = TimingSince(tPart);
+      return true;
+   };
+   auto queryEvents = [&]() { return m.states.map ? mapEvents() : sample::Events(source, S.q, nullptr, all); };
+   TimingLog("fl.setup.before-events", TimingSince(tGap));
+   tPhase = TimingClock::now();
+#if defined(__EMSCRIPTEN__)
+   kernels();
+   const auto tEv = TimingClock::now();
+   if (psfOk && queryBlinks)
+      eventsOk = queryEvents();
+   eventsSec = TimingSince(tEv);
+#else
+   std::thread psfThread(kernels);
+   if (queryBlinks)
+      eventsOk = queryEvents();
+   eventsSec = TimingSince(tPhase);
+   psfThread.join();
+#endif
+   TimingLog("fl.psf-kernels", psfSec, std::to_string(m.groups.size()).c_str());
+   TimingLog("fl.events-query", eventsSec);
+   tGap = TimingClock::now();
+   if (queryBlinks && m.states.map)
+   {
+      // Where the query's time goes (2026-11-27): the map handed to the core, the core's query (its calls: 2 = the
+      // row buffer was too small and the whole query ran twice), the rows as BlinkEvents, the factor per event; and
+      // inside the core's block walk: finding the cells, the parallel prep (wall), the blocks' answers taken in order,
+      // the rows written.
+      const SampleSource::QueryTiming& qt = source.LastQuery();
+      char extra[160];
+      std::snprintf(extra, sizeof extra, "%ld events, %d calls", qt.events, qt.calls);
+      TimingLog("fl.events-map-set", evMapSetSec);
+      TimingLog("fl.events-core", qt.coreSec, extra);
+      TimingLog("fl.events-rows", qt.rowsSec);
+      TimingLog("fl.events-excite", evExciteSec);
+      std::snprintf(extra, sizeof extra, "%.0f cells, %.0f blocks, %.0f prepped, %.0f forks", evCore[9], evCore[6],
+                    evCore[7], evCore[8]);
+      TimingLog("fl.events-core.walk", evCore[0], extra);
+      std::snprintf(extra, sizeof extra, "%.0f cells' assets made", evCore[10]);
+      TimingLog("fl.events-core.cells", evCore[1], extra);
+      TimingLog("fl.events-core.generate", evCore[2]);
+      TimingLog("fl.events-core.prep", evCore[3]);
+      TimingLog("fl.events-core.take", evCore[4]);
+      TimingLog("fl.events-core.rows", evCore[5]);
+   }
+   source.ReleaseBuffersOver(32u << 20);   // (a long movie's query rows: not kept beside its blinks)
+   if (!psfOk)
+   {
+      err = psfErr;
+      return false;
+   }
+   if (!eventsOk)
+   {
+      err = "cell-field event query failed";
+      return false;
+   }
+   return true;
+}
+
+// The fiducial beads: every bead of the sensor (the sample's), per component its beads as emitters (the photons':
+// clumps as one, rates at their light, bleaching, the start of their decay from a host's light history), and the
+// component's kernel, bead kernel and halo (the imager's). After the groups' kernels: a component can share one.
+bool scope::Movie::Impl::BeginBeads(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm;
+   SampleSource& source = *bw.source;
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
+   const bool groupSpanServes = bw.groupSpanServes;
+   std::string psfErr;
+   m.imager.fid.reset();
+   if (S.fidOn)
+   {
+      const auto tFid = TimingClock::now();
+      sample::Beads beads;
+      // (a window: every bead of the sensor -- a bead's halo reaches across the field)
+      if (!beads.Query(source, S.qWhole))
+      {
+         err = "fiducial query failed";
+         return false;
+      }
+      // Every bead, at any depth (the dyes' cut, z-range-um, is the CellField's): beyond its PSF stack a bead is a
+      // growing blur or not drawn (fid-far-defocus; imaging/BeadMovie.h kBeadFarFadeUm).
+      std::unique_ptr<FiducialMovie> FM(new FiducialMovie());
+      FM->type = S.fidType;
+      FM->expSec = S.expSec;
+      FM->N = S.N;
+      FM->sites = beads.Count();
+      // When each bead's decay starts: the movie's start-sec, or under a host's light history the bead's past light
+      // (LightPastAt, from its dose there: seconds of the light now where that light reaches, exact while the light's
+      // spectrum stays the same, ample for hours of half-time; seconds at excitation 1 where it does not, as seconds of
+      // its own excitation now: the bead's a), plus the frames between the history's now and the movie's start-sec (a
+      // render-ahead batch after queued frames: the map's clocks run on to it as well).
+      std::vector<LightPast> pasts;
+      double ahead = 0.0;
+      if (history && light)
+      {
+         ahead = std::max(0.0, S.t0Sec - history->T());
+         std::vector<double> xy(2 * beads.Count()), dose, doseOther, rate;
+         for (size_t i = 0; i < beads.Count(); ++i)
+         {
+            xy[2 * i] = beads.X(i);
+            xy[2 * i + 1] = beads.Y(i);
+         }
+         double peak = 0.0;
+         history->DosesAt(*light, xy, dose, doseOther, rate, peak);
+         pasts.resize(beads.Count());
+         for (size_t i = 0; i < beads.Count(); ++i)
+            pasts[i] = LightPastAt(dose[i], doseOther[i], rate[i], peak, m.light.Base().F());
+      }
+      // site k's start for an excitation a > 0 now
+      auto T0 = [&](size_t k, double a) {
+         return pasts.empty() ? S.t0Sec : pasts[k].sec + (pasts[k].exc > 0 ? pasts[k].exc / a : 0.0) + ahead;
+      };
+      const bool clumpsAsOne = ScopeSpecGet(spec, "fid-clumps-as-one") != 0;
+      for (const FiducialComponent& c : S.fidComps)
+      {
+         FiducialMovieComponent F;
+         double maxRate = 0.0;
+         F.beads = photons::BeadEmitters(
+            c, beads, clumpsAsOne, S.q.originXUm, S.q.originYUm, S.q.zRefUm,
+            [&](double xUm, double yUm, double zNm) {
+               return m.shaped ? (m.light.Varies() ? m.light.MeanAt(c.lineShares, xUm, yUm, zNm)
+                                                   : m.light.At(c.lineShares, xUm, yUm, zNm))
+                               : 1.0;
+            },
+            T0, maxRate);
+         if (F.beads.empty() || maxRate * S.expSec < kFiducialMinPhotons)
+            continue;
+         F.c = c;
+         F.lambdaNm = KernelWavelengthNm(c.lambdaNm);
+         double best = std::numeric_limits<double>::infinity();
+         for (const Group& g : m.groups)
+         {
+            const double dl = std::fabs(g.em.lambdaNm - F.lambdaNm);
+            if (groupSpanServes && m.Opt(g).kernel.valid && dl <= kFiducialKernelReuseNm && dl < best)
+            {
+               best = dl;
+               F.kernel = m.Opt(g).kernel;
+            }
+         }
+         if (!F.kernel.valid)
+         {
+            PsfGeneratorRequest fr;
+            psfErr.clear();
+            const bool diffraction = FiducialPsfRequest(spec, F.lambdaNm, fr, psfErr);
+            if (diffraction ? !ComputePsfKernelCache(*m.ctx.kernels, fr, F.kernel, psfErr) : !psfErr.empty())
+            {
+               err = psfErr;
+               return false;
+            }
+            // (the pinhole's, as the groups': a borrowed kernel is one already)
+            if (m.pinhole)
+               F.kernel = PinholeKernel(m.ctx.pinhole, F.kernel, m.light.Scan(), ScopePinholeRadiusUm(spec, F.lambdaNm), c.lineShares,
+                                        pixelNm, ScopeRescan(spec));
+         }
+         F.sigmaPx = GaussianSigmaPx(F.lambdaNm, ScopeSpecGet(spec, "na"), pixelNm);
+         if (F.kernel.valid)
+         {
+            F.kernel.PrepareSplat();   // the bead splats read the block sums in parallel bands
+            F.B = BeadKernelFor(m.ctx.beads, F.kernel, pixelNm);
+            // The halo: the point PSF at the component's wavelength over a window twice the FOV, one sample per pixel.
+            // (Not through a CSLM pinhole: it passes nothing that far from the spot, and the halo would rescale the
+            // kernel's window to the open PSF's share; no far Gaussian either: beyond the stack the pass is ~1/z^2.)
+            if (m.pinhole)
+            {
+               FM->comps.push_back(std::move(F));
+               continue;
+            }
+            PsfGeneratorRequest hr;
+            if (!ScopePsfRequest(spec, F.lambdaNm, hr, psfErr))
+            {
+               err = psfErr;
+               return false;
+            }
+            hr.nz = F.kernel.nz;   // the bead kernel's planes (BeadKernel::Splat takes a halo of as many)
+            hr.zStepNm = F.kernel.zStepNm;
+            hr.oversampling = 1;
+            hr.kernelHalfWidthPx = BeadHaloHalfWidthPx(S.W, S.sensorH, pixelNm,
+                                                       F.kernel.halfWidthOversampled / std::max(1, F.kernel.oversampling));
+            const auto tHalo = TimingClock::now();
+            if (!BeadHaloFor(m.ctx.beads, hr, F.halo, psfErr))
+            {
+               err = psfErr;
+               return false;
+            }
+            TimingLog("fl.fiducials-halo", TimingSince(tHalo));
+            // Beyond the span: a Gaussian growing with |dz| from the edge planes' spread (imaging/BeadMovie.h kBeadFarFadeUm).
+            const double edgeUm = (F.kernel.nz - 1) / 2.0 * F.kernel.zStepNm / 1000.0;
+            if (ScopeSpecGet(spec, "fid-far-defocus") != 0 && F.kernel.nz > 1 && edgeUm > 0)
+               for (int s = 0; s < 2; ++s)
+                  F.farSigmaPxPerUm[s] = F.halo->SigmaPx(F.kernel.NearestZIndex(s ? edgeUm : -edgeUm)) / edgeUm;
+         }
+         FM->comps.push_back(std::move(F));
+      }
+      FM->sec = TimingSince(tFid);
+      TimingLog("fl.fiducials-setup", FM->sec);
+      m.imager.fid = std::move(FM);
+      // A pattern stepping with the frame: each bead's frame x the frame's pattern over the beams' incoherent sum,
+      // both averaged over the bead's volume (Pattern::BallMean, the user's choice 2026-10-31: a bead wider than a
+      // fringe is never dark; its rate and bleaching run on the mean).
+      if (m.light.Varies() && m.imager.fid)
+         m.imager.fid->frameScale = [&m](long f, const FiducialMovieComponent& c, const FiducialBeadSite& e) {
+            const double r = std::max(0.0, e.d) / 2000.0;
+            const Excitation& ex = m.light.Of(m.light.StateOf(f));
+            const double x = e.xUm - m.light.AxisX(), y = e.yUm - m.light.AxisY(), z = e.zNm / 1000.0 + m.S.q.zRefUm;
+            const double dc = ex.DcAtBall(x, y, z, r, c.c.lineShares);
+            return dc > 0 ? ex.AtBall(x, y, z, r, c.c.lineShares) / dc : 0.0;
+         };
+   }
+   return true;
+}
+
+// The blinks as the frames read them: the binned regime's renderers set up (the imager's), the queried blinks by
+// group and frame (the sample's EmitterBlocks).
+void scope::Movie::Impl::BeginBlinkLists(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   std::vector<BlinkEvent>& all = bw.all;
+   // The binned blink regime (its kernel spectra are made on first use).
+   const bool binnedPossible = S.blinkBinnedDensityPerUm2 < 1e9 || S.blinkBinnedMaxEmitters < 1e9;
+   for (Group& g : m.groups)
+      if (!g.em.pre && binnedPossible)
+         m.Opt(g).binned.Setup(m.ctx.binned, m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr, m.Opt(g).sigmaPx, S.W, S.H, S.blinkBinnedUpscale);
+   TimingLog("fl.setup.after-events", TimingSince(tGap));
+   tPhase = TimingClock::now();
+   {
+      // (a main group's structure has a group: the blinks kept above, in their order)
+      std::vector<int> mainStructure;
+      for (const Group& g : m.groups)
+         mainStructure.push_back(g.em.pre ? -1 : g.em.structure);
+      sample::GroupEvents(all, mainStructure, S.N, m.blinks);
+   }
+   std::vector<BlinkEvent>().swap(all);
+   TimingLog("fl.events-sort", TimingSince(tPhase), std::to_string(m.blinks.count).c_str());
+}
+
+// The continuous populations: per mounted label its continuous states (WideField, dSTORM's initial ON, PALM's pre
+// state), each with its dye counts (in the query's rect and z range, and in the focal slab), its kinetics
+// (photons::StateKinetics) and under a clock map its decay rates and survey.
+bool scope::Movie::Impl::BeginPopulations(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   auto& tPhase = bw.tPhase;
+   // Counted from the structure's dyes (every dye has the window from t = 0):
+   // nZ in the query rect and z range, nSlab in the FOV within the focal slab.
+   const double inf = std::numeric_limits<double>::infinity();
+   const double focus = S.q.zCullCentreUm, slabHalf = S.meanFieldSlabNm / 2000;
+   m.fovArea = S.W * S.sensorH * um * um;
+   const double zMin = S.q.zHalfRangeUm > 0 ? focus - S.q.zHalfRangeUm : -inf;
+   const double zMax = S.q.zHalfRangeUm > 0 ? focus + S.q.zHalfRangeUm : inf;
+   m.pops.clear();
+   m.imager.images.clear();
+   tPhase = TimingClock::now();
+   for (int s = 0; s < static_cast<int>(S.labels.size()); ++s)
+   {
+      if (!S.Mounted(s))
+         continue;
+      const LabelPhysics& L = S.labels[static_cast<size_t>(s)];
+      const std::vector<int> states = photons::ContinuousStates(L);
+      if (states.empty())
+         continue;
+      // (over the whole sensor: a window switches as the whole movie does)
+      const SampleQuery& Q = S.qWhole;
+      const double ox = Q.originXUm, oy = Q.originYUm;
+      const long nZ = m.cache.CountSlab(Q.x0Um, Q.y0Um, Q.x1Um, Q.y1Um, zMin, zMax, 1 << s);
+      const double sLo = std::max(zMin, focus - slabHalf), sHi = std::min(zMax, focus + slabHalf);
+      const long nSlab = sHi > sLo ? m.cache.CountSlab(ox, oy, ox + S.W * um, oy + S.sensorH * um, sLo, sHi, 1 << s) : 0;
+      if (nZ < 0 || nSlab < 0)
+      {
+         err = "cell-field dye count failed";
+         return false;
+      }
+      for (int state : states)
+      {
+         const bool pre = state == ISC_STATE_PRE;
+         const int gi = m.GroupOf(s, pre);
+         if (gi < 0 || !nZ)
+            continue;
+         Population p;
+         p.structure = s;
+         p.state = state;
+         p.group = static_cast<size_t>(gi);
+         p.kin = photons::StateKinetics(L, state);
+         p.nZ = nZ;
+         p.nSlab = nSlab;
+         // A map: each epoch's decay rate, and the share of the dyes the light reaches, their survival.
+         p.survival.nZLit = nZ;
+         p.kin.meanLight = m.light.Varies() && ScopeSpecGet(spec, "sim-frame-pattern-continuous") == 0 &&
+                       (state == ISC_STATE_INITIAL_ON || state == ISC_STATE_PRE);
+         if (m.states.Mapped())
+         {
+            p.kin.lam = EpochLambdas(m.states.map->s[static_cast<size_t>(s)], S.labels, s, state);
+            m.Survey(p, zMin, zMax);
+         }
+         p.index = m.pops.size();
+         m.imager.images.emplace_back();
+         m.pops.push_back(std::move(p));
+      }
+   }
+   TimingLog("fl.dye-counts", TimingSince(tPhase));
+   return true;
+}
+
+// The per-dye windows in frames: which populations need them (not mean-field to the end, some dye likely still in
+// the state), one query for all (the sample's; under a clock map only the structures that need them, unless a ground
+// truth lists the dyes), and each population's windows out of it (the photons').
+bool scope::Movie::Impl::BeginWindows(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   SampleSource& source = *bw.source;
+   const bool phDyes = bw.phDyes;
+   auto& tPhase = bw.tPhase;
+   auto& tGap = bw.tGap;
+   std::vector<BlinkEvent>& windows = bw.windows;
+   std::vector<double>& windowClock = bw.windowClock;
+   bool& haveWindows = bw.haveWindows;
+   // The per-dye windows in frames (fetched once, for every population that
+   // needs them): a dye with a photon budget bleaches at aux x budget /
+   // emission rate.
+   tPhase = TimingClock::now();
+   for (Population& p : m.pops)
+   {
+      p.meanFieldAt0 = m.imager.IsMeanField(p, 0);
+      p.needWindows = !m.imager.IsMeanField(p, S.N - 1);
+      // A host's map where no dye is likely still in the state (Survey: the initial ON's ends, long gone after a few
+      // seconds of light): no windows, no query.
+      if (p.needWindows && p.survival.surveyed && static_cast<double>(p.survival.nZLit) * p.survival.meanSurvival < kWindowAliveMin)
+         p.needWindows = false;
+   }
+   for (Population& p : m.pops)
+   {
+      if (!p.needWindows)
+         continue;   // mean-field to the end (or no dye left): no windows needed
+      if (!m.gtNoImages)
+         m.Opt(m.groups[p.group]).kernel.PrepareSplat();   // (per-dye frames splat its dyes)
+      if (m.states.map)
+      {
+         // The map's windows in T (the initial ON ends on its dye's dose, the pre state at its activation; a DOSE dye
+         // the light does not reach is frozen: dark), a photon budget's end where the dye's bleach hazard reaches its
+         // draw (the core's, from the map's bleach fields).
+         if (!haveWindows)
+         {
+            const auto tq = TimingClock::now();
+            // Only the structures whose populations need windows (2026-11-13: by the nucleus edge, where the pores fall
+            // under the per-dye limit, every live frame fetched the mean-field microtubules' 2.1 M windows and used none:
+            // 1-3 s a frame in the viewer); the ground truth's dye list reads every structure's.
+            int32_t mask = 0;
+            for (const Population& q : m.pops)
+               if (q.needWindows)
+                  mask |= int32_t(1) << q.structure;
+            if (const GroundTruth* gt = ActiveGroundTruth())
+               if (gt->dyeList || phDyes)
+                  mask = -1;
+            if (!m.cache.shortcuts.load())
+               mask = -1;
+            const bool ok = sample::Continuous(source, S.q, &m.states.map->buffer, mask, windows, &windowClock);
+            TimingLog("fl.windows-query", TimingSince(tq), std::to_string(windows.size()).c_str());
+            if (!ok)
+            {
+               err = "cell-field window query failed";
+               return false;
+            }
+            haveWindows = true;
+         }
+         const Group& g = m.groups[p.group];
+         const bool dose = m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
+         photons::MappedWindows(windows, windowClock, p.structure, p.state, dose, m.shaped, p.kin.meanLight, m.light,
+                                g.em.shares, p.wins);
+         continue;
+      }
+      if (!haveWindows)
+      {
+         if (!sample::Continuous(source, S.q, nullptr, -1, windows, nullptr))
+         {
+            err = "cell-field window query failed";
+            return false;
+         }
+         haveWindows = true;
+      }
+      photons::WindowsInFrames(windows, p.structure, p.state, S.q.tSec, S.q.frameIndex, S.expSec, p.kin.budget,
+                               p.kin.emissionPerSec, p.wins);
+   }
+   TimingLog("fl.windows", TimingSince(tPhase), std::to_string(windows.size()).c_str());
+   tGap = TimingClock::now();
+   return true;
+}
+
+// The ground truth's continuous dyes (outputs): the box grown, the photon sink's frame, and with a dye list or the
+// dyes' photon arrivals every population's windows as dyes (the mean-field ones' fetched for the list only, in strips).
+bool scope::Movie::Impl::BeginGroundTruthDyes(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   SampleSource& source = *bw.source;
+   const bool phDyes = bw.phDyes;
+   const std::vector<BlinkEvent>& windows = bw.windows;
+   const std::vector<double>& windowClock = bw.windowClock;
+   const bool haveWindows = bw.haveWindows;
+   // The ground truth's continuous dyes (GroundTruth.h): every population's windows, the mean-field ones' too (fetched
+   // for the list only), each dye's window in the sample's time, its rate at its excitation and its photons over this
+   // movie.
+   if (GroundTruth* gt = ActiveGroundTruth())
+   {
+      const double um = S.p.pixelSizeNm / 1000.0;
+      gt->GrowBox(S.q.x0Um, S.q.y0Um, S.q.x1Um, S.q.y1Um,
+                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm - S.q.zHalfRangeUm : S.q.zCullCentreUm - 3.5,
+                  S.q.zHalfRangeUm > 0 ? S.q.zCullCentreUm + S.q.zHalfRangeUm : S.q.zCullCentreUm + 3.5);
+      (void)um;
+      PhotonSink& ps = gt->photons;
+      if (ps.opt.on)
+      {
+         ps.width = S.W;
+         ps.height = S.sensorH ? S.sensorH : S.H;
+         ps.pixelUm = S.p.pixelSizeNm / 1000.0;
+         if (gt->window.frames)
+            ps.framesOf += S.N;
+      }
+      if ((gt->dyeList || phDyes) && !m.pops.empty())
+      {
+         const auto sec = [&](double fr) { return S.q.tSec + (fr - S.q.frameIndex) * S.expSec; };
+         const double t0 = S.t0Sec, t1 = S.t0Sec + S.N * S.expSec;
+         // The photon arrivals of one continuous dye over the movie (PhotonArrivals.h): a train per frame of its
+         // window, each photon placed by its frame's drift and focus through the PSF plane there.
+         outputs::DyeArrivals arr{ ps,     S.N, S.expSec, S.p.pixelSizeNm, m.zStage,         S.driftOn,
+                                   S.drift, m.light, t0,   t1,       gt->frameBase,   PhotonSeed(S.seed) ^ 0x434F4E54u,
+                                   gt->window.rowY0, phDyes };
+         arr.phLocal.resize(phDyes ? static_cast<size_t>(S.N) : 0);
+         const auto addDyes = [&](const std::vector<BlinkEvent>& windows, const std::vector<double>& windowClock) {
+         for (const Population& p : m.pops)
+         {
+            if (p.state == ISC_STATE_BLINK)
+               continue;
+            const Group& g = m.groups[p.group];
+            const GroundTruth::Label lab = GroundTruthLabel(S, g);
+            const int label = gt->LabelOf(lab);
+            const bool dose = m.states.map && m.states.map->s[static_cast<size_t>(p.structure)].mode == ISC_CLOCK_DOSE;
+            const outputs::DyeArrivals::Source src{ m.Opt(g).kernel,         m.Opt(g).sigmaPx,      m.colours[g.index],
+                                                    g.em.shares,             g.em.excitationPerSec,
+                                                    g.em.detectedPerSec / lab.qe,   // (photons at the sensor)
+                                                    g.em.lifetimeSec,        p.kin.rate / lab.qe,
+                                                    m.light.Varies() && !p.kin.meanLight };
+            for (size_t wi = 0; wi < windows.size(); ++wi)
+            {
+               const BlinkEvent& e = windows[wi];
+               if (e.structure != p.structure || e.state != p.state)
+                  continue;
+               if (!gt->window.Owns(e.yUm * 1000.0 / S.p.pixelSizeNm))
+                  continue;   // (a strip's: another strip's dye)
+               GroundTruth::Dye d;
+               d.label = label;
+               d.id = e.id;
+               d.structure = e.structure;
+               d.state = e.state;
+               d.xUm = e.xUm + S.q.originXUm;
+               d.yUm = e.yUm + S.q.originYUm;
+               d.zUm = e.zNm / 1000.0 + S.q.zRefUm;
+               double a = !m.shaped ? 1.0
+                          : p.kin.meanLight ? photons::MeanFactor(m.light, g.em.shares, e)
+                                        : photons::Factor(m.light, g.em.shares, e);
+               if (dose && !(windowClock[2 * wi + 1] > 0))
+                  a = 0;   // frozen: no light reaches it
+               d.tOnSec = sec(e.tStart);
+               d.tOffSec = sec(e.tEnd);
+               if (!m.states.map && p.kin.budget > 0)
+                  d.tOffSec = std::min(d.tOffSec, e.aux * p.kin.budget / p.kin.emissionPerSec);   // its photon budget used up
+               if (!(d.tOffSec > t0))
+                  continue;   // over before the movie
+               d.photonsPerSec = p.kin.rate * std::max(0.0, a);
+               d.detectedTotal = d.photonsPerSec * std::max(0.0, std::min(t1, d.tOffSec) - std::max(t0, d.tOnSec));
+               d.emittedTotal = d.detectedTotal * lab.emittedPerDetected;
+               if (phDyes)
+                  arr.Dye(e, src, a, d.tOnSec, d.tOffSec);
+               if (gt->dyeList)
+                  gt->AddDye(d);
+            }
+         }
+         arr.Flush();
+         };
+         if (haveWindows)
+            addDyes(windows, windowClock);
+         else
+         {
+            // The mean-field populations fetch no windows: fetched here for the list only, in strips along x (the
+            // core keeps a dye when x0 <= x < x1: shared edges, each dye once), each strip's let go before the next
+            // (4 M dyes by a nucleus: the rows, the windows and their clocks at once took the viewer's heap past 4 GB).
+            const double stripUm = 2.0;
+            const long strips = std::max(1L, static_cast<long>(std::ceil((S.q.x1Um - S.q.x0Um) / stripUm)));
+            SampleQuery sq = S.q;
+            std::vector<BlinkEvent> part;
+            std::vector<double> partClock;
+            for (long k = 0; k < strips; ++k)
+            {
+               sq.x0Um = k == 0 ? S.q.x0Um : sq.x1Um;
+               sq.x1Um = k + 1 == strips ? S.q.x1Um : S.q.x0Um + (k + 1) * stripUm;
+               part.clear();
+               partClock.clear();
+               if (!sample::Continuous(source, sq, m.states.map ? &m.states.map->buffer : nullptr, -1, part, &partClock))
+               {
+                  err = "cell-field window query failed";
+                  return false;
+               }
+               addDyes(part, partClock);
+            }
+            source.ReleaseBuffers();
+         }
+      }
+   }
+   return true;
+}
+
+// The mean-field scenes: a population of blinks for each group with mean-field frames, then the scenes of every
+// population that starts mean-field (the imager's), those whose images wait for the GPU queued for the host.
+bool scope::Movie::Impl::BeginScenes(BeginWork& bw, std::string& err)
+{
+   Impl& m = *this;
+   // The blink populations of the groups with mean-field frames.
+   for (size_t gi = 0; gi < m.groups.size(); ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (!g.regime.anyMf)
+         continue;
+      Population p;
+      p.structure = g.em.structure;
+      p.state = ISC_STATE_BLINK;
+      p.group = gi;
+      p.kin.rate = g.em.detectedPerSec;
+      p.nZ = g.regime.nZ;
+      p.survival.nZLit = g.regime.nZ;
+      p.nSlab = g.regime.nSlab;
+      p.kin.mode = g.regime.mode;
+      p.kin.blinkSegs = g.regime.refSegs;
+      p.kin.blinkClock = g.regime.refClock;
+      p.kin.blinkRate = g.regime.refRate;
+      p.meanFieldAt0 = true;
+      p.index = m.pops.size();
+      m.imager.images.emplace_back();
+      m.pops.push_back(std::move(p));
+   }
+   // The mean-field images of the populations that start mean-field.
+   m.sceneQueue.clear();
+   for (Population& p : m.pops)
+      if (p.meanFieldAt0 && !(m.gtNoImages && !m.imager.fid))
+      {
+         if (!m.imager.BuildMeanField(p, err))
+            return false;
+         // (A weighted scene's images wait for the GPU only when its basis was made for it: deferred; a CPU scene's,
+         // a structured pattern's, are made.)
+         if (bw.gpuMode)
+            for (size_t j = 0; j < m.Img(p).mf.size(); ++j)
+               if (m.Img(p).mf[j].slot->gpuMode && (!p.kin.weighted || m.Img(p).mf[j].deferred))
+                  m.sceneQueue.push_back({ &p, j });
+      }
+   return true;
+}
+
+// The light with no emitter: the free imager's photons per frame (through the pinhole under one) and the flat
+// background (the photons'), and under a shaped excitation the background per pixel at this focus (the imager's map
+// cache, the finished map kept).
+void scope::Movie::Impl::BeginBackground(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double um = bw.um;
+   const std::vector<char>& mountedMask = bw.mountedMask;
+   m.imagerPerFrame = photons::ImagerPerFrame(S.labels, mountedMask, um, S.expSec);
+   if (m.pinhole)
+   {
+      // The CSLM pinhole: each free imager's column through the pinhole, sum over the chamber's heights of its pass at
+      // their defocus (PinholePass::Integral; the label's main kernel), at the movie's focus.
+      const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage, H0 = S.layers.chamberHeightUm;
+      // (each label's column integral is image formation's; the photons through it are the emission's)
+      std::vector<double> column(S.labels.size(), 0.0);
+      for (size_t s = 0; s < S.labels.size(); ++s)
+         if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
+         {
+            const int gi = m.GroupOf(static_cast<int>(s), false);
+            const PinholePass none;
+            const PinholePass& pp = gi >= 0 && static_cast<size_t>(gi) < m.imager.pinPass.size() ? m.imager.pinPass[static_cast<size_t>(gi)] : none;
+            column[s] = pp.Integral(-zf, H0 - zf);
+         }
+      m.imagerPerFrame = photons::ImagerPerFrameThrough(S.labels, mountedMask, um, S.expSec, column);
+   }
+   m.bg = photons::FlatBackground(S.p.backgroundPhotons, m.imagerPerFrame);
+   // A shaped excitation: the background per pixel -- the flat background x
+   // the beam's footprint on the coverslip (no field factor; it includes
+   // stray light), plus each DNA-PAINT label's free imager x the excitation's
+   // column integral over the chamber (epi: its height; HILO: the sheet;
+   // TIRF: ~ the decay depth).
+   m.imager.bgMap.clear();
+   m.imagerMean = m.imagerPerFrame;
+   if (m.shaped)
+   {
+      m.imager.bgMap.resize(static_cast<size_t>(S.W) * S.H);
+      if (m.light.Varies())
+         m.imager.bgIm.assign(static_cast<size_t>(S.W) * S.H, 0.0f);
+      const double H0 = S.layers.chamberHeightUm;
+      std::vector<const LabelPhysics*> imagers;
+      for (size_t s = 0; s < S.labels.size(); ++s)
+         if (S.Mounted(static_cast<int>(s)) && S.labels[s].ImagerPerPxPerUmPerSec(um) > 0)
+            imagers.push_back(&S.labels[s]);
+      std::vector<ExcitationShares> imagerShares;
+      for (const LabelPhysics* L : imagers)
+      {
+         ExcitationShares sh;
+         for (const StatePhysics::LineShare& l : L->main.lineShares)
+            sh.push_back({ l.nm, l.share });
+         imagerShares.push_back(sh);
+      }
+      // The map at the grid's foci around this one, blended (BlendedBgSlice).
+      BgJob job;
+      job.es = ScopeExcitationSpec(spec);
+      job.W = S.W;
+      job.H = S.H;
+      if (S.window)
+      {
+         job.rowY0 = S.rowY0;
+         job.sensorH = S.sensorH;
+      }
+      job.um = um;
+      job.axisX = m.light.AxisX();
+      job.axisY = m.light.AxisY();
+      job.H0 = H0;
+      job.expSec = S.expSec;
+      job.backgroundPhotons = S.p.backgroundPhotons;
+      for (size_t i = 0; i < imagers.size(); ++i)
+         job.sources.push_back({ imagers[i]->ImagerPerPxPerUmPerSec(um), imagerShares[i] });
+      imaging::SetBgJobKey(job, m.exciteKey, S.window);
+      // The finished map of the last jobs (2026-11-27): a live frame at an unchanged light and focus blended the two
+      // grid slices and summed the imager again, every pixel on the calling thread (~10 ms at 1024 px). The same
+      // numbers: the map is a function of the job's key, the focus and what is kept (bgIm under a varying pattern).
+      std::vector<double> doneKey = job.key;
+      doneKey.push_back(job.es.pivotUm);
+      doneKey.push_back(m.light.Varies() ? 1.0 : 0.0);
+      const auto tBg = TimingClock::now();
+      if (!m.ctx.bgDone->Take(doneKey, m.imager.bgMap, m.imager.bgIm, m.imagerMean))
+      {
+         m.imagerMean = imaging::BackgroundPerPixel(m.ctx.bgMaps, job, m.light.Varies(), m.imager.bgMap, m.imager.bgIm);
+         m.ctx.bgDone->Put(std::move(doneKey), m.imager.bgMap, m.imager.bgIm, m.imagerMean);
+      }
+      TimingLog("fl.bg-blend", TimingSince(tBg));
+   }
+}
+
+// The fluorescent slide (the imager's SlideMovie): per excitation geometry the layer's collected light and each
+// pixel's light at the layer's heights, per dye its unbleached photons, the PSF kernels of a pattern's fringes, and
+// under a host's light history each pixel's past light.
+void scope::Movie::Impl::BeginSlide(BeginWork& bw)
+{
+   Impl& m = *this;
+   const ScopeSpec& spec = *bw.spec;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = bw.pixelNm, um = bw.um;
+   LightHistory* const history = bw.history;
+   const LightState* const light = bw.light;
+   // The fluorescent slide (imaging/SlideImage.h): per excitation geometry (a set of line shares) the layer's collected light, the
+   // background's imager model over the layer's thickness (a slice of its focus grid at rate 1, BlendedBgSlice), and
+   // each pixel's excitation at kSlideNodes heights (one in epi: the same at every height); per dye its unbleached
+   // photons; under a light history each pixel's past light (LightPastAt: seconds of the light now where it reaches,
+   // seconds at excitation 1 where it does not; DosesAt on a 0.25 um grid, bilinear: the history's lattice), then the
+   // frames between the history's now and start-sec at each height's own excitation.
+   m.imager.slide.reset();
+   if (!S.slideComps.empty())
+   {
+      const auto tSlide = TimingClock::now();
+      std::unique_ptr<SlideMovie> SM(new SlideMovie());
+      SM->W = S.W;
+      SM->H = S.H;
+      SM->expSec = S.expSec;
+      SM->t0Sec = S.t0Sec;
+      const size_t n = static_cast<size_t>(S.W) * S.H;
+      const double Hl = S.layers.slideThicknessUm;
+      const bool oneNode = !m.shaped || (!m.light.Base().Tilted() && !m.light.Base().Tirf());
+      std::vector<std::vector<double>> maps;   // per geometry: photons per pixel per second at rate 1 per um
+      auto same = [](const ExcitationShares& a, const ExcitationShares& b) {
+         if (a.size() != b.size())
+            return false;
+         for (size_t i = 0; i < a.size(); ++i)
+            if (a[i].nm != b[i].nm || a[i].share != b[i].share)
+               return false;
+         return true;
+      };
+      for (const SlideComponent& c : S.slideComps)
+      {
+         size_t g = 0;
+         while (g < SM->geos.size() && !same(SM->geos[g].shares, c.lineShares))
+            ++g;
+         if (g == SM->geos.size())
+         {
+            SlideMovie::Geometry G;
+            G.shares = c.lineShares;
+            std::vector<double> map(n, Hl);   // a uniform beam: the column
+            if (m.pinhole)
+            {
+               // The CSLM pinhole: the layer's column through it (its pass over the layer's heights at their defocus),
+               // the kernel at the dye's wavelength through the pinhole.
+               PsfKernelCache K;
+               std::string kErr;
+               PinholePass pp;
+               if (ScopePsfKernel(spec, KernelWavelengthNm(c.lambdaNm), K, kErr) && K.valid)
+                  pp.Of(m.ctx.pinhole, PinholeKernel(m.ctx.pinhole, K, m.light.Scan(), ScopePinholeRadiusUm(spec, c.lambdaNm), c.lineShares, pixelNm,
+                                      ScopeRescan(spec)));
+               const double zf = ScopeSpecGet(spec, "focus-um") + m.zStage;
+               map.assign(n, pp.Integral(-zf, Hl - zf));
+            }
+            if (m.shaped)
+            {
+               BgJob job;
+               job.es = ScopeExcitationSpec(spec);
+               job.W = S.W;
+               job.H = S.H;
+               if (S.window)
+               {
+                  job.rowY0 = S.rowY0;
+                  job.sensorH = S.sensorH;
+               }
+               job.um = um;
+               job.axisX = m.light.AxisX();
+               job.axisY = m.light.AxisY();
+               job.H0 = Hl;
+               job.expSec = 1.0;
+               job.sources.push_back({ 1.0, c.lineShares });
+               job.nodesPerScale = kSlideNodesPerScale;
+               const ExcitationSpec& es = job.es;
+               job.key = { static_cast<double>(es.profile), es.fwhmPct, es.fovSpanUm, es.bfp, es.na, es.nImm, es.nMed,
+                           m.light.AxisX(), m.light.AxisY(), static_cast<double>(S.W), static_cast<double>(S.H), um, Hl, 1.0, 0.0,
+                           kSlideNodesPerScale, 1.0 };
+               AppendBeamKey(job.key, es);
+               for (const ExcitationLine& l : c.lineShares)
+               {
+                  job.key.push_back(l.nm);
+                  job.key.push_back(l.share);
+               }
+               if (S.window)
+               {
+                  job.key.push_back(-1.0);
+                  job.key.push_back(job.rowY0);
+                  job.key.push_back(job.sensorH);
+               }
+               std::vector<double> lat;
+               BlendedBgSlice(m.ctx.bgMaps, job, map, lat);
+            }
+            // The heights: TIRF's within 10 decay lengths of the glass, else the whole layer.
+            double zTop = Hl;
+            if (m.light.Base().Tirf())
+            {
+               double d = 0.0;
+               for (const ExcitationLine& l : c.lineShares)
+                  d = std::max(d, m.light.Base().DecayUm(l.nm));
+               zTop = std::min(Hl, 10.0 * d);
+            }
+            G.nodes = oneNode ? 1 : kSlideNodes;
+            G.a.assign(static_cast<size_t>(G.nodes) * n, 1.0f);
+            if (m.shaped)
+               imaging::SlideNodeLight(G, oneNode, Hl, zTop, S.W, S.H, um, S.q.zRefUm,
+                                       [&m](const ExcitationShares& sh, double x, double y, double zNm) {
+                                          return m.light.MeanAt(sh, x, y, zNm);
+                                       });
+            SM->geos.push_back(std::move(G));
+            SM->zTop.push_back(zTop);
+            SM->lambdaNm.push_back(c.lambdaNm);
+            maps.push_back(std::move(map));
+         }
+         SlideMovie::Comp C;
+         C.c = c;
+         C.geo = g;
+         C.base.resize(n);
+         for (size_t k = 0; k < n; ++k)
+            C.base[k] = static_cast<float>(c.perPxUmSec * maps[g][k] * S.expSec);
+         SM->comps.push_back(std::move(C));
+      }
+      // A structured pattern: the fringes over the layer per pattern state (SlideFringes), each height's through the
+      // PSF at its defocus -- the kernel at the geometry's first dye's wavelength (ScopePsfRequest, memoized), the
+      // Gaussian PSF's OTF without one.
+      // (The BFP light maps: the slide under their cycle mean, no fringes per frame: a limit.)
+      if (m.light.Base().Patterned() && !m.light.Base().Mapped())
+      {
+         for (size_t g = 0; g < SM->geos.size(); ++g)
+         {
+            PsfKernelCache K;
+            PsfGeneratorRequest req;
+            std::string psfErr;
+            if (ScopePsfRequest(spec, SM->lambdaNm[g], req, psfErr))
+               ComputePsfKernelCache(*m.ctx.kernels, req, K, psfErr);
+            SM->kernels.push_back(K);
+         }
+         // (The fringes themselves per batch of frames, Render: at most kSlideFringeStates kept.)
+      }
+      if (history && light)
+      {
+         // The grid: 0.25 um nodes over the FOV (world um), one beyond its far edges.
+         const double h = 0.25, x0 = S.q.originXUm, y0 = S.q.originYUm;
+         const int nx = static_cast<int>(std::ceil((S.W - 1) * um / h)) + 2;
+         const int ny = static_cast<int>(std::ceil((S.H - 1) * um / h)) + 2;
+         std::vector<double> xy(static_cast<size_t>(nx) * ny * 2), dose, doseOther, rate;
+         for (int j = 0; j < ny; ++j)
+            for (int i = 0; i < nx; ++i)
+            {
+               xy[2 * (static_cast<size_t>(j) * nx + i)] = x0 + i * h;
+               xy[2 * (static_cast<size_t>(j) * nx + i) + 1] = y0 + j * h;
+            }
+         double peak = 0.0;
+         history->DosesAt(*light, xy, dose, doseOther, rate, peak);
+         SM->t0Sec = std::max(0.0, S.t0Sec - history->T());
+         if (peak > 0)   // dark now: nothing shows, no past needed
+         {
+            imaging::SetSlidePast(*SM, S.W, S.H, um, h, nx, ny, dose, doseOther, rate, peak, m.light.Base().F());
+         }
+      }
+      m.imager.slide = std::move(SM);
+      TimingLog("fl.slide-setup", TimingSince(tSlide));
+   }
+}
+
+// The test specimen's chrome (the imager's mean-field scenes per component and pattern state).
+bool scope::Movie::Impl::BeginTestTarget(std::string& err)
+{
+   Impl& m = *this;
+   m.imager.tt.reset();
+   if (!m.S.ttComps.empty() && !m.imager.BuildTestTarget(err))
+      return false;
+   return true;
+}
+
+bool scope::Movie::Begin(const ScopeSpec& spec, bool gpuMode, std::string& err, PlaneAccelerator* accel,
+                              LightHistory* history, const LightState* light)
+{
+   // The movie's setup as its steps (Impl::Begin..., above): each a component's part, what one hands on to the next in
+   // `bw`. The order is the old function's.
+   Impl& m = *impl_;
+   Impl::BeginWork bw;
+   bw.spec = &spec;
+   bw.gpuMode = gpuMode;
+   bw.accel = accel;
+   bw.history = history;
+   bw.light = light;
+   if (!m.BeginWorld(bw, err))
+      return false;
+   m.BeginGroups(bw);
+   if (!m.BeginLight(bw, err) || !m.BeginBlinkRegimes(bw, err) || !m.BeginKernelsAndEvents(bw, err) ||
+       !m.BeginBeads(bw, err))
+      return false;
+   m.BeginBlinkLists(bw);
+   if (!m.BeginPopulations(bw, err) || !m.BeginWindows(bw, err) || !m.BeginGroundTruthDyes(bw, err) ||
+       !m.BeginScenes(bw, err))
+      return false;
+   m.BeginBackground(bw);
+   m.BeginSlide(bw);
+   if (!m.BeginTestTarget(err))
+      return false;
+   TimingLog("fl.setup.after-windows", TimingSince(bw.tGap));
+   m.setupSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - m.t0).count();
+   TimingLog("fl.setup", m.setupSec);
+   return true;
+}
+
+bool scope::Movie::HasPopulations() const
+{
+   return !impl_->pops.empty();
+}
+
+int scope::Movie::MeanFieldScenes() const
+{
+   return static_cast<int>(impl_->sceneQueue.size());
+}
+
+PlaneConvolution& scope::Movie::MeanFieldScene(int i)
+{
+   const auto& q = impl_->sceneQueue[static_cast<size_t>(i)];
+   return impl_->Img(*q.first).mf[q.second].slot->scene;
+}
+
+bool scope::Movie::SetMeanFieldImages(int i, std::vector<std::vector<float>>& images)
+{
+   Impl& m = *impl_;
+   if (i < 0 || i >= static_cast<int>(m.sceneQueue.size()))
+      return false;
+   Population& p = *m.sceneQueue[static_cast<size_t>(i)].first;
+   const size_t j = m.sceneQueue[static_cast<size_t>(i)].second;
+   if (!m.Img(p).mf[j].slot->scene.SetImages(images))
+      return false;
+   m.imager.TakeImage(p, j);
+   return true;
+}
+
+void scope::Movie::ComputeCpuImages()
+{
+   Impl& m = *impl_;
+   for (const auto& q : m.sceneQueue)
+   {
+      MeanFieldNode& nd = m.Img(*q.first).mf[q.second];
+      if (!nd.image.empty())
+         continue;
+      nd.slot->scene.ComputeCpuImages();
+      m.imager.TakeImage(*q.first, q.second);
+   }
+}
+
+FluorescenceSimplePlan scope::Movie::SimplePlan() const
+{
+   const Impl& m = *impl_;
+   FluorescenceSimplePlan sp;
+   // The blink groups: the main groups of the blinking labels (a WideField
+   // label's main group only lights its population), in Render's order.
+   size_t blinks = 0;
+   sp.populations = !m.pops.empty() || (m.imager.fid && !m.imager.fid->comps.empty()) || m.imager.slide || m.imager.tt;   // the beads, slide, chrome
+   for (size_t gi = 0; gi < m.groups.size(); ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (g.em.pre || m.S.labels[static_cast<size_t>(g.em.structure)].mode == MODE_WIDEFIELD)
+         continue;
+      FluorescenceSimpleGroup sg;
+      sg.kernel = m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr;
+      sg.photonsPerBlink = g.em.perFrame;
+      sg.qe = g.em.qe;
+      sg.minPhotons = m.S.blinkMinPhotons;
+      sg.sigmaPx = m.Opt(g).sigmaPx;
+      sg.events = &m.blinks.byGroup[gi];
+      // Frames whose blinks are binned or mean-field come from Render too.
+      sg.splatFrame.assign(static_cast<size_t>(std::max(0L, m.S.N)), 1);
+      for (long f = 0; f < m.S.N; ++f)
+         if (!m.SplatFrame(gi, f))
+         {
+            sg.splatFrame[static_cast<size_t>(f)] = 0;
+            sp.populations = true;
+         }
+      blinks += m.blinks.byGroup[gi].size();
+      sp.groups.push_back(std::move(sg));
+   }
+   if (sp.groups.empty() || blinks != m.blinks.count || m.light.Varies() || m.pinhole)
+      return FluorescenceSimplePlan();   // no blinks, blinks of another group (none should be), a pattern per frame or a
+                                         // pinhole's sweep map
+   sp.ok = true;
+   sp.backgroundPhotons = m.bg;
+   sp.backgroundQe = m.BackgroundTermQe();
+   sp.backgroundMap = m.imager.bgMap.empty() ? nullptr : &m.imager.bgMap;
+   return sp;
+}
+
+// What image formation takes from the spec, resolved once (imaging/ImagerSetup.h): the mean-field grid and kernel
+// sizes, the optics' numbers, a PSF kernel request per group and per test-specimen component (the wavelengths are
+// known here; the kernels are made by the imager), the pinhole's radius per group and the re-scan.
+void scope::Movie::Impl::ResolveImagerSetup()
+{
+   auto O = [&](const char* n) { return ScopeSpecGet(spec, n); };
+   imaging::ImagerSetup& s = imager.setup;
+   s = imaging::ImagerSetup();
+   s.upscale = static_cast<int>(std::min(4.0, std::max(1.0, O("wf-upscale"))));
+   s.zPlaneNm = std::min(500.0, std::max(5.0, O("wf-plane-nm")));
+   s.kernelCapUm = std::max(0.1, O("wf-kernel-um"));
+   s.na = O("na");
+   s.immersionIndex = O("immersion-index");
+   s.haloCut = O("psf-halo-cut");
+   s.rescan = ScopeRescan(spec);
+   s.driftMarginUm = DriftMarginUm(S);
+   s.anchorUm = kMeanFieldAnchorUm;
+   s.kernels = scope::DefaultContext().State().kernels;
+   for (const Group& g : groups)
+   {
+      imaging::KernelRequest r;
+      r.diffraction = ScopePsfRequest(spec, g.em.lambdaNm, r.req, r.err);
+      s.groupKernels.push_back(std::move(r));
+      s.groupPinholeUm.push_back(ScopePinholeRadiusUm(spec, g.em.lambdaNm));
+   }
+   for (const SlideComponent& c : S.ttComps)
+   {
+      imaging::KernelRequest r;
+      r.diffraction = ScopePsfRequest(spec, KernelWavelengthNm(c.lambdaNm), r.req, r.err);
+      s.ttKernels.push_back(std::move(r));
+   }
+}
+
+// The movie's description for its host: the sizes, the pattern state per frame, the counts and the text.
+void scope::Movie::Impl::RenderInfo(ScopeMovieInfo& info)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const unsigned W = S.W, H = S.H;
+   const long N = S.N;
+   const double pixelNm = S.p.pixelSizeNm;
+   info.width = W;
+   info.height = H;
+   info.frames = N;
+   info.patternStates.clear();
+   if (m.light.Base().Patterned())
+      for (long f = 0; f < N; ++f)
+      {
+         const PatternState& ps = m.light.Of(m.light.StateOf(f)).State();
+         info.patternStates.push_back(ps.light.angle);
+         info.patternStates.push_back(ps.light.phase);
+         info.patternStates.push_back(ps.rotDeg);
+      }
+   info.blinks = m.blinks.count;
+   info.dyes = 0;
+   for (const Population& p : m.pops)
+      if (p.state != ISC_STATE_BLINK)
+         info.dyes += p.nZ;
+   info.halfTimeSec = std::numeric_limits<double>::infinity();
+   info.querySec = m.setupSec;
+   {
+      auto O = [&](const char* k) { return ScopeSpecGet(m.spec, k); };
+      std::string d;
+      char b[512];
+      std::snprintf(b, sizeof b,
+                    "insiliscope modality=Fluorescence seed=%ld world_seed=%u x=%g y=%g z=%g size=%u pixel_nm=%g "
+                    "exposure_ms=%g start_sec=%g frames=%ld focus_um=%g lasers=",
+                    S.seed, S.cf.seed, O("x"), O("y"), O("z"), W, pixelNm, S.expSec * 1000, S.t0Sec, N, O("focus-um"));
+      d = b;
+      if (S.sensorH != W)
+      {
+         // A non-square FOV (a square one's description is as before; a window's: the sensor's).
+         const size_t at = d.find(" pixel_nm=");
+         std::snprintf(b, sizeof b, " height=%u", S.sensorH);
+         d.insert(at, b);
+      }
+      for (size_t l = 0; l < S.lp.lasers.size(); ++l)
+      {
+         std::snprintf(b, sizeof b, "%s%g:%g", l ? "," : "", S.lp.lasers[l].nm, S.lp.lasers[l].kWPerCm2);
+         d += b;
+      }
+      d += " dichroic=" + std::string(DichroicIds()[static_cast<size_t>(O("dichroic"))]);
+      for (size_t s = 0; s < S.labels.size(); ++s)
+      {
+         if (!S.Mounted(static_cast<int>(s)))
+            continue;
+         const LabelPhysics& L = S.labels[s];
+         std::snprintf(b, sizeof b, " label%zu=%s:%s:%.4g%%:kact=%.4g", s, L.off ? "None" : L.eff.dye.id, DyeModeNames()[static_cast<size_t>(L.mode)].c_str(),
+                       100 * L.label[ISC_LABEL_DENSITY], L.kActPerSec);
+         d += b;
+      }
+      for (const Group& g : m.groups)
+      {
+         std::snprintf(b, sizeof b, " group=%d:%s:%gnm:%.4g_photons_per_frame:%.4g_detected", g.em.structure,
+                       g.em.pre ? "pre" : "main", g.em.lambdaNm, g.em.perFrame, g.em.detectedFraction);
+         d += b;
+      }
+      std::snprintf(b, sizeof b, " illum=%s:bfp=%.4g:F=%.4g:depth_nm=%.4g",
+                    IlluminationRegimeNames()[static_cast<size_t>(m.light.Base().Regime())].c_str(), m.light.Base().U(),
+                    m.light.Base().F(), m.light.Base().DepthNm(!m.groups.empty() && !m.groups[0].em.shares.empty() ? m.groups[0].em.shares[0].nm : 640));
+      d += b;
+      std::snprintf(b, sizeof b, " imager_per_px_per_frame=%.4g psf=%s", m.imagerMean,
+                    !m.groups.empty() && m.Opt(m.groups[0]).kernel.valid ? "GibsonLanniZernike" : "Gaussian");
+      d += b;
+      if (m.imager.fid)
+      {
+         std::snprintf(b, sizeof b, " fiducials=%s:%zu_beads", FiducialTypeIds()[static_cast<size_t>(m.imager.fid->type)].c_str(),
+                       m.imager.fid->sites);
+         d += b;
+         for (const FiducialMovieComponent& F : m.imager.fid->comps)
+         {
+            double mean = 0;
+            for (const FiducialBeadSite& e : F.beads)
+               mean += e.rate / F.beads.size();
+            std::snprintf(b, sizeof b, ":%s:%gnm:%.4g_photons_per_sec", F.c.id.c_str(), F.lambdaNm, mean);
+            d += b;
+         }
+      }
+      if (m.imager.slide)
+      {
+         std::snprintf(b, sizeof b, " slide=%gum", S.layers.slideThicknessUm);
+         d += b;
+         for (const SlideMovie::Comp& C : m.imager.slide->comps)
+         {
+            double mean = 0;
+            for (float v : C.base)
+               mean += v / C.base.size();
+            std::snprintf(b, sizeof b, ":%s:%gnm:%.4g_photons_per_px_per_frame:%.4g_bleach_per_sec", C.c.id.c_str(),
+                          C.c.lambdaNm, mean, C.c.bleachPerSec);
+            d += b;
+         }
+      }
+      if (S.driftOn)
+      {
+         const DriftSettings& ds = S.p.drift;
+         std::snprintf(b, sizeof b, " drift_xy_speed=%g drift_z_speed=%g drift_angle=%g drift_z_direction=%d "
+                       "drift_angle_wander=%g drift_z_angle_wander=%g "
+                       "drift_speed_wander=%g drift_wander_time=%g drift_xy_rms=%g drift_z_rms=%g",
+                       ds.xySpeedNmPerSec, ds.zSpeedNmPerSec, ds.xyAngleDeg, ds.zDirection, ds.angleWanderDeg,
+                       ds.zAngleWanderDeg, ds.speedWanderPct,
+                       ds.wanderTimeSec, ds.xyNmPerSqrtSec, ds.zNmPerSqrtSec);
+         d += b;
+      }
+      info.description = d;
+   }
+   DriftInfo(S, info);
+}
+
+// The photon arrivals' wavelengths of the light with no emitter (background, slide, beads): mixes of its parts'
+// detected spectra.
+void scope::Movie::Impl::RenderPhotonColours()
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const double pixelNm = S.p.pixelSizeNm;
+   // The wavelengths of the light with no emitter: mixes of its parts' spectra at the sensor (no QE curve), each
+   // weighted by its photons there (its electrons over its quantum efficiency; 2026-12-18).
+   const std::vector<const Spectrum*> path = { &S.lp.dichroicT, &S.lp.emissionT };
+   const auto over = [](double w, double qe) { return qe > 0 ? w / qe : w; };
+   m.phBgColour = WavelengthSampler();
+   m.phSlideColour = WavelengthSampler();
+   m.phBeadColour = WavelengthSampler();
+   const double um = pixelNm / 1000.0;
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      if (S.Mounted(static_cast<int>(s)))
+      {
+         Spectrum ex, em;
+         std::string e;
+         const double w = S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec;
+         if (w > 0 && StateSpectra(S.labels[s].eff.dye.main, ex, em, e))
+            m.phBgColour.Mix(em, path, over(w, S.labels[s].main.qe));
+      }
+   // (the flat background has no spectrum of its own: white light through the path)
+   m.phBgColour.Mix(Spectrum(static_cast<size_t>(kSpectraGridN), 1.0), path, over(S.p.backgroundPhotons, BackgroundQe(S.lp)));
+   auto emOf = [&](const std::string& id) -> const Spectrum* {
+      for (const std::string& t : FiducialTypeIds())
+      {
+         const FiducialTypeData& T = FiducialTypeAt(IndexOf(FiducialTypeIds(), t));
+         for (int ci = 0; ci < T.componentCount; ++ci)
+            if (id == FiducialComponentAt(T.firstComponent + ci).id)
+               return SpectrumByKey(FiducialComponentAt(T.firstComponent + ci).em);
+      }
+      return nullptr;
+   };
+   if (m.imager.slide)
+      for (const SlideMovie::Comp& C : m.imager.slide->comps)
+      {
+         double mean = 0;
+         for (float v : C.base)
+            mean += v;
+         Spectrum ex, em;
+         std::string e;
+         const int di = IndexOf(DyeIds(), C.c.id);
+         if (const Spectrum* sp = emOf(C.c.id))
+            m.phSlideColour.Mix(*sp, path, over(mean, C.c.qe));
+         else if (di >= 0 && StateSpectra(DyeAt(di).main, ex, em, e))
+            m.phSlideColour.Mix(em, path, over(mean, C.c.qe));
+         else
+            m.phSlideColour.MixLine(C.c.lambdaNm, over(mean, C.c.qe));
+      }
+   if (m.imager.fid)
+      for (const FiducialMovieComponent& F : m.imager.fid->comps)
+      {
+         double rate = 0;
+         for (const FiducialBeadSite& e : F.beads)
+            rate += e.rate;
+         if (const Spectrum* sp = emOf(F.c.id))
+            m.phBeadColour.Mix(*sp, path, over(rate, F.c.qe));
+         else
+            m.phBeadColour.MixLine(F.lambdaNm, over(rate, F.c.qe));   // (gold's scatter: the laser line)
+      }
+   m.phBgColour.Finish();
+   m.phSlideColour.Finish();
+   m.phBeadColour.Finish();
+}
+
+// The backends of image formation and the detector for this render: the CPU's, or -- a device installed for the blink
+// splat (the viewer's WebGPU, SetDefaultBlinkSplatGpu), a movie that makes camera frames, no ground truth, no CSLM
+// pinhole (its sweep map goes over every fluorescence) -- the device's imager around the CPU's for the splatted blinks
+// of the groups with a diffraction kernel (up to SplatGpuHost::kMaxKernels) and its camera around the CPU's
+// (gpu/SplatStages.h). Frames within float32 rounding of the CPU's.
+void scope::Movie::Impl::RenderBackends(RenderWork& rw)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   std::unique_ptr<detector::Camera>& camera = rw.camera;
+   rw.imager = &m.imager;
+   if (!camera || rw.gt || m.pinhole)
+      return;
+   SplatGpuHost* h = DefaultBlinkSplatGpu();
+   if (!h)
+      return;
+   std::vector<gpu::SplatGroup> groups(m.groups.size());
+   std::vector<const PsfKernelCache*> ks;
+   for (size_t gi = 0; gi < m.groups.size() && ks.size() < SplatGpuHost::kMaxKernels; ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (g.em.pre || !m.Opt(g).blinkKernel.valid || m.Opt(g).blinkKernel.interpMode == PsfInterpMode::Fft || m.blinks.byGroup[gi].empty())
+         continue;
+      groups[gi].kernel = static_cast<int>(ks.size());
+      groups[gi].photonsPerFrame = g.em.perFrame;
+      groups[gi].qe = g.em.qe;
+      groups[gi].psf = &m.Opt(g).blinkKernel;
+      ks.push_back(&m.Opt(g).blinkKernel);
+   }
+   // The camera maps are a function of these (NoiseSetup): kept on the GPU while they stay.
+   uint64_t key = 1469598103934665603ull;
+   auto mix = [&](double v) {
+      unsigned char b[8];
+      std::memcpy(b, &v, 8);
+      for (unsigned char c : b)
+         key = (key ^ c) * 1099511628211ull;
+   };
+   for (double v : {static_cast<double>(S.seed), static_cast<double>(W), static_cast<double>(H),
+                    static_cast<double>(S.sensorH), static_cast<double>(S.rowY0), static_cast<double>(S.window),
+                    S.p.offsetAdu, S.p.offsetStdAdu, S.p.gainPhotonsPerAdu, S.p.pixelGainStdFraction,
+                    S.p.readNoiseElectrons, S.p.pixelReadNoiseStdFraction})
+      mix(v);
+   std::string e;
+   const auto tg = TimingClock::now();
+   const bool ok = h->SetKernels(ks, e) &&
+                   h->SetStatic(W, H, camera->Maps().pixelBase, camera->Maps().offsetMap.offset,
+                                camera->Maps().gainMap.gainPhotonsPerAdu, camera->Maps().rnMap.readNoiseElectrons,
+                                rw.cam, key | 1, e);
+   TimingLog("gpu.splat-setup", TimingSince(tg), ok ? nullptr : e.c_str());
+   if (!ok)
+      return;
+   rw.gpuImager.reset(new gpu::BlinkSplatImager(m.imager, *h, std::move(groups), W, H, rw.pixelNm, &m.imager.blinkInto,
+                                                m.S.blinkMinPhotons));
+   rw.imager = rw.gpuImager.get();
+   camera.reset(new gpu::SplatCamera(std::move(camera), *h));
+}
+
+// The frame's photons at the sensor beside its electrons (2026-12-18). The light terms add into one image of
+// expected electrons, each as photons x its quantum efficiency q, in the output's summation order (as before the
+// quantum efficiency became the detector's draw: the image is the same). The photons at the sensor are the same sum
+// with each term over its q; they are made from the running image, with no image per term: with r = 1 / q of the term
+// being drawn and S the image so far, sum_i r_i (S_i - S_(i-1)) = r_n S_n + sum_(i<n) (r_i - r_(i+1)) S_i. So a term
+// whose q differs from the one before costs one pass (Term, before it is drawn), and the end one more (TermsEnd).
+// The background: the flat background at the QE of the emission filter's centre, each free imager at its dye's
+// (weighted by their light over the chamber's height: one QE for the term, the user's choice).
+double scope::Movie::Impl::BackgroundTermQe() const
+{
+   const double um = S.p.pixelSizeNm / 1000.0;
+   photons::MixQe bg;
+   bg.Add(S.p.backgroundPhotons, BackgroundQe(S.lp));
+   for (size_t s = 0; s < S.labels.size(); ++s)
+      if (S.Mounted(static_cast<int>(s)))
+         bg.Add(S.labels[s].ImagerBackgroundPerPxPerSec(um) * S.expSec, S.labels[s].main.qe);
+   return bg.Value();
+}
+
+void scope::Movie::Impl::TermQes(RenderWork& rw)
+{
+   Impl& m = *this;
+   rw.qBg = m.BackgroundTermQe();
+   photons::MixQe beads;
+   if (m.imager.fid)
+      for (const auto& c : m.imager.fid->comps)
+         beads.Add(BeadRatePerSec(c.c, c.c.refDiameterNm), c.c.qe);
+   rw.qBeads = beads.Value();
+   photons::MixQe slide;
+   if (m.imager.slide)
+      for (const SlideMovie::Comp& c : m.imager.slide->comps)
+         slide.Add(c.c.perPxUmSec, c.c.qe);
+   rw.qSlide = slide.Value();
+   photons::MixQe tt;
+   if (m.imager.tt)
+      for (const TtMovie::Comp& c : m.imager.tt->comps)
+         tt.Add(c.c.perPxUmSec, c.c.qe);
+   rw.qTt = tt.Value();
+}
+
+// The term drawn since the last cut, as its photons at the sensor, for a host that takes the terms on their own.
+void scope::Movie::Impl::SourceCut(RenderWork& rw, size_t k)
+{
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& prev = rw.sourcePrev[k];
+   const float r = static_cast<float>(rw.termR[k]);
+   std::vector<float> term(s.size());
+   bool any = false;
+   for (size_t i = 0; i < s.size(); ++i)
+   {
+      term[i] = (s[i] - prev[i]) * r;
+      any = any || term[i] != 0.0f;
+   }
+   prev = s;
+   if (any && !rw.termName[k].empty())
+      rw.sources[k].emplace_back(rw.termName[k], std::move(term));
+}
+
+// The same for the ground truth's blink-free image (gtOther -> gtSensor), before each term that is drawn into it
+// (the continuous populations, the slide, the test specimen; not the blinks or the beads): only those, so a run
+// that keeps the frames and one that drops them make the same float sums.
+void scope::Movie::Impl::GtTerm(RenderWork& rw, size_t k, double q)
+{
+   if (!rw.gt || k >= rw.gtSensor.size())
+      return;
+   const double r = q > 0 ? 1.0 / q : 1.0;
+   if (r == rw.gtTermR[k])
+      return;
+   const float d = static_cast<float>(rw.gtTermR[k] - r);
+   const std::vector<float>& s = rw.gtOther[k];
+   std::vector<float>& p = rw.gtSensor[k];
+   for (size_t i = 0; i < p.size() && i < s.size(); ++i)
+      p[i] += d * s[i];
+   rw.gtTermR[k] = r;
+}
+
+void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g)
+{
+   if (!rw.sensorOn)
+      return;
+   if (rw.sourcesOn)
+   {
+      SourceCut(rw, k);
+      std::string nm = name;
+      if (g)
+      {
+         const GroundTruth::Label lab = GroundTruthLabel(S, *g);
+         nm += " " + lab.target + " " + lab.dye;
+      }
+      rw.termName[k] = nm;
+   }
+   const double r = q > 0 ? 1.0 / q : 1.0;
+   if (r == rw.termR[k])
+      return;
+   const float d = static_cast<float>(rw.termR[k] - r);
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& p = rw.sensor[k];
+   for (size_t i = 0; i < p.size(); ++i)
+      p[i] += d * s[i];
+   rw.termR[k] = r;
+}
+
+void scope::Movie::Impl::TermsEnd(RenderWork& rw, size_t k)
+{
+   if (rw.gt && k < rw.gtSensor.size())
+   {
+      const float r = static_cast<float>(rw.gtTermR[k]);
+      const std::vector<float>& s = rw.gtOther[k];
+      std::vector<float>& p = rw.gtSensor[k];
+      for (size_t i = 0; i < p.size() && i < s.size(); ++i)
+         p[i] += r * s[i];
+   }
+   if (!rw.sensorOn)
+      return;
+   if (rw.sourcesOn)
+      SourceCut(rw, k);
+   const float r = static_cast<float>(rw.termR[k]);
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& p = rw.sensor[k];
+   for (size_t i = 0; i < p.size(); ++i)
+      p[i] += r * s[i];
+}
+
+// A frame's blinks, slot k of the batch from f0: the background into its image (the frame before its blinks: the
+// ground truth's and the photon arrivals' copies), then group by group the frame's events -- binned or splatted
+// through the imager (a device's keeps the splatted ones for the batch's end); a frame a group draws mean-field is
+// left to its population.
+void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const bool drift = rw.drift;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   const double pixelNm = rw.pixelNm;
+   const bool noPixels = rw.noPixels;
+   const bool popsOnly = rw.popsOnly;
+   GroundTruth* const gt = rw.gt;
+   PhotonSink* const ps = rw.ps;
+   imaging::Imager& imager = *rw.imager;
+   auto& photons = rw.photons;
+   auto& fe = rw.fe;
+   auto& frameBlinks = rw.frameBlinks;
+   auto& frameBinned = rw.frameBinned;
+   auto& frameMf = rw.frameMf;
+   auto& gtEv = rw.gtEv;
+   auto& gtBin = rw.gtBin;
+   auto& gtOther = rw.gtOther;
+   auto& phBg = rw.phBg;
+   const long f = f0 + static_cast<long>(k);
+   frameBlinks[k] = 0;
+   frameBinned[k] = 0;
+   frameMf[k] = 0;
+   if (gt)
+   {
+      gtEv[k].assign(m.groups.size(), {});
+      gtBin[k].assign(m.groups.size(), 0);
+   }
+   const imaging::ImagerFrame ifr = m.FrameOf(rw, f);
+   imager.Background(ifr, photons[k]);
+   if (rw.sensorOn)
+   {
+      rw.sensor[k].assign(photons[k].size(), 0.0f);
+      rw.termR[k] = rw.qBg > 0 ? 1.0 / rw.qBg : 1.0;
+      if (rw.sourcesOn)
+      {
+         rw.sources[k].clear();
+         rw.sourcePrev[k].assign(photons[k].size(), 0.0f);
+         rw.termName[k] = "background";
+      }
+   }
+   if (gt)
+   {
+      gtOther[k] = photons[k];   // (the frame before its blinks)
+      rw.gtSensor[k].assign(photons[k].size(), 0.0f);
+      rw.gtTermR[k] = rw.qBg > 0 ? 1.0 / rw.qBg : 1.0;
+   }
+   if (ps)
+      phBg[k] = photons[k];
+   double dx = 0.0, dy = 0.0;
+   if (opt.driftPx)
+      opt.driftPx(f, dx, dy);
+   else if (drift)
+   {
+      dx = S.drift[static_cast<size_t>(f)].x / pixelNm;
+      dy = S.drift[static_cast<size_t>(f)].y / pixelNm;
+   }
+   const double zf = m.ZAt(rw, f);
+   frameBlinks[k] = 0;
+   for (size_t gi = 0; gi < m.groups.size(); ++gi)
+   {
+      const Group& g = m.groups[gi];
+      if (g.em.pre)
+         continue;
+      if (!g.regime.mfFrame.empty() && g.regime.mfFrame[static_cast<size_t>(f)])
+      {
+         frameMf[k] = 1;   // the blink population draws it
+         continue;
+      }
+      const bool binnedFrame = m.BinnedFrame(gi, f);
+      if (popsOnly && !binnedFrame)
+         continue;   // the host splats them (FluorescenceSimpleGroup::splatFrame)
+      fe[k].clear();
+      for (uint32_t i : m.blinks.buckets[gi][static_cast<size_t>(f)])
+         fe[k].push_back(m.blinks.byGroup[gi][i]);
+      if (m.light.Varies())
+         for (BlinkEvent& e : fe[k])
+            e.excite = photons::FrameFactor(m.light, f, g.em.shares, e);
+      frameBlinks[k] += static_cast<long>(fe[k].size());
+      if (gt)
+      {
+         gtEv[k][gi] = fe[k];
+         gtBin[k][gi] = binnedFrame ? 1 : 0;
+      }
+      if (binnedFrame)
+      {
+         frameBinned[k] = 1;
+         if (noPixels)
+            continue;   // (the ground truth takes the events, not the frame)
+         m.Term(rw, k, g.em.qe, "blinks", &g);
+         imager.Blinks(ifr, gi, fe[k], true, photons[k]);
+         continue;
+      }
+      if (noPixels)
+         continue;
+      m.Term(rw, k, g.em.qe, "blinks", &g);
+      imager.Blinks(ifr, gi, fe[k], false, photons[k]);
+   }
+}
+
+// A frame's continuous light, in the output's summation order: the populations (mean-field or per dye), the beads
+// (into the frame only), the slide, the test specimen's chrome, then the CSLM pinhole's sweep over all of it. img
+// is the frame (or the blink-free copy of a run that drops the frames), img2 that copy beside a frame.
+void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const imaging::ImagerFrame& ifr,
+                                              std::vector<float>& img, std::vector<float>* img2,
+                                              std::vector<std::string>& paths)
+{
+   Impl& m = *this;
+   const size_t n = rw.n;
+   const bool noPixels = rw.noPixels;
+   double& tFid = rw.tFid;
+   PhotonSink* const ps = rw.ps;
+   imaging::Imager& imager = m.imager;
+   auto& photons = rw.photons;
+   auto& blinks = rw.blinks;
+   auto& phTerm = rw.phTerm;
+   for (size_t pi = 0; pi < m.pops.size(); ++pi)
+   {
+      if (m.gtNoImages && noPixels)
+         break;   // (nothing reads it: Begin)
+      Population& p = m.pops[pi];
+      const Group& g = m.groups[p.group];
+      m.Term(rw, static_cast<size_t>(k), g.em.qe, PopulationName(p.state), &g);
+      m.GtTerm(rw, static_cast<size_t>(k), g.em.qe);
+      const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
+      if (drawn == imaging::Drawn::BlinkMeanField)
+      {
+         if (ps && ps->Wants(PhotonDye))
+         {
+            // (the photon arrivals: a mean-field frame has no blinks to draw them from, so its light per pixel)
+            phTerm.assign(n, 0.0f);
+            imager.Continuous(ifr, pi, phTerm, nullptr);
+            m.PhotonPixels(rw, f, phTerm.data(), 0, 16u + static_cast<uint32_t>(p.group), PhotonDye, &m.colours[g.index],
+                           g.em.qe);
+         }
+         p.meanFieldFrames++;
+         paths.push_back("blinks: mean-field (FFT)");
+      }
+      else if (drawn == imaging::Drawn::MeanField)
+      {
+         p.meanFieldFrames++;
+         paths.push_back(std::string(PopulationName(p.state)) + ": mean-field (FFT)");
+      }
+      else if (drawn == imaging::Drawn::PerDye)
+      {
+         p.perDyeFrames++;
+         paths.push_back(std::string(PopulationName(p.state)) + ": per dye (" +
+                                                 std::to_string(p.wins.size()) + " windows)");
+      }
+   }
+   // The fiducial beads, last (a host splatting the blinks itself still gets them in this image).
+   if (m.imager.fid && !m.imager.fid->comps.empty())
+   {
+      const auto tb = TimingClock::now();
+      // (into the frame only: the ground truth's copy has no beads)
+      m.Term(rw, static_cast<size_t>(k), rw.qBeads, "beads");
+      imager.Beads(ifr, photons[static_cast<size_t>(k)]);
+      if (ps && ps->Wants(PhotonBead))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.Beads(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 3, PhotonBead, &m.phBeadColour, rw.qBeads);
+      }
+      const double sec = TimingSince(tb);
+      m.imager.fid->sec += sec;
+      tFid += sec;
+      std::string path = "fiducials: ";
+      for (size_t c = 0; c < m.imager.fid->comps.size(); ++c)
+         path += (c ? ", " : "") + std::to_string(m.imager.fid->comps[c].beads.size()) + " " + m.imager.fid->comps[c].c.id;
+      paths.push_back(path);
+   }
+   // The fluorescent slide (no drift: the layer is the same everywhere; its bleached pattern stays put).
+   if (m.imager.slide)
+   {
+      const auto ts = TimingClock::now();
+      m.Term(rw, static_cast<size_t>(k), rw.qSlide, "slide");
+      m.GtTerm(rw, static_cast<size_t>(k), rw.qSlide);
+      imager.Slide(ifr, img);
+      if (img2)
+         imager.Slide(ifr, *img2);
+      if (ps && ps->Wants(PhotonBackground))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.Slide(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 2, PhotonBackground, &m.phSlideColour, rw.qSlide);
+      }
+      m.imager.slide->sec += TimingSince(ts);
+      paths.push_back("slide: " + std::to_string(m.imager.slide->comps.size()) + " dyes, " +
+                                              std::to_string(m.imager.slide->geos.empty() ? 0 : m.imager.slide->geos[0].nodes) +
+                                              " heights");
+   }
+   // The test specimen's chrome (the same every frame; no drift: a limit).
+   if (m.imager.tt)
+   {
+      const auto ts = TimingClock::now();
+      m.Term(rw, static_cast<size_t>(k), rw.qTt, "test specimen");
+      m.GtTerm(rw, static_cast<size_t>(k), rw.qTt);
+      imager.TestTarget(ifr, img);
+      if (img2)
+         imager.TestTarget(ifr, *img2);
+      if (ps && ps->Wants(PhotonBackground))
+      {
+         phTerm.assign(n, 0.0f);
+         imager.TestTarget(ifr, phTerm);
+         m.PhotonPixels(rw, f, phTerm.data(), 0, 5, PhotonBackground, nullptr, rw.qTt);
+      }
+      m.imager.tt->sec += TimingSince(ts);
+      paths.push_back("test specimen: " + std::to_string(m.imager.tt->comps.size()) +
+                                              " components, " + std::to_string(m.imager.tt->dyes) + " equivalent dyes");
+   }
+   // The CSLM pinhole: every fluorescence through the frame's sweep map on the camera (what of the scan passed
+   // each pixel's pinhole image this frame), before the lamp and the noise.
+   m.TermsEnd(rw, static_cast<size_t>(k));   // (the photons at the sensor: before the sweep, which takes both images)
+   if (m.pinhole && !(m.gtNoImages && noPixels))
+   {
+      const auto tp = TimingClock::now();
+      if (rw.sensorOn)
+         imager.PinholeSweep(ifr, rw.sensor[static_cast<size_t>(k)], nullptr);
+      if (rw.gt)
+         imager.PinholeSweep(ifr, rw.gtSensor[static_cast<size_t>(k)], nullptr);
+      if (rw.sourcesOn)
+         for (auto& src : rw.sources[static_cast<size_t>(k)])
+            imager.PinholeSweep(ifr, src.second, nullptr);
+      // (img: the frame, or the blink-free copy of a run that drops the frames; img2: the copy beside a frame)
+      imager.PinholeSweep(ifr, img, img2);
+      TimingLog("fl.pinhole-sweep", TimingSince(tp));
+   }
+}
+
+// A frame's ground truth, after its continuous light is in: the frame's row; the blinks drawn and the beads with
+// their photons on the camera and the light under their PSF (rows kept in event order); then the photon arrivals of
+// its blinks, its background and the dark counts.
+void scope::Movie::Impl::FrameGroundTruth(RenderWork& rw, long f, long k, double zf)
+{
+   Impl& m = *this;
+   const ScopeSetup& S = m.S;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   ScopeMovieInfo& info = *rw.info;
+   const bool drift = rw.drift;
+   const unsigned W = rw.W;
+   const unsigned H = rw.H;
+   const size_t n = rw.n;
+   const double pixelNm = rw.pixelNm;
+   const CameraNoiseParams& cam = rw.cam;
+   GroundTruth* const gt = rw.gt;
+   PhotonSink* const ps = rw.ps;
+   const long gtBase = rw.gtBase;
+   const uint32_t phSeed = rw.phSeed;
+   RenderExtras& blinkInto = m.imager.blinkInto;
+   auto& blinks = rw.blinks;
+   auto& gtEv = rw.gtEv;
+   auto& gtBin = rw.gtBin;
+   auto& gtLabel = rw.gtLabel;
+   auto& gtOther = rw.gtOther;
+   auto& gtScratch = rw.gtScratch;
+   auto& gtBeadFp = rw.gtBeadFp;
+   auto& phBg = rw.phBg;
+   const auto tg = TimingClock::now();
+   double gdx = 0.0, gdy = 0.0;
+   if (opt.driftPx)
+      opt.driftPx(f, gdx, gdy);
+   else if (drift)
+   {
+      gdx = S.drift[static_cast<size_t>(f)].x / pixelNm;
+      gdy = S.drift[static_cast<size_t>(f)].y / pixelNm;
+   }
+   GroundTruth::Frame fr;
+   fr.frame = gtBase + f;
+   fr.tSec = S.t0Sec + f * S.expSec;
+   fr.expSec = S.expSec;
+   fr.stageXUm = ScopeSpecGet(m.spec, "x");
+   fr.stageYUm = ScopeSpecGet(m.spec, "y");
+   fr.focusUm = m.ZBaseAt(rw, f);
+   fr.focusWorldUm = S.q.zRefUm + zf;
+   if (drift)
+   {
+      fr.driftXNm = S.drift[static_cast<size_t>(f)].x;
+      fr.driftYNm = S.drift[static_cast<size_t>(f)].y;
+      fr.driftZNm = S.drift[static_cast<size_t>(f)].z;
+   }
+   if (m.light.Base().Patterned())
+   {
+      fr.patternAngle = static_cast<int>(info.patternStates[3 * static_cast<size_t>(f)]);
+      fr.patternPhase = static_cast<int>(info.patternStates[3 * static_cast<size_t>(f) + 1]);
+   }
+   if (gt->window.frames)   // (a movie in strips: the first strip's)
+      gt->frames.push_back(fr);
+   gt->frameBase = gtBase + f + 1;   // (the next movie's frames follow this one's)
+   // The frame's non-blink light: the frame before its blinks, with its continuous light and no beads.
+   // (as photons at the sensor: each of its terms over its quantum efficiency)
+   const std::vector<float>& gtBg = rw.gtSensor[static_cast<size_t>(k)];
+   const double gtCoreHalf = GroundTruth::kCoreBoxNm / 2 / pixelNm;   // the core's half side, camera px
+   const RenderExtras& gi = blinkInto;
+   const bool beads = m.imager.fid && !m.imager.fid->comps.empty();
+   // A CSLM pinhole: a blink's light on the camera x the frame's sweep map at it.
+   const std::shared_ptr<const std::vector<float>> gtCf = m.pinhole ? m.light.Spot(f, S.expSec, S.p.pixelSizeNm / 1000.0, S.W, S.H) : nullptr;
+   auto cfAt = [&](double xPx, double yPx) {
+      if (!gtCf || gtCf->size() != n)
+         return 1.0;
+      const long xi = std::lround(xPx), yi = std::lround(yPx);
+      if (xi < 0 || yi < 0 || xi >= static_cast<long>(W) || yi >= static_cast<long>(H))
+         return 0.0;
+      return static_cast<double>((*gtCf)[static_cast<size_t>(yi) * W + static_cast<size_t>(xi)]);
+   };
+   // The blinks drawn, with their photons on the camera and the light under their PSF.
+   for (size_t gj = 0; gj < m.groups.size(); ++gj)
+   {
+      const std::vector<BlinkEvent>& ev = gtEv[static_cast<size_t>(k)][gj];
+      const Group& g = m.groups[gj];
+      const bool binned = gtBin[static_cast<size_t>(k)][gj] != 0;
+      const PsfKernelCache* kern = m.Opt(g).blinkKernel.valid ? &m.Opt(g).blinkKernel : nullptr;
+      const double epd = gt->labels[static_cast<size_t>(gtLabel[gj])].emittedPerDetected;
+      outputs::BlinkRows(*gt, gtScratch, ev, binned, kern, m.Opt(g).sigmaPx, g.em.perFrame, epd, gtLabel[gj], f, gtBase, W, H,
+                         pixelNm, gdx, gdy, zf, gi.illumField, m.S.blinkMinPhotons, gtCoreHalf, gtBg, S.q.originXUm,
+                         S.q.originYUm, S.q.zRefUm, cfAt);
+   }
+   // The beads: each one's photons, its footprint (made again when the focus or the drift moves).
+   for (size_t c = 0; beads && c < m.imager.fid->comps.size(); ++c)
+   {
+      const FiducialMovieComponent& F = m.imager.fid->comps[c];
+      // the beads on threads (each its own row and footprint; the bead splat is safe to share), kept in order
+      std::vector<GroundTruth::Emitter> rows(F.beads.size());
+      std::vector<char> keep(F.beads.size(), 0);
+      std::vector<double> phs(F.beads.size());   // (serially: the frame's light, as RenderFiducials asks it)
+      for (size_t b = 0; b < F.beads.size(); ++b)
+         phs[b] = FiducialBeadPhotons(*m.imager.fid, F, F.beads[b], f);
+      const unsigned chunks = static_cast<unsigned>(std::min<size_t>(F.beads.size(), 16));
+      ParallelFor(chunks, [&](unsigned ch) {
+      std::vector<float> alone;
+      for (size_t b = F.beads.size() * ch / chunks; b < F.beads.size() * (ch + 1) / chunks; ++b)
+      {
+         const FiducialBeadSite& e = F.beads[b];
+         const double ph = phs[b];
+         if (!(ph >= gt->minCorePhotons))
+            continue;
+         if (!gt->window.Owns(e.yUm * 1000.0 / pixelNm + gdy))
+            continue;   // (a movie in strips: another strip's)
+         auto& bf = gtBeadFp[c][b];
+         const double xPx = e.xUm * 1000.0 / pixelNm + gdx, yPx = e.yUm * 1000.0 / pixelNm + gdy;
+         if (!(bf.zf == zf && bf.dx == gdx && bf.dy == gdy))
+         {
+            alone.assign(n, 0.0f);
+            SplatFiducialBead(alone, W, H, F, e, zf, pixelNm, 1.0, gdx, gdy);
+            bf.fp = SparseFootprintOf(alone, W, H, xPx, yPx);
+            bf.fp.core = FiducialBeadCore(F, e, zf, pixelNm, gdx, gdy, W, H, gtCoreHalf);
+            bf.zf = zf;
+            bf.dx = gdx;
+            bf.dy = gdy;
+         }
+         const EmitterFootprint fp = ApplyFootprint(bf.fp, gtBg);
+         GroundTruth::Emitter& r = rows[b];
+         r.frame = gtBase + f;
+         r.kind = GroundTruth::Fiducial;
+         r.regime = GroundTruth::Bead;
+         r.xUm = e.xUm + S.q.originXUm;
+         r.yUm = e.yUm + S.q.originYUm;
+         r.zUm = e.zNm / 1000.0 + S.q.zRefUm;
+         r.xPx = xPx;
+         r.yPx = yPx + gt->window.rowY0;
+         r.zFocusNm = e.zNm - zf * 1000.0;
+         r.detected = ph;
+         r.onCamera = ph * fp.onCamera;
+         r.bg = fp.bg;
+         r.bgCentre = fp.bgCentre;
+         r.core = ph * fp.core;
+         r.qe = F.c.qe > 0 ? F.c.qe : 1.0;
+         r.beadNm = e.d;
+         keep[b] = r.core >= gt->minCorePhotons;
+      }
+      });
+      for (size_t b = 0; b < F.beads.size(); ++b)
+         if (keep[b])
+            gt->emitters.push_back(rows[b]);
+   }
+   TimingLog("fl.ground-truth", TimingSince(tg));
+   // The photon arrivals (PhotonArrivals.h): every blink of the frame (no blink-min-photons, halo or core
+   // cut) as its dye's train over the part of the frame it is ON, each photon's landing point drawn from its
+   // PSF plane; then the background and the dark counts per pixel.
+   if (ps && ps->Wants(PhotonDye))
+   {
+      const auto tp = TimingClock::now();
+      for (size_t gj = 0; gj < m.groups.size(); ++gj)
+      {
+         const std::vector<BlinkEvent>& ev = gtEv[static_cast<size_t>(k)][gj];
+         const Group& g = m.groups[gj];
+         if (ev.empty() || !(g.em.excitationPerSec > 0))
+            continue;
+         const PsfKernelCache* kern = m.Opt(g).kernel.valid ? &m.Opt(g).kernel : nullptr;
+         // (photons at the sensor: the blink's light and its chance per cycle over its quantum efficiency)
+         const double gq = g.em.qe > 0 ? g.em.qe : 1.0;
+         outputs::BlinkArrivals(*gt, *ps, ev, kern, m.Opt(g).sigmaPx, g.em.perFrame / gq, g.em.excitationPerSec, g.em.detectedPerSec / gq,
+                                g.em.lifetimeSec, m.colours[g.index], f, gtBase, phSeed, W, H, pixelNm, gdx, gdy, zf, gi.illumField,
+                                S.t0Sec, S.expSec);
+      }
+      TimingLog("fl.photons-blinks", TimingSince(tp));
+   }
+   if (ps)
+   {
+      const auto tp = TimingClock::now();
+      m.PhotonPixels(rw, f, phBg[static_cast<size_t>(k)].data(), 0, 1, PhotonBackground, &m.phBgColour, rw.qBg);
+      // (The dark counts are electrons made in the sensor, not photons arriving at it: not in the list, 2026-12-18.)
+      ps->NoteSpan(S.t0Sec + f * S.expSec, S.t0Sec + (f + 1) * S.expSec);
+      if (gt->window.frames)
+         ps->framesSeen = gtBase + f + 1;
+      TimingLog("fl.photons-pixels", TimingSince(tp));
+   }
+}
+
+// Before a batch's frames render in parallel: a varying pattern's states and background maps, and the slide's
+// fringes of the batch's states (the least recently used beyond kSlideFringeStates let go).
+void scope::Movie::Impl::BatchLight(long f0, long nb)
+{
+   Impl& m = *this;
+   // A varying pattern: the batch's states and background maps made here, before the frames render in parallel.
+   if (m.light.Varies())
+      for (long k = 0; k < nb; ++k)
+      {
+         m.light.Of(m.light.StateOf(f0 + k));
+         m.imager.BgMapFor(f0 + k);
+      }
+   // The slide under a pattern: the batch's fringes, the least recently used beyond kSlideFringeStates let go (a
+   // phase drift is a state per frame, ~3 MB each at 256 px: a long movie held them all; 2026-10-31).
+   if (m.imager.slide && m.light.Base().Patterned() && !m.light.Base().Mapped())
+   {
+      SlideMovie& SM = *m.imager.slide;
+      std::vector<long> batchStates;
+      for (long k = 0; k < nb; ++k)
+      {
+         const long st = m.light.StateOf(f0 + k);
+         if (std::find(batchStates.begin(), batchStates.end(), st) != batchStates.end())
+            continue;
+         batchStates.push_back(st);
+         SM.fringeOrder.erase(std::remove(SM.fringeOrder.begin(), SM.fringeOrder.end(), st), SM.fringeOrder.end());
+         SM.fringeOrder.push_back(st);
+         if (!SM.fringes.count(st))
+            SM.fringes[st] = m.SlideFringesFor(SM, st);
+      }
+      while (SM.fringeOrder.size() > std::max<size_t>(kSlideFringeStates, batchStates.size()))
+      {
+         SM.fringes.erase(SM.fringeOrder.front());
+         SM.fringeOrder.erase(SM.fringeOrder.begin());
+      }
+   }
+}
+
+// A batch's camera frames: zeros for a host that drops them; else the batch as image formation ends it (on a device:
+// its splatted blinks and the noise there, with no read-back between) through the camera. A host with its own noise
+// keeps the photons, but for a batch that is on the device: that one becomes ADU there, on the host's seed and frame
+// numbers (FluorescenceFrameOptions::HostNoise). Returns whether the batch's frames are such ADU.
+bool scope::Movie::Impl::BatchNoise(RenderWork& rw, long f0, long nb)
+{
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const size_t n = rw.n;
+   auto& adu = rw.adu;
+   if (rw.noPixels)
+   {
+      for (long k = 0; k < nb; ++k)
+         if (adu[static_cast<size_t>(k)].size() != n)
+            adu[static_cast<size_t>(k)].assign(n, 0);
+      return false;
+   }
+   // (the photons at the sensor, and what the sensor makes of them in the mean)
+   const imaging::ExpectedBatch batch = rw.imager->EndBatch(f0, nb, rw.photons, rw.sensorOn ? &rw.sensor : nullptr);
+   if (rw.hostAdu)
+   {
+      if (!batch.device)
+         return false;
+      rw.camera->Batch(batch, opt.hostNoise.frame0 + static_cast<uint32_t>(f0), adu);
+      return true;
+   }
+   if (!opt.onPhotons)
+      rw.camera->Batch(batch, static_cast<uint32_t>(f0), adu);
+   return false;
+}
+
+// A batch's frames to the host in order (ADU, or photons for a host with its own noise), with the progress line
+// naming what drew each frame. Returns false when the host stops the movie.
+bool scope::Movie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bool batchAdu,
+                                            const std::vector<std::vector<std::string>>& paths)
+{
+   Impl& m = *this;
+   const FluorescenceFrameOptions& opt = *rw.opt;
+   const auto& onFrame = *rw.onFrame;
+   const ScopeProgress* const progress = rw.progress;
+   const long N = rw.N;
+   const bool gpuSplat = rw.gpuImager && rw.gpuImager->On();
+   auto& adu = rw.adu;
+   auto& photons = rw.photons;
+   auto& frameBlinks = rw.frameBlinks;
+   auto& frameBinned = rw.frameBinned;
+   auto& frameMf = rw.frameMf;
+   auto& blinks = rw.blinks;
+   auto& binnedFrames = rw.binnedFrames;
+   bool more = true;
+   for (long k = 0; k < nb && more; k++)
+   {
+      blinks += frameBlinks[static_cast<size_t>(k)];
+      binnedFrames += frameBinned[static_cast<size_t>(k)];
+      if (rw.sourcesOn)
+         for (const auto& src : rw.sources[static_cast<size_t>(k)])
+            more = more && opt.onSource(f0 + k, src.first, src.second);
+      if (!more)
+         break;
+      more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
+             : opt.onPhotons ? opt.onPhotons(f0 + k, rw.sensorOn ? rw.sensor[static_cast<size_t>(k)] : photons[static_cast<size_t>(k)],
+                                             photons[static_cast<size_t>(k)])
+                             : onFrame(f0 + k, adu[static_cast<size_t>(k)]);
+      if (progress && *progress)
+      {
+         // Which backend drew this frame: the SMLM splat for blinks, mean-field or per dye per population.
+         std::string j = "{\"frame\":" + std::to_string(f0 + k) + ",\"frames\":" + std::to_string(N) +
+                         ",\"blinks\":" + std::to_string(frameBlinks[static_cast<size_t>(k)]) + ",\"backends\":[";
+         bool first = true;
+         if (m.anyBlinks && !(frameMf[static_cast<size_t>(k)] && !frameBlinks[static_cast<size_t>(k)]))
+         {
+            j += "\"SMLM: " + std::to_string(frameBlinks[static_cast<size_t>(k)]) +
+                 (frameBinned[static_cast<size_t>(k)] ? " blinks (binned FFT)\""
+                                                  : gpuSplat ? " blinks (splat, GPU)\"" : " blinks (splat)\"");
+            first = false;
+         }
+         for (const std::string& s : paths[static_cast<size_t>(k)])
+         {
+            j += (first ? "\"" : ",\"") + JsonEscape(s) + "\"";
+            first = false;
+         }
+         j += "]}";
+         (*progress)("frames", static_cast<double>(f0 + k + 1) / N, j);
+      }
+   }
+   return more;
+}
+
+bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                               ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress,
+                               const FluorescenceFrameOptions* options)
+{
+   Impl& m = *impl_;
+   const FluorescenceFrameOptions none;
+   const FluorescenceFrameOptions& opt = options ? *options : none;
+   const ScopeSetup& S = m.S;
+   // What the steps of a render share (Impl::RenderWork); the names below are its members.
+   Impl::RenderWork rw;
+   rw.opt = &opt;
+   rw.onFrame = &onFrame;
+   rw.info = &info;
+   rw.progress = progress;
+   // Drift (the spec's; a host's own hooks win): the sample moved by d, the
+   // focal plane dz lower in it.
+   rw.drift = S.driftOn && !opt.driftPx;
+   const bool drift = rw.drift;
+   auto zAt = [&](long f) { return m.ZAt(rw, f); };
+   if (drift)
+      m.imager.driftGrid = DriftFocusGrid::For(S.driftRange);
+   const unsigned W = S.W, H = S.H;
+   const long N = S.N;
+   const size_t n = static_cast<size_t>(W) * H;
+   const double pixelNm = S.p.pixelSizeNm;
+   rw.W = W;
+   rw.H = H;
+   rw.N = N;
+   rw.n = n;
+   rw.pixelNm = pixelNm;
+   for (Population& p : m.pops)
+      if (p.meanFieldAt0)
+         for (size_t j = 0; j < m.Img(p).mf.size(); ++j)
+            if (m.Img(p).mf[j].image.empty())
+            {
+               m.Img(p).mf[j].slot->scene.ComputeCpuImages();   // GPU mode with no images handed over
+               m.imager.TakeImage(p, j);
+            }
+   (void)err;
+   m.RenderInfo(info);
+
+   // The noise maps only when the movie applies the noise (a host with
+   // onPhotons adds its own: a live frame skips building three maps).
+   // A host that drops the frames (GroundTruth::framesUnused, the viewer's Save): no noise, frames of zeros.
+   rw.noPixels = !opt.onPhotons && ActiveGroundTruth() && ActiveGroundTruth()->framesUnused;
+   const bool noPixels = rw.noPixels;
+   std::unique_ptr<detector::Camera>& camera = rw.camera;
+   // (hostAdu: a host with its own noise whose GPU-splatted frames take it on the GPU, FluorescenceFrameOptions::
+   // HostNoise: the maps are needed there)
+   rw.hostAdu = opt.onPhotons && opt.hostNoise.onAdu && !opt.populationsOnly && !ActiveGroundTruth() &&
+                 DefaultBlinkSplatGpu();
+   const bool hostAdu = rw.hostAdu;
+   if ((!opt.onPhotons || hostAdu) && !noPixels)
+      camera = detector::MakeCamera(S.seed, W, H, S.sensorH, S.rowY0, S.window, S.p, hostAdu ? &opt.hostNoise.seed : nullptr);
+   rw.cam = S.p.Camera();
+   TimingSum &tBlinks = rw.tBlinks, &tPops = rw.tPops, &tNoise = rw.tNoise, &tWrite = rw.tWrite;
+   double& tFid = rw.tFid;   // the beads' part of tPops
+   const unsigned long spawns0 = ParallelForSpawns().load();
+   // Frames are independent but for the per-dye populations' running images:
+   // the blinks and the noise of a batch of frames are made on all cores
+   // (serial under Emscripten), the continuous populations in frame order.
+#if defined(__EMSCRIPTEN__)
+   // One frame at a time, but a batch of frames (up to 32, ~32 MB of photons) per call when the blink splat and the
+   // noise run on the viewer's WebGPU (cli/gpu_js_backend.cpp): each call waits for its read-back, ~5-10 ms
+   // (2026-11-24). The frames do not depend on the batch (natively it is 32 or more).
+   long batch = 1;
+   if (camera && !ActiveGroundTruth() && DefaultBlinkSplatGpu())
+      batch = std::max(1L, std::min(32L, static_cast<long>((size_t(32) << 20) / std::max<size_t>(1, 4 * n))));
+#else
+   const long batch = std::max(32L, 4L * static_cast<long>(std::thread::hardware_concurrency()));
+#endif
+   const size_t slots = static_cast<size_t>(std::min(batch, std::max(N, 1L)));
+   rw.batch = batch;
+   rw.slots = slots;
+   rw.adu.resize(slots);
+   rw.photons.resize(slots);
+   std::vector<std::vector<float>>& photons = rw.photons;
+   rw.fe.resize(slots);
+   rw.frameBlinks.resize(slots);
+   rw.frameBinned.resize(slots);
+   rw.frameMf.resize(slots);
+   long &blinks = rw.blinks, &binnedFrames = rw.binnedFrames;
+   // The ground truth (GroundTruth.h): each frame's blinks per group as drawn (and whether binned), kept for the
+   // frame's rows after its continuous light is in.
+   rw.gt = ActiveGroundTruth();
+   GroundTruth* const gt = rw.gt;
+   rw.gtEv.resize(gt ? slots : 0);
+   rw.gtBin.resize(gt ? slots : 0);
+   std::vector<int>& gtLabel = rw.gtLabel;
+   // per slot: its frame's light but the blinks and beads (the background, then the continuous light added as to the
+   // frame: the offset under each blink; was the frame less its blinks drawn again alone and its beads, 2026-11-04)
+   rw.gtOther.resize(gt ? slots : 0);
+   rw.gtSensor.resize(gt ? slots : 0);
+   rw.gtTermR.assign(gt ? slots : 0, 1.0);
+   std::vector<std::vector<float>>& gtOther = rw.gtOther;
+   // A bead's footprint, kept while the focus and drift stay (its halo reaches across the camera).
+   using GtBeadFp = Impl::RenderWork::GtBeadFp;
+   std::vector<std::vector<GtBeadFp>>& gtBeadFp = rw.gtBeadFp;
+   rw.gtBase = gt ? gt->frameBase : 0;
+   rw.gtEmFrom = gt ? gt->emitters.size() : 0;
+   const size_t gtEmFrom = rw.gtEmFrom;
+   // The photon arrivals (PhotonArrivals.h): per slot the frame's background before anything else is added.
+   rw.ps = gt && gt->photons.opt.on ? &gt->photons : nullptr;
+   rw.phSeed = PhotonSeed(S.seed);
+   PhotonSink* const ps = rw.ps;
+   rw.phBg.resize(ps ? slots : 0);
+   if (ps)
+      m.RenderPhotonColours();
+   if (gt)
+   {
+      gt->width = W;
+      gt->height = H;
+      gt->pixelNm = pixelNm;
+      for (const Group& g : m.groups)
+         gtLabel.push_back(gt->LabelOf(GroundTruthLabel(S, g)));
+      if (m.imager.fid)
+         for (const FiducialMovieComponent& c : m.imager.fid->comps)
+            gtBeadFp.emplace_back(c.beads.size());
+   }
+   // Image formation (imaging/Imager.h): each light term of a frame through the imager, in the order below.
+   imaging::ImagerOptions imagerOpt;
+   imagerOpt.illumField = opt.illumField;
+   imagerOpt.backgroundScale = opt.backgroundScale;
+   imagerOpt.populationsOnly = opt.populationsOnly;
+   imagerOpt.hostPhotons = static_cast<bool>(opt.onPhotons);
+   m.imager.Start(imagerOpt);
+   RenderExtras& blinkInto = m.imager.blinkInto;
+   // A frame as image formation sees it: its focus (a drifting sample: dz lower) and the sample's shift on the camera.
+   auto frameOf = [&](long f) { return m.FrameOf(rw, f); };
+#if !ISC_PARALLEL_THREADS
+   const long cores = 1;
+#elif defined(__EMSCRIPTEN__)
+   // (the viewer's threaded module, 2026-11-29: a live frame's blinks in bands of rows on its threads, as natively;
+   // the same pixels -- it splatted them on one)
+   const long cores = std::max(1L, static_cast<long>(HardwareThreads()));
+#else
+   const long cores = std::max(1L, static_cast<long>(std::thread::hardware_concurrency()));
+#endif
+   rw.cores = cores;
+   rw.popsOnly = opt.populationsOnly && opt.onPhotons;
+   m.RenderBackends(rw);
+   // The photons at the sensor beside the electrons: for the movie's camera (a device's too) and for a host that takes
+   // the photons.
+   rw.sensorOn = !rw.noPixels;
+   if (rw.gt && !rw.sensorOn)
+      m.TermQes(rw);   // (the ground truth's light under a blink is photons at the sensor)
+   if (rw.sensorOn)
+   {
+      m.TermQes(rw);
+      rw.sensor.resize(rw.slots);
+      rw.termR.assign(rw.slots, 1.0);
+      rw.sourcesOn = opt.onPhotons && opt.onSource;
+      if (rw.sourcesOn)
+      {
+         rw.sources.resize(rw.slots);
+         rw.sourcePrev.resize(rw.slots);
+         rw.termName.resize(rw.slots);
+      }
+   }
+   for (long f0 = 0; f0 < N; f0 += batch)
+   {
+      const long nb = std::min(batch, N - f0);
+      m.BatchLight(f0, nb);
+      rw.imager->BeginBatch(f0, nb);
+      tBlinks.Start();
+      // The blinks: frame per core, or -- fewer frames than cores (a live
+      // frame, a render-ahead batch) -- one frame after the other, each in
+      // bands of rows on all cores.
+      const bool bands = nb < cores;
+      blinkInto.parallel = bands;
+      auto blinkFrame = [&](unsigned k) { m.FrameBlinks(rw, f0, k); };
+      if (bands)
+         for (long k = 0; k < nb; ++k)
+            blinkFrame(static_cast<unsigned>(k));
+      else
+         ParallelFor(static_cast<unsigned>(nb), blinkFrame);
+      tBlinks.Stop();
+      // The continuous populations, frame by frame.
+      std::vector<std::vector<std::string>> paths(static_cast<size_t>(nb));
+      tPops.Start();
+      for (long k = 0; k < nb; ++k)
+      {
+         const long f = f0 + k;
+         const double zf = zAt(f);
+         // The continuous light goes into the frame and, with the ground truth, its blink-free copy alike (the same
+         // float terms in the same order); a run that drops the frames, into the copy alone.
+         std::vector<float>& img = gt && noPixels ? gtOther[static_cast<size_t>(k)] : photons[static_cast<size_t>(k)];
+         std::vector<float>* img2 = gt && !noPixels ? &gtOther[static_cast<size_t>(k)] : nullptr;
+         const imaging::ImagerFrame ifr = frameOf(f);
+         m.FrameContinuous(rw, f, k, ifr, img, img2, paths[static_cast<size_t>(k)]);
+         if (gt)
+            m.FrameGroundTruth(rw, f, k, zf);
+      }
+      tPops.Stop();
+      tNoise.Start();
+      const bool batchAdu = m.BatchNoise(rw, f0, nb);
+      tNoise.Stop();
+      tWrite.Start();
+      const bool more = m.BatchHandOver(rw, f0, nb, batchAdu, paths);
+      tWrite.Stop();
+      if (!more)
+         break;
+   }
+   // The ground truth's movie end: the dyes seen again merged, the new rows' sites and dipoles (core queries over
+   // chunks of them along x).
+   if (gt)
+   {
+      const auto td = TimingClock::now();
+      const size_t asked = gt->EndMovie(gtEmFrom, [&](const double box[6], const std::vector<double>& ids, std::vector<double>& rows) {
+         return m.cache.source.DyeDetails(box[0], box[1], box[2], box[3], box[4], box[5], ids, rows);
+      }, ISC_DYE_DETAIL_STRIDE);
+      TimingLog("fl.ground-truth-details", TimingSince(td), std::to_string(asked).c_str());
+   }
+   info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - m.t0).count();
+   tBlinks.Log("fl.frame.blinks (batches)");
+   tPops.Log("fl.frame.continuous");
+   tNoise.Log("fl.frame.noise (batches)");
+   tWrite.Log("fl.frame.onFrame");
+   if (m.imager.driftSecWeights + m.imager.driftSecImages + m.imager.driftSecCoef + m.imager.driftSecShift > 0)
+   {
+      TimingLog("fl.drift.weights", m.imager.driftSecWeights);
+      TimingLog("fl.drift.images", m.imager.driftSecImages);
+      TimingLog("fl.drift.coefficients", m.imager.driftSecCoef);
+      TimingLog("fl.drift.shift", m.imager.driftSecShift);
+      m.imager.driftSecWeights = m.imager.driftSecImages = m.imager.driftSecCoef = m.imager.driftSecShift = 0;
+   }
+   if (m.imager.fid)
+      TimingLog("fl.fiducials", tFid, (std::to_string(m.imager.fid->sites) + " beads").c_str());
+   if (m.imager.slide)
+      TimingLog("fl.slide", m.imager.slide->sec);
+   if (m.imager.tt)
+      TimingLog("fl.tt", m.imager.tt->sec);
+   if (TimingEnabled())
+   {
+      char b[160];
+      std::snprintf(b, sizeof b, "blinks %ld, binned frames %ld, groups %zu, populations %zu, ParallelFor spawns %lu",
+                    blinks, binnedFrames, m.groups.size(), m.pops.size(), ParallelForSpawns().load() - spawns0);
+      TimingLog("fl.total", info.totalSec, b);
+   }
+   return true;
+}
+
+// ---- the steps the movies and their photons (RenderScopePhotons) share: a movie is its photons through the camera
+// (detector::Camera) ----
+
+// A movie with no scene (no light; the lamp alone for a host that drops the frames): its size, and with drift the
+// drift's readouts.
+static void PlainInfo(const ScopeSetup& S, bool drift, ScopeMovieInfo& info)
+{
+   info = ScopeMovieInfo();
+   info.width = S.W;
+   info.height = S.H;
+   info.frames = S.N;
+   if (drift)
+      DriftInfo(S, info);
+}
+// ... and its frames: the ground truth's row of each, then frame(f) until it says stop.
+static void PlainLoop(const ScopeSpec& spec, const ScopeSetup& S, const std::function<bool(long)>& frame)
+{
+   for (long f = 0; f < S.N; f++)
+   {
+      GroundTruthPlainFrame(S, spec, f);
+      if (!frame(f))
+         break;
+   }
+}
+
+// Both lights up to the noise chain: the fluorescence movie's photons plus the lamp's photons x the camera's QE at
+// the lamp wavelength, per frame to onPhotons. ready(S) is called once the setup stands, before the frames (a movie
+// makes its camera there). A live host (carry): the lamp's scene anchored under drift, its focus images kept
+// (LiveLamp), the mean-field scenes on the default accelerator. The fluorescence movie holds the shared cache (world,
+// BrightField scene) for this thread while it lives.
+static bool CombinedPhotons(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                            const ScopePhotonSink& onPhotons, const std::function<void(const ScopeSetup&)>& ready,
+                            ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress, bool carry,
+                            bool anchor, LightHistory* hist, const LightState* light, double* lampFlux, double* lampQe,
+                            const ScopeSourceSink* onSource = nullptr)
+{
+   FluorescenceMovie fm;
+   fm.CarryRunningImages(carry);
+   fm.AnchorMeanField(anchor);
+   ScopeSetup S;
+   BrightfieldSpec bs;
+   if (!fm.Begin(spec, false, err, carry ? DefaultLiveWidefieldAccel() : nullptr, hist, light) ||
+       !MakeScopeSetup(spec, S, err) ||
+       !ScopeBrightfieldSpec(spec, bs, err))
+      return false;
+   scope::ContextState& ctx = scope::DefaultContext().State();
+   MovieCache& cache = ctx.movies;
+   BrightfieldPhotons lamp;
+   // (a live host: the lamp's scene anchored under drift, its focus images kept -- LiveLamp)
+   if (carry ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchor, err)
+             : !(cache.brightfield.Update(cache.source, bs, cache.version, err) &&
+                 lamp.Begin(spec, S, cache.brightfield, err)))
+      return false;
+   const double qeLamp = SampleAt(S.lp.qe, ScopeSpecGet(spec, "bf-wavelength-nm"));
+   if (ready)
+      ready(S);
+   std::vector<float> sum, sumE;
+   FluorescenceFrameOptions opt;
+   if (onSource)
+      opt.onSource = *onSource;
+   opt.onPhotons = [&](long f, const std::vector<float>& fl, const std::vector<float>& flE) {
+      // The lamp: one more source, its photons at the sensor and x the QE at its wavelength.
+      const std::vector<float>& bf = lamp.At(cache.brightfield, S, f);
+      if (onSource && !(*onSource)(f, "lamp", bf))
+         return false;
+      sum.resize(fl.size());
+      sumE.resize(fl.size());
+      for (size_t i = 0; i < fl.size(); ++i)
+      {
+         sum[i] = fl[i] + bf[i];
+         sumE[i] = flE[i] + static_cast<float>(bf[i] * qeLamp);
+      }
+      return onPhotons(f, sum, sumE);
+   };
+   if (!fm.Render(onFrame, info, err, progress, &opt))
+      return false;
+   if (lampFlux)
+      *lampFlux = lamp.flux;
+   if (lampQe)
+      *lampQe = qeLamp;
+   return true;
+}
+
+// No light: the camera's noise on zero photons (dark current, read noise,
+// offset; JS renderDarkMovie).
+static bool RenderDarkMovie(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                            ScopeMovieInfo& info, std::string& err)
+{
+   const auto t0 = std::chrono::steady_clock::now();
+   ScopeSetup S;
+   if (!MakeScopeSetup(spec, S, err))
+      return false;
+   PlainInfo(S, false, info);
+   char desc[256];
+   std::snprintf(desc, sizeof desc, "insiliscope light=none seed=%ld size=%u pixel_nm=%g exposure_ms=%g frames=%ld",
+                 S.seed, S.W, S.p.pixelSizeNm, S.expSec * 1000, S.N);
+   info.description = desc;
+   const bool noPixels = GroundTruthNoPixels();
+   std::unique_ptr<detector::Camera> camera;
+   if (!noPixels)
+      camera = detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p);
+   const std::vector<float> photons(static_cast<size_t>(S.W) * S.H, 0.0f);
+   std::vector<uint16_t> adu;
+   if (noPixels)
+      adu.assign(photons.size(), 0);
+   PlainLoop(spec, S, [&](long f) {
+      if (!noPixels)
+         camera->Frame(photons, static_cast<uint32_t>(f), false, adu);
+      return onFrame(f, adu);
+   });
+   info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+   return true;
+}
+
+// Both lights (JS renderCombinedMovie): the fluorescence movie's photons (its
+// noise chain runs at QE 1) plus the lamp's photons x the camera's QE at the
+// lamp wavelength, then that one noise chain. The fluorescence movie holds
+// the shared cache (world, BrightField scene) for this thread while it lives.
+static bool RenderCombinedMovie(const ScopeSpec& spec,
+                                const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                                ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress)
+{
+   // A host that drops the frames (GroundTruth::framesUnused): the fluorescence alone, frames of zeros (the lamp's
+   // light is in no ground-truth column).
+   if (GroundTruthNoPixels())
+   {
+      FluorescenceMovie fm;
+      return fm.Begin(spec, false, err) && fm.Render(onFrame, info, err, progress);
+   }
+   // Its photons (CombinedPhotons) through the camera.
+   std::unique_ptr<detector::Camera> camera;
+   std::vector<uint16_t> adu;
+   double flux = 0, qeLamp = 0;
+   if (!CombinedPhotons(
+          spec, onFrame,
+          [&](long f, const std::vector<float>& sum, const std::vector<float>& sumE) {
+             camera->FrameOf(sum, sumE, static_cast<uint32_t>(f), false, adu);
+             return onFrame(f, adu);
+          },
+          [&](const ScopeSetup& S) { camera = detector::MakeCamera(S.seed, S.W, S.H, S.sensorH, S.rowY0, S.window, S.p); },
+          info, err, progress, false, false, nullptr, nullptr, &flux, &qeLamp))
+      return false;
+   char b[96];
+   std::snprintf(b, sizeof b, " light=epi+trans bf_photons_per_px=%.4g bf_qe=%.4g", flux, qeLamp);
+   info.description += b;
+   return true;
+}
+
+bool RenderScopeMovie(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
+                      ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress)
+{
+   if (ScopeSpecGet(spec, "prepare") >= 1)
+      return PrepareScope(spec, info, err);
+   bool epi = false, trans = false;
+   ScopeLights(spec, epi, trans);
+   if (!epi && !trans)
+      return RenderDarkMovie(spec, onFrame, info, err);
+   if (epi && trans)
+      return RenderCombinedMovie(spec, onFrame, info, err, progress);
+   if (trans && GroundTruthNoPixels())
+   {
+      // The lamp alone and a host that drops the frames: the ground truth's frame rows, no scene, frames of zeros.
+      ScopeSetup S;
+      if (!MakeScopeSetup(spec, S, err))
+         return false;
+      PlainInfo(S, true, info);
+      const std::vector<uint16_t> zero(static_cast<size_t>(S.W) * S.H, 0);
+      PlainLoop(spec, S, [&](long f) { return onFrame(f, zero); });
+      return true;
+   }
+   if (trans)
+      return RenderBrightfieldMovie(spec, onFrame, info, err);
+   FluorescenceMovie fm;
+   return fm.Begin(spec, false, err) && fm.Render(onFrame, info, err, progress);
+}
+
+// ---- read-only views for diagnostics (scope/Resolved.h) ----
+
+bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
+{
+   ScopeSetup S;
+   if (!MakeScopeSetup(spec, S, err))
+      return false;
+   out = ScopeResolved();
+   out.W = S.W;
+   out.H = S.H;
+   out.N = S.N;
+   out.seed = S.seed;
+   out.expSec = S.expSec;
+   out.t0Sec = S.t0Sec;
+   const ScopeCamera& c = S.camera;
+   ScopeResolvedCamera& o = out.camera;
+   o.preset = c.preset;
+   o.qeCurve = c.qeCurve;
+   o.qeFlat = c.qeFlat;
+   o.emccd = c.emccd;
+   o.darkPerSec = c.darkPerSec;
+   o.gainElectronsPerAdu = c.gainPhotonsPerAdu;
+   o.offsetAdu = c.offsetAdu;
+   o.offsetStdAdu = c.offsetStdAdu;
+   o.readNoiseElectrons = c.readNoiseElectrons;
+   o.gainStdFraction = c.gainStdFraction;
+   o.readNoiseStdFraction = c.readNoiseStdFraction;
+   o.emGain = c.emGain;
+   o.cicElectrons = c.cicElectrons;
+   o.bitDepth = c.bitDepth;
+   out.p = S.p;
+   out.lp = S.lp;
+   out.labels = S.labels;
+   out.cf = S.cf;
+   out.q = S.q;
+   out.drift = S.drift;
+   return true;
+}
+
+bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
+                        std::string& err, const ScopeSpec* past, bool carryRunningImages,
+                        const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight,
+                        bool anchorMeanField, const FluorescenceFrameOptions::HostNoise* hostNoise,
+                        const ScopeSourceSink* onSource)
+{
+   // A past: the sample lit by its light from 0 to start-sec, then by the movie's (a light history of two records
+   // over the query; the field stops grown to it), as the adapter's movies read theirs. A host's history instead:
+   // as given.
+   LightHistory history;
+   LightState now;
+   if (past && !hostHistory)
+   {
+      ScopeSetup S;
+      LightState before;
+      if (!MakeScopeSetup(spec, S, err) || !MakeLightState(*past, true, before, err) ||
+          !MakeLightState(spec, true, now, err))
+         return false;
+      const double g = kMapMarginUm;   // (the box the movie's map spans)
+      GrowFieldStop(before, S.q.x0Um - g, S.q.y0Um - g, S.q.x1Um + g, S.q.y1Um + g);
+      GrowFieldStop(now, S.q.x0Um - g, S.q.y0Um - g, S.q.x1Um + g, S.q.y1Um + g);
+      history.Advance(S.t0Sec, before);
+   }
+   LightHistory* const hist = hostHistory && hostLight ? hostHistory : past ? &history : nullptr;
+   const LightState* const light = hostHistory && hostLight ? hostLight : past ? &now : nullptr;
+   const auto noFrames = [](long, const std::vector<uint16_t>&) { return true; };
+   bool epi = false, trans = false;
+   ScopeLights(spec, epi, trans);
+   if (!epi && !trans)
+   {
+      // RenderDarkMovie without its noise chain: zero photons.
+      const auto t0 = std::chrono::steady_clock::now();
+      ScopeSetup S;
+      if (!MakeScopeSetup(spec, S, err))
+         return false;
+      PlainInfo(S, false, info);
+      const std::vector<float> zero(static_cast<size_t>(S.W) * S.H, 0.0f);
+      PlainLoop(spec, S, [&](long f) { return onPhotons(f, zero, zero); });
+      info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      return true;
+   }
+   const bool noPixels = GroundTruthNoPixels();   // (the lamp's light is in no ground-truth column)
+   if (epi && trans && !noPixels)
+   {
+      // RenderCombinedMovie up to its noise chain.
+      return CombinedPhotons(spec, noFrames, onPhotons, nullptr, info, err, progress, carryRunningImages,
+                             anchorMeanField, hist, light, nullptr, nullptr, onSource);
+   }
+   if (trans && !epi)
+   {
+      // RenderBrightfieldMovie / BrightfieldFrames up to the noise chain: the lamp's photons per frame.
+      const auto t0 = std::chrono::steady_clock::now();
+      ScopeSetup S;
+      if (!MakeScopeSetup(spec, S, err))
+         return false;
+      if (noPixels)
+      {
+         // A host that drops the frames: the ground truth's frame rows, no scene, zero photons.
+         PlainInfo(S, true, info);
+         const std::vector<float> zero(static_cast<size_t>(S.W) * S.H, 0.0f);
+         PlainLoop(spec, S, [&](long f) { return onPhotons(f, zero, zero); });
+         info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+         return true;
+      }
+      scope::ContextState& ctx = scope::DefaultContext().State();
+      MovieCache& cache = ctx.movies;
+      std::lock_guard<std::mutex> lock(cache.mutex);
+      if (!ConfigureShared(cache, S.cf, err))
+         return false;
+      BrightfieldSpec bs;
+      BrightfieldPhotons lamp;
+      if (carryRunningImages ? !lamp.BeginLive(spec, S, cache, ctx.lamp, anchorMeanField, err)
+                             : !(ScopeBrightfieldSpec(spec, bs, err) &&
+                                 cache.brightfield.Update(cache.source, bs, cache.version, err) &&
+                                 lamp.Begin(spec, S, cache.brightfield, err)))
+         return false;
+      info = ScopeMovieInfo();
+      info.width = S.W;
+      info.height = S.H;
+      info.frames = S.N;
+      info.querySec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      DriftInfo(S, info);
+      // (the lamp alone: its photons at the sensor, and x the QE at its wavelength, Setup's p.quantumEfficiency)
+      std::vector<float> lampE;
+      PlainLoop(spec, S, [&](long f) {
+         const std::vector<float>& ph = lamp.At(cache.brightfield, S, f);
+         lampE.resize(ph.size());
+         for (size_t i = 0; i < ph.size(); ++i)
+            lampE[i] = static_cast<float>(ph[i] * S.p.quantumEfficiency);
+         return (!onSource || (*onSource)(f, "lamp", ph)) && onPhotons(f, ph, lampE);
+      });
+      info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      return true;
+   }
+   FluorescenceMovie fm;
+   fm.CarryRunningImages(carryRunningImages);
+   fm.AnchorMeanField(anchorMeanField);   // (a live host under drift: a pose that moves every frame)
+   FluorescenceFrameOptions opt;
+   opt.onPhotons = onPhotons;
+   if (onSource)
+      opt.onSource = *onSource;
+   if (hostNoise)
+      opt.hostNoise = *hostNoise;   // (the lasers alone: the GPU may splat the blinks and add the host's noise)
+   // (a live host: the mean-field scenes' convolutions on the GPU where one is installed)
+   return fm.Begin(spec, false, err, carryRunningImages ? DefaultLiveWidefieldAccel() : nullptr, hist, light) &&
+          fm.Render(noFrames, info, err, progress, &opt);
+}
+
+} // namespace sim

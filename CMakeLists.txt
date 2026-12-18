@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
-# The release version: the VERSION file, which core/include/insiliscope/version.h must repeat (the MSBuild adapter reads
+# The release version: the VERSION file, which engine/world_abi/include/insiliscope/version.h must repeat (the MSBuild adapter reads
 # the header).
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" ISC_VERSION_FILE LIMIT_COUNT 1)
 string(STRIP "${ISC_VERSION_FILE}" ISC_VERSION_FILE)
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/core/include/insiliscope/version.h" ISC_VERSION_HEADER)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/engine/world_abi/include/insiliscope/version.h" ISC_VERSION_HEADER)
 if(NOT ISC_VERSION_HEADER MATCHES "#define ISC_VERSION \"${ISC_VERSION_FILE}\"")
-  message(FATAL_ERROR "core/include/insiliscope/version.h does not say ISC_VERSION \"${ISC_VERSION_FILE}\" (the VERSION file)")
+  message(FATAL_ERROR "engine/world_abi/include/insiliscope/version.h does not say ISC_VERSION \"${ISC_VERSION_FILE}\" (the VERSION file)")
 endif()
 project(insiliscope VERSION ${ISC_VERSION_FILE} LANGUAGES CXX)
 
@@ -43,7 +43,7 @@ if(ISC_BUILD_TESTS)
   enable_testing()
 endif()
 # Each check would use every core: with `ctest -j 8` that is 8 x the cores. Two threads each (ISC_THREADS, read by
-# core/src/parallel.cpp and Simulation/Parallel.h); a check that compares thread counts sets its own. Called at the end
+# engine/base/WorldPool.cpp and engine/base/Parallel.h); a check that compares thread counts sets its own. Called at the end
 # of each directory that adds tests (test properties are set where the tests are).
 function(isc_cap_test_threads)
   get_property(isc_tests DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY TESTS)
@@ -52,8 +52,11 @@ function(isc_cap_test_threads)
   endif()
 endfunction()
 
-add_subdirectory(core)
+add_subdirectory(engine)
 add_subdirectory(cli)
+if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
+  add_subdirectory(examples/python)
+endif()
 if(ISC_BUILD_TESTS)
   add_subdirectory(tests/parity)
 endif()

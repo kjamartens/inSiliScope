@@ -91,14 +91,24 @@ Tagged releases build everything in CI ([.github/workflows/release.yml](.github/
 ## Repository layout
 
 ```text
-core/                      world model, C++17, no MMDevice/GPU/OS deps; C ABI in core/include/insiliscope/
-adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild) and Simulation/, the render engine
+engine/                    the world model and the render engine as libraries, one per folder (the map:
+                           engine/README.md): structure + photophysics = the world model (C++17, no MMDevice/GPU/OS
+                           deps), its C ABI in engine/world_abi/include/insiliscope/; the rest the render engine, with
+                           the orchestrator (specs, movies, live imaging) in engine/scope/
+adapter/inSiliScope/       the Micro-Manager device adapter (MSBuild)
 cli/                       insiliscope_cli (headless TIFF movies) and the viewer's WASM target
 web/                       the viewer (the WASM core and engine)
 spec/                      algorithm notes, port spec, frozen golden vectors
 tests/ tools/              parity and golden harness, GPU checks, adapter smoke tests, release tooling
 docs/  gallery/            the project site (mkdocs) and the manifest rendered into the gallery
 ```
+
+Every source file with a line on what it is, and which folder uses which: [docs/code-map.md](docs/code-map.md)
+(generated from the tree by `node tools/gen_engine_map.mjs`; CI fails when it is out of date).
+
+Four of the engine's libraries can be used on their own from Python, MATLAB or C, as shared libraries with a small
+C interface: the light field, the world model (dye sites, blinks from a dose), the PSF stack and the camera.
+[docs/libraries.md](docs/libraries.md), examples in `examples/python/`.
 
 ## Contributing
 

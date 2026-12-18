@@ -5,6 +5,20 @@ Versions follow semver; while 0.x, any release may change the output for a given
 
 ## Unreleased (changes since v0.1.0-rc23)
 
+- **seed** **Photons at the sensor, then the detector** ([docs/physics/camera.md](docs/physics/camera.md)): a frame is
+  made in two stages. Image formation draws the shot noise on the photons arriving at the sensor; the camera turns
+  each photon into an electron with the quantum efficiency (a binomial draw per pixel, with each light source's own
+  QE) and adds the dark counts as a draw of their own. The same statistics as before, other pixel values: every
+  noisy frame changes once; noise-free outputs do not. Ground-truth photon columns and the photon arrivals are
+  photons at the sensor (new columns `electrons_detected`, `electrons_detected_total`; no dark counts in the
+  arrivals); the test specimen saturates at 1.15-1.3 kW/cm^2 (was 1.1). Movies render 3-6 % slower. cli
+  `--sources-out`: one image per light source.
+- **The engine's libraries from Python, MATLAB or C** ([docs/libraries.md](docs/libraries.md)): four shared libraries
+  with a small C interface -- the light field, the world model (dye sites, blinks from a dose), the PSF stack, the
+  camera -- and a Python example for each (`examples/python/`). Build targets, not release assets yet.
+- **The render engine is one folder of libraries** (`engine/`, [docs/code-map.md](docs/code-map.md)): the core and
+  the adapter's `Simulation/` folder became fifteen libraries with checked dependencies; outputs unchanged by the
+  move.
 - **A test specimen** ([docs/samples/test-target.md](docs/samples/test-target.md)): an 18 x 18 mm chrome-on-glass
   target after the Thorlabs R1L1S1P (grids, USAF 1951 groups 2-9, sector star, circles, Ronchi rulings; Negative = the
   R1L1S1N) with a test zone of sub-micron targets (hollow spheres, line gratings, the Argo-SIM's crossing stairs,

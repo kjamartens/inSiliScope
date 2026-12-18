@@ -1,0 +1,384 @@
+// When the dyes emit: blink schedules, the kinetics history, persistent (DNA-PAINT) blinks (schedules.h). (Was the
+// kinetics half of dyes.cpp; here since 2026-12-08, the arithmetic unchanged.)
+#include "photophysics/schedules.h"
+
+#include "base/jsmath.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace isc::photophysics {
+
+using namespace structure;
+
+namespace {
+inline double Unit(uint32_t a) { return ((double)(a >> 9) + 0.5) * 1.1920928955078125e-7; }
+} // namespace
+
+namespace {
+// Log-normal factor with mean 1 and CV cv from two uniforms (Box-Muller);
+// sigma and mu (LogNormalParams) are the CV's, computed once per schedule.
+struct LogNormalParams { double sigma, mu; };
+LogNormalParams LogNormalFor(double cv)
+{
+   const double s2 = jsm::log(1 + cv * cv);
+   return { jsm::sqrt(s2), -s2 / 2 };
+}
+double LogNormalMean1(const LogNormalParams& ln, double u1, double u2)
+{
+   const double z = jsm::sqrt(-2 * jsm::log(u1)) * jsm::cos(2 * jsm::PI * u2);
+   return jsm::exp(ln.mu + ln.sigma * z);
+}
+
+// Inverse-CDF Poisson count of mean m (<= 30) from one uniform, expM =
+// exp(-m) passed in so a caller with a fixed m evaluates it once.
+long PoissonInverse(double m, double expM, double u)
+{
+   double p = expM, F = p;
+   long c = 0;
+   while (u > F && c < 1000) { c++; p *= m / c; F += p; }
+   return c;
+}
+
+// Poisson count of mean m from one uniform (inverse CDF; a normal
+// approximation above m = 30, which a per-second bin rarely reaches).
+long PoissonFromUniform(double m, double u, double u2)
+{
+   if (!(m > 0)) return 0;
+   if (m > 30) {
+      const double z = jsm::sqrt(-2 * jsm::log(u)) * jsm::cos(2 * jsm::PI * u2);
+      return std::max(0L, (long)std::floor(m + jsm::sqrt(m) * z + 0.5));
+   }
+   return PoissonInverse(m, jsm::exp(-m), u);
+}
+} // namespace
+
+void DyeSchedule(uint32_t h1, int32_t k, int32_t n, const KineticRates& kin, std::vector<Blink>& out, double tMax)
+{
+   if (!(kin.activationRatePerSec > 0)) return;
+   const double t = -jsm::log(Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, DYE_CH::ACT).a)) / kin.activationRatePerSec;
+   DyeScheduleFrom(h1, k, n, kin, t, out, tMax);
+}
+
+void DyeScheduleFrom(uint32_t h1, int32_t k, int32_t n, const KineticRates& kin, double t, std::vector<Blink>& out,
+                     double tMax)
+{
+   auto U = [&](uint32_t ch) { return Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, ch).a); };
+   const double pBleach = std::min(1.0, std::max(0.01, kin.bleachProb));
+   const double cv = std::max(0.0, kin.photonCV);
+   const LogNormalParams ln = LogNormalFor(cv);
+   for (int j = 0; j < DYE_MAX_BLINKS; j++) {
+      if (t >= tMax) break;
+      const uint32_t base = DYE_CH::SCHED0 + (uint32_t)j * DYE_CH::SCHED_STRIDE;
+      const double on = -jsm::log(U(base + DYE_CH::ON)) * kin.onSec;
+      double b = 1;
+      if (cv > 0) {
+         const double u1 = U(base + DYE_CH::BRIGHT1);
+         const double u2 = U(base + DYE_CH::BRIGHT2);
+         b = LogNormalMean1(ln, u1, u2);
+      }
+      out.push_back({ t, t + on, b });
+      if (U(base + DYE_CH::BLEACH) < pBleach) break;
+      t += on - jsm::log(U(base + DYE_CH::OFF)) * kin.offSec;
+   }
+}
+
+size_t KineticsHistory::SegmentAt(double t) const
+{
+   size_t lo = 0, hi = tStart.size();
+   while (hi - lo > 1) {
+      const size_t mid = (lo + hi) / 2;
+      if (tStart[mid] <= t) lo = mid; else hi = mid;
+   }
+   return lo;
+}
+
+namespace {
+// Spends unit-exponential draws over a history's segments in a dye's local time (absolute time - t0). Within one
+// segment the arithmetic is the single-segment schedule's (tau + E / rate, tau + E x scale).
+struct HazardWalk {
+   const KineticsHistory& h;
+   double t0;
+   size_t i = 0;   // the segment of the last time synced to (times only increase)
+   HazardWalk(const KineticsHistory& hh, double t0In) : h(hh), t0(t0In) {}
+   double End(size_t s) const { return s + 1 < h.Size() ? h.tStart[s + 1] - t0 : INFINITY; }
+   size_t Sync(double tau)
+   {
+      while (i + 1 < h.Size() && h.tStart[i + 1] - t0 <= tau) i++;
+      return i;
+   }
+   // When rateOf(segment) integrated from tau reaches E (INFINITY if never).
+   template <class Rate> double AfterRate(double tau, double E, Rate rateOf)
+   {
+      for (size_t s = Sync(tau);; s++) {
+         const double a = rateOf(h.kin[s]), end = End(s);
+         if (a > 0) {
+            const double t = tau + E / a;
+            if (!(t >= end)) return t;
+            E = std::max(0.0, E - a * (end - tau));
+         } else if (end == INFINITY) {
+            return INFINITY;
+         }
+         tau = end;
+      }
+   }
+   // The same for a state of mean duration scaleOf(segment) (rate 1 / scale); a scale <= 0 leaves at once.
+   template <class Scale> double AfterScale(double tau, double E, Scale scaleOf)
+   {
+      for (size_t s = Sync(tau);; s++) {
+         const double sc = scaleOf(h.kin[s]), end = End(s);
+         if (!(sc > 0)) return tau;
+         const double t = tau + E * sc;
+         if (!(t >= end)) return t;
+         E = std::max(0.0, E - (end - tau) / sc);
+         tau = end;
+      }
+   }
+};
+double RateAct(const KineticRates& q) { return q.activationRatePerSec; }
+double ScaleOn(const KineticRates& q) { return q.onSec; }
+double ScaleOff(const KineticRates& q) { return q.offSec; }
+double ScaleInitialOn(const KineticRates& q) { return q.initialOnSec; }
+} // namespace
+
+void DyeScheduleHistory(uint32_t h1, int32_t k, int32_t n, const KineticsHistory& h, double t0, std::vector<Blink>& out,
+                        double tMax)
+{
+   const double t = HazardWalk(h, t0).AfterRate(0.0, -jsm::log(Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, DYE_CH::ACT).a)),
+                                                RateAct);
+   DyeScheduleHistoryFrom(h1, k, n, h, t0, t, out, tMax);
+}
+
+void DyeScheduleHistoryFrom(uint32_t h1, int32_t k, int32_t n, const KineticsHistory& h, double t0, double t,
+                            std::vector<Blink>& out, double tMax)
+{
+   auto U = [&](uint32_t ch) { return Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, ch).a); };
+   HazardWalk w(h, t0);
+   double lnCv = -1;
+   LogNormalParams ln = { 0, 0 };
+   for (int j = 0; j < DYE_MAX_BLINKS; j++) {
+      if (t >= tMax) break;
+      const uint32_t base = DYE_CH::SCHED0 + (uint32_t)j * DYE_CH::SCHED_STRIDE;
+      const size_t seg = w.Sync(t);
+      const KineticRates& q = h.kin[seg];
+      const double end = w.End(seg);
+      const double eOn = -jsm::log(U(base + DYE_CH::ON));
+      const double on = eOn * q.onSec;
+      double b = 1;
+      const double cv = std::max(0.0, q.photonCV);
+      if (cv > 0) {
+         if (cv != lnCv) { ln = LogNormalFor(cv); lnCv = cv; }
+         const double u1 = U(base + DYE_CH::BRIGHT1);
+         const double u2 = U(base + DYE_CH::BRIGHT2);
+         b = LogNormalMean1(ln, u1, u2);
+      }
+      const bool onInSeg = !(t + on >= end);
+      const double tOff = onInSeg ? t + on : w.AfterScale(t, eOn, ScaleOn);
+      out.push_back({ t, tOff, b });
+      // Bleach after the ON with the probability of the segment it ended in.
+      const double pBleach = std::min(1.0, std::max(0.01, h.kin[w.Sync(tOff)].bleachProb));
+      if (U(base + DYE_CH::BLEACH) < pBleach) break;
+      const double eOff = -jsm::log(U(base + DYE_CH::OFF));
+      const double off = eOff * q.offSec;
+      if (onInSeg && !(t + (on + off) >= end))
+         t += on + off;   // the cycle stays in its segment: DyeSchedule's sum
+      else
+         t = w.AfterScale(tOff, eOff, ScaleOff);
+   }
+}
+
+void LabelSchedule(uint32_t h1, int32_t k, int32_t n, const LabelKinetics& label, std::vector<Blink>* blinks,
+                   std::vector<ContWindow>* cont, double tMax, const KineticsHistory* hist)
+{
+   // Two or more segments: the walk over them; else one set of kinetics from t = 0.
+   const KineticsHistory* multi = hist && hist->Size() >= 2 ? hist : nullptr;
+   const KineticRates& kin = hist && hist->Size() == 1 ? hist->kin[0] : label.kin;
+   auto U = [&](uint32_t ch) { return Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, ch).a); };
+   if (label.mode == LabelMode::WideField) {
+      if (cont) cont->push_back({ 0.0, INFINITY, STATE_ALWAYS_ON, -jsm::log(U(DYE_CH::AUX)) });
+      return;
+   }
+   if (label.mode == LabelMode::DnaPaint) return;
+   double shift = 0.0;
+   if (label.mode == LabelMode::dSTORM) {
+      if (!multi && kin.initialOnSec > 0)
+         shift = -jsm::log(U(DYE_CH::INIT_ON)) * kin.initialOnSec;
+      else if (multi && multi->kin[0].initialOnSec > 0)
+         shift = HazardWalk(*multi, 0.0).AfterScale(0.0, -jsm::log(U(DYE_CH::INIT_ON)), ScaleInitialOn);
+   }
+   if (cont && shift != 0) cont->push_back({ 0.0, shift, STATE_INITIAL_ON, 0.0 });
+   if (blinks) {
+      const size_t first = blinks->size();
+      if (multi)
+         DyeScheduleHistory(h1, k, n, *multi, shift, *blinks, tMax - shift);
+      else
+         DyeSchedule(h1, k, n, kin, *blinks, tMax - shift);
+      if (shift != 0)
+         for (size_t i = first; i < blinks->size(); i++) { (*blinks)[i].tOn += shift; (*blinks)[i].tOff += shift; }
+   }
+   // The pre state lasts until the first activation: DyeSchedule's first blink time, the ACT draw.
+   if (cont && label.mode == LabelMode::PALM && label.preState) {
+      double tOff;
+      if (multi)
+         tOff = HazardWalk(*multi, 0.0).AfterRate(0.0, -jsm::log(U(DYE_CH::ACT)), RateAct);
+      else
+         tOff = kin.activationRatePerSec > 0 ? -jsm::log(U(DYE_CH::ACT)) / kin.activationRatePerSec : INFINITY;
+      cont->push_back({ 0.0, tOff, STATE_PRE, -jsm::log(U(DYE_CH::AUX)) });
+   }
+}
+
+void LabelScheduleActivated(uint32_t h1, int32_t k, int32_t n, const LabelKinetics& label, const KineticsHistory* hist,
+                            double tAct, std::vector<Blink>* blinks, std::vector<ContWindow>* cont, double tMax)
+{
+   if (label.mode != LabelMode::PALM) return;
+   const KineticsHistory* multi = hist && hist->Size() >= 2 ? hist : nullptr;
+   const KineticRates& kin = hist && hist->Size() == 1 ? hist->kin[0] : label.kin;
+   if (blinks && std::isfinite(tAct)) {
+      if (multi)
+         DyeScheduleHistoryFrom(h1, k, n, *multi, 0.0, tAct, *blinks, tMax);
+      else
+         DyeScheduleFrom(h1, k, n, kin, tAct, *blinks, tMax);
+   }
+   if (cont && label.preState)
+      cont->push_back({ 0.0, tAct, STATE_PRE, -jsm::log(Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, DYE_CH::AUX).a)) });
+}
+
+double ActivationDraw(uint32_t h1, int32_t k, int32_t n)
+{
+   return -jsm::log(Unit(Pcg4d(h1, (uint32_t)k, (uint32_t)n, DYE_CH::ACT).a));
+}
+
+namespace {
+// The one generator of persistent blinks: calls emit(bin, j, tOn, on, br)
+// for every blink starting in bins [b0, b1]. keep(tOn, on) decides whether a
+// blink is wanted before its brightness is drawn (the draws are addressed,
+// so skipping them changes no other value).
+// A bin's kinetics, derived once per set of kinetics (per site, or per segment under a history).
+struct BinKinetics {
+   double rate, onSec, cv, maxOn, m, expM;
+   bool small;
+   LogNormalParams ln;
+};
+BinKinetics BinKineticsOf(const KineticRates& kin)
+{
+   BinKinetics p;
+   p.rate = kin.activationRatePerSec;
+   p.onSec = kin.onSec;
+   p.cv = std::max(0.0, kin.photonCV);
+   p.ln = LogNormalFor(p.cv);
+   p.maxOn = PERSIST_ON_CAP * kin.onSec;
+   p.m = p.rate * PERSIST_BIN_SEC;
+   // PoissonFromUniform, with exp(-m) once per site and the second uniform
+   // (addressed, so skipping it changes nothing) only where it is used.
+   p.small = p.m <= 30;
+   p.expM = p.small ? jsm::exp(-p.m) : 0.0;
+   return p;
+}
+
+// hist with two or more segments: bin b's own draws (piece 0) take the kinetics of the segment holding its start
+// b x PERSIST_BIN_SEC and keep the blinks starting before the next segment's start; each later segment starting
+// inside the bin (piece i) adds its own Poisson draws, at its rate over its part of the bin, on channels
+// PIECE_CH x i + purpose, ids j | i << PIECE_SHIFT. So a change acts at once, and what came before it (earlier bins,
+// piece 0 up to the change) never changes. One segment in a bin = the single-segment arithmetic.
+template <class Keep, class Emit>
+void PersistentGen(uint32_t h1, int32_t k, int32_t n, const KineticRates& kin, const KineticsHistory* hist, long b0, long b1,
+                   Keep keep, Emit emit)
+{
+   const KineticsHistory* multi = hist && hist->Size() >= 2 ? hist : nullptr;
+   const KineticRates& one = hist && hist->Size() == 1 ? hist->kin[0] : kin;
+   if (!multi && !(one.activationRatePerSec > 0)) return;
+   // Per-site stream key, then per (bin, j, purpose).
+   const uint32_t key = Pcg4d(h1, (uint32_t)k, (uint32_t)n, DYE_CH::PERSIST).a;
+   auto U = [&](uint32_t bin, uint32_t j, uint32_t ch) { return Unit(Pcg4d(key, bin, j, ch).a); };
+   enum : uint32_t { COUNT = 0, COUNT2 = 1, START = 2, ON = 3, BRIGHT1 = 4, BRIGHT2 = 5, PIECE_CH = 8, PIECE_SHIFT = 24 };
+   // Blinks of one piece: c draws starting in [lo, hi) (piece 0: (b + u) x PERSIST_BIN_SEC, the single-segment
+   // arithmetic; later ones lo + u (hi - lo)), its kinetics q, channels o + purpose, ids j | id.
+   auto piece = [&](uint32_t bin, long c, const BinKinetics& q, uint32_t o, uint32_t id, double lo, double hi) {
+      for (long j = 0; j < c; j++) {
+         const uint32_t jj = (uint32_t)j;
+         const double u = U(bin, jj, o + START);
+         const double tOn = o == 0 ? (bin + u) * PERSIST_BIN_SEC : lo + u * (hi - lo);
+         if (!(tOn < hi)) continue;
+         const double on = std::min(q.maxOn, -jsm::log(U(bin, jj, o + ON)) * q.onSec);
+         if (!keep(tOn, on)) continue;
+         double br = 1;
+         if (q.cv > 0) {
+            const double u1 = U(bin, jj, o + BRIGHT1);
+            const double u2 = U(bin, jj, o + BRIGHT2);
+            br = LogNormalMean1(q.ln, u1, u2);
+         }
+         emit(bin, jj | id, tOn, on, br);
+      }
+   };
+   size_t seg = multi ? multi->SegmentAt(std::max(0L, b0) * PERSIST_BIN_SEC) : 0;
+   BinKinetics p = BinKineticsOf(multi ? multi->kin[seg] : one);
+   for (long b = std::max(0L, b0); b <= b1; b++) {
+      const uint32_t bin = (uint32_t)b;
+      const double binEnd = (b + 1) * PERSIST_BIN_SEC;
+      double pEnd = INFINITY;   // piece 0 ends where the next segment starts inside the bin
+      if (multi) {
+         const size_t s = multi->SegmentAt(b * PERSIST_BIN_SEC);
+         if (s != seg) { seg = s; p = BinKineticsOf(multi->kin[s]); }
+         if (s + 1 < multi->Size() && multi->tStart[s + 1] < binEnd) pEnd = multi->tStart[s + 1];
+      }
+      if (p.rate > 0) {
+         const long c = p.small ? PoissonInverse(p.m, p.expM, U(bin, 0, COUNT))
+                                : PoissonFromUniform(p.m, U(bin, 0, COUNT), U(bin, 0, COUNT2));
+         piece(bin, c, p, 0, 0, b * PERSIST_BIN_SEC, pEnd);
+      }
+      if (!(pEnd < binEnd)) continue;
+      uint32_t i = 1;
+      for (size_t s = seg + 1; s < multi->Size() && multi->tStart[s] < binEnd; s++, i++) {
+         const double a = multi->tStart[s];
+         const double e = s + 1 < multi->Size() && multi->tStart[s + 1] < binEnd ? multi->tStart[s + 1] : binEnd;
+         const BinKinetics q = BinKineticsOf(multi->kin[s]);
+         if (!(e > a) || !(q.rate > 0)) continue;
+         const double m = q.rate * (e - a);
+         const uint32_t o = PIECE_CH * i;
+         const long c = m <= 30 ? PoissonInverse(m, jsm::exp(-m), U(bin, 0, o + COUNT))
+                                : PoissonFromUniform(m, U(bin, 0, o + COUNT), U(bin, 0, o + COUNT2));
+         piece(bin, c, q, o, i << PIECE_SHIFT, a, e);
+      }
+   }
+}
+} // namespace
+
+double PersistentMaxOn(const KineticRates& kin, const KineticsHistory* hist)
+{
+   if (!hist || !hist->Size()) return PERSIST_ON_CAP * kin.onSec;
+   double m = 0;
+   for (const KineticRates& q : hist->kin) m = std::max(m, PERSIST_ON_CAP * q.onSec);
+   return m;
+}
+
+void PersistentBlinks(uint32_t h1, int32_t k, int32_t n, const KineticRates& kin, double t0, double t1,
+                      std::vector<Blink>& out, const KineticsHistory* hist)
+{
+   if (!(t1 > t0)) return;
+   const double maxOn = PersistentMaxOn(kin, hist);
+   const long b0 = std::max(0L, (long)std::floor((t0 - maxOn) / PERSIST_BIN_SEC));
+   const long b1 = (long)std::floor(t1 / PERSIST_BIN_SEC);
+   PersistentGen(h1, k, n, kin, hist, b0, b1,
+                 [&](double tOn, double on) { return tOn < t1 && tOn + on > t0; },
+                 [&](uint32_t, uint32_t, double tOn, double on, double br) { out.push_back({ tOn, tOn + on, br }); });
+}
+
+void PersistentBlinksInBins(uint32_t h1, int32_t k, int32_t n, const KineticRates& kin, long binLo, long binHi,
+                            std::vector<BinBlink>& out, const KineticsHistory* hist)
+{
+   PersistentGen(h1, k, n, kin, hist, binLo, binHi, [](double, double) { return true; },
+                 [&](uint32_t bin, uint32_t j, double tOn, double on, double br) {
+                    out.push_back({ tOn, tOn + on, br, bin, j });
+                 });
+}
+
+const char* ValidateLabel(const Label& l)
+{
+   const int mode = (int)l.mode;
+   if (mode < 0 || mode > 3) return "label mode is not one of dSTORM, PALM, DNA-PAINT, WideField";
+   if (const char* e = ValidateLabelling(l)) return e;   // orientation, motion, off-target: in this order
+   if (l.preState && l.mode != LabelMode::PALM) return "a pre state needs mode PALM";
+   return nullptr;
+}
+
+} // namespace isc::photophysics

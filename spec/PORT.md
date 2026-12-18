@@ -16,9 +16,9 @@
 > [ALGORITHM.md](ALGORITHM.md) plus `CLAUDE.md` carry everything that is still true.
 >
 > **Changed by the insiliscope decisions (M0/M1), overriding the text below where they conflict:**
-> the geometry lives in `core/` (C++17, no MMDevice/GPU/OS dependencies), not in
+> the geometry lives in `engine/structure/` (`core/` until 2026-12-08; C++17, no MMDevice/GPU/OS dependencies), not in
 > `adapter/inSiliScope/Simulation/`; the adapter only calls core through its C ABI
-> (`core/include/insiliscope/insiliscope.h`). Every transcendental in core goes through `isc::jsm`
+> (`engine/world_abi/include/insiliscope/insiliscope.h`). Every transcendental in core goes through `isc::jsm`
 > (V8's fdlibm), not `<cmath>`, which is what makes native/WASM/JS bit-identical (see
 > [m0-feasibility.md](../docs/dev/m0-feasibility.md)). Golden vectors live in [golden/](golden/), not
 > `tools/cellfield_parity_check/`.
@@ -45,7 +45,7 @@ README).
 
 | File | What to port |
 |---|---|
-| `index.html` `pcg4d`, `hashUnit`, `hashStream` | Address-based RNG. Same primitive as demoCam's `Pcg4d` in `SMLMCounterRng.h`. |
+| `index.html` `pcg4d`, `hashUnit`, `hashStream` | Address-based RNG. Same primitive as demoCam's `Pcg4d` in `CounterRng.h`. |
 | `index.html` `CH`, `rawCandidate`, `cellRadiusAt`, `envelopNucleus`, `cellOutlineLocal`, `nucleusSignedDistLocal` | Per-chunk cell candidate: position, ellipse + angular-harmonic outline (+ the fractal tail, `cellTailAt`, 2026-10-01), nucleus ellipsoid. |
 | `index.html` `cytoHeightAt`, `buildCytoHeightGrid` (+ `edt1d`, `cytoGridCrossings`, `cytoCrossFrac`), `sampleCytoHeightGrid`, `buildCytoMesh`, `getCytoGeometry`, `sampleCytoMeshHeight` | Cytoplasm height field: the raw profile relaxed on a Cartesian grid (screened Poisson, nucleus obstacle; was `smoothCytoGrid` on the polar mesh until 2026-10-01). Microtubules are clamped against the *relaxed* height, not the analytic function, so the grid must be ported too. |
 | `index.html` `buildCandidateMap`, `relax`, `prune`, `interactionChunks` | Packing (cells are moved apart, never shrunk). **See the viewport-dependence trap in 4.3.** |
@@ -86,10 +86,10 @@ Design rules that make this work:
 2. **The renderer stays untouched.** The new source emits ordinary `BlinkEvent`s already translated
    into FOV-relative coordinates. `RenderPhotonImage`, the GPU path, camera noise, drift, illumination
    all keep working.
-3. **Geometry is C++ in `core/`, no MMDevice includes**, so it can be tested standalone and compiled to
+3. **Geometry is C++ in `engine/structure/` (was `core/`), no MMDevice includes**, so it can be tested standalone and compiled to
    WASM for the viewer and webSMLM.
 
-Files: `core/src/rng.h`, `cells.*`, `packing.*` (M0); `cytomesh.*`, `microtubules.*`, `dyes.*` (lattice
+Files: `engine/base/rng.h`, `cells.*`, `packing.*` (M0); `cytomesh.*`, `microtubules.*`, `dyes.*` (lattice
 geometry, addressed labels), `world.*` (fixed-block packing, per-cell asset LRU, window queries) (M2);
 schedules come with M3. Adapter side: a thin `CellFieldSource` (event query over the C
 ABI) and `InSiliScopeXYStage.h/.cpp` in `adapter/inSiliScope/`; add them and core's sources to
@@ -100,7 +100,7 @@ ABI) and `InSiliScopeXYStage.h/.cpp` in `adapter/inSiliScope/`; add them and cor
 ## 3. RNG and addressing
 
 * `hashUnit(seed, cx, cy, k)` = `((Pcg4d(seed, cx, cy, k).a >> 9) + 0.5) * 2^-23`. Identical to
-  `CounterRng::Uniform()` in `SMLMCounterRng.h` (same constants). Add a free function
+  `CounterRng::Uniform()` in `CounterRng.h` (same constants). Add a free function
   `HashUnit(uint32_t, uint32_t, uint32_t, uint32_t)`.
 * **Integer semantics.** JS does `seed|0`, `cx|0`, `k|0` (int32 wrap) then `Math.imul` (uint32 wrap).
   In C++ take each argument as `int64_t`/`double`, reduce mod 2^32, cast to `uint32_t`. `hashStream`
@@ -175,7 +175,7 @@ overlaps) for a first milestone.
 
 Keep the safety caps (`CHUNK_CAP`, `PRUNE_ROUNDS`); they exist because a pathological setting hangs.
 
-**Implemented (M2, `core/src/world.*`):** blocks of `PACK_BLOCK_CHUNKS = 8`, margin
+**Implemented (M2, `engine/structure/world.*`):** blocks of `PACK_BLOCK_CHUNKS = 8`, margin
 `InteractionChunks(p) + 2`, `enablePacking = 0` = raw candidates. Measured against one big 80x80-chunk
 pack (compared on its central 48x48 chunks, 3 seeds): at the default occupancy 0.33, 88-94% of cells
 are bit-identical, the rest moved by at most 2.2 um, and 0-12 of ~730 cells exist in one version only.
@@ -220,7 +220,7 @@ A 30 µm cell at the default density holds millions of sites. A FOV of 13x13 µm
   (~1625 sites). Blocks are addressed `(cx, cy, mtIndex, blockIndex)`.
 * **Labelling efficiency** is one hash draw per site. Default the new property to something sparse
   (start at 5-10%; the webSMLM structures use 70% but their site counts are tiny).
-* **Implemented (M2, `core/src/dyes.*`):** `DYE_SALT = 0x9E3779B9`, `H1 = Pcg4d(seed ^ DYE_SALT, cx, cy,
+* **Implemented (M2, `engine/structure/dyes.*`):** `DYE_SALT = 0x9E3779B9`, `H1 = Pcg4d(seed ^ DYE_SALT, cx, cy,
   mtIndex).a`, per site `Pcg4d(H1, k, n, purpose)` with purposes `LABEL 0` (its `.a` is also the dye
   `id`), `LINK_U 1`, `LINK_PHI 2`, `LINK_R 3`; seam phase on `8000000 + mtIndex` as the JS view. Site
   `(k, n)` sits at `off_k + 8n` nm from the microtubule start and belongs to block
@@ -255,7 +255,7 @@ time, as a list of `{tOnSec, tOffSec, brightness, dyePosLocal}` sorted by `tOn`,
 block. No time windows, no replay. Schedule times are simulated seconds (`frameIndex *
 frameDurationSec`, as drift already does), not wall-clock time.
 
-**Implemented (M3, `core/src/dyes.*`, `world.*`):** `DyeSchedule(H1, k, n, Kinetics)`, draws
+**Implemented (M3, `engine/structure/dyes.*`, `world.*`):** `DyeSchedule(H1, k, n, Kinetics)`, draws
 `Unit(Pcg4d(H1, k, n, ch).a)` with `ch = ACT (4)` for the first activation and
 `SCHED0 (16) + 8*j + {ON 0, BRIGHT1 1, BRIGHT2 2, BLEACH 3, OFF 4}` for blink `j` (Box-Muller for the
 log-normal; `bleachProb` clamped to [0.01, 1] as `EmitterModel`; at most `DYE_MAX_BLINKS = 1000`). The
@@ -273,7 +273,7 @@ window do not all rebuild on the frame entering a new bin; a query's first build
 one bin ahead (a jump or a kinetics change builds what it shows now, the extensions the rest). Checked in
 `world_checks` (`KineticsStats`: Exp means, geometric blink count, log-normal mean/CV, time order).
 
-**Threads (2026-09-28, `core/src/parallel.*`):** the world's independent per-item work runs on
+**Threads (2026-09-28, `engine/base/WorldPool.*`):** the world's independent per-item work runs on
 `ParallelFor` (up to 16 threads, made per call; serial in WASM, nested, or while another world's
 `ParallelFor` runs): missing packing blocks, missing cells' assets (geometry + microtubules), and per
 cell the new dye blocks, then their schedules and persistent covers. Each item is a pure function of its
@@ -455,7 +455,7 @@ Mark each done here.
 1. [x] Hash + golden-vector tooling; port `rawCandidate`/outline/nucleus; parity test on cells.
        Done in M0/M1, plus packing (`relax`/`prune`/`packMap`), all bit-identical JS/native/WASM.
 2. [x] Cytoplasm mesh + microtubules (unpacked cells first); parity test on one microtubule set.
-       `core/src/cytomesh.*`, `microtubules.*`; golden `cells` cases m00-m04 (13 cells, 2306
+       `engine/structure/cell_cytoplasm.*`, `microtubules.*`; golden `cells` cases m00-m04 (13 cells, 2306
        microtubules incl. collision nudges/resampling) bit-identical native, near 1e-13 WASM.
 3. [x] Dyes: block generation, schedule, `EventsForFrame`; static FOV; renders through the existing
        pipeline. First visual check still open (headless only). (Block generation + window query done in M2: `dyes.*`,
@@ -468,7 +468,7 @@ Mark each done here.
        frame, simulated time advancing one frame duration per frame). Checks:
        `tools/test_cellfield_stage.py` (run by `test_insiliscope.py`), passing on the Linux test build
        (`tools/build_adapter_linux.sh`); **MSBuild not yet run** (no Windows in the M3 session).
-5. [x] Fixed-block packing (4.3). `core/src/world.*`, measured in 4.3; ctest `world_checks`.
+5. [x] Fixed-block packing (4.3). `engine/structure/world.*`, measured in 4.3; ctest `world_checks`.
 6. [ ] Properties, `CLAUDE.md` update, performance pass, docs. (Properties + `CLAUDE.md` done in
        M3; see "M3 deviations" below. Performance numbers of 10.6 only for the core so far.)
 
@@ -539,7 +539,7 @@ microtubules, dyes and events byte-identically with `blocksPacked == 0`, still a
 rows are rejected; the C ABI round trip is checked too (`isc_world_pack_block` -> `isc_world_set_block`).
 
 ### 6.6 Packed blocks across runs (ABI 8, 2026-10-04)
-`isc_world_set_cache_dir(w, dir)` gives a world a disk store of its packed blocks (`core/src/blockstore.*`):
+`isc_world_set_cache_dir(w, dir)` gives a world a disk store of its packed blocks (`engine/structure/blockstore.*`):
 `dir/packed_blocks.bin` holds, per block, five doubles per cell (cx, cy, x, y, packRot -- all that Relax and
 Prune produce; the shape is RawCandidate's), under a 64-bit key of `ISC_WORLD_VERSION`, the seed and
 `PackingFingerprint(params)` (every parameter except the `mt*` and `label*` ones, which only shape what hangs
@@ -552,13 +552,13 @@ key overwrites it ("keep the last one"). `isc_world_version()` returns `ISC_WORL
 date `spec/golden` was last re-frozen: bump it with every change that moves a cell. Nothing under Emscripten: the
 viewer keeps the same five numbers per cell in the browser's `localStorage` (one entry, its pack key plus the
 module's `ISC_WORLD_VERSION`, at most 3000 blocks) and hands them to its pack job (`inject` before the query). Hosts (CellFieldSettings::cacheDir,
-`Simulation/CacheDir.h`): cli `--disk-cache` 0/1/2 (default 1; 2 adds the opt-in PSF kernel file, see
-PsfGeneratorBridge.h), MM `General_DiskCache` Off/Cells/CellsAndPsf. `world_checks` `BlockStoreTest`: a second
+`engine/base/CacheDir.h`): cli `--disk-cache` 0/1/2 (default 1; 2 adds the opt-in PSF kernel file, see
+PsfKernelCache.h), MM `General_DiskCache` Off/Cells/CellsAndPsf. `world_checks` `BlockStoreTest`: a second
 world of the same key takes every block from the file (same cells, nothing packed), mt*/label* changes keep the
 key, a packing parameter changes it, a damaged file is ignored and rewritten.
 
 ### 6.7 Nucleus surface (ABI 9, 2026-10-05)
-The nucleus is a shaped ellipsoid (spec/ALGORITHM.md "Nucleus shape"; `core/src/cells.cpp` `NucShapeInit` and the
+The nucleus is a shaped ellipsoid (spec/ALGORITHM.md "Nucleus shape"; `engine/structure/cell_outline.cpp` `NucShapeInit` and the
 `Nuc*` functions, bit-exact with the prototype's `nucShapeInit`/`nucMapLocal`/...). `isc_cell_nucleus_rings(w, cx, cy,
 slices, pts, out, cap)` returns its drawing rings (horizontal sections, then a widened base's or top's cap as 4 more
 rings, so the surface closes in a point at both ends (2026-10-29); cell-local xyz) for the
@@ -583,7 +583,7 @@ the viewer's slider ranges). The cli/viewer set every core parameter by name (`p
 ## 13. WideField imaging modality (2026-09-27)
 
 `General_ImagingModality = WideField` (cli/viewer `modality=1`): every labelled dye emits at once,
-Code: `Simulation/WidefieldRender.{h,cpp}`,
+Code: `engine/imaging/PlaneConvolution*.{h,cpp}` (was `Simulation/WidefieldRender.{h,cpp}` until 2026-12-10; the dye planes `engine/sample/DensityPlanes.*`, the photophysics `engine/photophysics/WidefieldBleach.*`),
 `Fft2d`, `Illumination`; `cli/widefield_check.cpp` (ctest `widefield`).
 
 * **Photophysics, physical units.** sigma = ln(10) 1000 eps / N_A (3.8235e-13 eps um^2), k_em = QY sigma
@@ -598,7 +598,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
   pitch): the same cells from every stage pose (the dyes bin the same way). It covers the FOV plus the part of a 2 um margin the pattern still excites (none for the square),
   plus one cell for the sub-cell shift; z planes of `zPlaneNm`, world-anchored; slab =
   `SimType_CellFieldZRangeUm` around the focus (0 = [-5, 50] um), applied per focus to the cached planes.
-* **Dye tiles** (`WidefieldDyeTiles`, C1). 64 x 64-cell world tiles holding the whole [-5, 50] um column
+* **Dye tiles** (`DensityTiles`, C1). 64 x 64-cell world tiles holding the whole [-5, 50] um column
   sparsely ((cell, count) per plane and population), filled from `isc_density3d_in_window` (histogram,
   then each population over the occupied planes) and assembled into any rect of that pitch; LRU beyond
   1.5 GB (256 MB WASM). Shared by the stack worker, the live loop and its prefetch worker; keyed by
@@ -608,7 +608,7 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
   z-blended PSF). Diffraction: the `PsfKernelCache` planes, each grid cell the sum of its (os/u)^2
   oversampled cells placed as `SplatPsfKernel` (Nearest) centres them; u must divide the oversampling.
   Gaussian (`PsfModel = Gaussian`, cli `psf-model=0`): planes every 100 nm, sigma from
-  `WidefieldGaussianSigmaUm` (TODO(human): defocus ignored for now). Radius R capped by `PSFParam_PsfKernelHalfWidthNm` (cli `wf-kernel-um`), kept across focus moves.
+  `GaussianDefocusSigmaUm` (TODO(human): defocus ignored for now). Radius R capped by `PSFParam_PsfKernelHalfWidthNm` (cli `wf-kernel-um`), kept across focus moves.
 * **FFT** (`Fft2d.h`, A3/A4). Real 2D r2c/c2r, sizes 2^a 3^b 5^c (mixed-radix 4/2/3/5 Stockham, batched
   16 rows/columns at a time, rows by the half-length complex trick; every row and column independent, so
   thread-count independent). N per axis = the smallest such size (multiple of 8) with the wrapped part of
@@ -662,14 +662,14 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
   positions at once (`FocusSeries`) and adopts them frame by frame; a precomputed stack is (re)made for
   the armed sequence (frame f at position f mod n) when an acquisition starts with a different one. SR
   frames take the positions too.
-* **GPU** (E). One source, `Simulation/WidefieldGpu.wgsl` (kernels: clear, scatter, radix-2 FFT in
+* **GPU** (E). One source, `engine/gpu/WidefieldGpu.wgsl` (kernels: clear, scatter, radix-2 FFT in
   workgroup memory (n <= 2048), Hermitian split into fp16 plane spectra scaled by 1 / sum|values|, the
   re-pairing MAC, expand with the separable sub-cell phase, crop, and frames with the counter-based
-  noise chain). The scene hands a host a `WidefieldGpuJob` (GPU mode: power-of-two FFTs, no coarse bands)
+  noise chain). The scene hands a host a `PlaneGpuJob` (GPU mode: power-of-two FFTs, no coarse bands)
   whose plane keys are process-wide unique, so hosts keep plane spectra resident across focus jobs.
   Viewer: `web/wf_gpu.js` on WebGPU (the WASM movie in steps: `isc_wf_begin`/`_job`/getters/
   `_set_images`/`_movie`; any failure or a software adapter falls back to the CPU images). Adapter:
-  `Simulation/WidefieldGpuD3D11` on Direct3D 11 with HLSL generated from the WGSL by naga
+  `Simulation/PlaneGpuD3D11` on Direct3D 11 with HLSL generated from the WGSL by naga
   (`tools/gen_wf_gpu.mjs` -> `WidefieldGpuHlsl.inc`); focus work in live and stack mode, stack frames
   with noise on the GPU; `Create()` rejects software adapters and self-checks against the CPU; a failure
   mid-stream falls back to the CPU (`General_GpuStatus` says which). fp16 spectra cost <= 3e-4 rms of the
@@ -682,9 +682,9 @@ Code: `Simulation/WidefieldRender.{h,cpp}`,
 ## 14. The PSF in the cli and the viewer (2026-10-01)
 
 `ScopeMovie` (cli and viewer) renders with the adapter's default PSF, `GibsonLanniZernike`, computed by
-`Simulation/ZernikePsf.cpp` (a C++ port of webSMLM's chirp-Z code, the same as the Java class; no JVM),
+`engine/imaging/ZernikePsf.cpp` (a C++ port of webSMLM's chirp-Z code, the same as the Java class; no JVM),
 through the same memoized `ComputePsfKernelCache`, `RenderPhotonImage(..., &kernel, z)` (SR) and
-`KernelWidefieldPsf` (WideField) as the adapter. Options mirror the `PSFParam_` properties and their
+`KernelPlanePsf` (WideField) as the adapter. Options mirror the `PSFParam_` properties and their
 defaults: `psf-model` (0 Gaussian, 3 GibsonLanniZernike; 1/2 need the JVM and are refused),
 `psf-zernike-preset` (index or name), `zern.<j>` (one coefficient, waves, replacing the preset's),
 `psf-mask`, `psf-mask-modes`, `psf-mask-waist`, `psf-oversampling`, `psf-kernel-half-width-nm` (rounded
@@ -703,7 +703,7 @@ Spec, model, quality table and the list of missing structures: [BRIGHTFIELD.md](
   cytoplasm mesh as the body height field, the nucleus ellipsoid's chord clipped to it, microtubule centrelines
   deposited as tube volume). Read-only: no new hash draws, goldens unchanged. Rows run on `ParallelFor` per cell.
   `World::PrebuildAssets` is factored out of `ForEachDyeBlock` (unchanged behaviour).
-- Engine `Simulation/BrightfieldRender.*`: `BrightfieldScene::Update(src, spec, worldVersion)` (slices, sources,
+- Engine `engine/scope/BrightfieldRender.*`: `BrightfieldScene::Update(src, spec, worldVersion)` (slices, sources,
   pupil, exit spectra), `Image(focusUm)` (cached per focus); `UpdateFromPhase` is the test hook.
 - cli/viewer: `modality` 2 / `BrightField`; `bf-quality`, `bf-sources`, `bf-upscale`, `bf-sub`, `bf-slice-um`,
   `bf-margin-um`, `bf-condenser-na`, `bf-wavelength-nm`, `bf-photons-per-px-per-sec`, `bf-aberrations`, `bf-n-medium`,
@@ -735,7 +735,7 @@ The JS reference was `web/prototype/scope/` (`dyes.js` labels and schedules, `wo
 matched it number for number (`tests/parity/label_parity.mjs`, `tests/parity/scope_parity.mjs`). Physics: `docs/physics/dyes-and-light-path.md`
 and `photophysics.md`; the why: ALGORITHM.md "Labels, dyes and the light path".
 
-**Core, ABI 10** (`core/src/dyes.*`, `world.*`, `capi.cpp`). Replaces `isc_world_set_kinetics` and the
+**Core, ABI 10** (`engine/structure/dyes.*`, `world.*`, `capi.cpp`). Replaces `isc_world_set_kinetics` and the
 `labelEfficiency`/`labelNonBleaching` params (6.1, 6.3 are history for those).
 
 - `isc_world_set_label(w, structure, const double* v, n)`, `ISC_STRUCT_MICROTUBULE` 0. Layout `ISC_LABEL_*` (16
@@ -762,10 +762,10 @@ intensity scaling, PALM activation, the imager background; data from `DyeLibrary
 `tools/gen_dye_library.mjs`, never hand-edited), `ScopeMovie.*`: `ScopeMovieOptions` = the JS `SCOPE_OPTIONS`
 (names lists, dye overrides `<prefix>-dye.<field>` / `dye<N>.<field>`), `FluorescenceMovie` = `fluorescence.js`:
 groups per (structure, state) with their own kernel (`KernelWavelengthNm`, 2 nm; memo groups + 1), background x QE at
-the filter centre + the imager offset, blinks per group, continuous populations mean-field (`WidefieldScene`,
+the filter centre + the imager offset, blinks per group, continuous populations mean-field (`PlaneConvolution`,
 `FlatIllumination` over the FOV + 2 x 2 um, unit dose) or per dye (running image), noise at QE 1. Host hooks for the
 adapter: `FluorescenceFrameOptions` (z per frame, drift, illumination field, background fade, photons out instead of
-ADU), `SimplePlan` (one blink group: the GPU splat; its populations from `Render` with `populationsOnly`), a `WidefieldAccelerator` for the mean-field scenes
+ADU), `SimplePlan` (one blink group: the GPU splat; its populations from `Render` with `populationsOnly`), a `PlaneAccelerator` for the mean-field scenes
 (D3D11), `SetScopePsfRequestHook` (the JVM models), `ScopeLabelState` (readouts), `PrefetchScope`, and (history,
 replaced by the light history's clock map in 2026-10-16, section 23) `DyeClock` (Begin's optional per-region clock: the blinks and per-dye windows are queried per clock region over its bounding box,
 keeping the dyes whose position has that clock; a mean-field population goes to the scene's weighted channel with each
@@ -792,7 +792,7 @@ mode, else the current dye under the past light) and sends them with `isc_world_
 (row = tStart + `ISC_KIN_COUNT` per structure: activation rate, ON, OFF, bleach probability, photon CV, initial ON;
 nSeg 0 = none) before the region's queries; populations use survival exp(-sum lambda_i Delta_i), the mean-field
 weight rate S (1 - e^{-lambda exp}) / lambda and a walked photon-budget end (`HistBleachEnd`). The core walks the
-hazards per segment with the same draws (`dyes.cpp` `HazardWalk`; one segment = the old code bit for bit), keeps up to
+hazards per segment with the same draws (`engine/photophysics/schedules.cpp` `HazardWalk`; one segment = the old code bit for bit), keeps up to
 16 schedules per dye block keyed by the history's fingerprint, and DNA-PAINT bins take the segment of their start. JS
 twin: `world.js setKineticsHistory`, `dyes.js`; checks `label_parity.mjs` (HCASES), ctest
 `world_checks.kinetics_history`, `tools/test_history.py`. Light counts at the producer when a frame is published if it
@@ -848,8 +848,8 @@ A random walk per axis, xy and z set separately (Cnossen et al., Opt. Express 29
 eadm7765 (2024); docs/physics/camera.md). Replaces the linear `SimType_DriftNmPerSec` (constant speed, random direction
 per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleForSeed`.
 
-- `Simulation/Drift.{h,cpp}` (the webSMLM block's `driftTrajectory` too, `isc_drift_trajectory`; the shifts in
-  `DriftShift.cpp`): `d(0) = 0`, `d(f) = d(f-1) + sqrt(frameSec) x
+- `engine/motion/Drift.{h,cpp}` (the webSMLM block's `driftTrajectory` too, `isc_drift_trajectory`; the shifts in
+  `ImageShift.cpp`): `d(0) = 0`, `d(f) = d(f-1) + sqrt(frameSec) x
   (sxy g0, sxy g1, sz g2)`, `g` = `CounterGauss` on `CounterRng(seed ^ 0x44524654 "DRFT", f)`, pixel 0, draws x, y, z in
   that order (`DriftStep`, `DriftTrajectory`). nm, camera axes, +z away from the coverslip; the focal plane is `focus -
   dz`. The JS uses the same pcg4d and Box-Muller: the trajectories agree to the last digit.
@@ -860,28 +860,28 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
   (`CellFieldQueryFor` with the drift bounds; `DriftWidenZCull` grows the z cull window).
 - WideField / BrightField (stacks, cli, viewer): the frame is the scene's full-grid image spectrum x a phase ramp
   (`ApplyShiftRamp`, shared with WideField's sub-cell pose; `ShiftedCamera`: inverse, crop, max(0, .), bin). WideField:
-  `WidefieldScene::SetKeepSpectra` keeps each channel's spectrum before the sub-cell shift in `WidefieldImages`,
-  `WidefieldDriftFrames` (`FocusSeries` on the focus grid around each base focus, refreshed when the images change,
+  `PlaneConvolution::SetKeepSpectra` keeps each channel's spectrum before the sub-cell shift in `PlaneImages`,
+  `PlaneDriftFrames` (`FocusSeries` on the focus grid around each base focus, refreshed when the images change,
   `RenderShiftedImages`); the square and the dye grid margin grow by `ceil(max|dxy| / pixel) + 1` pixels. BrightField:
   `BrightfieldScene::FineSpectrum` (whole-grid intensity, mean of the sources in source order, real FFT),
-  `BrightfieldDriftFrames`; the grid margin grows by the same amount. z: `DriftFocusGrid`, foci `kDriftFocusStepNm` =
+  `TransmittedDriftFrames`; the grid margin grows by the same amount. z: `DriftFocusGrid`, foci `kDriftFocusStepNm` =
   10 nm apart over the trajectory's z range, linear interpolation of the spectra.
 - On issue 16's `FluorescenceMovie` (merged 2026-10-06): `MakeScopeSetup` computes the path and widens the query
   rect and z window (the focus stays); blinks and per-dye windows move per emitter (`SplatUnit`/`RenderPhotonImage`
   with d/px, focal plane `z - dz`; the running image restarts when the drift changes); a mean-field population keeps
   its scene's spectra (no accelerator, no deferred images) and `DriftMeanField` renders each frame from the two
-  focus-grid scenes around dz (`WidefieldScene::Update` at `zRef + z - dz`, the slab follows, the radius kept unless it
+  focus-grid scenes around dz (`PlaneConvolution::Update` at `zRef + z - dz`, the slab follows, the radius kept unless it
   grows), interpolated and shifted (`RenderShiftedImages`); with a host clock the bleach basis is anchored at frame 0's
   weights. The adapter passes the drift as spec options (`AddDriftToSpec`) for stacks and, live, poses each frame's
   spec at `stage - d`, `z - dz`. JS: `fluorescence.js`, `widefield.js` `meanFieldImage(..., marginExtraUm).imagesAt`.
-  The WideField modality and its `WidefieldDriftFrames` paths below are history (WideField is a label mode now).
+  The WideField modality and its `PlaneDriftFrames` paths below are history (WideField is a label mode now).
 - GPU: a drifting WideField sample renders on the CPU (keeps spectra; the adapter skips the D3D11 host, the viewer the
   WebGPU job); a drifting BrightField movie runs on one viewer worker (no source split).
 - Live (adapter): the steps of frames since `liveDriftOriginFrame_` are summed (the stack's path; with drift off no
   steps are taken, and switching it on starts from zero there). SR as stacks. WideField and BrightField: the scene stays at
   an anchor pose (`stage - anchor`; rebuilt when the sample moved 1 um from it; illumination/margin + 1 um) and each
-  frame is its image shifted by the rest (`WidefieldScene::RenderFrameShifted`; BrightField: its fine image, foci on
-  demand via `BrightfieldDriftFrames::Ensure`); the WideField dose goes where the camera-fixed light sits over the moved
+  frame is its image shifted by the rest (`PlaneConvolution::RenderFrameShifted`; BrightField: its fine image, foci on
+  demand via `TransmittedDriftFrames::Ensure`); the WideField dose goes where the camera-fixed light sits over the moved
   sample. Moving the WideField pose every frame instead re-weighted every dye plane (326 ms vs 74 ms per 50 ms frame).
 - webSMLM block: `CellField.driftTrajectory(seed, frames, frameSec, xyNmPerSqrtSec, zNmPerSqrtSec)` -> [{x, y, z}] nm,
   generated from `drift.js` + `rng.js` (no second copy).
@@ -895,7 +895,7 @@ per seed, SR only), which is removed with `ComputeDriftOffsetPx` / `DriftAngleFo
 ## 18. Micro-Manager hub and devices (2026-10-06)
 
 The adapter's device layout, tiers and naming are in `spec/MM_DEVICES.md`; this section lists what changed in the
-engine (C++ `Simulation/ScopeMovie.*`, so the cli, the viewer and webSMLM have it too). Every new option's default keeps the earlier output.
+engine (C++ `engine/scope/ScopeMovie.*`, so the cli, the viewer and webSMLM have it too). Every new option's default keeps the earlier output.
 
 - Labels: `specimen` (0 = CellField, `data/specimens.json`), `mode` (the experiment's label mode, for targets whose
   `<prefix>-mode` is -2 Global; -1 = each target's own), `<prefix>-dye` -1 = Typical (`data/dyes/library.json`
@@ -921,16 +921,16 @@ Blinks render per label and frame splatted (SMLM), binned (approximate SMLM: the
 FFT convolution per PSF plane) or mean-field (no events: expected ON time x dye density); the why and the numbers are
 in spec/ALGORITHM.md "Blink render regimes". C++ and JS written together (no iteration mode).
 
-- Engine (C++ `Simulation/BinnedBlinks.*`, `BlinkExpectation.*`, `ScopeMovie.cpp`; JS `binned_blinks.js`,
+- Engine (C++ `engine/imaging/BinnedBlinks.*`, `BlinkExpectation.*`, `ScopeMovie.cpp`; JS `binned_blinks.js`,
   `blink_expectation.js`, `fluorescence.js`, `render.js` `frameEmitters`): options `blink-binned-density-per-um2` (12.5),
   `blink-binned-max-emitters` (1e9), `blink-binned-upscale` (2), `blink-mean-field-density-per-um2` (1e9 = off),
   `blink-mean-field-max-emitters` (1e9 = off); the slab is `mean-field-slab-nm`. MM `Renderer.Blink*` (Expert), viewer
   controls next to the mean-field ones (Advanced).
 - **Default output changes only where a frame has more than 12.5 ON blinks per um^2 of the FOV** (dense DNA-PAINT, e.g.
   the bench config `sr-dense-128px`); sparse movies are unchanged (ctest `blink_regimes` `DefaultsSparse`).
-- Shared per-event arithmetic: `CollectFrameEmitters` (SMLMSimulation) / `frameEmitters` (JS) feed the splat, the GPU
+- Shared per-event arithmetic: `CollectFrameEmitters` (EmitterSplat) / `frameEmitters` (JS) feed the splat, the GPU
   emitters and the binned grid (a bit-identical refactor).
-- The adapter's GPU splats only frames where `FluorescenceMovie::HostSplatsBlinks(f)`; the binned and mean-field
+- The adapter's GPU splats only frames where `FluorescenceSimpleGroup::splatFrame[f]`; the binned and mean-field
   frames' blinks come in the `populationsOnly` image (with the illumination field), and `SimplePlan().populations` is
   set when any frame needs that.
 - Checks: ctest `blink_regimes` (`cli/blink_regimes_check.cpp`, ~25 s: expectation vs the core's blinks, binned vs
@@ -947,9 +947,9 @@ The model and its reasons: spec/ALGORITHM.md "DNA-origami nanorulers"; public pa
 
 - Registry: `data/specimens.json` specimen 1 `Nanorulers`, target `docking` (prefix `ruler`, structure 1);
   `data/dyes/library.json` `typicalLabels.docking` (ATTO 655 DNA-PAINT, 80 % = incorporation, *estimate*).
-- Designs: `data/origami/designs.json` -> `tools/gen_origami_designs.mjs [--check]` -> `core/src/origami_designs.inc`,
+- Designs: `data/origami/designs.json` -> `tools/gen_origami_designs.mjs [--check]` -> `engine/structure/origami_designs.inc`,
   `web/origami_designs.js` (viewer panel; and the JS reference's table until 2026-10-28).
-- Core (`core/src/origami.{h,cpp}` = `origami.js` line for line): params `specimen`, `origamiDesign`, `origamiDensity`
+- Core (`engine/structure/origami.{h,cpp}` = `origami.js` line for line): params `specimen`, `origamiDesign`, `origamiDensity`
   (1.2 /um^2; 0.3 until 2026-10-12), `origamiMinSpacingNm` (0 = none; 250 until 2026-10-12), `origamiBend` (1), `origamiLpNm` (1500), `origamiStrandsPerSpot` (5),
   `origamiAttachNm` (7), `origamiLinkerNm` (3), `origamiRoll` (0 uniform / 1 fixed), `origamiRollDeg`, `origamiHeights`
   (0); `PackingFingerprint` skips them (CellField block caches stay valid; no block store on a nanoruler world).
@@ -1002,7 +1002,7 @@ complexes" and "Label linkage".
   `docking` moved to 2); `typicalLabels.npcs` (DNA-PAINT Cy3B 60 %, dSTORM AF647 58 %, PALM mEos3.2 58 %, WideField mEGFP
   100 %, thevathasan2019 / schlichthaerle2019); `data/dyes/light_path.json` `multiTarget` (the multi-band set);
   `linkagePresets` (with `defaults` per target) -> `kLinkagePresets`.
-- Core (`core/src/npcs.{h,cpp}` = the prototype's `nucSurfaceMesh` / `buildNpcsForCell` / `npcAttachmentPoints`; dyes,
+- Core (`engine/structure/cell_pores.{h,cpp}` = the prototype's `nucSurfaceMesh` / `buildNpcsForCell` / `npcAttachmentPoints`; dyes,
   world): params `npcDensity` (8 /um^2; 12 until 2026-10-13), `npcMinDistNm` (180; was 120), `npcRadiusNm` (53.5), `npcRingSepNm` (50),
   `npcCornerSpreadNm` (12), skipped by `PackingFingerprint`; pores built lazily per cell, dye blocks per cell-local 1 um
   cube after the microtubule blocks; `BlockKey` {cx, cy, structure, element, block}. The label linkage at label indices
@@ -1036,7 +1036,7 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 02c7378, ff43bbf), then the
 `claude/illum-geometry`. The model and its reasons: spec/ALGORITHM.md "Excitation geometry". Core untouched (no ABI
 change, golden unchanged).
 
-- `Simulation/Excitation.{h,cpp}` = `excitation.js` (`ExcitationSpec` -> `Excitation`: `F`, `Regime`, `Lateral`, `Depth`,
+- `engine/lightfield/Excitation.{h,cpp}` = `excitation.js` (`ExcitationSpec` -> `Excitation`: `F`, `Regime`, `Lateral`, `Depth`,
   `DepthMean`, `At`, `Column` (HILO: 256 midpoints over the crossed heights), `DepthNm`, `Uniform`; `DoseNodes` and
   `HatWeight` went with the stepped history, section 23). The render engine uses `std::exp` (not bit-exact with V8; the parity tolerances below absorb it).
 - Options: `illum-profile` (Flat / Gaussian / FlatTop, default Gaussian since 2026-10-20, FlatTop before), `illum-fwhm` (100 % of the FOV's longer side, the width when square),
@@ -1053,7 +1053,7 @@ change, golden unchanged).
   defocused imager light convolved with the footprint per height, Fresnel-weighted; spec/ALGORITHM.md; made on a
   0.25 um focus grid and blended, `kBackgroundFocusStepUm` = JS `BG_FOCUS_STEP_UM`), `info` gains
   ` illum=<regime>:bfp=:F=:depth_nm=`.
-  `WidefieldScene::SetPlaneFactor` (`WidefieldPlaneFactor::At(k, z0, z1, x, y)`, per occupied cell; the WGSL/D3D11 job
+  `PlaneConvolution::SetPlaneFactor` (`PlaneLightFactor::At(k, z0, z1, x, y)`, per occupied cell; the WGSL/D3D11 job
   values are formed on the CPU, so no shader change).
 - Checks: ctest `excitation` (`cli/excitation_check.cpp`: the physics vs quadrature and axelrod1981, dose nodes, the
   uniform-F movies per mode = 100 % identical ADU, clipped = no light, nanorulers TIRF vs epi background; 3 s);
@@ -1085,7 +1085,7 @@ change, golden unchanged).
   `BandEdges` / `TileUm`; a key filling less than half its bounding box is bisected (was: 2 um blocks). Under a host
   clock and a shaped beam the movie reads dSTORM / PALM events at the history's dose (`doseEvents`: a region queried
   over kMax x the span, times / a_h at the dye's tile and band; photons x the smooth factor). The weighted mean field
-  is banded (`WidefieldScene::SetWeightBands`) and its bleach basis grouped per clock key (`SetWeightGroups`, so a lit
+  is banded (`PlaneConvolution::SetWeightBands`) and its bleach basis grouped per clock key (`SetWeightGroups`, so a lit
   disc and unlit corners stay fast frames; the basis check indexes each cell's channel). The cells' keys come from the
   tiles' (`GridCellKeys`: per (band, tile) in first-seen order, each cell its tile's) and are reused from the scene slot
   while the grid and the tiles' keys are the last movie's (a live frame: the clocks advance, the partition stays;
@@ -1097,7 +1097,7 @@ change, golden unchanged).
   spec/ALGORITHM.md) by its exact light: `GridTiles` gives per (band, tile) the key, the excess
   (`DyeClock::ExcessAtZ` / `HasExcess`; `IlluminationHistory` keeps `ex` next to `t`, `HistoryLight` fills the light
   and the exact light, `HistoryLightField::Fill(..., exact)` / `BandExact`) and the exact light now (cached per grid
-  and history light, `Impl::histKey`); the weights are per tile (`WidefieldScene::SetWeightMap`, a channel built
+  and history light, `Impl::histKey`); the weights are per tile (`PlaneConvolution::SetWeightMap`, a channel built
   under it is `mapped`), wb0 = val[key] x S^(e/t) (S the key's survival at clock t, kept as its log next to `val`;
   exp(-lambda e) at t = 0), the basis by rate (`SetWeightRates`; Chebyshev terms
   `ChebTermsFor(lambda x kBasisSpanSec x the largest rate)`; a mapped basis without rates takes its cells' dose), a
@@ -1142,12 +1142,12 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   `ISC_MAP_WINDOW_STRIDE` 12: the event row + the dye's clock and rate), `isc_world_prefetch_map`. A field is a sum of
   terms, scale x bilinear grid in sheared coordinates x depth table (`ISC_CLOCK_TERM` 8 doubles). A uniform map
   answers as the ABI 11 queries bit for bit and in order (they remain, built on the same internals: the viewer's
-  localization view, the cli probes, `blink_regimes_check`). `core/src/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
+  localization view, the cli probes, `blink_regimes_check`). `engine/photophysics/clockmap.*` (`ClockMap`, `Eval`, `HasBleach`,
   `BleachEnd`, the fingerprints `fpSchedule` / `fpNow`), `world.cpp` `EventsInMap` / `ContinuousInMap` (per block a
   `MapState`: per-dye schedules on their own clocks keyed by `fpSchedule`, the windows' T-ends indexed per `fpNow`
   when a bleach applies, so a query costs the open windows). JS twin `web/prototype/scope/clockmap.js` and `world.js`
   `setClockMap` / `eventsInMap` / `continuousInMap`.
-- **Host** `Simulation/LightHistory.{h,cpp}` (JS twin `web/prototype/scope/light_history.js`): `LightState` (`lit`,
+- **Host** `engine/lightfield/LightRecords.{h,cpp}` (JS twin `web/prototype/scope/light_history.js`): `LightState` (`lit`,
   lines at the sample, the excitation, poses; `MakeLightState(spec, lightOn, ...)`, `LightPoseOf`, `MergeLightStates`,
   `MergeLightPoses`), `LightHistory::Advance(dtSec, light)` (records, chapters, sparse grids G / G2 on
   `LightLatticeUm`, a pose kept to `kLightPoseTolUm` 25 nm, the recent records `kLightRecent` 16 apart),
@@ -1158,7 +1158,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   the query + `kMapMarginUm` (`fl.clock-map`) and queries once (`fl.windows-query` for the windows); without a host
   history a shaped beam gets the movie's own two-record map (the past = `start-sec` at the movie's light,
   `GrowFieldStop`), `RenderScopePhotons(..., past)` the cli's `--history-before`. The windows' bleach is the core's
-  (format 2). Mean field on the map's entries: `WidefieldScene::MappedWeight` (log-bilinear per cell),
+  (format 2). Mean field on the map's entries: `PlaneConvolution::MappedWeight` (log-bilinear per cell),
   `AnchorDecay` / `RenderDecayed` (frames of a rate population from one Chebyshev basis), `UsedWeights` for the blink
   populations. `PrefetchScope(..., history, light)`.
 - **Adapter**: `InSiliScopeCamera::lightHistory_`; a frame's light from `MakeLightState` at its pose (the HILO pivot
@@ -1169,7 +1169,7 @@ reads its kinetics at the dose at its own (x, y, z), one core query per movie.
   drifted pose, `start-sec` = `T()`, `RenderScopePhotons(..., past, carry, progress, history, light)`, then `Advance`
   per frame once `Lit()`; `LiveFrameInfo::litSec` = `DoseAt` at the FOV centre); ctest `live_scope`. A sub-cell drift
   of the FOV changes each cell's excitation factor (read relative to the scene's axis) without changing the factor's
-  key: `WidefieldScene::Finish` marks the plane factor changed when the axis moves (live frames under drift reused a
+  key: `PlaneConvolution::Finish` marks the plane factor changed when the axis moves (live frames under drift reused a
   bleach basis made under the old placement, up to 2.5 % off; found by `live_scope`'s recording check).
 - **Dye counts** (the mean-field switch, `MovieCache::CountSlab`; found by `viewer_scene`'s data z stack, 2026-10-16):
   the sorted column of dye heights (the live z scrub's speed-up) is built only for a rect asked for again at other
@@ -1196,16 +1196,16 @@ Iteration mode (JS first, `PORT_PENDING.md`, commits 4a95ac6 data, df05e91 JS), 
 
 - Data: `data/fiducials/{types,paper_spectra,gold_johnson_christy,gold_mie}.json`, tools `tools/fiducial_spectra/`;
   `tools/gen_dye_library.mjs` emits `DYE_DATA.fiducials` (JS) and `kFiducialComponents`, `kFiducialTypes`,
-  `kFiducialEquivalentDye`, `kFiducialDefaults`, `kGoldMie` (C++, `DyeLibrary.h` accessors `FiducialTypeIds`,
+  `kFiducialEquivalentDye`, `kFiducialDefaults`, `kGoldMie` (C++, `catalog/Catalog.h` accessors `FiducialTypeIds`,
   `FiducialTypeAt`, `FiducialComponentAt`, `FiducialDefaults`, `FiducialEquivalentExtCoeff` / `Qy`, `GoldMie`).
-- Core (`core/src/fiducials.{h,cpp}` = `fiducials.js` line for line): params `fidDensity` (0; 0-100 /um^2),
+- Core (`engine/structure/beads.{h,cpp}` = `fiducials.js` line for line): params `fidDensity` (0; 0-100 /um^2),
   `fidDiameterNm` (200; 10-2000), `fidDiameterCvPct` (12; 0-50), `fidHeight` (0 Coverslip, 1 OnTop (default since
   2026-10-23; golden `f00` sets 0), 2 Layer),
   `fidLayerUm` (10; 0-1000), clamped in `NormalizeFiducialParams`; `PackingFingerprint` skips `fid*`.
   `World::SurfaceHeightAt` (= `world.js surfaceHeightAt`), `World::FiducialsInRect`; beads on both specimens.
   **ABI 15:** `isc_fiducials_in_window(w, x0, y0, x1, y1, out, cap)`, `ISC_FIDUCIAL_STRIDE` 7 (tx, ty, i, x, y, z um, d
   nm; tile x outer, tile y inner, candidate order). `ISC_WORLD_VERSION` unchanged.
-- Engine (`Simulation/Fiducials.{h,cpp}`): `FiducialPhotophysics`, `BeadRatePerSec`, `GoldScatteringUm2`,
+- Engine (`engine/photons/BeadEmission.*`, `engine/imaging/BeadKernel.*`, `engine/imaging/BeadMovie.*`): `FiducialPhotophysics`, `BeadRatePerSec`, `GoldScatteringUm2`,
   `BeadKernel` (`BeadKernelFor` memo of 8 (kernel serial, interpolation, pixel) entries; cores per (plane, diameter
   bin)), `RenderFiducials` (Taylor images or per-frame splats; at one focus only: a host's z sequence splats per
   frame); `SampleSource::Fiducials`. `FluorescenceMovie::Begin`: after the groups' kernels, the beads in the query rect
@@ -1240,7 +1240,7 @@ Branch `lamin_network`, JS and the port together (no `PORT_PENDING.md`). The mod
 - Registry: `data/specimens.json` CellField target `lamin` (row `NuclearLamina`, prefix `lamin`, structure 2; the
   nanorulers' `docking` moved to 3), the new field `defaultDye: "None"` (`gen_dye_library.mjs` -> JS, `TargetData::
   defaultNone`); `typicalLabels.lamin`, `linkagePresets.defaults.lamin` IgG2-PAINT.
-- Core: `BuildLaminForCell` (`core/src/npcs.*`), `LaminDyesInBlock` (`dyes.*`), params `laminDensity` (0) and
+- Core: `BuildLaminForCell` (`engine/structure/cell_pores.*`), `LaminDyesInBlock` (`dyes.*`), params `laminDensity` (0) and
   `laminNpcExclNm` (40), skipped by `PackingFingerprint`; the world builds the lamina lazily per cell (after its pores),
   its blocks walked after the pores' (`ForEachDyeBlock` items carry the structure). **ABI 16:** `ISC_STRUCT_LAMIN` 2,
   `ISC_STRUCT_ORIGAMI_SITES` 3, `ISC_STRUCT_COUNT` 4 (kinetics rows 1 + 6 x 4), `isc_cell_lamin` (stride 6: point,
@@ -1303,14 +1303,14 @@ C++ only. The model: spec/ALGORITHM.md "Fluorescent slide".
   `ISC_WORLD_VERSION` unchanged. Consumers: the viewer's ABI check and the block read 18.
 - Registry: `data/specimens.json` `Slide` (`targets: []`, `lightPreset` `Slide-561`), presets `Slide-405/488/561/640`
   in `data/dyes/light_path.json` (one line at 0.02 kW/cm^2, the WF presets' filters).
-- Engine: `Simulation/Slide.*` (`SlideDyeNames` Mix + `DyeIds()`, `SlidePhotophysics`, `SlideLightPresetId`,
+- Engine: `engine/photons/SlideEmission.*`, `engine/imaging/SlideImage.*`, `engine/catalog/SlideDyes.*` (`SlideDyeNames` Mix + `DyeIds()`, `SlidePhotophysics`, `SlideLightPresetId`,
   `SlideMovie`, `RenderSlide`); options `slide-thickness-um` 5, `slide-dye` 0 (Mix; names accepted),
   `slide-conc-micromolar` 10, `slide-bleach-half-sec` 900 (part sample); `ScopeSetup::slideComps`;
   `FluorescenceMovie::Begin` builds the slide after the background map (`BlendedBgSlice`, factored out of it, the
   background's arithmetic unchanged; `BgJob::nodesPerScale`, `Excitation::ImagerMap(..., nodesPerScale)` default 3 =
   before), `Render` adds it after the beads (`SimplePlan::populations`: a GPU host gets it in the populations image);
   `AutoLightPreset` with no target: the slide's dye's preset. `LightHistory::DosesAt` (DoseAt split into the light now's chapter
-  and the others, DoseRate at many points, one footprint, and the rate at the beam's peak), `LightPastAt` (Slide.h: the
+  and the others, DoseRate at many points, one footprint, and the rate at the beam's peak), `LightPastAt` (photophysics/LightPast.h: the
   past as seconds of the light now + excitation; the beads use it too). Timing phases `fl.slide-setup`, `fl.slide`.
 - MM: device `FluorescentSlide` (Basic; rows `ThicknessUm`, `Dye`, `ConcentrationMicroMolar`, `BleachHalfTimeSec`,
   all Basic; a `Dye` pick with the slide mounted applies `Lasers.Preset` `Auto`), `SampleHolder` position `Slide`; its
@@ -1330,7 +1330,7 @@ C++ only. The model: spec/ALGORITHM.md "Fluorescent slide".
 
 C++ only. The model: spec/ALGORITHM.md "Structured illumination".
 
-- **Engine.** `Simulation/SimPattern.*` (pure): `Beam` (the matrix columns, `BeamColumnNames`, `BeamColumn` /
+- **Engine.** `engine/lightfield/SimPattern.*` (pure): `Beam` (the matrix columns, `BeamColumnNames`, `BeamColumn` /
   `SetBeamColumn`), `BeamSet` (`MakeBeams(type, radius u, polarization, centreAmp)`, `ApplyBeamRow`, the program:
   phases, angles, order, angle0, phase0, the phase drift), `ParseBeamMatrix` / `FormatBeamMatrix`, `FrameLight` /
   `FrameLightAt`, `PatternState` / `PatternStateAt` (rotated, phased beams; `PhaseDriftTurns`), `BeamFieldOf` (Fresnel
@@ -1372,7 +1372,7 @@ C++ only. The model: spec/ALGORITHM.md "Structured illumination".
   the program, the matrix, the drift, the movie's `frame0`, mean field vs per dye, Off bit for bit), `history_check`
   (SIM3D Gaussian, TIRF-SIM2D: the dose = the brute sum of `MeanAt`, components and terms), `live_scope` (a SIM mode
   in the recording and replay tests, the frame counter), the reference TIFFs of the Off path unchanged.
-- **Live speed (2026-10-31, bit for bit).** `Impl::exciteKey` holds `frame0` only under a phase drift (otherwise a state's `Excitation` is `ExciteFor(state)`, the same at any first frame), so the live producers' frames reuse the background slices (`BgMapCache`, 264 ms of every DNA-PAINT SIM frame at 128 px), the plane factors, the state scenes and the survey (its key adds `StateOf(0)`: its lit test reads the first frame's state). A state scene used by a movie at another `frame0` forgets its bleach basis (`MeanFieldSlot::frame0`, `WidefieldScene::ForgetBleachBasis`): the other states lit its dyes in between, so the basis no longer fits and a full one was made every frame (3.6 s); the single basis is what the changing key made before. Measured (viewer module, Node, live): DNA-PAINT SIM2D 128 px 220-290 -> ~30 ms (Off ~27), 256 px ~320 -> ~105 ms (Off ~90); dSTORM SIM2D 128 px 114-190 -> ~110 ms (Off ~14), 256 px ~400 -> 260-420 ms (Off ~45: its mean field's one image per frame from streamed spectra). Checks: live frames of DNA-PAINT, dSTORM (with a phase drift), PALM, the slide and the beads under SIM2D/3D = the previous module's bit for bit.
+- **Live speed (2026-10-31, bit for bit).** `Impl::exciteKey` holds `frame0` only under a phase drift (otherwise a state's `Excitation` is `ExciteFor(state)`, the same at any first frame), so the live producers' frames reuse the background slices (`BgMapCache`, 264 ms of every DNA-PAINT SIM frame at 128 px), the plane factors, the state scenes and the survey (its key adds `StateOf(0)`: its lit test reads the first frame's state). A state scene used by a movie at another `frame0` forgets its bleach basis (`MeanFieldSlot::frame0`, `PlaneConvolution::ForgetBleachBasis`): the other states lit its dyes in between, so the basis no longer fits and a full one was made every frame (3.6 s); the single basis is what the changing key made before. Measured (viewer module, Node, live): DNA-PAINT SIM2D 128 px 220-290 -> ~30 ms (Off ~27), 256 px ~320 -> ~105 ms (Off ~90); dSTORM SIM2D 128 px 114-190 -> ~110 ms (Off ~14), 256 px ~400 -> 260-420 ms (Off ~45: its mean field's one image per frame from streamed spectra). Checks: live frames of DNA-PAINT, dSTORM (with a phase drift), PALM, the slide and the beads under SIM2D/3D = the previous module's bit for bit.
 - **Continuous dyes of the blink modes at the cycle mean (2026-10-31, the user's choice).** Option
   `sim-frame-pattern-continuous` (default 0; `Renderer.PatternOnContinuousDyes`, Expert; `QualityPreset::framePattern`:
   Exhaustive 1): 0 = `Population::meanLight` for `ISC_STATE_INITIAL_ON` / `ISC_STATE_PRE` under a varying pattern --
@@ -1382,7 +1382,7 @@ C++ only. The model: spec/ALGORITHM.md "Structured illumination".
   ~110 -> 30-70 ms (Off ~14; noisy). Default dSTORM/PALM SIM outputs change; nothing else does (cli refs, module refs).
 - **Memory (2026-10-31, bit for bit).** A state's mean-field scene: a CPU scene in GPU mode too (`BuildMeanFieldNode`:
   `sceneGpu = (gpuMode && !patterned) || (accel && !cpuScene)`, deferred only for GPU scenes, `sceneQueue` lists only
-  those), its plane spectra streamed into its sums (`WidefieldScene::SetStreamSpectra`, `ChannelImage` in batches of
+  those), its plane spectra streamed into its sums (`PlaneConvolution::SetStreamSpectra`, `ChannelImage` in batches of
   32, phase `wf.plane-spectra-streamed`); the slide's fringes made per batch of frames before it renders, the least
   recently used beyond `kSlideFringeStates` (32) dropped (`SlideMovie::fringeOrder`); after `BuildMeanField` a
   population's slots of states >= the period (Off: >= 1) freed unless the phase drifts. Under it, for every path: the
@@ -1404,7 +1404,7 @@ C++ only; docs/ground-truth.md has the files.
   cell's `packRot`; NaN for Free). `World::DyeSiteOf` repeats `DyesInBlock` / `NpcDyesInBlock` / `LaminDyesInBlock`'s
   site arithmetic per dye (with no linkage the dye equals its site exactly: `world_checks.lamin`). Goldens and
   `ISC_WORLD_VERSION` unchanged. The viewer's ABI check reads 19.
-- Engine: `Simulation/GroundTruth.*`, a thread-local sink (`GroundTruthScope`) that `FluorescenceMovie::Begin` /
+- Engine: `engine/outputs/GroundTruth.*`, a thread-local sink (`GroundTruthScope`) that `FluorescenceMovie::Begin` /
   `Render` fill when one is in scope (frames bit for bit the same): the frames, the drawn blinks and beads with their
   photons on the camera and the PSF-weighted light under them, the continuous dyes with their photons over the movie;
   at a movie's end one details query over the new rows' dyes (`fl.ground-truth-details`). cli `--gt-out`, `--gt-min`.
@@ -1419,7 +1419,7 @@ C++ only; docs/ground-truth.md has the files.
   = `DyeSiteOf` / `DyeOrientationOf` per dye, bit for bit), the id filter an open-addressing table; `EndMovie` keeps a
   re-seen dye's site and asks the core once per chunk. Per frame: footprints over the halo cut's spans only (later:
   the offset from the frame before its blinks, no blink drawn twice; a blink's core first, none short of it measured), bead footprints on threads. Files:
-  numbers by `std::to_chars` (`Simulation/CsvNumber.cpp`; ctest `csv_numbers`, also in WASM), rows formatted on all
+  numbers by `std::to_chars` (`engine/base/CsvNumber.cpp`; ctest `csv_numbers`, also in WASM), rows formatted on all
   cores, a stack's planes on all cores (`vox::Stack::PlaneInto`), `vox::Deflate` with 8-byte run scans, codes reversed
   once per block and zero-word Adler-32 (ground_truth_check: = `cli/deflate_reference.inc`, the old one). Measured
   (128 px, 12 threads): WideField MT + pores 20 f details 2.8 -> 0.8 s, dyes.csv 2.8 -> 0.2 s, stacks 1.4 -> 0.2 s;
@@ -1467,7 +1467,7 @@ mean-field; DNA-PAINT moves 60-150 ms. Every frame stays the same, bit for bit:
   `history_check`: every dose and the core's per-dye reads within the old tolerances; its term counts now one per
   component). SIM focus steps of 0.1 um (on the plane grid), viewer module: the frames bit for bit the same as before
   (46 of 46), single thread 1.0 -> 3.7 s growing per step before, ~1.0 s flat after; threaded 200-400 -> 108-165 ms.
-- **A plain live WideField scene's next bleach basis made ahead** (2026-11-13; `WidefieldScene::SetSuccessorOnly`, set
+- **A plain live WideField scene's next bleach basis made ahead** (2026-11-13; `PlaneConvolution::SetSuccessorOnly`, set
   for a live frame (`MovieCache::live`) without a pattern, one frame, no drift, not `fresh-basis`, and not under the
   adapter's async basis (`SetLiveAsyncBasis`: MM keeps its thread)): RenderFrameProgressive draws as RenderFrame does
   (a basis that no longer holds -- a new pose, new weights -- a new one at once), and past `kPrebuildAt` of a Chebyshev
@@ -1478,9 +1478,9 @@ mean-field; DNA-PAINT moves 60-150 ms. Every frame stays the same, bit for bit:
   7e-5 of the signal rms, at most 4 ADU). Native one thread: the frame where a basis ended 170 ms -> at most 36 ms,
   steps of 5-8 ms over ~20 frames, the same total work. Not under a SIM pattern's windowed states (their frames are
   few: they keep an image per frame).
-- **WideField kernel spectra kept across a rect move** (`WidefieldScene::Finish`): they depend on the FFT shape, R, the
+- **WideField kernel spectra kept across a rect move** (`PlaneConvolution::Finish`): they depend on the FFT shape, R, the
   levels and the PSF's version only; they were made again at every move (55-140 ms in the viewer).
-- `SetScopeShortcuts(false)` (with `SetWidefieldKernelsPerRect(true)`) takes the old path: whole-rect counts, kernels
+- `SetScopeShortcuts(false)` (with `SetPlaneKernelsPerRect(true)`) takes the old path: whole-rect counts, kernels
   per rect, every structure's windows. ctest `live_scope` renders a moving WideField FOV (mean-field microtubules,
   per-dye pores) both ways: the same frames.
 - **The spare time between live frames** (`LiveScope::Prefetch`, the module's `isc_live_prefetch(spec, marginUm,
@@ -1602,7 +1602,7 @@ spec/ALGORITHM.md "The live events query" and "Dye positions at 0.1 nm". No ABI 
 
 ## 34. Default field and field of view (2026-11-27)
 
-spec/ALGORITHM.md "Default field". Defaults only: `core/src/params.h` (jitter 1, density 0.70, cellDiam 20-30,
+spec/ALGORITHM.md "Default field". Defaults only: `engine/structure/params.h` (jitter 1, density 0.70, cellDiam 20-30,
 cellElongMin 0.8, cellBlob 0.6, cellRough 0.05, cellFractalDim 1.2), `ScopeMovie.cpp` options `occupancy` 0.70,
 `cell-diam-min-um` 20, `cell-diam-max-um` 30, `size` 256, `Registry/SceneState.cpp` `cellFieldDefaults`, the viewer's
 rows and its Cell shape list (`Round, smooth` blob 0.6 first, `Blobby` = the old default), `tools/make_cellfield_block.mjs`.
@@ -1619,7 +1619,7 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
   fields `lifetime-ns`, `pre-lifetime-ns` (`<prefix>-dye.lifetime-ns`, `dye<N>.lifetime-ns`); MM
   `<Target>_DyeLifetimeNs`, `Fluorophores.Dye<N>_LifetimeNs` / `_PreLifetimeNs` (Expert, the dye field rows); the
   viewer's dye field rows. No image changes: goldens, `adapter_pixel_hash` and the cli TIFFs unchanged.
-- Engine: `Simulation/PhotonArrivals.h/.cpp` (in `ISC_SIM_SRC` and the vcxproj). `GroundTruth::photons`
+- Engine: `engine/outputs/PhotonArrivals.h/.cpp` (in `ISC_SIM_SRC` and the vcxproj). `GroundTruth::photons`
   (`PhotonSink`; its options `PhotonOptions`, text form `ParsePhotonOptions`). `ScopeMovie.cpp`: `Group::
   excitationPerSec / lifetimeSec / colour`; `Begin`: the continuous dyes (`dyePhotons` in the dye list's loop; the
   windows fetched, and the PSF kernels made, when the photons want the dyes, also in a run that reads no image);
@@ -1646,7 +1646,7 @@ spec/ALGORITHM.md "Photon arrivals"; docs/ground-truth.md.
 
 ## 36. CSLM excitation (2026-11-27)
 
-spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation". New `Simulation/ScanSpot.*` (`FocusedSpot`, `ScanProgram`,
+spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation". New `engine/lightfield/ScanSpot.*` (`FocusedSpot`, `ScanProgram`,
 `ScanRunsOf`, `ScanPeriodFrames`, `ScanLight`, `MakeScanLight`) and ctest `cslm`. `sim-type` 9 `CSLM` (`SIM_CSLM`,
 `SimTypeIsScan`); options `cslm-fov-um`, `cslm-pixel-nm`, `cslm-dwell-us`, `cslm-flyback-us`, `cslm-fill` (part
 settings). `BfpLight::Scan`; `Excitation` gets the scan runs, `PerFrameStates`, `PrepareScanPlane` and
@@ -1678,7 +1678,7 @@ quadrature (each plane's sum = the M = 1 one), `FocusedSpot::RadialProfile`; MM 
 spec/ALGORITHM.md "Test specimen". Core ABI 22: `ISC_SPECIMEN_TESTTARGET` 4, `ISC_STRUCT_TT_SITES` 4
 (`ISC_STRUCT_COUNT` 5, kinetics rows follow), `ISC_DENSITY_TT_CHROME` (bit 30 of `isc_density3d_in_window`'s mask),
 `isc_testtarget_coverage` (`ISC_TT_COVER_FLUOR` / `_BF`), `isc_testtarget_place`; params `ttPolarity`,
-`ttSiteSpacingNm` (outside the packing fingerprint); `core/src/testtarget.*`, `World::ForEachTtBlock` /
+`ttSiteSpacingNm` (outside the packing fingerprint); `engine/structure/testtarget.*`, `World::ForEachTtBlock` /
 `GenerateTtDyes`. Goldens and `ISC_WORLD_VERSION` unchanged (no other specimen moves). Engine: options `tt-polarity`
 (Positive / Negative), `tt-site-spacing-nm`, the target's `tt-*` label options; `TestTargetDensities`,
 `ScopeTestTargetDensities`, the movie's `TtMovie` (`fl.tt-setup`, `fl.tt`), the photon arrivals' salt 5;
@@ -1689,3 +1689,25 @@ spec/ALGORITHM.md "Test specimen". Core ABI 22: `ISC_SPECIMEN_TESTTARGET` 4, `IS
 `testTarget` (`mv_tt-polarity`, `mv_tt-site-spacing-nm` Advanced), the Chrome label group, world-view layer `tt.layer`
 (a `testtarget` job on a cell worker: `isc_testtarget_coverage` BF mode over the view; `#hud data-tt`). Checks: ctest
 `test_target` (`cli/test_target_check.cpp`), `tools/test_specimens.py` (TestTarget).
+
+## 39. Photons at the sensor, then the detector (2026-12-18)
+
+The engine as libraries, phase 7 (spec/ALGORITHM.md "Photons at the sensor, then the detector"). What a port or a
+host must keep in step:
+
+- `imaging::DrawShotNoise(photons, electrons*, W, H, seed, frame, parallel, pixelBase)`: photons -> Poisson counts in
+  place on the stream `seed ^ 0x53484F54`; electrons -> the QE map min(1, E / P), 0 where P is 0.
+- `ApplyDetectorChain(counts, qeMap*, out, ...)` on the stream `seed`, draws in this order as separate statements:
+  Binomial(counts, q) (`CounterBinomial`), Poisson(dark), EMCCD: Poisson(CIC), the register's Gamma; the read
+  noise's Gauss. `ApplyNoiseChain` = both with the camera's scalar QE (one expected image).
+- `detector::Camera`: `FrameInPlace(photons, electrons*, frame, rowBands, adu)`, `FrameOf`, `Batch` (takes
+  `ExpectedBatch::electrons`); `MakeCameraOver` for a host's own maps.
+- The GPU twins: `SplatGpu.wgsl` (`noiseAdu(acc, qe, ...)`, `Binomial`, the Dyn head's 40 words, the output buffer's
+  second half) and `SplatD3D11`'s HLSL (`KRq`, `BgRq`, `QeMap`, `FrameInfo::extraP`): change one, change all three.
+- Each term's quantum efficiency: `StatePhysics::qe`, `EmitterGroup::qe`, `FiducialComponent::qe`,
+  `SlideComponent::qe`, the background's `Impl::BackgroundTermQe`; `FluorescenceSimplePlan` carries them to the
+  adapter's GPU path.
+- Ground truth: `GroundTruth::Label::qe`, `Emitter::qe`; columns `electrons_detected` (localizations, fiducials),
+  `electrons_detected_total` (dyes); photon arrivals at the sensor, `sources=dark` gives nothing.
+- Re-frozen: `tests/golden_scenes/ref` (every camera frame; the photon images are now photons at the sensor) and
+  `tools/adapter_pixel_hash_ref.txt`. Not moved: `spec/golden`, `ISC_WORLD_VERSION`, `ISC_ABI_VERSION`.

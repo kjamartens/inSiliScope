@@ -4,7 +4,7 @@
 
 #include "json_lite.h"
 
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 
 #include "insiliscope/version.h"
 
@@ -170,7 +170,7 @@ bool ReadText(const std::string& text, const std::vector<std::string>& partsIn, 
                if (kv.second.type != Json::String || !Base64Decode(kv.second.str, bytes) || bytes.empty())
                   out.warnings.push_back(name + ".files." + kv.first + ": not base64 (left out)");
                else
-                  sim::BfpRegisterImage(kv.first, bytes.data(), bytes.size());
+                  sim::ScopeRegisterBfpImage(kv.first, bytes.data(), bytes.size());
             }
       if (name != "measurement")
          continue;

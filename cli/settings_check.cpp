@@ -10,7 +10,7 @@
 //
 //   settings_check     exit code 0 = all checks passed
 #include "settings_file.h"
-#include "BfpMaps.h"
+#include "lightfield/BfpMaps.h"
 
 #include "insiliscope/version.h"
 
@@ -168,7 +168,7 @@ int main()
    char msg[240];
    // (2026-11-30: the same sample time and light, the frame within one electron (below) in a few
    // percent of the pixels (a bright dSTORM frame), not bit for bit: after a move a live mean-field scene makes its bleach basis over several frames
-   // (WidefieldScene::SetStepBasis), so a frame's last bits depend on how many frames were drawn since; the replay
+   // (PlaneConvolution::SetStepBasis), so a frame's last bits depend on how many frames were drawn since; the replay
    // draws none.)
    size_t same = 0;
    int maxDiff = 0;
@@ -258,7 +258,7 @@ int main()
       const bool okF = settings::ReadText(File("\"settings\":{\"values\":{\"sim-type\":\"Maps\",\"bfp-maps\":\"I = img(\\\"pupil_check.tif\\\")\"},"
                                                "\"files\":{\"pupil_check.tif\":\"" + b64 + "\",\"bad.tif\":\"%%%\"}}"), {}, lf, err);
       std::string ierr;
-      const auto im = BfpFindImage("pupil_check.tif", ierr);
+      const auto im = ScopeFindBfpImage("pupil_check.tif", ierr);
       Check(okF && im && im->w == 2 && im->h == 2 && im->v[1] > 0.99f * im->v[2] && im->v[0] == 0 &&
             ScopeSpecGetText(lf.spec, "bfp-maps") == "I = img(\"pupil_check.tif\")" && Has(lf.warnings, "bad.tif"),
             "a part's files: the map image into the store by name (" + ierr + "), a broken one warned");

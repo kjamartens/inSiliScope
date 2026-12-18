@@ -1,4 +1,4 @@
-// ctest drift: the sample drift (Simulation/Drift.h): random walk and directed part.
+// ctest drift: the sample drift (engine/motion/Drift.h): random walk and directed part.
 //   - statistics: Var d(t) = sigma^2 t per axis whatever the frame time, mean 0, axes uncorrelated;
 //   - live mode's step-by-step sum = the stack's trajectory, bit for bit;
 //   - SuperRes: frame f of a drifting movie = the movie posed where the drift put the sample at f.
@@ -7,8 +7,8 @@
 // WideField and BrightField drift: ctest widefield / brightfield (shift and focus-grid checks).
 //
 //   drift_check          exit code 0 = all checks passed
-#include "Drift.h"
-#include "ScopeMovie.h"
+#include "motion/Drift.h"
+#include "scope/Movie.h"
 
 #include <cmath>
 #include <cstdio>

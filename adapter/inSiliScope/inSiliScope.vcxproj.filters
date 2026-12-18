@@ -18,6 +18,57 @@
     <Filter Include="Devices">
       <UniqueIdentifier>{a3d5c7e9-1b2f-4c6d-8e0a-9f7b5d3c1e02}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine">
+      <UniqueIdentifier>{a43cef2c-a5e8-43b7-9cf9-4902e8c24867}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\base">
+      <UniqueIdentifier>{5428abb2-de20-4937-9a30-adf61f9ac358}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\catalog">
+      <UniqueIdentifier>{d092ab1f-7767-4b12-b997-128634910ba8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\motion">
+      <UniqueIdentifier>{350f569f-c7d5-40e9-af1a-e16723e17649}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\detector">
+      <UniqueIdentifier>{18000bcc-9645-4b86-a34b-24ed157fd111}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\outputs">
+      <UniqueIdentifier>{94dfeb28-0d3f-46dd-abb4-91634a4712fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\scope">
+      <UniqueIdentifier>{0f5882b1-c8dd-4c6a-812a-5807926db2c5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\lightfield">
+      <UniqueIdentifier>{8aef04c4-dadc-4feb-be15-51c7e2d71acf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\structure">
+      <UniqueIdentifier>{02122d33-2205-4749-a77a-09c1fdd0ede8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\photophysics">
+      <UniqueIdentifier>{7c1f6d0e-3b52-4a9e-9c64-2e5a8d1f0b37}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\imaging">
+      <UniqueIdentifier>{c3c7cc3d-4d51-4be4-af6e-cc03a4643e7f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\imaging\jvm">
+      <UniqueIdentifier>{6d829b99-6c7a-4c94-a8f9-1da4bd48a79f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\gpu">
+      <UniqueIdentifier>{e06503fc-c6a8-4bff-893f-be8b2d5388bf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\world_abi">
+      <UniqueIdentifier>{7192762b-27f8-4c61-8185-2d432812fe2b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\photons">
+      <UniqueIdentifier>{b86fd4a6-f670-4c10-8d13-acd3f817bede}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\sample">
+      <UniqueIdentifier>{3f3dad73-6334-4be3-979a-71861fa2ec29}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\fieldprop">
+      <UniqueIdentifier>{5b510c65-4b46-4220-aff5-bb28d44029c1}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Simulation">
       <UniqueIdentifier>{6C9E1D2A-3B4C-4E5F-8A9B-0C1D2E3F4A5B}</UniqueIdentifier>
     </Filter>
@@ -28,6 +79,186 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\engine\scope\Context.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\Strips.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\Prefetch.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\MemoryEstimate.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\CpuImager.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\GeometryJson.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\BrightfieldMovie.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\Cache.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\SpecPsf.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\Setup.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\SpecLabels.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\SpecTestTarget.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\SpecLight.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\SpecCamera.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\Options.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\PopulationClock.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\DyeIndex.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\BackgroundMap.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\UnitSplat.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\ShotNoise.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PinholeKernel.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\detector\NoiseMaps.cpp">
+      <Filter>engine\detector</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\detector\CameraStage.cpp">
+      <Filter>engine\detector</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scope\LiveScope.cpp">
+      <Filter>engine\scope</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\BleachBasis.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionFrames.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolutionSpectra.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneConvolution.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlaneImages.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PlanePsf.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\WidefieldBleach.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\DensityPlanes.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\TransmittedImage.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\fieldprop\Multislice.cpp">
+      <Filter>engine\fieldprop</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\lightfield\Condenser.cpp">
+      <Filter>engine\lightfield</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\IndexVolume.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\ClockMapView.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\lightfield\LightRecords.cpp">
+      <Filter>engine\lightfield</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sample\SampleKinetics.cpp">
+      <Filter>engine\sample</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\BeadMovie.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\BeadKernel.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\BeadEmission.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\SlideImage.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photophysics\LightPast.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\SlideEmission.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\catalog\SlideDyes.cpp">
+      <Filter>engine\catalog</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\LabelPhysics.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\States.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\WeightEntries.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\Emission.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\photons\StatePhysics.cpp">
+      <Filter>engine\photons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\catalog\Catalog.cpp">
+      <Filter>engine\catalog</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\LayerCollection.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\Pinhole.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\structure\blockstore.cpp">
+      <Filter>engine\structure</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\outputs\PhotonArrivals.cpp">
+      <Filter>engine\outputs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\KernelBoxPart.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\jvm\JvmPsf.cpp">
+      <Filter>engine\imaging\jvm</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\SplatAvx2.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\SplatSse2.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
     <ClCompile Include="InSiliScopeCamera.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -43,14 +274,17 @@
     <ClCompile Include="InSiliScopeXYStage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SampleSource.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\sample\Sample.cpp">
+      <Filter>engine\sample</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Drift.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\sample\SampleForms.cpp">
+      <Filter>engine\sample</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\DriftShift.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\motion\Drift.cpp">
+      <Filter>engine\motion</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\ImageShift.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
     <ClCompile Include="InSiliScopeHub.cpp">
       <Filter>Source Files</Filter>
@@ -70,161 +304,395 @@
     <ClCompile Include="Devices\Peripherals.cpp">
       <Filter>Devices</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\LightHistory.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\LightHistoryBuild.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ScopeMovie.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\Movie.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\DyeLibrary.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\LightPath.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\LightPath.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\Excitation.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Excitation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\MemoryBudget.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\MemoryBudget.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\SimPattern.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SimPattern.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpExpr.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpExpr.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpMaps.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpMaps.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\BfpField.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BfpField.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\ScanSpot.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ScanSpot.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\catalog\Spectra.cpp">
+      <Filter>engine\catalog</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Spectra.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\base\Fft2d.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Fft2d.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\BinnedBlinks.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BinnedBlinks.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\base\AsyncTrash.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Fiducials.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\base\CsvNumber.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Slide.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\outputs\GroundTruth.cpp">
+      <Filter>engine\outputs</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\CsvNumber.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\outputs\Voxelize.cpp">
+      <Filter>engine\outputs</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\GroundTruth.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\photophysics\BlinkExpectation.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Voxelize.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\Illumination.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BlinkExpectation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\BrightfieldRender.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\Illumination.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\scope\BrightfieldLive.cpp">
+      <Filter>engine\scope</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BrightfieldRender.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuD3D11.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\BrightfieldLive.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\PlaneGpuHost.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\WidefieldRender.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\SplatGpu.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\WidefieldGpuD3D11.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\SplatStages.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\WidefieldGpuHost.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\world_abi\capi.cpp">
+      <Filter>engine\world_abi</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SplatGpu.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_outline.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\capi.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_cytoplasm.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\cells.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\dye_sites.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\cytomesh.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\photophysics\schedules.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\dyes.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\photophysics\kinetics.cpp">
+      <Filter>engine\photophysics</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\jsmath.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\jsmath.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\jsmath_fdlibm.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\jsmath_fdlibm.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\microtubules.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_microtubules.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\npcs.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_lamina.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\origami.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_pores.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\testtarget.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\origami.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\fiducials.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\testtarget.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\packing.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\beads.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\parallel.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\cell_packing.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\params.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\base\WorldPool.cpp">
+      <Filter>engine\base</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\clockmap.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\structure\params.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\core\src\world.cpp">
-      <Filter>Core</Filter>
+    <ClCompile Include="..\..\engine\photophysics\clockmap.cpp">
+      <Filter>engine\photophysics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\structure\world.cpp">
+      <Filter>engine\structure</Filter>
     </ClCompile>
     <ClCompile Include="InSiliScopeZStage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMSimulation.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\EmitterSplat.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMNoise.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\detector\Camera.cpp">
+      <Filter>engine\detector</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMZernike.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\ZernikeModes.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\ZernikePsf.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\ZernikePsf.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\GpuSimD3D11.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\gpu\SplatD3D11.cpp">
+      <Filter>engine\gpu</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\SMLMBackground.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\lightfield\LegacyField.cpp">
+      <Filter>engine\lightfield</Filter>
     </ClCompile>
-    <ClCompile Include="Simulation\PsfGeneratorBridge.cpp">
-      <Filter>Simulation</Filter>
+    <ClCompile Include="..\..\engine\imaging\KernelSplat.cpp">
+      <Filter>engine\imaging</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\imaging\PsfKernelCache.cpp">
+      <Filter>engine\imaging</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\engine\scope\ContextState.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Context.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\BrightfieldMovie.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Cache.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Setup.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\ScopeInternal.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\PopulationClock.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\DyeIndex.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\BackgroundMap.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\UnitSplat.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\ShotNoise.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PinholeKernel.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\detector\NoiseMaps.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\detector\FrameMemory.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\detector\CameraStage.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\LiveScope.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Resolved.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Light.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\Spec.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\BleachBasis.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PlaneConvolution.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PlaneImages.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PlanePsf.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\PlaneLightFactor.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\BleachWeightMap.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\WidefieldBleach.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\DensityPlanes.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\TransmittedImage.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\Multislice.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\ExitFields.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\fieldprop\PropagationMemory.h">
+      <Filter>engine\fieldprop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\Condenser.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\sample\IndexVolume.h">
+      <Filter>engine\sample</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\ClockMapView.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\LightRecords.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\BeadMovie.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\BeadKernel.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\BeadEmission.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SlideImage.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\LightPast.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\SlideEmission.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\catalog\SlideDyes.h">
+      <Filter>engine\catalog</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\LabelPhysics.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\States.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\Populations.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\WeightEntries.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\Emission.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photons\StatePhysics.h">
+      <Filter>engine\photons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\detector\CameraPresets.h">
+      <Filter>engine\detector</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\catalog\Catalog.h">
+      <Filter>engine\catalog</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\origami_designs.inc">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\cell_lamina.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\cell_pores.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\beads.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\photophysics\clockmap.h">
+      <Filter>engine\photophysics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\blockstore.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\version.h">
+      <Filter>engine\world_abi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\diagnostics.h">
+      <Filter>engine\world_abi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\SimulationParams.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\outputs\PhotonArrivals.h">
+      <Filter>engine\outputs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\outputs\BlinkTruth.h">
+      <Filter>engine\outputs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\outputs\DyeArrivals.h">
+      <Filter>engine\outputs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\KernelBoxPart.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\jvm\JvmPsf.h">
+      <Filter>engine\imaging\jvm</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\ImageShift.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatRecords.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.inl">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\SplatKernel.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PsfTypes.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\BlinkEvent.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scope\RenderPresets.h">
+      <Filter>engine\scope</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\ChirpZ.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\CacheDir.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\SpecValues.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\AsyncTrash.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\Timing.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
     <ClInclude Include="InSiliScopeHub.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -249,176 +717,206 @@
     <ClInclude Include="InSiliScopeXYStage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SampleSource.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\sample\Sample.h">
+      <Filter>engine\sample</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Drift.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\sample\SampleForms.h">
+      <Filter>engine\sample</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\LightHistory.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\sample\SampleMemory.h">
+      <Filter>engine\sample</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ScopeMovie.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\motion\Drift.h">
+      <Filter>engine\motion</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\DyeLibraryData.inc">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\Movie.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\DyeLibrary.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\catalog\DyeLibraryData.inc">
+      <Filter>engine\catalog</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\LightPath.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\LightPath.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SimPattern.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\SimPattern.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpExpr.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpExpr.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpMaps.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpMaps.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BfpField.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\BfpField.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ScanSpot.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\ScanSpot.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\MemoryReport.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\MemoryReport.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\MemoryBudget.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\MemoryBudget.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Excitation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\MovieState.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Spectra.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\LightField.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Fft2d.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\LightKey.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BinnedBlinks.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\Excitation.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Fiducials.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\catalog\Spectra.h">
+      <Filter>engine\catalog</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Slide.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\Fft2d.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\CsvNumber.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\BinnedBlinks.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\GroundTruth.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\CsvNumber.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Voxelize.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\outputs\GroundTruth.h">
+      <Filter>engine\outputs</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BlinkExpectation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\outputs\Voxelize.h">
+      <Filter>engine\outputs</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Parallel.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\photophysics\BlinkExpectation.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\Illumination.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\base\Parallel.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BrightfieldRender.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\lightfield\Illumination.h">
+      <Filter>engine\lightfield</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\BrightfieldLive.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\BrightfieldRender.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldRender.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\scope\BrightfieldLive.h">
+      <Filter>engine\scope</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuD3D11.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuD3D11.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuHost.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\PlaneGpuHost.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SplatGpu.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\SplatGpu.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\WidefieldGpuHlsl.inc">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\gpu\SplatStages.h">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\include\insiliscope\insiliscope.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\gpu\WidefieldGpuHlsl.inc">
+      <Filter>engine\gpu</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\cells.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\world_abi\include\insiliscope\insiliscope.h">
+      <Filter>engine\world_abi</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\cytomesh.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_outline.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\dyes.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_cytoplasm.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\jsmath.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\dye_sites.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\microtubules.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\photophysics\schedules.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\origami.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\photophysics\kinetics.h">
+      <Filter>engine\photophysics</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\testtarget.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\base\jsmath.h">
+      <Filter>engine\base</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\packing.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_microtubules.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\parallel.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\origami.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\params.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\testtarget.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\rng.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\structure\cell_packing.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\core\src\world.h">
-      <Filter>Core</Filter>
+    <ClInclude Include="..\..\engine\base\WorldPool.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\params.h">
+      <Filter>engine\structure</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\rng.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\structure\world.h">
+      <Filter>engine\structure</Filter>
     </ClInclude>
     <ClInclude Include="InSiliScopeZStage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMSimulation.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\EmitterSplat.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMNoise.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ExpectedBatch.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMZernike.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\Imager.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\ZernikePsf.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ImagerSetup.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\FftRadix2.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\SceneStore.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMCounterRng.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\CpuImager.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\GpuSimD3D11.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ImagingMemory.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\SMLMBackground.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\detector\Camera.h">
+      <Filter>engine\detector</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\PsfGeneratorBridge.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ZernikeModes.h">
+      <Filter>engine\imaging</Filter>
     </ClInclude>
-    <ClInclude Include="Simulation\PsfResource.h">
-      <Filter>Simulation</Filter>
+    <ClInclude Include="..\..\engine\imaging\ZernikePsf.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\FftRadix2.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\base\CounterRng.h">
+      <Filter>engine\base</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\gpu\SplatD3D11.h">
+      <Filter>engine\gpu</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\lightfield\LegacyField.h">
+      <Filter>engine\lightfield</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\KernelSplat.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\PsfKernelCache.h">
+      <Filter>engine\imaging</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\imaging\jvm\PsfResource.h">
+      <Filter>engine\imaging\jvm</Filter>
     </ClInclude>
     <ClInclude Include="Simulation\SharedStageState.h">
       <Filter>Simulation</Filter>

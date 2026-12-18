@@ -18,9 +18,10 @@
 
 #pragma once
 
-#include "../Simulation/PsfGeneratorBridge.h"
-#include "../Simulation/SMLMBackground.h"
-#include "../Simulation/SMLMZernike.h"
+#include "imaging/PsfKernelCache.h"
+#include "imaging/KernelSplat.h"
+#include "lightfield/LegacyField.h"
+#include "imaging/ZernikeModes.h"
 
 #include <atomic>
 #include <map>

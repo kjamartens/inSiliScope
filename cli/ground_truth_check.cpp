@@ -1,6 +1,6 @@
 // Copyright (c) 2026 insiliscope contributors
 // SPDX-License-Identifier: BSD-3-Clause
-// ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (Simulation/GroundTruth.h,
+// ctest ground_truth: the ground truth a movie gives with a GroundTruthScope (engine/outputs/GroundTruth.h,
 // docs/ground-truth.md).
 //   - the frames are the same with and without it, bit for bit;
 //   - a dSTORM nanoruler movie with beads: a row per frame; every row at least the threshold on the camera and no more
@@ -13,9 +13,9 @@
 //     float32 stack holding its dyes' emitted photons (the sum).
 //
 //   ground_truth_check          exit code 0 = all checks passed
-#include "GroundTruth.h"
-#include "Voxelize.h"
-#include "ScopeMovie.h"
+#include "outputs/GroundTruth.h"
+#include "outputs/Voxelize.h"
+#include "scope/Movie.h"
 #include "deflate_reference.inc"
 
 #include <algorithm>
@@ -589,9 +589,10 @@ int main()
    Check(okW && g2.Dyes().size() > 10 && rateOver <= 0, b);
    const auto wfFiles = g2.Files(300, 10, 10);
    Check(has(wfFiles, "dyes.csv") && !has(wfFiles, "localizations_"), "WideField: dyes.csv, no localization table");
+   // (the stack holds photons at the sensor: each dye's detected electrons over its label's quantum efficiency)
    double detected = 0;
    for (const GroundTruth::Dye& d : g2.Dyes())
-      detected += d.detectedTotal;
+      detected += d.detectedTotal / g2.labels[static_cast<size_t>(d.label)].qe;
    {
       Tiff t;
       int vols = 0;

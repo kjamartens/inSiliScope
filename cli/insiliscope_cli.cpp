@@ -1,5 +1,5 @@
 // insiliscope_cli -- headless cell-field movies: window/seed -> dye blinks
-// (core) -> frames (the adapter's Simulation/ render code via
+// (core) -> frames (the engine, engine/, via
 // sim::RenderScopeMovie, the same pipeline as the inSiliScope camera's
 // precomputed CellField stack and the viewer's movie panel) -> 16-bit
 // multi-page TIFF. PSF: the adapter's default GibsonLanniZernike (C++), or
@@ -12,12 +12,12 @@
 // outputs (--setup-json, --photons-out, --psf-out, ...: scope_probes.h) are
 // read-only views of the same movie for the docs' physics figures. --serve
 // runs many commands in one process (one per stdin line).
-#include "LiveScope.h"
-#include "MemoryBudget.h"
-#include "MemoryReport.h"
-#include "Excitation.h"
-#include "GroundTruth.h"
-#include "ScopeMovie.h"
+#include "scope/LiveScope.h"
+#include "scope/MemoryBudget.h"
+#include "base/MemoryReport.h"
+#include "lightfield/Excitation.h"
+#include "outputs/GroundTruth.h"
+#include "scope/Movie.h"
 #include "scope_probes.h"
 #include "settings_file.h"
 #include "tiff_writer.h"
@@ -71,7 +71,8 @@ void Usage()
                "  --setup-json <file>    the resolved setup: camera, noise chain, light-path curves, labels and\n"
                "                         their states (spectra, rates, detected fraction), PSF request, BrightField\n"
                "  --presets-json <file>  the Quality and Drift preset tables (RenderPresets.h), Zernike presets\n"
-               "  --photons-out <f.tif>  each frame's photon image before the camera (float32)\n"
+               "  --photons-out <f.tif>  each frame's expected photons at the sensor, before the camera (float32)\n"
+               "  --sources-out <f.tif>  the same per light source: a page per frame and source, named in its description\n"
                "  --history-before <k=v,...>  ... of a sample lit from clock 0 to start-sec with these options\n"
                "                         changed (lasers, filters, imager, dyes), the frames then under the spec's\n"
                "                         own (a rate history, as Micro-Manager's illumination history keeps it)\n"
@@ -91,7 +92,7 @@ void Usage()
                "  --gt-volume xy,z       density stacks' voxel in nm (10,10; 0 = none)\n"
                "  --gt-photons <opts>    also the single photon arrivals on the sensor (t, x, y; a dye one photon per\n"
                "                         excitation-and-decay cycle): 1 for the defaults, or key=value pairs in quotes:\n"
-               "                         format=npy|npz|csv sources=dyes,beads,background,dark subpixel=1\n"
+               "                         format=npy|npz|csv sources=dyes,beads,background subpixel=1\n"
                "                         columns=source,id,wavelength max=<photons> antibunch=0\n"
                "                         bin-ms=<ms> an image stack of the photons per time bin and pixel (photon_bins.tif,\n"
                "                         one image per bin) instead of the list (the viewer's Save box offers 1 ms)\n"
@@ -129,6 +130,7 @@ int RunCli(int argc, char** argv)
    double geometryUm = 160.0;
    bool geometryDetail = false;
    // Diagnostic outputs (scope_probes.h).
+   std::string sourcesOut;
    std::string setupOut, presetsOut, photonsOut, psfOut, splatOut, dyesOut, densityOut, bfScreensOut, nucleusOut;
    double splatAt[3] = { 0, 0, 0 }, dyesRect[4] = { 0, 0, 0, 0 }, dyesZ[2] = { -1e9, 1e9 }, dyesT[2] = { 0, 1 };
    double densityZ[3] = { 0, 4, 8 }, densityUp = 1;
@@ -166,7 +168,7 @@ int RunCli(int argc, char** argv)
       }
       if (i + 1 < argc) {
          struct { const char* name; std::string* dst; } paths[] = {
-            { "--setup-json", &setupOut }, { "--presets-json", &presetsOut }, { "--photons-out", &photonsOut },
+            { "--setup-json", &setupOut }, { "--presets-json", &presetsOut }, { "--photons-out", &photonsOut }, { "--sources-out", &sourcesOut },
             { "--psf-out", &psfOut }, { "--splat-out", &splatOut }, { "--dyes-json", &dyesOut },
             { "--density-out", &densityOut }, { "--bf-screens-out", &bfScreensOut }, { "--nucleus-json", &nucleusOut } };
          bool took = false;
@@ -300,10 +302,12 @@ int RunCli(int argc, char** argv)
       });
       run(bfScreensOut, "BrightField screens", [&] { return probes::BrightfieldScreens(spec, bfScreensOut, err); });
       run(nucleusOut, "nuclei", [&] { return probes::NucleusJson(spec, geometryUm, nucleusOut, err); });
-      run(photonsOut, "photons", [&] {
+      // (--photons-out, --sources-out or both: the frames are rendered once)
+      const std::string& photonsOrSources = photonsOut.empty() ? sourcesOut : photonsOut;
+      run(photonsOrSources, "photons", [&] {
          sim::ScopeMovieInfo pinfo;
-         if (!probes::Photons(spec, photonsOut, pinfo, err, historyBefore.empty() ? nullptr : &past)) return false;
-         std::printf("%s: %ld frames %ux%u (setup %.4f s), total %.4f s\n", photonsOut.c_str(), pinfo.frames, pinfo.width,
+         if (!probes::Photons(spec, photonsOut, pinfo, err, historyBefore.empty() ? nullptr : &past, sourcesOut)) return false;
+         std::printf("%s: %ld frames %ux%u (setup %.4f s), total %.4f s\n", photonsOrSources.c_str(), pinfo.frames, pinfo.width,
                      pinfo.height, pinfo.querySec, pinfo.totalSec);
          return true;
       });
@@ -337,14 +341,14 @@ int RunCli(int argc, char** argv)
                   sim::ScopeSpecGet(spec, "disk-cache"));
       return 0;
    }
-   // What the movie will take (2026-11-19): its TIFF's bytes, the memory estimate (ScopeMovie.h) against this
+   // What the movie will take (2026-11-19): its TIFF's bytes, the memory estimate (scope/Movie.h) against this
    // machine's budget (MemoryBudget.h), the free space where it goes.
    unsigned W = 0, H = 0;
    long frames = 0;
    sim::ScopeMovieDims(spec, W, H, frames);
    const long slots = std::max(32L, 4L * static_cast<long>(std::thread::hardware_concurrency()));
    const int inFlight = static_cast<int>(std::max(1L, std::min(frames, slots)));
-   // A movie in strips (2026-11-20, ScopeMovie.h RenderScopeMovieStrips): asked for, or a side past 4096 px or a field
+   // A movie in strips (2026-11-20, scope/Movie.h RenderScopeMovieStrips): asked for, or a side past 4096 px or a field
    // past the memory budget; not a measurement with a light history (its frames are the live sample's).
    unsigned stripRows = 0;
    if (stripRowsArg >= 0 && loaded.history.empty() && sim::ScopeSpecGet(spec, "window-rows") <= 0 &&

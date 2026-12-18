@@ -11,11 +11,13 @@
 // labels 10 % for dSTORM (about 3x the blinks per frame).
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
-#include "clockmap.h"
-#include "dyes.h"
-#include "parallel.h"
-#include "params.h"
-#include "world.h"
+#include "photophysics/clockmap.h"
+#include "photophysics/schedules.h"
+#include "structure/dye_sites.h"
+#include "base/WorldPool.h"
+#include "structure/params.h"
+#include "structure/world.h"
+#include "kinetic_world.h"
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +29,8 @@
 #include <vector>
 
 using namespace isc;
+using namespace isc::structure;
+using namespace isc::photophysics;
 
 namespace {
 
@@ -46,15 +50,15 @@ const double W = 25.6;       // um: 256 px at 100 nm
 
 struct Box { double x0, y0, x1, y1, z0, z1; };
 
-Kinetics Storm()
+KineticRates Storm()
 {
-   Kinetics k;
+   KineticRates k;
    k.activationRatePerSec = 0.02; k.onSec = 0.03; k.offSec = 1.0; k.bleachProb = 0.05; k.photonCV = 0.5;
    k.initialOnSec = 2.0;
    return k;
 }
 
-Label MakeLabel(LabelMode mode, double density, const Kinetics& kin, bool pre = false)
+Label MakeLabel(LabelMode mode, double density, const KineticRates& kin, bool pre = false)
 {
    Label l;
    l.mode = mode;
@@ -64,9 +68,9 @@ Label MakeLabel(LabelMode mode, double density, const Kinetics& kin, bool pre = 
    return l;
 }
 
-World Labelled(uint32_t seed, const Params& p, const Label& l)
+KineticWorld Labelled(uint32_t seed, const Params& p, const Label& l)
 {
-   World w(seed, p);
+   KineticWorld w(seed, p);
    w.SetLabel(STRUCTURE_MT, l);
    return w;
 }
@@ -129,7 +133,7 @@ ClockTerm GridTerm(int grid, double shear)
    return t;
 }
 
-KineticsHistory Hist(std::vector<double> tStart, std::vector<Kinetics> kin)
+KineticsHistory Hist(std::vector<double> tStart, std::vector<KineticRates> kin)
 {
    KineticsHistory h;
    h.tStart = std::move(tStart);
@@ -147,7 +151,7 @@ ClockMap UniformMap(const StructClock& c)
 }
 
 // The brute-force answer of a dose map: every dye of the box on its own, LabelSchedule unwindowed.
-void BruteDose(uint32_t seed, World& w, const ClockMap& m, const Label& l, const Box& q, double t0, double t1,
+void BruteDose(uint32_t seed, KineticWorld& w, const ClockMap& m, const Label& l, const Box& q, double t0, double t1,
                std::vector<WorldEvent>& out)
 {
    const StructClock& c = m.s[STRUCTURE_MT];
@@ -175,7 +179,7 @@ void BruteDose(uint32_t seed, World& w, const ClockMap& m, const Label& l, const
 }
 
 // ... of an activation map: each dye's hazard walked over the steps, then its blinks from its activation.
-void BruteActivation(uint32_t seed, World& w, const ClockMap& m, const Label& l, const Box& q, double t0, double t1,
+void BruteActivation(uint32_t seed, KineticWorld& w, const ClockMap& m, const Label& l, const Box& q, double t0, double t1,
                      std::vector<WorldEvent>& out)
 {
    const StructClock& c = m.s[STRUCTURE_MT];
@@ -212,7 +216,7 @@ struct Timed { double first, mean, max; size_t events; long schedules; };
 
 // n consecutive frames from t (the first one apart: the cold query), each a fresh vector.
 template <class Q>
-Timed Frames(World& w, double t, int n, Q query)
+Timed Frames(KineticWorld& w, double t, int n, Q query)
 {
    Timed r = { 0, 0, 0, 0, 0 };
    const long s0 = w.Stats().schedulesBuilt;
@@ -257,18 +261,18 @@ int main(int argc, char** argv)
    // The field: centred on a cell near the origin, every height.
    std::vector<Cell> near;
    {
-      World probe(seed, p);
+      KineticWorld probe(seed, p);
       probe.CellsInRect(-30, -30, 30, 30, near);
    }
    if (near.empty()) { Check(false, "cells near the origin"); return 1; }
    const double cx = near[0].x, cy = near[0].y;
    const Box q = { cx - W / 2, cy - W / 2, cx + W / 2, cy + W / 2, -1.0, 12.0 };
-   const Kinetics k1 = Storm();
-   Kinetics k2 = k1;
+   const KineticRates k1 = Storm();
+   KineticRates k2 = k1;
    k2.activationRatePerSec *= 3;   // the 405-ratio step of chapter 2
    const Label storm = MakeLabel(LabelMode::dSTORM, stormPct / 100, k1);
    const double T = 60.0;   // the frames' sample time
-   const auto dyesIn = [&](World& w) {
+   const auto dyesIn = [&](KineticWorld& w) {
       std::vector<WorldDye> d;
       w.SitesInWindow(q.x0, q.y0, q.x1, q.y1, q.z0, q.z1, d);
       return d.size();
@@ -278,7 +282,7 @@ int main(int argc, char** argv)
    std::printf("\n(b) one uniform query, and the uniform map\n");
    Timed tb;
    {
-      World w = Labelled(seed, p, storm);
+      KineticWorld w = Labelled(seed, p, storm);
       auto c0 = Clk::now();
       const size_t n = dyesIn(w);
       std::printf("  field built (cells, dyes): %.0f ms, %zu dyes\n", Ms(c0), n);
@@ -296,7 +300,7 @@ int main(int argc, char** argv)
                        { "PALM (pre), activation clock", palm, CLOCK_ACTIVATION },
                        { "DNA-PAINT, global clock", paint, CLOCK_GLOBAL }, { "WideField, dose clock", wf, CLOCK_DOSE } };
       for (const U& u : us) {
-         World a = Labelled(seed, p, u.l), b = Labelled(seed, p, u.l);
+         KineticWorld a = Labelled(seed, p, u.l), b = Labelled(seed, p, u.l);
          StructClock c;
          c.mode = u.mode;
          c.hist = Hist({ 0.0 }, { u.l.kin });
@@ -355,7 +359,7 @@ int main(int argc, char** argv)
    // A new chapter at T (405 x 3 again: a third epoch from the dose at T).
    ClockMap chapter = moved;
    {
-      Kinetics k3 = k2;
+      KineticRates k3 = k2;
       k3.activationRatePerSec *= 3;
       StructClock& c = chapter.s[STRUCTURE_MT];
       c.hist = Hist({ 0.0, 25.0, T }, { k1, k2, k3 });
@@ -365,7 +369,7 @@ int main(int argc, char** argv)
    std::printf("\n(map) the shaped dose clock: dSTORM, two epochs, a sheared flat-top beam that moved\n");
    Timed tm, tmPose, tmChap, tcOn = { 0, 0, 0, 0, 0 };
    {
-      World w = Labelled(seed, p, storm);
+      KineticWorld w = Labelled(seed, p, storm);
       dyesIn(w);
       std::string err;
       Check(w.SetClockMap(shaped, &err), "SetClockMap takes the shaped map");
@@ -427,7 +431,7 @@ int main(int argc, char** argv)
       Line("ContinuousInMap (initial ON windows)", tc);
    }
    {
-      World w = Labelled(seed, p, MakeLabel(LabelMode::WideField, 0.1, k1));
+      KineticWorld w = Labelled(seed, p, MakeLabel(LabelMode::WideField, 0.1, k1));
       dyesIn(w);
       w.SetClockMap(shaped);
       Timed tc = { 0, 0, 0, 0, 0 };
@@ -447,7 +451,7 @@ int main(int argc, char** argv)
    std::printf("\n(map) PALM on the activation clock: 8 records, then a pose change\n");
    Timed tp, tpPose;
    {
-      Kinetics kp = k1;
+      KineticRates kp = k1;
       kp.bleachProb = 0.3;
       kp.offSec = 0.5;
       const Label palm = MakeLabel(LabelMode::PALM, 0.25, kp, true);
@@ -482,7 +486,7 @@ int main(int argc, char** argv)
          c2.rate = { GridTerm((int)pm2.grids.size() - 1, shear) };
          c2.tOpen = T;
       }
-      World w = Labelled(seed, p, palm);
+      KineticWorld w = Labelled(seed, p, palm);
       dyesIn(w);
       std::string err;
       Check(w.SetClockMap(pm, &err), "SetClockMap takes the PALM map");
@@ -524,7 +528,7 @@ int main(int argc, char** argv)
    Timed ta = { 0, 0, 0, 0, 0 };
    if (regions) {
       std::printf("\n(a) clock regions: 51 x 51 regions, one history and one query each\n");
-      World w = Labelled(seed, p, storm);
+      KineticWorld w = Labelled(seed, p, storm);
       dyesIn(w);
       const int nr = 51;
       const double s = W / nr;
@@ -535,7 +539,7 @@ int main(int argc, char** argv)
             for (int i = 0; i < nr; i++) {
                const double rx = q.x0 + i * s, ry = q.y0 + j * s;
                const double clock = 40 + 20 * std::exp(-((rx - cx) * (rx - cx) + (ry - cy) * (ry - cy)) / 400.0);
-               std::vector<Kinetics> kin;
+               std::vector<KineticRates> kin;
                for (int st = 0; st < STRUCTURE_COUNT; st++) kin.push_back(k1);
                for (int st = 0; st < STRUCTURE_COUNT; st++) kin.push_back(k2);
                w.SetKineticsHistory({ 0.0, 20 + 0.001 * (j * nr + i) }, kin);

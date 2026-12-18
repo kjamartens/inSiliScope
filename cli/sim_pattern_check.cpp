@@ -27,10 +27,10 @@
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
 
-#include "Excitation.h"
-#include "ScopeMovie.h"
-#include "ScopeResolved.h"
-#include "SimPattern.h"
+#include "lightfield/Excitation.h"
+#include "scope/Movie.h"
+#include "scope/Resolved.h"
+#include "lightfield/SimPattern.h"
 
 #include <chrono>
 #include <cmath>
@@ -436,7 +436,7 @@ bool Photons(const ScopeSpec& spec, std::vector<std::vector<float>>& frames, std
 {
    frames.clear();
    ScopeMovieInfo info;
-   return RenderScopePhotons(spec, [&](long, const std::vector<float>& ph) {
+   return RenderScopePhotons(spec, [&](long, const std::vector<float>&, const std::vector<float>& ph) {
       frames.push_back(ph);
       return true;
    }, info, err);

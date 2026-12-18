@@ -18,7 +18,7 @@
 //                thread) and on the always-running-producer-thread /
 //                swap-buffer pattern used for decoupling simulation from
 //                MM's Snap/Live pull cadence. The actual SMLM math lives in
-//                Simulation/SMLMSimulation.h, which has no MMDevice
+//                engine/imaging/EmitterSplat.h, which has no MMDevice
 //                dependency.
 //
 // LICENSE:       BSD-3-Clause (see LICENSE at the repository root)
@@ -31,18 +31,20 @@
 #include "Registry/SceneSettings.h"
 #include "DeviceThreads.h"
 #include "ImgBuffer.h"
-#include "Simulation/BrightfieldRender.h"
-#include "Simulation/SampleSource.h"
-#include "Simulation/Drift.h"
-#include "Simulation/GpuSimD3D11.h"
-#include "Simulation/Excitation.h"
-#include "Simulation/LightHistory.h"
-#include "Simulation/ScopeMovie.h"
-#include "Simulation/SMLMSimulation.h"
+#include "scope/BrightfieldRender.h"
+#include "sample/Sample.h"
+#include "motion/Drift.h"
+#include "gpu/SplatD3D11.h"
+#include "lightfield/Excitation.h"
+#include "lightfield/LightRecords.h"
+#include "photons/ClockMapView.h"
+#include "scope/Movie.h"
+#include "imaging/EmitterSplat.h"
+#include "scope/SimulationParams.h"
 #include "Simulation/SharedStageState.h"
-#include "Simulation/SMLMZernike.h"
-#include "Simulation/WidefieldGpuD3D11.h"
-#include "Simulation/WidefieldRender.h"
+#include "imaging/ZernikeModes.h"
+#include "gpu/PlaneGpuD3D11.h"
+#include "imaging/PlaneConvolution.h"
 
 #include <atomic>
 #include <chrono>
@@ -141,7 +143,7 @@ private:
    unsigned FullHeight() const { return static_cast<unsigned>(cameraCCDYSize_ / binSize_); }
    // The illumination field of a w x h frame (empty when flat), logged.
    sim::StackShapingFields ShapingFields(unsigned w, unsigned h) const;
-   // ---- the sample's light history (Simulation/LightHistory.h) ----
+   // ---- the sample's light history (lightfield/LightRecords.h) ----
    // The light a frame of spec gives the sample (sim::MakeLightState: its pose, the HILO pivot at its focus; lightOn
    // false: dark, with its env). A bad spec: dark (err set).
    static sim::LightState LightStateOf(const sim::ScopeSpec& spec, bool lightOn, std::string& err);
@@ -157,7 +159,7 @@ private:
                                uint32_t noiseSeed, const std::vector<sim::DriftNm>& drift);
    // The calling thread's WideField GPU host (created once: gpu/tried are
    // the thread's), or nullptr for the CPU; sets the GPU status.
-   sim::WidefieldGpuD3D11* WideFieldGpu(std::unique_ptr<sim::WidefieldGpuD3D11>& gpu, bool& tried);
+   sim::PlaneGpuD3D11* WideFieldGpu(std::unique_ptr<sim::PlaneGpuD3D11>& gpu, bool& tried);
    // Creates (if gpu is empty) and loads a GPU simulator with this
    // kernel/maps/background, when UseGpu is On and the frame can be
    // rendered on the GPU at all (diffraction kernel, not Fft placement).
@@ -277,7 +279,7 @@ private:
       std::vector<float> backgroundMap;   // (the excitation's per pixel, empty: flat)
       long statics = -1;           // the config version of the camera maps loaded
       long failedAt = -1;          // the config version the splat failed at
-      std::unique_ptr<sim::WidefieldGpuD3D11> wf;
+      std::unique_ptr<sim::PlaneGpuD3D11> wf;
       bool wfTried = false;
    };
    LiveGpu liveGpu_;
@@ -368,7 +370,7 @@ private:
    // change or a shutter switch skips frames rendered with the old settings.
    long liveFrameConfig_ = 0;
    long liveFrameLight_ = 0;
-   // The sample's drift (Simulation/Drift.h): one walker for the session,
+   // The sample's drift (engine/motion/Drift.h): one walker for the session,
    // stepped by the producer -- every frame while SampleHolder.TimeWhileIdle
    // is Running, else only the frames of an acquisition -- so it continues
    // across Live stop/start; reset with the world (SyncHistoryWorld). The

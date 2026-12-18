@@ -16,12 +16,13 @@
 
 #include "SceneState.h"
 
-#include "../Simulation/BrightfieldRender.h"
-#include "../Simulation/SampleSource.h"
-#include "../Simulation/Drift.h"
-#include "../Simulation/ScopeMovie.h"
-#include "../Simulation/SMLMBackground.h"
-#include "../Simulation/SMLMSimulation.h"
+#include "scope/BrightfieldRender.h"
+#include "sample/Sample.h"
+#include "motion/Drift.h"
+#include "scope/Movie.h"
+#include "lightfield/LegacyField.h"
+#include "imaging/EmitterSplat.h"
+#include "scope/SimulationParams.h"
 
 #include <string>
 

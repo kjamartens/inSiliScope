@@ -14,10 +14,11 @@
 
 #include "../InSiliScopeHub.h"
 
-#include "../Simulation/DyeLibrary.h"
-#include "../Simulation/RenderPresets.h"
-#include "../Simulation/SMLMZernike.h"
-#include "../Simulation/ScopeMovie.h"
+#include "catalog/Catalog.h"
+#include "detector/CameraPresets.h"
+#include "scope/RenderPresets.h"
+#include "imaging/ZernikeModes.h"
+#include "scope/Movie.h"
 
 #include "SceneSettings.h"
 
@@ -178,7 +179,7 @@ void InSiliScopeHub::ClearLightPreset()
    Notify("light-preset");
 }
 
-// The drift presets: Simulation/RenderPresets.h kDriftPresets (xy and z speed,
+// The drift presets: engine/scope/RenderPresets.h kDriftPresets (xy and z speed,
 // xy and z random walk; the cli's --presets-json prints the same table).
 const std::vector<std::string>& DriftPresetNames()
 {

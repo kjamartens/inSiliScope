@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The blink splat + camera noise of the viewer's movies and Records on WebGPU (2026-11-24): the backend the module's
-// SplatGpuHost calls (Module.iscGpu, cli/gpu_js_backend.cpp), running the kernel splat_frames of
-// adapter/inSiliScope/Simulation/SplatGpu.wgsl (embedded as self.ISC_SPLAT_WGSL by tools/embed_web_module.mjs) -- the
+// SplatGpuHost calls (Module.iscGpu, cli/gpu_js_backend.cpp), running the kernels splat_expected and noise_frames of
+// engine/gpu/SplatGpu.wgsl (embedded as self.ISC_SPLAT_WGSL by tools/embed_web_module.mjs) -- the
 // WGSL twin of the adapter's Direct3D 11 splat. The engine's movie stays synchronous: every call here returns at once, and the
 // frames come back through an OffscreenCanvas (read16), whose getImageData waits for the GPU (TensorFlow.js's readSync
 // for its WebGPU backend): each 32-bit word of the output goes into one rgba8unorm texel, an opaque canvas keeps its
@@ -10,7 +10,8 @@
 // Self-contained (stringified into the viewer's workers): defines
 // self.IscSplatGpu = { create(device, wgsl, name) -> Promise of the object for Module.iscGpu, or of null }.
 function iscSplatGpuDefine() {
-  // (the WGSL file's "//// kernel <name>" sections, each with the "//// common" one, as web/wf_gpu.js splits them)
+  // (the WGSL file's "//// kernel <name>[, <name>]" sections, each with the "//// common" one, as web/wf_gpu.js splits
+  // them; a section of several kernels is one text with an entry point per name)
   function kernelSources(text) {
     const parts = text.split(/^\/\/\/\/ /m);
     let common = '';
@@ -19,7 +20,7 @@ function iscSplatGpuDefine() {
       const nl = p.indexOf('\n');
       const head = p.slice(0, nl).trim(), body = p.slice(nl + 1);
       if (head === 'common') common = body;
-      else if (head.startsWith('kernel ')) out[head.slice(7).trim()] = body;
+      else if (head.startsWith('kernel ')) for (const k of head.slice(7).split(',')) out[k.trim()] = body;
     }
     for (const k of Object.keys(out)) out[k] = common + '\n' + out[k];
     return out;
@@ -32,7 +33,7 @@ function iscSplatGpuDefine() {
   async function create(device, wgsl, name) {
     if (!device || !wgsl || typeof OffscreenCanvas === 'undefined') return null;
     // wgsl: one text or several (2026-11-29: the WideField kernels too, WidefieldGpu.wgsl, for the module's
-    // WidefieldGpuHost on live frames; each text's kernels with its own common section), compiled side by side.
+    // PlaneGpuHost on live frames; each text's kernels with its own common section), compiled side by side.
     const pipes = {}, making = [];
     for (const text of [].concat(wgsl))
       for (const [k, code] of Object.entries(kernelSources(text || '')))

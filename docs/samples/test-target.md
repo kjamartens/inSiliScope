@@ -62,11 +62,14 @@ where its wall crosses each slice. The model samples at most 24 slices over the 
 ## Fluorescence
 
 The chrome fluoresces in every channel. Each of TetraSpeck's four components (as in the slide's **Mix**) sits on its
-surface as equivalent dyes. Their densities are solved once so that a large in-focus chrome area reaches the camera's
-full scale at **1.1 kW/cm²** under each of the four slide light presets (`Slide-405`, `Slide-488`, `Slide-561` and
-`Slide-640`). This holds with that preset's filters, the default camera, a 50 ms exposure and 100 nm pixels. At 1
-kW/cm² such an area is at about 91 % of the camera's range. With another exposure, pixel size or camera it saturates
-at another power.
+surface as equivalent dyes. Their densities are solved once so that the photons a large in-focus chrome area sends to the sensor equal the
+camera's full scale at **1.1 kW/cm²** under each of the four slide light presets (`Slide-405`, `Slide-488`,
+`Slide-561` and `Slide-640`), with that preset's filters, the default camera's gain and offset, a 50 ms exposure and
+100 nm pixels. The camera detects those photons with its quantum efficiency at the preset's colours (83 %, 93 %,
+96 % and 91 % for the default camera), so at 1 kW/cm² such an area is at 75 %, 84 %, 87 % and 82 % of the camera's
+range and it saturates at 1.3, 1.2, 1.15 and 1.2 kW/cm² (since 2026-12-18; before, the densities included the QE
+and every preset saturated at 1.1 kW/cm²). With another exposure, pixel size or camera it saturates at another
+power.
 
 The chrome neither blinks nor bleaches. Its image is computed as a WideField label's is, by the mean-field model:
 every height through the PSF at its own defocus, under the shape of the excitation. Under a structured pattern that

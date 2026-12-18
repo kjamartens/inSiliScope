@@ -10,17 +10,19 @@
 // windows. What they check -- determinism, tiling, caches, threads, the C ABI, the structures' invariants -- holds for
 // any parameters; the default parameters are the golden vectors' job. A world's packed blocks are
 // packed once per process (Fresh()). The thread checks run natively only (WASM has no threads).
-#include "cells.h"
-#include "cytomesh.h"
-#include "dyes.h"
-#include "jsmath.h"
-#include "microtubules.h"
-#include "npcs.h"
-#include "origami.h"
-#include "fiducials.h"
-#include "parallel.h"
-#include "params.h"
-#include "world.h"
+#include "structure/cell_outline.h"
+#include "structure/cell_cytoplasm.h"
+#include "photophysics/schedules.h"
+#include "structure/dye_sites.h"
+#include "base/jsmath.h"
+#include "structure/cell_microtubules.h"
+#include "structure/cell_pores.h"
+#include "structure/origami.h"
+#include "structure/beads.h"
+#include "base/WorldPool.h"
+#include "structure/params.h"
+#include "structure/world.h"
+#include "kinetic_world.h"
 
 #include "insiliscope/insiliscope.h"
 
@@ -43,6 +45,8 @@
 #include <vector>
 
 using namespace isc;
+using namespace isc::structure;
+using namespace isc::photophysics;
 
 namespace {
 
@@ -128,13 +132,13 @@ Params CheapWith(std::initializer_list<std::pair<const char*, double>> extra)
 // A new world whose packed blocks [-1, 0]^2 (every query within ~70 um of the origin) come from the process's first
 // world of the same seed and packing parameters, as the viewer's workers take the pack worker's (SetPackedBlock; the
 // equality is block_injection's check): the packing is paid once per key, not once per world.
-World Fresh(uint32_t seed, const Params& p, size_t assetCells = 48, size_t dyeCap = 2000000)
+KineticWorld Fresh(uint32_t seed, const Params& p, size_t assetCells = 48, size_t dyeCap = 2000000)
 {
    static std::map<std::pair<uint32_t, uint64_t>, std::vector<std::vector<double>>> bank;
    const auto key = std::make_pair(seed, PackingFingerprint(p));
    auto it = bank.find(key);
    if (it == bank.end()) {
-      World donor(seed, p);
+      KineticWorld donor(seed, p);
       std::vector<std::vector<double>> rows;
       for (int32_t bx = -1; bx <= 0; bx++)
          for (int32_t by = -1; by <= 0; by++) {
@@ -144,7 +148,7 @@ World Fresh(uint32_t seed, const Params& p, size_t assetCells = 48, size_t dyeCa
          }
       it = bank.emplace(key, std::move(rows)).first;
    }
-   World w(seed, p, assetCells, dyeCap);
+   KineticWorld w(seed, p, assetCells, dyeCap);
    size_t i = 0;
    for (int32_t bx = -1; bx <= 0; bx++)
       for (int32_t by = -1; by <= 0; by++, i++) {
@@ -157,10 +161,10 @@ World Fresh(uint32_t seed, const Params& p, size_t assetCells = 48, size_t dyeCa
 
 // World::SetKineticsHistory with one kinetics per segment, used for every structure (it takes
 // STRUCTURE_COUNT per segment, kin[i * STRUCTURE_COUNT + s]).
-bool SetHist(World& w, const std::vector<double>& tStart, const std::vector<Kinetics>& perSegment)
+bool SetHist(KineticWorld& w, const std::vector<double>& tStart, const std::vector<KineticRates>& perSegment)
 {
-   std::vector<Kinetics> kin;
-   for (const Kinetics& k : perSegment)
+   std::vector<KineticRates> kin;
+   for (const KineticRates& k : perSegment)
       for (int s = 0; s < STRUCTURE_COUNT; s++) kin.push_back(k);
    return w.SetKineticsHistory(tStart, kin);
 }
@@ -259,7 +263,7 @@ double Ms(std::chrono::steady_clock::time_point t0)
 }
 
 // A label of the given mode and density (the other fields the defaults).
-Label MakeLabel(LabelMode mode, double density, const Kinetics& kin = Kinetics(), double fluorescentFraction = 1.0)
+Label MakeLabel(LabelMode mode, double density, const KineticRates& kin = KineticRates(), double fluorescentFraction = 1.0)
 {
    Label l;
    l.mode = mode;
@@ -269,9 +273,9 @@ Label MakeLabel(LabelMode mode, double density, const Kinetics& kin = Kinetics()
    return l;
 }
 
-World Labelled(uint32_t seed, const Params& p, const Label& l, size_t assetCells = 48, size_t dyeCap = 2000000)
+KineticWorld Labelled(uint32_t seed, const Params& p, const Label& l, size_t assetCells = 48, size_t dyeCap = 2000000)
 {
-   World w = Fresh(seed, p, assetCells, dyeCap);
+   KineticWorld w = Fresh(seed, p, assetCells, dyeCap);
    w.SetLabel(STRUCTURE_MT, l);
    return w;
 }
@@ -279,7 +283,7 @@ World Labelled(uint32_t seed, const Params& p, const Label& l, size_t assetCells
 // The first cell of [-30, 30]^2 um (the windows sit beside its nucleus); false (and a failed check) if none.
 bool FirstCell(uint32_t seed, const Params& p, Cell& c)
 {
-   World w = Fresh(seed, p);
+   KineticWorld w = Fresh(seed, p);
    std::vector<Cell> near;
    w.CellsInRect(-30, -30, 30, 30, near);
    Check(!near.empty(), "cells near the origin", "none in [-30, 30]^2 um");
@@ -309,12 +313,12 @@ void Determinism()
    Cell c0;
    if (!FirstCell(seed, p, c0)) return;
    const double W = 6.4, x0 = c0.x + 3, y0 = c0.y - W / 2;
-   auto sites = [&](World& w, double ox, double oy, double zLo, double zHi) {
+   auto sites = [&](KineticWorld& w, double ox, double oy, double zLo, double zHi) {
       std::vector<WorldDye> v;
       w.SitesInWindow(x0 + ox, y0 + oy, x0 + ox + W, y0 + oy + W, zLo, zHi, v);
       return v;
    };
-   World a = Labelled(seed, p, l10);
+   KineticWorld a = Labelled(seed, p, l10);
    const std::vector<WorldDye> first = sites(a, 0, 0, -INF, INF);
    Check(first.size() > 500, "the window holds dyes", Fmt("%zu dyes (want > 500)", first.size()));
    Same(DiffDyes(first, sites(a, 0, 0, -INF, INF)), "repeat query identical");
@@ -323,7 +327,7 @@ void Determinism()
    a.DropCaches();
    Same(DiffDyes(first, sites(a, 0, 0, -INF, INF)), "after dropping every cache: identical");
    {
-      World b = Labelled(seed, p, l10, 2);   // a 2-cell asset cache, another window first
+      KineticWorld b = Labelled(seed, p, l10, 2);   // a 2-cell asset cache, another window first
       sites(b, -30, 7, -INF, INF);
       Same(DiffDyes(first, sites(b, 0, 0, -INF, INF)), "independent of the query history (tiny asset cache)");
    }
@@ -351,15 +355,15 @@ void Determinism()
 
    // Density and fluorescent fraction thin the dyes (a hash per site: strict, nested subsets).
    {
-      World c = Labelled(seed, p, MakeLabel(LabelMode::PALM, 0.05));
+      KineticWorld c = Labelled(seed, p, MakeLabel(LabelMode::PALM, 0.05));
       const std::vector<WorldDye> sparse = sites(c, 0, 0, -INF, INF);
       const double ratio = (double)sparse.size() / first.size();
       Same(NotSubset(sparse, sf), "density 0.05: a subset of the 0.1 dyes");
       Check(ratio > 0.4 && ratio < 0.6, "density 0.05: about half of 0.1", Fmt("ratio %.3f (want 0.4-0.6)", ratio));
    }
-   a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::PALM, 0.1, Kinetics(), 0.5));
+   a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::PALM, 0.1, KineticRates(), 0.5));
    const std::vector<WorldDye> half = sites(a, 0, 0, -INF, INF);
-   a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::PALM, 0.1, Kinetics(), 0.25));
+   a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::PALM, 0.1, KineticRates(), 0.25));
    const std::vector<WorldDye> quarter = sites(a, 0, 0, -INF, INF);
    const double rh = (double)half.size() / first.size(), rq = (double)quarter.size() / half.size();
    Same(NotSubset(half, sf), "fluorescent fraction 0.5: a subset of the dyes");
@@ -374,7 +378,7 @@ void PackingOff()
 {
    Params p = Cheap();
    p.enablePacking = false;
-   World a(7, p), b(7, p);
+   KineticWorld a(7, p), b(7, p);
    std::vector<Cell> ca, cb, far;
    a.CellsInRect(-30, -30, 30, 30, ca);
    b.CellsInRect(500, 500, 520, 520, far);
@@ -393,7 +397,7 @@ void PackingOff()
          diff = Fmt("cell (%d, %d): (%.9g, %.9g) vs raw (%.9g, %.9g)", c.cx, c.cy, c.x, c.y, r.x, r.y);
    }
    Same(diff, "packing off: positions are the raw jittered ones");
-   World pk(7, Cheap());
+   KineticWorld pk(7, Cheap());
    std::vector<Cell> packed;
    pk.CellsInRect(-30, -30, 30, 30, packed);
    Check(!packed.empty() && packed.size() <= ca.size(), "packing never adds cells",
@@ -620,7 +624,7 @@ void Density3d()
          Fmt("count %d, first non-zero voxel %td", n0, nz0 - none.begin()));
 
    // Hand-binning the sites of the same world.
-   World ref = Labelled(1249, Cheap(), MakeLabel(LabelMode::DnaPaint, 0.5));
+   KineticWorld ref = Labelled(1249, Cheap(), MakeLabel(LabelMode::DnaPaint, 0.5));
    std::vector<WorldDye> d;
    ref.SitesInWindow(x0, y0, x1, y1, zLo, zHi, d);
    std::vector<float> hb(n3, 0.0f);
@@ -652,9 +656,9 @@ void Density3d()
 }
 
 // Blink kinetics of the per-dye schedule (spec/PORT.md 10.4).
-void KineticsStats()
+void KineticsStatistics()
 {
-   Kinetics k;
+   KineticRates k;
    k.activationRatePerSec = 0.1; k.onSec = 0.05; k.offSec = 0.5; k.bleachProb = 0.2; k.photonCV = 0.5;
    const int N = 40000;
    std::vector<Blink> b;
@@ -723,7 +727,7 @@ void KineticsStats()
 // windows answered consistently.
 void PersistentSites()
 {
-   Kinetics k;
+   KineticRates k;
    k.activationRatePerSec = 0.2; k.onSec = 0.1; k.photonCV = 0.3;
    const int N = 4000;
    std::vector<Blink> b;
@@ -775,7 +779,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    const std::string N = std::string(name) + ": ";
    const Params p = Cheap();
    const uint32_t seed = 1249;
-   Kinetics k;
+   KineticRates k;
    k.activationRatePerSec = 0.2; k.onSec = 0.05; k.offSec = 0.5; k.bleachProb = 0.5; k.photonCV = 0.2;
    const Label lab = MakeLabel(mode, 0.05, k);
    Cell c0;
@@ -785,7 +789,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    Labelled(seed, p, lab).SitesInWindow(x0, y0, x1, y1, -INF, INF, dyes);
    const size_t cap = std::max<size_t>(1, dyes.size() / 4);   // a dye cache far smaller than the window
    Check(dyes.size() > 400, N + "the window holds dyes", Fmt("%zu (want > 400)", dyes.size()));
-   World w = Labelled(seed, p, lab, 48, cap);
+   KineticWorld w = Labelled(seed, p, lab, 48, cap);
    std::vector<WorldEvent> ev;
    w.EventsInWindow(x0, y0, x1, y1, -INF, INF, 0, fd, ev);
    const long built = w.Stats().dyeBlocks;
@@ -796,7 +800,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    // the events are the same, in the same order (frame by frame and over all ten frames at once), and the blocks
    // are made again on every query.
    {
-      World h = Labelled(seed, p, lab, 48, cap), r = Labelled(seed, p, lab, 48, cap);
+      KineticWorld h = Labelled(seed, p, lab, 48, cap), r = Labelled(seed, p, lab, 48, cap);
       h.SetDyeCacheHardCap(cap);
       std::string diff;
       std::vector<WorldEvent> eh, er;
@@ -818,7 +822,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    // A shifted window (a focus move) builds only the blocks it did not have: eviction waits for the end of the query,
    // so the blocks the old and new windows share survive it.
    {
-      World a = Labelled(seed, p, lab, 48, cap), b = Labelled(seed, p, lab, 48, cap);
+      KineticWorld a = Labelled(seed, p, lab, 48, cap), b = Labelled(seed, p, lab, 48, cap);
       std::vector<WorldEvent> e;
       a.EventsInWindow(x0, y0, x1, y1, -INF, 1.0, 0, fd, e);
       const long before = a.Stats().dyeBlocks;
@@ -830,7 +834,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    // Prefetch only fills caches: a world pre-loading around a moving window (budget-limited or not) answers exactly
    // like one that does not, and the window it completed is then served without building blocks.
    {
-      World a = Labelled(seed, p, lab, 48, cap), b = Labelled(seed, p, lab, 48, cap);
+      KineticWorld a = Labelled(seed, p, lab, 48, cap), b = Labelled(seed, p, lab, 48, cap);
       std::string diff;
       bool partial = false;
       for (int f = 0; f < 6; f++) {
@@ -884,7 +888,7 @@ void CacheUnderLoad(LabelMode mode, const char* name)
    }
    Same(jumps, N + "cached blinks = brute force when time jumps (range ends, back in time)");
    Check(nEv > 0, N + "the jumps saw blinks", "none");
-   Kinetics k2 = k;
+   KineticRates k2 = k;
    k2.activationRatePerSec = 3;   // more blinks per bin: shorter bin ranges
    w.SetLabel(STRUCTURE_MT, MakeLabel(mode, 0.05, k2));
    std::string relabel;
@@ -906,10 +910,10 @@ void EventQuery(const Label& lab, const char* name)
    const uint32_t seed = 1249;
    Cell c0;
    if (!FirstCell(seed, p, c0)) return;
-   World w = Labelled(seed, p, lab);
+   KineticWorld w = Labelled(seed, p, lab);
    const double W = 6.4, x0 = c0.x + 3, y0 = c0.y - W / 2, x1 = x0 + W, y1 = y0 + W;
    const double zLo = 0.5, zHi = 3.0, fd = 0.03;
-   auto events = [&](World& u, double t0, double t1) {
+   auto events = [&](KineticWorld& u, double t0, double t1) {
       std::vector<WorldEvent> e;
       u.EventsInWindow(x0, y0, x1, y1, zLo, zHi, t0, t1, e);
       return e;
@@ -948,9 +952,9 @@ void EventQuery(const Label& lab, const char* name)
    Same(DiffEvents(got, events(w, t0, t1)), N + "label change and back, identical");
    w.DropCaches();
    Same(DiffEvents(got, events(w, t0, t1)), N + "after dropping every cache, identical");
-   World tiny = Labelled(seed, p, lab, 1, 100);   // caches smaller than one window
+   KineticWorld tiny = Labelled(seed, p, lab, 1, 100);   // caches smaller than one window
    Same(DiffEvents(got, events(tiny, t0, t1)), N + "independent of cache sizes");
-   World hist = Labelled(seed, p, lab);
+   KineticWorld hist = Labelled(seed, p, lab);
    const std::vector<WorldEvent> late = events(hist, 300, 300 + fd);
    events(hist, 0, 400);
    Same(DiffEvents(got, events(hist, t0, t1)), N + "an early frame after a late and a long one = brute force");
@@ -965,12 +969,12 @@ void LabelModel()
 {
    const Params p = Cheap();
    const uint32_t seed = 1249;
-   Kinetics kin;
+   KineticRates kin;
    kin.activationRatePerSec = 0.05; kin.onSec = 0.05; kin.offSec = 1.0; kin.bleachProb = 0.5; kin.photonCV = 0.5;
    Cell c0;
    if (!FirstCell(seed, p, c0)) return;
    const double x0 = c0.x + 3, y0 = c0.y - 2, x1 = x0 + 4, y1 = y0 + 4, zLo = -5, zHi = 50;
-   World w = Fresh(seed, p);
+   KineticWorld w = Fresh(seed, p);
    auto use = [&](const Label& l) { w.SetLabel(STRUCTURE_MT, l); };
    auto sites = [&] { std::vector<WorldDye> s; w.SitesInWindow(x0, y0, x1, y1, zLo, zHi, s); return s; };
    auto cont = [&](double tMin) { std::vector<WorldEvent> c; w.ContinuousInWindow(x0, y0, x1, y1, zLo, zHi, tMin, c); return c; };
@@ -978,7 +982,7 @@ void LabelModel()
 
    // dSTORM: an initial ON window Exp(initialOnSec) per dye, the blinks after it.
    {
-      Kinetics k = kin;
+      KineticRates k = kin;
       k.initialOnSec = 2;
       use(MakeLabel(LabelMode::dSTORM, 0.1, k));
       const std::vector<WorldDye> s = sites();
@@ -1129,27 +1133,27 @@ void KineticsHistoryChecks()
 {
    const Params p = Cheap();
    const uint32_t seed = 1249;
-   Kinetics kin;
+   KineticRates kin;
    kin.activationRatePerSec = 0.05; kin.onSec = 0.05; kin.offSec = 1.0; kin.bleachProb = 0.5; kin.photonCV = 0.5;
    Cell c0;
    if (!FirstCell(seed, p, c0)) return;
    const double x0 = c0.x + 3, y0 = c0.y - 2, x1 = x0 + 4, y1 = y0 + 4, zLo = -5, zHi = 50;
-   auto events = [&](World& w, double t0, double t1) {
+   auto events = [&](KineticWorld& w, double t0, double t1) {
       std::vector<WorldEvent> e;
       w.EventsInWindow(x0, y0, x1, y1, zLo, zHi, t0, t1, e);
       return e;
    };
-   auto cont = [&](World& w) {
+   auto cont = [&](KineticWorld& w) {
       std::vector<WorldEvent> c;
       w.ContinuousInWindow(x0, y0, x1, y1, zLo, zHi, -INF, c);
       return c;
    };
    const double T = 30.3;
 
-   Kinetics pre = kin;
+   KineticRates pre = kin;
    pre.initialOnSec = 2;
    struct Case { const char* name; Label l; };
-   Kinetics dp = kin;
+   KineticRates dp = kin;
    dp.activationRatePerSec = 0.02;
    Label palm = MakeLabel(LabelMode::PALM, 0.1, kin);
    palm.preState = true;
@@ -1159,11 +1163,11 @@ void KineticsHistoryChecks()
       const std::string N = std::string("kinetics history, ") + c.name + ": ";
       // One world: no history, then one segment, then two (a history change on a used world; the alternating
       // check below compares such a world with fresh ones).
-      World w = Labelled(seed, p, c.l);
+      KineticWorld w = Labelled(seed, p, c.l);
       const auto e0 = events(w, 0, 60), c0 = cont(w);
       Check(SetHist(w, { 0.0 }, { c.l.kin }), N + "one segment accepted");
       const auto e1 = events(w, 0, 60), c1 = cont(w);
-      Kinetics k2 = c.l.kin;
+      KineticRates k2 = c.l.kin;
       k2.activationRatePerSec *= 3; k2.onSec *= 0.2; k2.offSec *= 0.5; k2.bleachProb = 0.9;
       Check(SetHist(w, { 0.0, T }, { c.l.kin, k2 }), N + "two segments accepted");
       const auto e2 = events(w, 0, 60);
@@ -1175,8 +1179,8 @@ void KineticsHistoryChecks()
    }
    // Bad histories are refused (and change nothing).
    {
-      World w = Labelled(seed, p, palm);
-      Kinetics bad = kin;
+      KineticWorld w = Labelled(seed, p, palm);
+      KineticRates bad = kin;
       bad.onSec = 0;
       Check(!SetHist(w, { 1.0 }, { kin }), "kinetics history: refused when it does not start at 0");
       Check(!SetHist(w, { 0.0, 0.0 }, { kin, kin }), "kinetics history: refused when the starts do not increase");
@@ -1186,8 +1190,8 @@ void KineticsHistoryChecks()
    }
    // PALM, UV off at T: no activation after T (each pre window ends by T or never), activated dyes still blink.
    {
-      World w = Labelled(seed, p, palm);
-      Kinetics off = kin;
+      KineticWorld w = Labelled(seed, p, palm);
+      KineticRates off = kin;
       off.activationRatePerSec = 0;
       SetHist(w, { 0.0, T }, { kin, off });
       std::string late;
@@ -1205,9 +1209,9 @@ void KineticsHistoryChecks()
    }
    // dSTORM, ON and OFF 10x shorter after T: the mean ON of blinks starting after T + 1 is ~onSec/10.
    {
-      Kinetics fast = kin;
+      KineticRates fast = kin;
       fast.onSec = kin.onSec / 10; fast.offSec = kin.offSec / 10;
-      World w = Labelled(seed, p, MakeLabel(LabelMode::dSTORM, 0.1, kin));
+      KineticWorld w = Labelled(seed, p, MakeLabel(LabelMode::dSTORM, 0.1, kin));
       SetHist(w, { 0.0, T }, { kin, fast });
       double m = 0, mb = 0;
       size_t n = 0, nb = 0;
@@ -1226,9 +1230,9 @@ void KineticsHistoryChecks()
    // not from the next bin).
    {
       Label l = MakeLabel(LabelMode::DnaPaint, 0.3, dp);
-      Kinetics more = dp;
+      KineticRates more = dp;
       more.activationRatePerSec = dp.activationRatePerSec * 10;
-      World a = Labelled(seed, p, l), b = Labelled(seed, p, l);
+      KineticWorld a = Labelled(seed, p, l), b = Labelled(seed, p, l);
       SetHist(b, { 0.0, 60.4 }, { dp, more });
       auto inBin = [](std::vector<WorldEvent> e, double lo, double hi) {
          e.erase(std::remove_if(e.begin(), e.end(), [&](const WorldEvent& x) { return !(x.tOn >= lo && x.tOn < hi); }),
@@ -1245,15 +1249,15 @@ void KineticsHistoryChecks()
    // Two histories alternating on one world = fresh worlds (PALM and DNA-PAINT).
    for (const Case& c : { cases[0], cases[2] }) {
       const std::string N = std::string("kinetics history, ") + c.name + ": ";
-      Kinetics k2 = c.l.kin;
+      KineticRates k2 = c.l.kin;
       k2.activationRatePerSec *= 4;
       const std::vector<double> tA = { 0.0, 20.0 }, tB = { 0.0, 40.0 };
-      const std::vector<Kinetics> kA = { c.l.kin, k2 }, kB = { k2, c.l.kin };
-      World w = Labelled(seed, p, c.l), fa = Labelled(seed, p, c.l), fb = Labelled(seed, p, c.l);
+      const std::vector<KineticRates> kA = { c.l.kin, k2 }, kB = { k2, c.l.kin };
+      KineticWorld w = Labelled(seed, p, c.l), fa = Labelled(seed, p, c.l), fb = Labelled(seed, p, c.l);
       SetHist(fa, tA, kA);
       SetHist(fb, tB, kB);
       const auto ra = events(fa, 50, 50.5), rb = events(fb, 50, 50.5);
-      World fresh = Labelled(seed, p, c.l);
+      KineticWorld fresh = Labelled(seed, p, c.l);
       const auto r0 = events(fresh, 50, 50.5);
       std::string diff;
       for (int i = 0; i < 6 && diff.empty(); i++) {
@@ -1274,7 +1278,7 @@ void KineticsHistoryChecks()
       l2.kin.activationRatePerSec *= 2;
       l2.kin.onSec *= 0.5;
       w.SetLabel(0, l2);
-      World f2 = Labelled(seed, p, l2);
+      KineticWorld f2 = Labelled(seed, p, l2);
       Same(DiffOrdered(events(w, 50, 50.5), ra), N + "a kinetics-only label change keeps the history's schedules");
       SetHist(w, {}, {});
       Same(DiffOrdered(events(w, 50, 50.5), events(f2, 50, 50.5)), N + "... and renews the rest (= a fresh world)");
@@ -1291,13 +1295,13 @@ void Threads(LabelMode mode, double density, const char* name)
    if (!kThreads) { Skip(N + "8 threads = 1 thread", "no threads in WASM"); return; }
    SetWorldThreads(8);   // the process's worker pool is made at the first query with WorldThreads() - 1 workers
    const Params p = Cheap();
-   Kinetics k;
+   KineticRates k;
    k.activationRatePerSec = 0.01; k.onSec = 0.05; k.offSec = 0.5; k.bleachProb = 0.5; k.photonCV = 0.2;
    const Label lab = MakeLabel(mode, density, k);
-   World a = Labelled(77, p, lab), b = Labelled(77, p, lab);
+   KineticWorld a = Labelled(77, p, lab), b = Labelled(77, p, lab);
    size_t total = 0;
    std::string diff;
-   auto both = [&](const char* step, const std::function<void(World&, std::vector<WorldEvent>&)>& q) {
+   auto both = [&](const char* step, const std::function<void(KineticWorld&, std::vector<WorldEvent>&)>& q) {
       if (!diff.empty()) return;
       std::vector<WorldEvent> ea, eb;
       SetWorldThreads(1);
@@ -1308,11 +1312,11 @@ void Threads(LabelMode mode, double density, const char* name)
       const std::string d = DiffOrdered(ea, eb);
       if (!d.empty()) diff = std::string(step) + ": " + d;
    };
-   both("a 5 s stack query", [](World& w, std::vector<WorldEvent>& e) { w.EventsInWindow(-5, -5, 5, 5, 0, 3, 0, 5, e); });
+   both("a 5 s stack query", [](KineticWorld& w, std::vector<WorldEvent>& e) { w.EventsInWindow(-5, -5, 5, 5, 0, 3, 0, 5, e); });
    for (int f = 0; f < 10; f++) {
       const double s = f < 4 ? 0.9 * f : f < 7 ? 30 + 0.9 * f : 60;   // a move, a jump, another jump
-      both(Fmt("frame %d", f).c_str(), [&](World& w, std::vector<WorldEvent>& e) {
-         if (f == 8) w.SetLabel(STRUCTURE_MT, MakeLabel(mode, density, Kinetics{ 0.02, 0.05, 0.5, 0.5, 0.2, 0.0 }));
+      both(Fmt("frame %d", f).c_str(), [&](KineticWorld& w, std::vector<WorldEvent>& e) {
+         if (f == 8) w.SetLabel(STRUCTURE_MT, MakeLabel(mode, density, KineticRates{ 0.02, 0.05, 0.5, 0.5, 0.2, 0.0 }));
          w.EventsInWindow(s - 4, -4, s + 4, 4, 0, 4, 21 + f * 0.05, 21 + (f + 1) * 0.05, e);
          if (f % 3 == 0) w.Prefetch(s - 6, -6, s + 6, 6, -INF, INF, 21 + (f + 1) * 0.05, 21 + (f + 2) * 0.05, 1e9);
          if (f % 3 == 1) w.ContinuousInWindow(s - 4, -4, s + 4, 4, 0, 4, 0, e);
@@ -1321,7 +1325,7 @@ void Threads(LabelMode mode, double density, const char* name)
    SetWorldThreads(0);
    Same(diff, N + "8 threads = 1 thread: the same events in the same order");
    Check(total > 300, N + "the queries saw events", Fmt("%zu (want > 300)", total));
-   const WorldStats &sa = a.Stats(), &sb = b.Stats();
+   const KineticWorldStats sa = a.Stats(), sb = b.Stats();
    const struct { const char* what; long x, y; } st[] = {
       { "blocks packed", sa.blocksPacked, sb.blocksPacked }, { "cells built", sa.cellsBuilt, sb.cellsBuilt },
       { "dye blocks", sa.dyeBlocks, sb.dyeBlocks }, { "dye block hits", sa.dyeBlockHits, sb.dyeBlockHits },
@@ -1346,7 +1350,7 @@ void OpticalVolume()
       const size_t plane = (size_t)nx * ny, chan = plane * nz;
       std::vector<float> whole(3 * chan), left(3 * chan / 2), right(3 * chan / 2), t8(3 * chan);
       SetWorldThreads(8);   // (the worlds' pool: 7 workers)
-      World a = Fresh(31, p), b = Fresh(31, p);
+      KineticWorld a = Fresh(31, p), b = Fresh(31, p);
       SetWorldThreads(1);
       a.OpticalVolumeInWindow(x0, y0, x1, y1, zLo, zHi, nx, ny, nz, sub, whole.data());
       if (kThreads) {
@@ -1401,7 +1405,7 @@ void OpticalVolume()
    // The nucleus volume of the first cell vs a direct quadrature of its column (NucleusColumnLocal; the shaped
    // nucleus) on a 0.05 um grid. Region: within nucleus reach + 1 um of the nucleus centre.
    {
-      World a = Fresh(31, p);
+      KineticWorld a = Fresh(31, p);
       const Cell& q = c0;
       const double R = std::max(q.nucLong / 2, q.nucShaped ? q.nucReach : 0.0) + 1, hq = 0.05;
       double want = 0;
@@ -1526,7 +1530,7 @@ void EdgeAndHeight()
 
    // Height grid: nucleus covered, and the relaxation removes the kinks (the first 3 cells near the origin).
    Params q = Cheap();
-   World w = Fresh(1249, q);
+   KineticWorld w = Fresh(1249, q);
    std::vector<Cell> cells;
    w.CellsInRect(-30, -30, 30, 30, cells);
    if (cells.size() > 3) cells.resize(3);
@@ -1595,7 +1599,7 @@ std::string DiffCells(const std::vector<Cell>& a, const std::vector<Cell>& b)
 void BlockInjection()
 {
    const Params p = Cheap();
-   World a(1249, p), b(1249, p), c(1249, p), other(7, p);
+   KineticWorld a(1249, p), b(1249, p), c(1249, p), other(7, p);
    const double x0 = -30, y0 = -30, x1 = 30, y1 = 30;
    std::vector<Cell> ca, cb;
    a.CellsInRect(x0, y0, x1, y1, ca);
@@ -1700,15 +1704,15 @@ void BlockStoreTest()
    const Params p = Cheap();
 #if defined(__EMSCRIPTEN__)
    // No file system in the viewer's WASM: never a store (the page keeps its own in local storage).
-   World w0(1249, p);
-   Check(!w0.SetCacheDir(d) && w0.Store() == nullptr, "block store: none under Emscripten (no file system)");
+   KineticWorld w0(1249, p);
+   Check(!w0.SetCacheDir(d, ISC_WORLD_VERSION) && w0.Store() == nullptr, "block store: none under Emscripten (no file system)");
    return;
 #endif
    std::vector<Cell> ca, cb, cc, cd;
    long packedA = 0;
    {
-      World a(1249, p);
-      Check(a.SetCacheDir(d) && a.Store() && !a.Store()->Path().empty(), "block store: cache directory made and accepted");
+      KineticWorld a(1249, p);
+      Check(a.SetCacheDir(d, ISC_WORLD_VERSION) && a.Store() && !a.Store()->Path().empty(), "block store: cache directory made and accepted");
       a.CellsInRect(-30, -30, 30, 30, ca);
       packedA = a.Stats().blocksPacked;
       const bool flushed = a.FlushCache();
@@ -1719,8 +1723,8 @@ void BlockStoreTest()
    const auto size = fs::file_size(dir / BLOCK_STORE_FILE, ec);
    Check(size > 20 && size < 64 * 1024, "block store: a small file (5 doubles per cell)", Fmt("%llu bytes", (unsigned long long)size));
    {
-      World b(1249, p);
-      const bool okB = b.SetCacheDir(d);
+      KineticWorld b(1249, p);
+      const bool okB = b.SetCacheDir(d, ISC_WORLD_VERSION);
       Check(okB && (long)b.Store()->Size() == packedA, "block store: a new world of the same key loads the blocks",
             Fmt("ok %d, loaded %zu of %ld", (int)okB, b.Store() ? b.Store()->Size() : (size_t)0, packedA));
       b.CellsInRect(-30, -30, 30, 30, cb);
@@ -1730,39 +1734,39 @@ void BlockStoreTest()
       // Microtubule parameters and labels do not touch the pose: same key.
       Params p2 = p;
       p2.mtDensity = 0.4;
-      World b2(1249, p2);
+      KineticWorld b2(1249, p2);
       b2.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::dSTORM, 0.5));
-      Check(b2.SetCacheDir(d) && (long)b2.Store()->Size() == packedA, "block store: mt* parameters and labels keep the key");
+      Check(b2.SetCacheDir(d, ISC_WORLD_VERSION) && (long)b2.Store()->Size() == packedA, "block store: mt* parameters and labels keep the key");
    }
    {
       Params p3 = p;
       p3.packFrac = 0.9;   // a packing parameter: another key
-      World c(1249, p3);
-      Check(c.SetCacheDir(d) && c.Store()->Size() == 0, "block store: a packing parameter changes the key (file ignored)");
+      KineticWorld c(1249, p3);
+      Check(c.SetCacheDir(d, ISC_WORLD_VERSION) && c.Store()->Size() == 0, "block store: a packing parameter changes the key (file ignored)");
       c.CellsInRect(-30, -30, 30, 30, cc);
       Check(c.Stats().blocksPacked == packedA && c.Stats().blocksFromStore == 0, "block store: repacked with the other parameters",
             Fmt("packed %ld, from the store %ld", c.Stats().blocksPacked, c.Stats().blocksFromStore));
       Check(!DiffCells(ca, cc).empty(), "block store: ... into other cells", "the same cells");
    }   // overwrites the file with the p3 key
    {
-      World e(1249, p);
-      Check(e.SetCacheDir(d) && e.Store()->Size() == 0, "block store: the file now holds the other key");
+      KineticWorld e(1249, p);
+      Check(e.SetCacheDir(d, ISC_WORLD_VERSION) && e.Store()->Size() == 0, "block store: the file now holds the other key");
    }
    {
       std::ofstream f(dir / BLOCK_STORE_FILE, std::ios::binary | std::ios::trunc);
       f << "ISCBLK01 garbage garbage garbage garbage";
    }
    {
-      World g(1249, p);
-      Check(g.SetCacheDir(d) && g.Store()->Size() == 0, "block store: a damaged file is ignored");
+      KineticWorld g(1249, p);
+      Check(g.SetCacheDir(d, ISC_WORLD_VERSION) && g.Store()->Size() == 0, "block store: a damaged file is ignored");
       g.CellsInRect(-30, -30, 30, 30, cd);
       Same(DiffCells(ca, cd), "block store: ... and the world packs as usual");
-      Check(g.SetCacheDir(std::string()) && g.Store() == nullptr, "block store: \"\" turns the store off");
+      Check(g.SetCacheDir(std::string(), ISC_WORLD_VERSION) && g.Store() == nullptr, "block store: \"\" turns the store off");
    }
    {
-      World h(1249, p);
-      Check(h.SetCacheDir(d) && (long)h.Store()->Size() == packedA, "block store: the damaged file was rewritten with the blocks");
-      h.SetCacheDir(std::string());
+      KineticWorld h(1249, p);
+      Check(h.SetCacheDir(d, ISC_WORLD_VERSION) && (long)h.Store()->Size() == packedA, "block store: the damaged file was rewritten with the blocks");
+      h.SetCacheDir(std::string(), ISC_WORLD_VERSION);
    }
    fs::remove_all(dir, ec);
    Check(!fs::exists(dir, ec), "block store: test directory removed");
@@ -1851,11 +1855,11 @@ void Fiducials()
    // The heights on a cell field's own surface (World::SurfaceHeightAt), and the cells do not move.
    {
       const double x0 = 55, y0 = -5, x1 = 70, y1 = 10;
-      World plain = Fresh(1249, Cheap());
-      World top = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 1 } }));
-      World layer = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 2 }, { "fidLayerUm", 8 } }));
+      KineticWorld plain = Fresh(1249, Cheap());
+      KineticWorld top = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 1 } }));
+      KineticWorld layer = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 2 }, { "fidLayerUm", 8 } }));
       // (Fresh takes the bank's blocks: compare with a world that packs them itself)
-      World own(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 1 } }));
+      KineticWorld own(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 1 } }));
       std::vector<Cell> ca, cb;
       plain.CellsInRect(x0, y0, x1, y1, ca);
       own.CellsInRect(x0, y0, x1, y1, cb);
@@ -1892,7 +1896,7 @@ void Fiducials()
    }
    // On the nanorulers (no cells) OnTop is the coverslip: each centre at its radius.
    {
-      World rulers(1249, CheapWith({ { "specimen", 1 }, { "fidDensity", 2 }, { "fidHeight", 1 } }));
+      KineticWorld rulers(1249, CheapWith({ { "specimen", 1 }, { "fidDensity", 2 }, { "fidHeight", 1 } }));
       std::vector<FiducialBead> b;
       rulers.FiducialsInRect(-5, -5, 5, 5, b);
       double worst = 0;
@@ -1902,7 +1906,7 @@ void Fiducials()
    // ABI 17: the bead sample (specimen 2): no cells, no dyes, the beads on the coverslip.
    {
       Params p = CheapWith({ { "specimen", SPECIMEN_BEADS }, { "fidDensity", 0.3 }, { "fidHeight", 1 } });
-      World w(1249, p);
+      KineticWorld w(1249, p);
       std::vector<FiducialBead> b;
       w.FiducialsInRect(-10, -10, 10, 10, b);
       double worst = 0;
@@ -1921,8 +1925,8 @@ void Fiducials()
    }
    // ABI 18: the fluorescent slide (specimen 3): no cells or dyes (the layer's light is the host's), beads as on any.
    {
-      World w(1249, CheapWith({ { "specimen", SPECIMEN_SLIDE }, { "fidDensity", 0.3 }, { "fidHeight", 0 } }));
-      World beads(1249, CheapWith({ { "specimen", SPECIMEN_BEADS }, { "fidDensity", 0.3 }, { "fidHeight", 0 } }));
+      KineticWorld w(1249, CheapWith({ { "specimen", SPECIMEN_SLIDE }, { "fidDensity", 0.3 }, { "fidHeight", 0 } }));
+      KineticWorld beads(1249, CheapWith({ { "specimen", SPECIMEN_BEADS }, { "fidDensity", 0.3 }, { "fidHeight", 0 } }));
       std::vector<FiducialBead> b, b2;
       w.FiducialsInRect(-10, -10, 10, 10, b);
       beads.FiducialsInRect(-10, -10, 10, 10, b2);
@@ -1999,8 +2003,8 @@ void Fiducials()
    }
    // Clumps in a Layer: in 3D, in the gel and out of the cells.
    {
-      World layer = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 2 }, { "fidLayerUm", 8 }, { "fidAggregationPct", 60 } }));
-      World plain = Fresh(1249, Cheap());
+      KineticWorld layer = Fresh(1249, CheapWith({ { "fidDensity", 4 }, { "fidHeight", 2 }, { "fidLayerUm", 8 }, { "fidAggregationPct", 60 } }));
+      KineticWorld plain = Fresh(1249, Cheap());
       std::vector<FiducialBead> bl;
       layer.FiducialsInRect(55, -5, 70, 10, bl);
       std::string bad = bl.empty() ? "no beads" : "";
@@ -2022,7 +2026,7 @@ void Fiducials()
       const int32_t n = isc_fiducials_in_window(w, 55, -5, 70, 10, nullptr, 0);
       std::vector<double> rows((size_t)std::max(0, n) * ISC_FIDUCIAL_STRIDE);
       const int32_t m = isc_fiducials_in_window(w, 55, -5, 70, 10, rows.data(), n);
-      World ref = Fresh(1249, CheapWith({ { "fidDensity", 2 }, { "fidHeight", 1 } }));
+      KineticWorld ref = Fresh(1249, CheapWith({ { "fidDensity", 2 }, { "fidHeight", 1 } }));
       std::vector<FiducialBead> b;
       ref.FiducialsInRect(55, -5, 70, 10, b);
       std::string d = n > 0 && m == n && (size_t)n == b.size() ? "" : Fmt("%d rows (%d filled) vs %zu beads", n, m, b.size());
@@ -2297,15 +2301,15 @@ void Origami()
    {
       Params p;
       p.specimen = SPECIMEN_NANORULERS;
-      Kinetics k;
+      KineticRates k;
       k.activationRatePerSec = 0.05; k.onSec = 0.3; k.offSec = 0; k.bleachProb = 1; k.photonCV = 0.3;
       const Label lab = MakeLabel(LabelMode::DnaPaint, 1.0, k);
       auto world = [&](const Params& q, const Label& l) {
-         World w(77, q);
+         KineticWorld w(77, q);
          w.SetLabel(STRUCTURE_ORIGAMI, l);
          return w;
       };
-      World w1 = world(p, lab), w2 = world(p, lab);
+      KineticWorld w1 = world(p, lab), w2 = world(p, lab);
       std::vector<WorldDye> junk, s1, s2, all;
       w2.SitesInWindow(-30, -30, -20, -20, -1, 1, junk);
       w1.SitesInWindow(0, 0, 8, 8, -1, 1, s1);
@@ -2324,7 +2328,7 @@ void Origami()
             Fmt("%zu cells in the rect", cells.size()));
       Params p3 = p;
       p3.origamiStrandsPerSpot = 3;
-      World w3 = world(p3, lab), w4 = world(p, MakeLabel(LabelMode::DnaPaint, 0.8, k));
+      KineticWorld w3 = world(p3, lab), w4 = world(p, MakeLabel(LabelMode::DnaPaint, 0.8, k));
       std::vector<WorldDye> sub, inc;
       w3.SitesInWindow(0, 0, 30, 30, -1, 1, sub);
       w4.SitesInWindow(0, 0, 30, 30, -1, 1, inc);
@@ -2344,7 +2348,7 @@ void Origami()
       Check(std::fabs(frac - 0.8) < 0.03, "origami world: incorporation 80 % keeps 80 % of the strands",
             Fmt("%.1f %% of %zu", 100 * frac, all.size()));
       if (kThreads) {
-         World a = world(p, lab), b = world(p, lab);
+         KineticWorld a = world(p, lab), b = world(p, lab);
          std::string diff;
          size_t total = 0;
          for (int f = 0; f < 6 && diff.empty(); f++) {
@@ -2456,7 +2460,7 @@ void Npcs()
 {
    const uint32_t seed = 1249;
    const Params p = WithPores();
-   World w = Fresh(seed, p);
+   KineticWorld w = Fresh(seed, p);
    std::vector<Cell> cells;
    w.CellsInRect(-30, -30, 30, 30, cells);
    Check(cells.size() >= 2, "pores: cells near the origin", Fmt("%zu (want 2)", cells.size()));
@@ -2566,7 +2570,7 @@ void Npcs()
    };
    // The same pores from a fresh world after other queries; npc* params move no cell; density 0 = none.
    {
-      World w2 = Fresh(seed, p);
+      KineticWorld w2 = Fresh(seed, p);
       std::vector<WorldDye> junk;
       w2.SitesInWindow(40, 40, 44, 44, -INF, INF, junk);
       std::vector<Npc> a, b;
@@ -2576,7 +2580,7 @@ void Npcs()
       Params q = p;
       q.npcDensity = 0;
       Check(PackingFingerprint(q) == PackingFingerprint(p), "pores: npc* params leave the packing fingerprint");
-      World w0 = Fresh(seed, q);
+      KineticWorld w0 = Fresh(seed, q);
       std::vector<Npc> none;
       Check(w0.CellNpcs(c0.cx, c0.cy, none) && none.empty(), "pores: npcDensity 0 = no pores", Fmt("%zu", none.size()));
    }
@@ -2584,12 +2588,12 @@ void Npcs()
    double nx, ny;
    LocalToWorld(c0, c0.nucOffX, c0.nucOffY, nx, ny);
    const double X0 = nx - 2, Y0 = ny - 2, X1 = nx + 2, Y1 = ny + 2;
-   auto poresOnly = [&](World& a, const Label& l) {
+   auto poresOnly = [&](KineticWorld& a, const Label& l) {
       a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::DnaPaint, 0));
       a.SetLabel(STRUCTURE_NPC, l);
    };
    {
-      World a = Fresh(seed, p), b = Fresh(seed, p);
+      KineticWorld a = Fresh(seed, p), b = Fresh(seed, p);
       poresOnly(a, MakeLabel(LabelMode::dSTORM, 0.6));
       poresOnly(b, MakeLabel(LabelMode::dSTORM, 0.6));
       std::vector<WorldDye> all, tiles;
@@ -2603,17 +2607,17 @@ void Npcs()
          for (int j = 0; j < 2; j++) b.SitesInWindow(X0 + 2 * i, Y0 + 2 * j, X0 + 2 * (i + 1), Y0 + 2 * (j + 1), -INF, INF, tiles);
       Same(DiffDyes(Sorted(all), Sorted(tiles)), "pore dyes: 2 x 2 tiles = the whole window");
       std::vector<float> g(4 * 4);
-      World m = Fresh(seed, p);
+      KineticWorld m = Fresh(seed, p);
       m.SetLabel(STRUCTURE_NPC, MakeLabel(LabelMode::dSTORM, 0.6));
       const long n1 = m.Density3dInWindow(X0, Y0, X1, Y1, -INF, INF, 4, 4, 1, 1u << STRUCTURE_NPC, g.data());
       Check(n1 == (long)all.size(), "pore dyes: density3d bit 1 counts the pore dyes alone", Fmt("%ld vs %zu", n1, all.size()));
    }
    if (kThreads)
       for (LabelMode mode : { LabelMode::DnaPaint, LabelMode::dSTORM }) {
-         Kinetics k;
+         KineticRates k;
          k.activationRatePerSec = 0.05; k.onSec = 0.05; k.offSec = 0.5; k.bleachProb = 0.5;
-         World t1 = Fresh(seed, p), t8 = Fresh(seed, p);
-         for (World* t : { &t1, &t8 }) {
+         KineticWorld t1 = Fresh(seed, p), t8 = Fresh(seed, p);
+         for (KineticWorld* t : { &t1, &t8 }) {
             t->SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::dSTORM, 0.02, k));
             t->SetLabel(STRUCTURE_NPC, MakeLabel(mode, 0.6, k));
          }
@@ -2684,7 +2688,7 @@ void Npcs()
    }
    // Orientation: Fixed about the pore axis (polar angle from n).
    {
-      World a = Fresh(seed, p);
+      KineticWorld a = Fresh(seed, p);
       Label l = MakeLabel(LabelMode::DnaPaint, 0.3);
       l.orientation.mode = OrientationMode::Fixed;
       l.orientation.polarDeg = 30;
@@ -2723,7 +2727,7 @@ void Lamin()
    Params p = WithPores();
    p.laminDensity = 20;
    p.laminNpcExclNm = 120;   // wider than the default 40 nm, so the exclusion rejects candidates
-   World w = Fresh(seed, p);
+   KineticWorld w = Fresh(seed, p);
    std::vector<Cell> cells;
    w.CellsInRect(-30, -30, 30, 30, cells);
    Check(cells.size() >= 2, "lamina: cells near the origin", Fmt("%zu (want 2)", cells.size()));
@@ -2770,7 +2774,7 @@ void Lamin()
    // The same points from a fresh world after other queries; the pores unchanged by the lamin* params; lamin* outside
    // the packing fingerprint; the core's default density 0 = no lamina.
    {
-      World w2 = Fresh(seed, p);
+      KineticWorld w2 = Fresh(seed, p);
       std::vector<WorldDye> junk;
       w2.SitesInWindow(40, 40, 44, 44, -INF, INF, junk);
       std::vector<LaminPoint> a, b;
@@ -2782,7 +2786,7 @@ void Lamin()
             d = Fmt("point %zu: (%.9g, %.9g, %.9g) vs (%.9g, %.9g, %.9g)", i, a[i].c.x, a[i].c.y, a[i].c.z, b[i].c.x, b[i].c.y, b[i].c.z);
       Same(d, "lamina: independent of the query history");
       const Params q = WithPores();   // the core's default laminDensity 0
-      World w0 = Fresh(seed, q);
+      KineticWorld w0 = Fresh(seed, q);
       std::vector<Npc> pa, pb;
       w.CellNpcs(c0.cx, c0.cy, pa);
       w0.CellNpcs(c0.cx, c0.cy, pb);
@@ -2801,7 +2805,7 @@ void Lamin()
    const double X0 = nx - 2, Y0 = ny - 2, X1 = nx + 2, Y1 = ny + 2;
    Linkage igg;
    igg.binderNm = 19.3; igg.binderFlexNm = 15.3; igg.linkerMinNm = 0.5; igg.linkerMaxNm = 0.5;
-   auto labelled = [&](World& a, const Label& l) {
+   auto labelled = [&](KineticWorld& a, const Label& l) {
       a.SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::dSTORM, 0.01));
       a.SetLabel(STRUCTURE_NPC, MakeLabel(LabelMode::dSTORM, 0.01));
       a.SetLabel(STRUCTURE_LAMIN, l);
@@ -2809,7 +2813,7 @@ void Lamin()
    {
       Label on = MakeLabel(LabelMode::dSTORM, 0.6);
       on.linkage = igg;
-      World a = Fresh(seed, p), b = Fresh(seed, p), z = Fresh(seed, p);
+      KineticWorld a = Fresh(seed, p), b = Fresh(seed, p), z = Fresh(seed, p);
       labelled(a, on);
       labelled(b, on);
       labelled(z, MakeLabel(LabelMode::dSTORM, 0));
@@ -2853,7 +2857,7 @@ void Lamin()
       std::vector<float> g(4 * 4);
       const long n1 = a.Density3dInWindow(X0, Y0, X1, Y1, -INF, INF, 4, 4, 1, 1u << STRUCTURE_LAMIN, g.data());
       Check(n1 == (long)lam.size(), "lamina dyes: density3d bit 2 counts the lamina dyes alone", Fmt("%ld vs %zu", n1, lam.size()));
-      World off = Fresh(seed, WithPores());
+      KineticWorld off = Fresh(seed, WithPores());
       off.SetLabel(STRUCTURE_LAMIN, MakeLabel(LabelMode::dSTORM, 0.6));
       std::vector<WorldDye> od;
       off.SitesInWindow(X0, Y0, X1, Y1, -INF, INF, od);
@@ -2864,10 +2868,10 @@ void Lamin()
    }
    if (kThreads)
       for (LabelMode mode : { LabelMode::DnaPaint, LabelMode::dSTORM }) {
-         Kinetics k;
+         KineticRates k;
          k.activationRatePerSec = 0.05; k.onSec = 0.05; k.offSec = 0.5; k.bleachProb = 0.5;
-         World t1 = Fresh(seed, p), t8 = Fresh(seed, p);
-         for (World* t : { &t1, &t8 }) {
+         KineticWorld t1 = Fresh(seed, p), t8 = Fresh(seed, p);
+         for (KineticWorld* t : { &t1, &t8 }) {
             t->SetLabel(STRUCTURE_MT, MakeLabel(LabelMode::dSTORM, 0.02, k));
             t->SetLabel(STRUCTURE_LAMIN, MakeLabel(mode, 0.6, k));
          }
@@ -2920,7 +2924,7 @@ void DyeDetails(uint32_t seed, const Params& p, const Cell& c0)
    for (int pass = 0; pass < 3; pass++) {
       // pass 0, 1: no linkage / linked, MT Fixed, pores Random, lamina Free; 2: linked, MT Random, the others Fixed
       const int linked = pass > 0;
-      World w = Fresh(seed, p), w1 = Fresh(seed, p);
+      KineticWorld w = Fresh(seed, p), w1 = Fresh(seed, p);
       for (int s : structs) {
          Label l = MakeLabel(LabelMode::DnaPaint, 0.2);
          l.linkage = linked ? Linkage{ 12, 5, 2, 5 } : Linkage{ 0, 0, 0, 0 };
@@ -2933,7 +2937,7 @@ void DyeDetails(uint32_t seed, const Params& p, const Cell& c0)
          w.SetLabel(s, l);
          w1.SetLabel(s, l);
       }
-      std::vector<World::DyeDetail> v;
+      std::vector<KineticWorld::DyeDetail> v;
       w.DyeDetailsInWindow(x0, y0, x1, y1, -INF, INF, v);
       {
          // The batch = DyeSiteOf / DyeOrientationOf dye by dye on another world, rotated into the world (the batch's
@@ -2952,7 +2956,7 @@ void DyeDetails(uint32_t seed, const Params& p, const Cell& c0)
                if (w1.DyeSiteOf(e, a)) { site = { c.x + a.x * cr - a.y * sr, c.y + a.x * sr + a.y * cr, a.z }; hasSite = true; }
                if (w1.DyeOrientationOf(e, b)) { dir = { b.x * cr - b.y * sr, b.x * sr + b.y * cr, b.z }; hasDir = true; }
             }
-            const World::DyeDetail& r = v[i];
+            const KineticWorld::DyeDetail& r = v[i];
             if (r.hasSite != hasSite || r.hasDir != hasDir || std::memcmp(&r.site, &site, sizeof site) != 0 ||
                 std::memcmp(&r.dir, &dir, sizeof dir) != 0)
                d = Fmt("dye %zu (structure %d): batch (%.17g, %.17g, %.17g) dir (%.17g, %.17g, %.17g) vs (%.17g, %.17g, %.17g) dir (%.17g, %.17g, %.17g)",
@@ -2969,7 +2973,7 @@ void DyeDetails(uint32_t seed, const Params& p, const Cell& c0)
          std::string d;
          long n = 0;
          for (size_t i = 0; i < v.size() && i < sites.size(); i++) {
-            const World::DyeDetail& r = v[i];
+            const KineticWorld::DyeDetail& r = v[i];
             if (r.dye.structure != structs[si]) continue;
             n++;
             if (!d.empty()) continue;
@@ -3059,7 +3063,7 @@ void MicrotubuleGeometry()
    for (const Scenario& sc : scenarios) {
       Params p = Cheap();
       for (const auto& e : sc.set) SetParam(p, e.first, e.second);
-      World w = Fresh(1234, p);
+      KineticWorld w = Fresh(1234, p);
       std::vector<Cell> cells;
       w.CellsInRect(-5, -5, 5, 5, cells);
       long nCells = 0, nPts = 0, nMt = 0, containBad = 0, frac[3] = {}, steps = 0, steep = 0, turns = 0, tight = 0;
@@ -3137,7 +3141,7 @@ void MicrotubuleGeometry()
 
 namespace clockmap_checks {
 
-ClockMap MapWith(const StructClock& mt, const Kinetics& other)
+ClockMap MapWith(const StructClock& mt, const KineticRates& other)
 {
    ClockMap m;
    m.s.assign(STRUCTURE_COUNT, StructClock());
@@ -3146,7 +3150,7 @@ ClockMap MapWith(const StructClock& mt, const Kinetics& other)
    return m;
 }
 
-KineticsHistory Hist(std::vector<double> t, std::vector<Kinetics> k)
+KineticsHistory Hist(std::vector<double> t, std::vector<KineticRates> k)
 {
    KineticsHistory h;
    h.tStart = std::move(t);
@@ -3198,7 +3202,7 @@ std::vector<double> Encode(const ClockMap& m)
    for (const StructClock& c : m.s) {
       v.insert(v.end(), { (double)c.mode, (double)c.hist.Size() });
       for (size_t e = 0; e < c.hist.Size(); e++) {
-         const Kinetics& q = c.hist.kin[e];
+         const KineticRates& q = c.hist.kin[e];
          v.insert(v.end(), { c.hist.tStart[e], q.activationRatePerSec, q.onSec, q.offSec, q.bleachProb, q.photonCV,
                              q.initialOnSec });
       }
@@ -3223,7 +3227,7 @@ std::vector<double> Encode(const ClockMap& m)
 struct Q { double x0, y0, x1, y1, zMin, zMax; };
 
 // Brute force: every dye of the window on its own, its whole schedule (no windows, no caches).
-void BruteEvents(uint32_t seed, World& w, const ClockMap& m, const Label& l, const Q& q, double t0, double t1,
+void BruteEvents(uint32_t seed, KineticWorld& w, const ClockMap& m, const Label& l, const Q& q, double t0, double t1,
                  std::vector<WorldEvent>& out)
 {
    const StructClock& c = m.s[STRUCTURE_MT];
@@ -3274,7 +3278,7 @@ void BruteEvents(uint32_t seed, World& w, const ClockMap& m, const Label& l, con
 }
 
 // ... the continuous windows of a dose clock, in the queries' order (dye order).
-void BruteWindows(uint32_t seed, World& w, const ClockMap& m, const Label& l, const Q& q, double tMin,
+void BruteWindows(uint32_t seed, KineticWorld& w, const ClockMap& m, const Label& l, const Q& q, double tMin,
                   std::vector<MapWindow>& out)
 {
    const StructClock& c = m.s[STRUCTURE_MT];
@@ -3314,14 +3318,14 @@ void BruteWindows(uint32_t seed, World& w, const ClockMap& m, const Label& l, co
 }
 
 
-std::vector<WorldEvent> Events(World& w, const Q& q, double t0, double t1)
+std::vector<WorldEvent> Events(KineticWorld& w, const Q& q, double t0, double t1)
 {
    std::vector<WorldEvent> e;
    w.EventsInMap(q.x0, q.y0, q.x1, q.y1, q.zMin, q.zMax, t0, t1, e);
    return e;
 }
 
-std::vector<MapWindow> Windows(World& w, const Q& q, double tMin)
+std::vector<MapWindow> Windows(KineticWorld& w, const Q& q, double tMin)
 {
    std::vector<MapWindow> e;
    w.ContinuousInMap(q.x0, q.y0, q.x1, q.y1, q.zMin, q.zMax, tMin, e);
@@ -3335,11 +3339,11 @@ void Run()
    Cell c0;
    if (!FirstCell(seed, p, c0)) return;
    const Q q = { c0.x + 4, c0.y - 3, c0.x + 8, c0.y + 1, -5, 50 };
-   Kinetics kin;
+   KineticRates kin;
    kin.activationRatePerSec = 0.05; kin.onSec = 0.05; kin.offSec = 1.0; kin.bleachProb = 0.5; kin.photonCV = 0.5;
-   Kinetics pre = kin;
+   KineticRates pre = kin;
    pre.initialOnSec = 2;
-   Kinetics k2 = pre;
+   KineticRates k2 = pre;
    k2.activationRatePerSec *= 3; k2.onSec *= 0.5; k2.initialOnSec = 0.5;
    Label palm = MakeLabel(LabelMode::PALM, 0.05, kin);
    palm.preState = true;
@@ -3349,8 +3353,8 @@ void Run()
    std::string err;
    // Three worlds for every check: a label change keeps the cells and drops the dyes' schedules and map state; Tiny's
    // dye cache holds less than one window.
-   World A = Labelled(seed, p, storm), B = Labelled(seed, p, storm), Tiny = Labelled(seed, p, storm, 2, 1000);
-   auto use = [&](World& w, const Label& l) {
+   KineticWorld A = Labelled(seed, p, storm), B = Labelled(seed, p, storm), Tiny = Labelled(seed, p, storm, 2, 1000);
+   auto use = [&](KineticWorld& w, const Label& l) {
       w.SetLabel(STRUCTURE_MT, l);
       SetHist(w, {}, {});
       w.ClearClockMap();
@@ -3358,7 +3362,7 @@ void Run()
    };
 
    // ---- Uniform maps = the ABI 11 queries, bit for bit and in order (one and two segments).
-   struct U { const char* name; Label l; int mode; std::vector<double> t; std::vector<Kinetics> k; };
+   struct U { const char* name; Label l; int mode; std::vector<double> t; std::vector<KineticRates> k; };
    const double Tb = 30.0;
    const U us[] = {
       { "dSTORM, dose", storm, CLOCK_DOSE, { 0.0 }, { pre } },
@@ -3373,8 +3377,8 @@ void Run()
    };
    for (const U& u : us) {
       const std::string N = std::string("uniform map, ") + u.name + ": ";
-      World& a = use(A, u.l);
-      World& b = use(B, u.l);
+      KineticWorld& a = use(A, u.l);
+      KineticWorld& b = use(B, u.l);
       if (u.t.size() > 1) SetHist(a, u.t, u.k);
       StructClock c;
       c.mode = u.mode;
@@ -3407,10 +3411,10 @@ void Run()
    }
    // PALM with two segments: the activation from a step (the same hazard, other arithmetic): within 1e-9 s.
    {
-      Kinetics off = kin;
+      KineticRates off = kin;
       off.activationRatePerSec = 0.02;
-      World& a = use(A, palm);
-      World& b = use(B, palm);
+      KineticWorld& a = use(A, palm);
+      KineticWorld& b = use(B, palm);
       SetHist(a, { 0.0, Tb }, { kin, off });
       StructClock c;
       c.mode = CLOCK_ACTIVATION;
@@ -3465,7 +3469,7 @@ void Run()
                            std::make_pair(2.5, false), std::make_pair(1.0, true) }) {
       const std::string N = Fmt("shaped dose map, rate %s %.1f: ", rv.second ? "field" : "const", rv.first);
       const ClockMap m = doseMap(rv.first, rv.second, 50.0);
-      World& w = use(B, storm);
+      KineticWorld& w = use(B, storm);
       Check(w.SetClockMap(m, &err), N + "accepted", err);
       std::string diff;
       size_t n = 0, nc = 0;
@@ -3498,7 +3502,7 @@ void Run()
       c.bound.clear();
       c.bleachTotal = { Term(1, 0, 0.012 * 50, 0.7, -0.3, 1.0) };
       if (rb > 0) c.bleachRate = { Term(2, -1, rb) };
-      World& w = use(B, wf);
+      KineticWorld& w = use(B, wf);
       Check(w.SetClockMap(m, &err), N + "accepted", err);
       std::string diff;
       size_t n52 = 0, n90 = 0;
@@ -3545,7 +3549,7 @@ void Run()
    };
    {
       const ClockMap m = palmMap(1.0);
-      World& w = use(B, palm);
+      KineticWorld& w = use(B, palm);
       Check(w.SetClockMap(m, &err), "activation map: accepted", err);
       std::string diff;
       size_t n = 0;
@@ -3578,8 +3582,8 @@ void Run()
    {
       const ClockMap m = doseMap(1.0, true, 50.0), pm = palmMap(1.0);
       for (int pass = 0; pass < 2; pass++) {
-         World& a = use(A, pass ? palm : storm);
-         World& b = use(Tiny, pass ? palm : storm);
+         KineticWorld& a = use(A, pass ? palm : storm);
+         KineticWorld& b = use(Tiny, pass ? palm : storm);
          a.SetClockMap(pass ? pm : m);
          b.SetClockMap(pass ? pm : m);
          // b: a different history first (late, long, early).
@@ -3597,7 +3601,7 @@ void Run()
       }
       // A pose change at 60 s (the dose map's total and rate move, its bound stays): no schedule rebuilt (the frame
       // before it on the old map; the schedules' horizon follows time, not the pose).
-      World& a = use(A, storm);
+      KineticWorld& a = use(A, storm);
       a.SetClockMap(m);
       Events(a, q, 59.95, 60.0);
       // (the open record [50, 60) folds into the total, the beam moves by 0.3 um)
@@ -3616,8 +3620,8 @@ void Run()
       Check(a.Stats().schedulesBuilt == s0, "pose change (the dose clock's present) rebuilds no schedule",
             Fmt("%ld rebuilt", a.Stats().schedulesBuilt - s0));
       // Prefetch changes no answer.
-      World& c = use(A, storm);
-      World& d = use(B, storm);
+      KineticWorld& c = use(A, storm);
+      KineticWorld& d = use(B, storm);
       c.SetClockMap(m);
       d.SetClockMap(m);
       c.PrefetchMap(q.x0 - 2, q.y0 - 2, q.x1 + 2, q.y1 + 2, -INF, INF, 50.0, 50.1, 1e9);
@@ -3628,8 +3632,8 @@ void Run()
    if (kThreads) {
       const ClockMap m = doseMap(1.0, true, 50.0), pm = palmMap(1.0);
       for (int pass = 0; pass < 2; pass++) {
-         World& a = use(A, pass ? palm : storm);
-         World& b = use(B, pass ? palm : storm);
+         KineticWorld& a = use(A, pass ? palm : storm);
+         KineticWorld& b = use(B, pass ? palm : storm);
          a.SetClockMap(pass ? pm : m);
          b.SetClockMap(pass ? pm : m);
          std::string diff;
@@ -3668,7 +3672,7 @@ void Run()
       isc_world_set_label(cw, 0, lab, 9);
       std::vector<double> v = Encode(m);
       Check(isc_world_set_clock_map(cw, v.data(), (int32_t)v.size()) == 0, "isc_world_set_clock_map accepts the flat buffer");
-      World& w = use(A, storm);
+      KineticWorld& w = use(A, storm);
       w.SetClockMap(m);
       auto rowsOf = [&](double t0, double t1) {
          const int32_t nr = isc_events_in_map(cw, q.x0, q.y0, q.x1, q.y1, q.zMin, q.zMax, t0, t1, nullptr, 0);
@@ -3766,15 +3770,15 @@ static const std::vector<Section>& Sections()
    static const std::vector<Section> s = {
       { "basics", [] { NoContraction(); BlockStoreTest(); } },
       { "determinism", [] { Determinism(); PackingOff(); } },
-      { "dye_statistics", [] { DyeStatistics(); KineticsStats(); PersistentSites(); } },
+      { "dye_statistics", [] { DyeStatistics(); KineticsStatistics(); PersistentSites(); } },
       { "events", [] {
-           Kinetics k;
+           KineticRates k;
            k.activationRatePerSec = 1.0 / 30; k.onSec = 0.03; k.offSec = 0.3; k.bleachProb = 0.25; k.photonCV = 0.3;
            EventQuery(MakeLabel(LabelMode::PALM, 0.1, k), "event query, PALM 10 %");
-           Kinetics kp = k;
+           KineticRates kp = k;
            kp.activationRatePerSec = 0.02;
            EventQuery(MakeLabel(LabelMode::DnaPaint, 0.3, kp), "event query, DNA-PAINT 30 %");
-           Kinetics ks = k;
+           KineticRates ks = k;
            ks.initialOnSec = 1.5;
            EventQuery(MakeLabel(LabelMode::dSTORM, 0.1, ks), "event query, dSTORM 10 % with an initial ON");
         } },

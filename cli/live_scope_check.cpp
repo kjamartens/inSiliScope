@@ -1,4 +1,4 @@
-// ctest live_scope: live imaging of one sample (Simulation/LiveScope.h, the viewer's isc_live_*):
+// ctest live_scope: live imaging of one sample (engine/scope/LiveScope.h, the viewer's isc_live_*):
 //   - the FOV centre's dose (LightHistory::DoseAt) grows by the same step per lit frame -- the exposure x the beam
 //     there --, and not with the lasers off (or countLight 0);
 //   - another place is fresh (clock 0), coming back finds the light it had;
@@ -11,8 +11,8 @@
 //     the spare time's prefetch (LiveScope::Prefetch) between frames, bit for bit.
 //
 //   live_scope_check     exit code 0 = all checks passed
-#include "LiveScope.h"
-#include "ScopeMovie.h"
+#include "scope/LiveScope.h"
+#include "scope/Movie.h"
 
 #include <chrono>
 #include <cmath>
@@ -147,7 +147,7 @@ int main()
    // 0.25 e-/ADU times the pixel's gain (the sCMOS spread, 0.5 %), rounded: 4 or 5 ADU (2026-12-07: the footprint
    // starts' microtubules put a 5 here).
    // A stepping pattern's WideField label (2026-11-11): live frames come from each state's kept bleach basis
-   // (WidefieldScene::RenderFrameProgressive), a recording renders each state exactly, so they agree within the basis'
+   // (PlaneConvolution::RenderFrameProgressive), a recording renders each state exactly, so they agree within the basis'
    // tolerance: the largest difference within 4 ADU + 1e-3 of the mean, the means within 1e-4.
    const int nRec = 8;
    const int kOneElectronAdu = 5;

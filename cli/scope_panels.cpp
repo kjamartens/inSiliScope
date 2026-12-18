@@ -3,12 +3,12 @@
 
 #include "scope_setup.h"
 
-#include "DyeLibrary.h"
-#include "Excitation.h"
-#include "LightPath.h"
-#include "ScopeResolved.h"
-#include "SimPattern.h"
-#include "Spectra.h"
+#include "photons/LabelPhysics.h"
+#include "lightfield/Excitation.h"
+#include "lightfield/LightPath.h"
+#include "scope/Resolved.h"
+#include "lightfield/SimPattern.h"
+#include "catalog/Spectra.h"
 
 #include <algorithm>
 #include <cmath>

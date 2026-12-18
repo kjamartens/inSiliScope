@@ -1,14 +1,14 @@
 // WASM exports of the scope movie (sim::RenderScopeMovie) for the viewer:
 // the same render code as the inSiliScope camera and insiliscope_cli, in
 // the viewer's module next to the core's C ABI.
-#include "BfpMaps.h"
-#include "GroundTruth.h"
-#include "LiveScope.h"
-#include "MemoryReport.h"
-#include "Parallel.h"
-#include "ScopeMovie.h"
-#include "Timing.h"
-#include "WidefieldRender.h"
+#include "lightfield/BfpMaps.h"
+#include "outputs/GroundTruth.h"
+#include "scope/LiveScope.h"
+#include "base/MemoryReport.h"
+#include "base/Parallel.h"
+#include "scope/Movie.h"
+#include "base/Timing.h"
+#include "imaging/PlaneConvolution.h"
 #include "scope_panels.h"
 #include "scope_setup.h"
 #include "settings_file.h"
@@ -25,7 +25,7 @@
 #include <new>
 #include <string>
 
-namespace isc { void SetWorldThreads(int n); }   // (core/src/parallel.h: the core's thread count)
+#include "insiliscope/diagnostics.h"   // (SetWorldThreads: the core's thread count)
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -104,7 +104,7 @@ struct WfSession
    sim::FluorescenceMovie movie;
    sim::ScopeSpec spec;
    int sel = 0;
-   sim::WidefieldGpuJob job;
+   sim::PlaneGpuJob job;
    std::vector<std::vector<int32_t>> deps;
    std::vector<float> cpu;
 };
@@ -156,7 +156,7 @@ int32_t Bits(float f)
 
 extern "C" {
 
-// Phase timing (Simulation/Timing.h) on or off: the WASM has no ISC_TIMING
+// Phase timing (engine/base/Timing.h) on or off: the WASM has no ISC_TIMING
 // environment; lines go to stderr (the console in a browser, Node's stderr).
 ISC_API void isc_timing(int32_t on) { sim::TimingForced() = on != 0; }
 
@@ -165,7 +165,7 @@ ISC_API void isc_timing(int32_t on) { sim::TimingForced() = on != 0; }
 // call.
 static bool g_streamFrames = false;
 ISC_API void isc_movie_stream(int32_t on) { g_streamFrames = on != 0; }
-// A streamed isc_scope_movie in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B; ScopeMovie.h
+// A streamed isc_scope_movie in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B; scope/Movie.h
 // RenderScopeMovieStrips): 0 the whole movie (as before), -1 strips when the movie needs them (a side past 4096 px or
 // the field past the memory budget: ScopeNeedsStrips; the height from ScopeStripRows), n > 0 strips of n rows. The
 // rows go to Module.onMovieRows. The page sets it around one call.
@@ -234,11 +234,11 @@ ISC_API int32_t isc_scope_options(char* out, int32_t cap)
 // Returns 0.
 ISC_API int32_t isc_bfp_map_file(const char* name, const uint8_t* data, int32_t n)
 {
-   sim::BfpRegisterImage(name ? name : "", data, n > 0 ? static_cast<size_t>(n) : 0);
+   sim::ScopeRegisterBfpImage(name ? name : "", data, n > 0 ? static_cast<size_t>(n) : 0);
    return 0;
 }
 
-// Renders the movie of `spec` ("k=v k=v ...", see ScopeMovie.h) into out
+// Renders the movie of `spec` ("k=v k=v ...", see scope/Movie.h) into out
 // (frames * height * width uint16, frame-major). info[0..5] = width, height,
 // frames, blinks, WideField dyes, WideField t1/2 in ms (-1 = never bleaches).
 // Returns the pixel count the movie needs; renders only if
@@ -447,7 +447,7 @@ ISC_API int32_t isc_wf_job(int32_t h, int32_t* info, double* frac)
 {
    WfSession* w = Wf(h);
    if (!w || w->sel >= w->movie.MeanFieldScenes() || !w->movie.MeanFieldScene(w->sel).MakeGpuJob(w->job)) return -1;
-   const sim::WidefieldGpuJob& j = w->job;
+   const sim::PlaneGpuJob& j = w->job;
    w->deps.clear();
    for (const auto& ch : j.channels) {
       std::vector<int32_t> d;
@@ -536,7 +536,7 @@ ISC_API int32_t isc_wf_cpu_images(int32_t h, float* out)
    if (!w) return -1;
    w->movie.ComputeCpuImages();
    if (out && w->sel < w->movie.MeanFieldScenes()) {
-      const sim::WidefieldImages& im = w->movie.MeanFieldScene(w->sel).Images();
+      const sim::PlaneImages& im = w->movie.MeanFieldScene(w->sel).Images();
       const size_t n = static_cast<size_t>(im.cw) * im.ch;
       size_t c = 0;
       if (!im.persistent.empty()) std::memcpy(out + n * c++, im.persistent.data(), n * 4);
@@ -783,7 +783,7 @@ ISC_API int32_t isc_live_frames(const char* spec, int32_t n, int32_t countLight,
 // dyeCsv is the files' or 1 (the dyes' sites are found only for dyes.csv).
 static std::string g_gt, g_gtErr;
 static std::unique_ptr<sim::GroundTruth> g_gtRun;
-// The photon arrivals' options (Simulation/PhotonArrivals.h ParsePhotonOptions: "on=1 format=npz sources=dyes ..."; an
+// The photon arrivals' options (engine/outputs/PhotonArrivals.h ParsePhotonOptions: "on=1 format=npz sources=dyes ..."; an
 // empty text: off) of the next isc_scope_gt_run (which photons) and isc_scope_gt_files (the file's format and
 // columns). 0, or -1 with the error in isc_scope_gt_error().
 static sim::PhotonOptions g_gtPhotons;

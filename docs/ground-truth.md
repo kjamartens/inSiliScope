@@ -18,13 +18,18 @@ chose it then), so the Save box has it sooner. All photons are expected values, 
 | `movie.tif` | always | the frames, 16-bit (pixel size and frame interval in the header) |
 | `settings.isc.json` | Settings file | reproduces the movie ([settings files](try-viewer.md)) |
 | `gt/frames.csv` | Ground truth | one row per frame |
-| `gt/localizations.csv` | blinking labels | blinks (and beads) with ≥ 300 photons in their core, per frame |
+| `gt/localizations.csv` | blinking labels | blinks (and beads) with ≥ 300 detected electrons in their core, per frame |
 | `gt/fiducials.csv` | beads, no blinking label | the beads, per frame |
 | `gt/dyes.csv` | Dye list (WideField) | one row per dye |
-| `gt/gt_volume_<target>.tif` | continuous dyes | detected photons per voxel |
+| `gt/gt_volume_<target>.tif` | continuous dyes | photons at the sensor per voxel |
 | `gt/voxelize.html` | Dye list | makes a stack at any voxel size from `dyes.csv` |
-| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every detected photon: time and pixel ([below](#photon-arrivals)); `photon_bins.tif` (an image stack) instead when counted per time bin |
+| `gt/photons.npy` (`.npz`, `.csv`) | Photon arrivals | every photon arriving at the sensor: time and pixel ([below](#photon-arrivals)); `photon_bins.tif` (an image stack) instead when counted per time bin |
 | `open_in_napari.py` | always | opens the recording in napari ([below](#open-it-in-napari)) |
+
+**Photons are photons at the sensor** (since 2026-12-18): the expected number arriving at the camera, before its
+quantum efficiency and without noise. The `electrons_detected` columns are what the sensor makes of them in the mean
+(photons × the QE at the light's colours, [Camera](physics/camera.md#noise-chain)); until then the photon columns held
+those electrons. Counting analyses should compare with a camera frame converted to electrons, or multiply by the QE.
 
 Dye and blink positions lie on a 0.1 nm lattice (the simulation keeps each dye's position to 0.1 nm, at most 0.05 nm
 per axis from where its structure puts it).
@@ -44,8 +49,9 @@ per axis from where its structure puts it).
 
 One row per blink per frame (in frame order; a large field rendered in strips of rows lists a frame's blinks strip by
 strip, so their order within a frame differs from a field rendered whole, the rows are the same). A blink is listed
-when at least 300 of its photons (the Save box sets the threshold, the
-cli `--gt-min`) land in the 500 × 500 nm square around it, its **core**. Counting the core rather than all photons keeps
+when at least 300 detected electrons in the mean (the Save box sets the threshold, the
+cli `--gt-min`; it counts what the camera detects, so the same blinks are listed whatever the photon columns'
+unit) land in the 500 × 500 nm square around it, its **core**. Counting the core rather than all photons keeps
 out-of-focus blinks that spread their light too thin to see. The core is computed from the finely sampled PSF, so it
 does not depend on the pixel size.
 
@@ -61,18 +67,19 @@ does not depend on the pixel size.
 | `x/y/z_world_um` | position in the sample (z above the coverslip), without drift |
 | `site_x/y/z_world_um` | the binding site; dye minus site is the linkage error |
 | `on_fraction` | part of the frame the blink was on |
-| `photons_detected` | photons collected |
-| `intensity [photon]` | of those, the ones on the camera |
+| `photons_detected` | photons collected: arriving at the sensor's plane, on the camera or beside it |
+| `electrons_detected` | those × the quantum efficiency at the dye's colours: the electrons in the mean |
+| `intensity [photon]` | of the photons, the ones on the camera |
 | `photons_emitted` | photons emitted |
 | `offset [photon]` | other light per pixel under the blink (PSF-weighted): background, imager, continuous dyes; not other blinks (below) |
 | `bg_centre_photons` | that light in the centre pixel |
-| `core_photons` | photons in the 500 nm core (the threshold's number) |
+| `core_photons` | photons in the 500 nm core (× the QE = the threshold's number) |
 | `wavelength_nm`, `excitation` | emission wavelength; excitation factor at the dye |
 | `regime` | `splat`, `binned` (high density) or `bead` |
 | `bead_diameter_nm` | beads only |
 | `orient_polar_deg`, `orient_azimuth_deg` | the dye's dipole, if its label fixes one (not yet used by the PSF) |
 
-Blinks that Quality left out of the image (under 100 photons at Fast, 50 at Realistic) are not listed either.
+Blinks that Quality left out of the image (under 100 detected electrons at Fast, 50 at Realistic) are not listed either.
 
 !!! note "The offset leaves out other blinks"
     `offset` and `bg_centre_photons` are the frame's light before any blink is drawn: background, imager and the
@@ -86,8 +93,9 @@ Continuous dyes (WideField, dSTORM's initial ON state, PALM's pre-state) glow th
 get no localization table.
 
 - `dyes.csv` (WideField only, optional: 100-600 MB at 128 px): every dye's position, binding site, on/off times
-  (`t_on_s`, `t_off_s`), current rate and photons over the recording.
-- `gt_volume_<target>.tif`: the detected photons per voxel, 8-bit (photons = value × `insiliscope.scale`, Fiji's
+  (`t_on_s`, `t_off_s`), current rate and photons over the recording (`photons_per_s`, `photons_detected_total`:
+  at the sensor; `electrons_detected_total`: × the QE; `photons_emitted_total`).
+- `gt_volume_<target>.tif`: the photons at the sensor per voxel, 8-bit (photons = value × `insiliscope.scale`, Fiji's
   calibration). Voxels are 10 nm, or coarser to stay under 1 GB in all; the README says when. All targets share one
   grid, so the stacks overlay. Fiji reads the voxel size and world origin; open with **File › Import › TIFF Virtual
   Stack** to see each slice's z.
@@ -103,7 +111,8 @@ type. It uses the same code as the density stacks.
 ## Photon arrivals
 
 **Photon arrivals** (Save box at Advanced and Expert, under Ground truth; cli `--gt-photons`) adds a list of single
-photons on the sensor: one row per detected photon, in time order. It is for detectors that time-stamp photons
+photons on the sensor: one row per photon arriving at it (before its quantum efficiency: the camera detects a
+fraction QE of them), in time order. It is for detectors that time-stamp photons
 (SPAD arrays, time-tagging cameras) and for methods that use the photon statistics.
 
 ```bash
@@ -121,9 +130,9 @@ p["t"], p["x"], p["y"]                   # seconds, pixel column, pixel row
 | `t` | the sample's time in seconds, as `frames.csv`'s `t_start_s` (a frame lasts its exposure; there is no gap between frames) |
 | `x`, `y` | the pixel the photon lands in; (0, 0) is the image's top-left pixel |
 | `x_sub`, `y_sub` | *sub-pixel position*: the landing point in pixels (an integer is a pixel's centre) |
-| `source` | *source and emitter*: 0 dye, 1 bead, 2 background (flat background, free DNA-PAINT imager, fluorescent slide), 3 dark count (the `.csv` writes the names) |
+| `source` | *source and emitter*: 0 dye, 1 bead, 2 background (flat background, free DNA-PAINT imager, fluorescent slide) (the `.csv` writes the names) |
 | `id` | *source and emitter*: the dye's `id` as in `localizations.csv` and `dyes.csv`; 0 for light with no single emitter |
-| `wavelength_nm` | *wavelength*: drawn from the source's detected spectrum (emission × dichroic × emission filter × camera QE); 0 for a dark count |
+| `wavelength_nm` | *wavelength*: drawn from the source's spectrum at the sensor (emission × dichroic × emission filter); 0 where the light has none |
 
 What the list is:
 
@@ -133,12 +142,14 @@ What the list is:
   the movie's, not the movie's pixel values. The movie is the same with and without the list.
 - **A dye emits one photon at a time.** Each dye runs through cycles of excitation (at its excitation rate *k* in the
   light it sees) and decay (its fluorescence lifetime τ, the dye field **Fluorescence lifetime**); a cycle ends in a
-  detected photon with probability *p* (quantum yield × collection × light path × camera QE). So a dye's photons
-  are antibunched: no two arrive closer than a cycle allows. Its mean detected rate is *p k* / (1 + *k* τ): the
+  photon at the sensor with probability *p* (quantum yield × collection × light path). So a dye's photons
+  are antibunched: no two arrive closer than a cycle allows. Its mean rate at the sensor is *p k* / (1 + *k* τ): the
   frames' rate at low power, levelling off at *p* / τ at high power. The README gives how many photons this takes
   off the frames' expected values (0.2 % at the DNA-PAINT defaults).
-- **Everything else is Poisson**: beads (many dyes each), the background, the free imager, the slide and the dark
-  counts arrive at random times within the frame, uniformly over their pixel.
+- **Everything else is Poisson**: beads (many dyes each), the background, the free imager and the slide
+  arrive at random times within the frame, uniformly over their pixel.
+- **No dark counts.** They are electrons made in the sensor, not photons arriving at it, so they left the list on
+  2026-12-18 (`sources=dark` is still accepted and adds nothing). A detector model adds its own.
 - **Positions.** A dye's photon lands at a point drawn from its PSF at the dye's defocus in that frame (the finely
   sampled PSF, not the pixel grid), around the dye's drifted position. Photons that miss the sensor are left out.
   Every blink is in, also those the localization table and the image leave out for being dim.
@@ -154,7 +165,7 @@ for.
 | Option (cli `--gt-photons "..."`) | Default | Meaning |
 |---|---|---|
 | `format=npy`, `npz`, `csv` | `npy` | a NumPy structured array; a NumPy archive with an array per column (lightly compressed); a table |
-| `sources=dyes,beads,background,dark` | `dyes,beads,background` | the light that goes in |
+| `sources=dyes,beads,background` | `dyes,beads,background` | the light that goes in |
 | `subpixel=1` | 0 | the `x_sub`, `y_sub` columns |
 | `columns=source,id,wavelength` | none | the optional columns |
 | `max=<photons>` | 5e7 | the limit (with `bin-ms`: on cells, a bin and pixel with a photon, not photons) |
@@ -191,7 +202,7 @@ and `tifffile` as an array. The ImageJ description (one `key=value` per line) ho
 | `insiliscope.first-bin` | the number of image 0's bin (image *i* is bin `first-bin` + *i*) |
 | `insiliscope.bins` | the number of images (also `images` and `frames`) |
 | `insiliscope.pixel-um` | the sample's pixel (also the TIFF's resolution, with `unit=micron`) |
-| `insiliscope.sources` | which light is in it (dyes, beads, background, dark): the sources are summed |
+| `insiliscope.sources` | which light is in it (dyes, beads, background): the sources are summed |
 
 The stack covers the recorded frames: the first image starts with the first frame's bin and the last ends with the last
 frame's, so a bin with no photon is an image of zeros (stored once). The same seed gives the same photons whatever the

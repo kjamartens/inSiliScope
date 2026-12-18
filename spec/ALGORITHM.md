@@ -1,7 +1,7 @@
 # Cell field simulation -- algorithm notes
 
 The *why* behind every non-obvious decision in the cell-field generator. First written against the JS
-prototype, the reference implementation the C++ core (`core/`) was ported from bit for bit (retired on 2026-10-28;
+prototype, the reference implementation the C++ core (`engine/structure/` and `engine/photophysics/`; `core/` until 2026-12-08) was ported from bit for bit (retired on 2026-10-28;
 the golden vectors in `spec/golden` were frozen from it). Function names below are often the JS ones (the C++ uses the
 same names in PascalCase). Read the relevant section before touching an algorithm, and do not "simplify" what it says
 was fixed on purpose.
@@ -25,7 +25,7 @@ world coordinate, not a stored array**. That means:
 ## Method
 
 **Hash**: `pcg4d`, ported line-for-line from webSMLM's `makeSimNoiseRng` /
-demoCam_SMLM_MM's `sim::Pcg4d` (`SMLMCounterRng.h`) — the same counter/address-based
+demoCam_SMLM_MM's `sim::Pcg4d` (`CounterRng.h`) — the same counter/address-based
 hash both codebases already use for camera noise. A draw depends only on its own
 `(seed, a, b, c)` address, never on how many draws came before it, which is exactly
 what "seed → coordinate" placement needs. Reusing it (rather than a sequential PRNG
@@ -592,9 +592,12 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
   affordable. The switch is per frame on the expected emitters (density in the focal slab, or the count in the z range).
 - **The per-dye running image** adds and removes unit splats only where windows start or end (a double accumulator,
   float-rounded unit splats) instead of re-splatting every dye every frame; partial frames are added by overlap.
-- **The QE lives in the detected fraction**, so a dye's detected rate already holds QE(lambda) and the noise chain runs
-  at QE 1 (BrightField, which has no dye spectrum, uses the curve at the lamp wavelength). The flat background is
-  multiplied by the QE at the filter's centre.
+- **The QE lives in the detected fraction**, so a dye's detected rate already holds QE(lambda); until 2026-12-18 the
+  noise chain ran at QE 1 on that. Since then the detected rates are still what the images are made of (the
+  expected electrons: every image and its summation order as before), each light term also carries its quantum
+  efficiency q, and the camera gets the photons at the sensor with the QE per pixel ("Photons at the sensor, then
+  the detector" below). BrightField, which has no dye spectrum, uses the curve at the lamp wavelength; the flat
+  background the QE at the filter's centre.
 - **One PSF per effective wavelength, rounded to 2 nm**: two dye states closer than that share a kernel (the kernel memo
   holds groups + 1), which keeps multi-state movies to a few kernels without a visible difference.
 - **dSTORM times scale with the excitation rate** relative to the measurement's (Dempsey et al. 2011), so photons per
@@ -643,7 +646,7 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
   Exhaustive 0). Per kernel plane and splat row dy a column span [lo, hi] (camera pixels from the emitter's pixel): the
   pixels whose largest readable block sum -- block-sum rows/columns [kc - 2 + d os, kc + os + 1 + d os], every sub-pixel
   phase and tap -- is >= threshold, divided by 1.5625 for Cubic/Fft (Catmull-Rom's sum |w| <= 1.25 per axis). The CPU
-  splat (`SplatKernel.inl`), the D3D11 gather (`GpuSimD3D11`, a span buffer) and the JS clamp each row to its span.
+  splat (`SplatKernel.inl`), the D3D11 gather (`engine/gpu/SplatD3D11`, a span buffer) and the JS clamp each row to its span.
 - **Why no renormalization.** Kept pixels stay exact and every left-out one is off by < threshold x photons; a
   renormalized cut would move the halo's light into the core instead (~0.5 % of the blink at 3e-6, 1-2 % at 1e-5,
   measured 2026-10-08 with `insiliscope_cli --splat-out`; biasing every pixel).
@@ -674,7 +677,7 @@ wrap-around: see [BRIGHTFIELD.md](BRIGHTFIELD.md) for the why of each step.
 - **Not moved.** The default pixels (97.45 nm in MM, 100 nm in the cli/viewer) keep Fast's 4 and Realistic's 6
   samples (ceil(97.45 / 30) = 4, ceil(97.45 / 15) = 7): every default output bit for bit. A 20 nm pixel gets 2 (10 nm)
   at Realistic, 1 at Fast. `wf-upscale` and `blink-binned-upscale` take the largest divisor of the capped count
-  (`KernelWidefieldPsf::ValidUpscale`).
+  (`KernelPlanePsf::ValidUpscale`).
 - **Checks.** ctest `cli_probes` (the rule, the kernels' samples at 20 and 100 nm, Realistic = the defaults).
 
 ## Dim blinks (2026-10-14)
@@ -704,7 +707,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
 - **Binned (approximate SMLM)**, `BinnedBlinks.*` (JS `binned_blinks.js`). The *same* events and the same per-event
   arithmetic as the splat (`CollectFrameEmitters`, JS `frameEmitters`: overlap, photons, illumination at the undrifted
   site, drifted position, `NearestZIndex`), deposited at the nearest cell of a grid of u = `blink-binned-upscale`
-  cells per pixel (a divisor of the PSF oversampling, `KernelWidefieldPsf::ValidUpscale`) anchored at the FOV's pixel
+  cells per pixel (a divisor of the PSF oversampling, `KernelPlanePsf::ValidUpscale`) anchored at the FOV's pixel
   (0, 0) corner, one density per PSF plane; each occupied plane forward FFT x that plane's kernel spectrum, summed,
   one inverse, max(0, .), binned u x u. Margin R cells (no wrap-around) = the kernel radius, capped by the halo cut's
   largest radius over the planes (the cut splat draws nothing beyond it; inside it the grid kernel keeps every cell).
@@ -746,7 +749,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
   per um^2: 12.5 sits just above it, 2026-10-09) or
   in all `blink-binned-max-emitters` (1e9). Unlike the continuous populations the regime can go both ways in a movie.
   Not available: blink mean field with a host clock *and* drift (the weighted scene does not follow drift).
-- **Host GPU.** `FluorescenceMovie::HostSplatsBlinks(f)`: the adapter's GPU splats only the SMLM frames; the binned
+- **Host GPU.** `FluorescenceSimpleGroup::splatFrame[f]`: the adapter's GPU splats only the SMLM frames; the binned
   and mean-field frames' blinks come with the populations (`populationsOnly`) as the extra photon image.
 - **Faster FFT** found on the way: `RealFft2d` allocated its line buffers per block of lines; with 12 threads the
   Windows heap serialized them (a 432^2 transform 75-100 ms in a movie vs 5-10 ms alone). Per-thread scratch
@@ -755,7 +758,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
 ## DNA-origami nanorulers (2026-10-12)
 
 A second specimen (`specimen` 1, `data/specimens.json`): a field of DNA-origami rods on the coverslip
-(`core/src/origami.*`; designs `data/origami/designs.json` ->
+(`engine/structure/origami.*`; designs `data/origami/designs.json` ->
 `tools/gen_origami_designs.mjs`). The model reference is the user's `tools/origami_reference/origami_bend.py`; the public
 description is `docs/samples/nanorulers/index.md`.
 
@@ -802,7 +805,7 @@ description is `docs/samples/nanorulers/index.md`.
 
 ## DNA-PAINT rate changes act at once (2026-10-12)
 
-The persistent (DNA-PAINT) blinks are drawn per site and 1 s bin (`PersistentGen`, `core/src/dyes.cpp`). Under a rate history a bin used to take the kinetics of the segment holding its start, so a change of
+The persistent (DNA-PAINT) blinks are drawn per site and 1 s bin (`PersistentGen`, `engine/structure/dyes.cpp`). Under a rate history a bin used to take the kinetics of the segment holding its start, so a change of
 imager concentration showed from the next whole second (the free-imager background, computed per frame, changed at
 once: users saw the background move and not the blinks). Now a bin with a segment start inside it is cut in pieces:
 
@@ -824,7 +827,7 @@ once: users saw the background move and not the blinks). Now a bin with a segmen
 
 The cell field's second labelled structure (`ISC_STRUCT_NPC` 1; the nanorulers' docking strands moved to 2, and to 3
 with the lamina), imaged
-together with the microtubules, each with its own label. `core/src/npcs.*`
+together with the microtubules, each with its own label. `engine/structure/cell_pores.*`
 (`NucSurfaceMesh`, `BuildNpcsForCell`), frozen by the golden `npcs` lines.
 
 - **One pore = webSMLM's Nup96 model**: 2 rings at -+ sep/2 along the pore axis x 8 corners x 4 arc points (phi =
@@ -854,7 +857,7 @@ together with the microtubules, each with its own label. `core/src/npcs.*`
 
 The lamina under the nuclear envelope as a third labelled cell-field structure (`ISC_STRUCT_LAMIN` 2; the docking
 strands moved to 3, ABI 16). For now a **random stand-in** for the lamin network: points, not filaments, placed
-independently; the placement lives in one function (`BuildLaminForCell`, `core/src/npcs.*`) so a network (meshwork, filaments) can replace it later. Checks: the golden `lamin`
+independently; the placement lives in one function (`BuildLaminForCell`, `engine/structure/cell_pores.*`) so a network (meshwork, filaments) can replace it later. Checks: the golden `lamin`
 lines, `world_checks.lamin`.
 
 - **Placement: uniform by area over the whole envelope**, on the pores' surface mesh (`nucSurfaceMesh`; the sampling
@@ -882,7 +885,7 @@ lines, `world_checks.lamin`.
 
 ## Label linkage: binder, linker, dye (2026-10-12)
 
-One model of the dye-to-structure distance for every structure (`LinkageOffset`, `core/src/dyes.*`, JS `linkedDye`):
+One model of the dye-to-structure distance for every structure (`LinkageOffset`, `engine/structure/dyes.*`, JS `linkedDye`):
 
 - **Binder** (the probe: antibodies, a nanobody, SNAP/Halo, a fusion FP, a docking strand): its rigid end is the binding
   site + a (attachNm + binderNm) along the structure's axis a (microtubules: the protofilament's radial direction,
@@ -901,7 +904,7 @@ One model of the dye-to-structure distance for every structure (`LinkageOffset`,
 One slider moves the laser spot across the objective's back focal plane (option `illum-bfp`, u): 0 = the centre
 (epi), 1 = the critical angle, > 1 = TIRF up to the pupil edge u_max = NA / n_s; beyond it the spot is clipped and no
 light reaches the sample (dyes and imager dark; the autofluorescence background, a camera-side term, stays). C++
-`Simulation/Excitation.*`.
+`engine/lightfield/Excitation.*`.
 
 - **Why u = r / r_crit.** The sine condition makes the BFP radius proportional to n_i sin(theta_i), so moving the spot
   linearly is linear in u = n_i sin(theta_i) / n_s, and the critical angle sits at u = 1 for every objective and
@@ -962,7 +965,7 @@ light reaches the sample (dyes and imager dark; the autofluorescence background,
 ## Structured illumination: beams in the back focal plane, the frame program (2026-10-30)
 
 The light as a set of coherent beams, each a spot in the objective's back focal plane (BFP), interfering in the sample
-(`Simulation/SimPattern.*`, `Excitation.*`; options `sim-type` and the beam matrix, spec/PORT.md 28). The single beam
+(`engine/lightfield/SimPattern.*`, `Excitation.*`; options `sim-type` and the beam matrix, spec/PORT.md 28). The single beam
 of "Excitation geometry" above is the one-beam case and stays its old arithmetic bit for bit (no beam set: `sim-type`
 Off and no matrix).
 
@@ -1099,11 +1102,11 @@ Off and no matrix).
   (`SetStreamSpectra`: the same bits, a batch's spectra at the peak instead of the plan's ~450), is a CPU scene in the
   viewer's GPU mode too (deferred for the WebGPU host, every state kept its spectra; the host's resident spectra are
   per scene geometry, not per plane factor), and the
-  states share one set of dye tiles and one store of kernel spectra (`WidefieldScene::ShareKernels`, under a mutex;
+  states share one set of dye tiles and one store of kernel spectra (`PlaneConvolution::ShareKernels`, under a mutex;
   the plane factor applies at the dye-plane spectra) -- a focus change re-makes a state's spectra. A state that a
   movie draws in fewer frames than `kStateBasisImages` (12, a bleach basis' usual image count) makes no bleach basis
   for it: each of its frames is one image at that frame's exact weights (`MeanFieldNode::perFrame`,
-  `WidefieldScene::RenderExact`; a state frame 0 does not draw leaves its frame-0 image dark) -- 2026-11-03: a
+  `PlaneConvolution::RenderExact`; a state frame 0 does not draw leaves its frame-0 image dark) -- 2026-11-03: a
   20-frame SIM2D Record of a WideField label made 9 bases of 12 images (+3 rebuilt), 144 images of 149 plane FFTs,
   20 s in the viewer's worker before its first frame; now its 20 frames' 20 images (the frames differ from the basis'
   by its approximation, <= 6e-5 of the peak in that test). Keeping the spectra instead would not have helped: each
@@ -1149,8 +1152,8 @@ Off and no matrix).
 ## Exact light history (2026-10-15/16)
 
 Every dye's kinetics run at the dose at its own (x, y, z): one core query per movie (core ABI 14, the **clock map**;
-`core/src/clockmap.*`, `World::EventsInMap` / `ContinuousInMap`),
-the map made by the host's light history (`Simulation/LightHistory.*`) or, for a cli/viewer
+`engine/structure/clockmap.*`, `World::EventsInMap` / `ContinuousInMap`),
+the map made by the host's light history (`engine/lightfield/LightRecords.*`) or, for a cli/viewer
 movie, by the same builder from the movie's own past. No levels, z bands, clock regions or dark rule.
 
 - **Why (fixed on purpose).** The stepped history it replaced (`IlluminationHistory`, removed 2026-10-16) counted the
@@ -1235,8 +1238,8 @@ movie, by the same builder from the movie's own past. No levels, z bands, clock 
 
 ## Fiducial beads (2026-10-22/23)
 
-Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`core/src/fiducials.*` places them, `Simulation/Fiducials.*`
-renders them; data `data/fiducials/`, spectra and brightness
+Optional beads on any specimen, for drift correction (and the bead sample: the beads alone, below) (`engine/structure/beads.*` places them, `engine/photons/BeadEmission.*` gives their light, `engine/imaging/BeadKernel.*` and `BeadMovie.*`
+render them; data `data/fiducials/`, spectra and brightness
 from balinovic2019). Off by default (`fidDensity` 0): every other output is unchanged.
 
 - **Not a labelled structure.** A bead holds 1e4-1e6 dyes that bleach as their mean, so it needs no dye list, label,
@@ -1329,7 +1332,7 @@ from balinovic2019). Off by default (`fidDensity` 0): every other output is unch
   preset, which needs a labelled target, is the specimen's `lightPreset`, `Beads-561`: 561 nm at 0.1 kW/cm^2, the
   others off (the user's choice). The cli's default z: the beads' mean radius (Layer: the layer's middle).
 - **Bead size** (2026-10-30): a type's pick sets `fid-diameter-nm` to its product size in MM and the viewer (the cli's
-  -1); another size keeps the spectra, the emitters x (d / d_ref)^3 (`Fiducials.cpp`; 20 nm beads, the user's choice:
+  -1); another size keeps the spectra, the emitters x (d / d_ref)^3 (`photons/BeadEmission.cpp`; 20 nm beads, the user's choice:
   volume).
 - **The beads' PSF z stack** (2026-10-30): `fid-psf-z-range-um` (14 um; the dyes' `psf-z-range-um` 7 um): beads on top
   of the cells or in a gel layer sit microns off focus. The beads drawn are those within half of it of the focus (+ the
@@ -1354,7 +1357,7 @@ from balinovic2019). Off by default (`fidDensity` 0): every other output is unch
 A fourth specimen, `Slide` (`specimen` 3, ABI 18 `ISC_SPECIMEN_SLIDE`; `data/specimens.json`; the user's request,
 2026-10-30): a uniform layer of dye on the coverslip, `slide-thickness-um` thick (5 um), at `slide-conc-micromolar`
 (10 uM, *estimate*) of each of its dyes. The core has no geometry for it (`World::NoCells`: no cells, no dye blocks;
-fiducial beads as on any specimen); its light is the engine's (`Simulation/Slide.*`, `FluorescenceMovie::Begin`).
+fiducial beads as on any specimen); its light is the engine's (`engine/photons/SlideEmission.*`, `engine/imaging/SlideImage.*`, `FluorescenceMovie::Begin`).
 
 - **Dyes** (`slide-dye`): `Mix` (default; the user's choice: a mix across the range, like TetraSpeck) = TetraSpeck's
   four components of `data/fiducials/types.json` (their spectra, as equivalent dyes: eps 1e5, QY 0.5), each at the
@@ -1409,7 +1412,7 @@ of the targets (the labels on the grid's middle copy, the spheres' sizes and the
 label repeated took the target to 290 000 polygons, ~53 MB in each viewer worker; now ~154 000); the ring matrix's
 rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons each.
 
-- **Geometry** (`core/src/testtarget.*`): analytic and the same in every world (nothing is drawn at random; `ttPolarity`
+- **Geometry** (`engine/structure/testtarget.*`): analytic and the same in every world (nothing is drawn at random; `ttPolarity`
   and `ttSiteSpacingNm` stay out of `PackingFingerprint`). Flat convex polygons (the chrome layer at z = 0.05 um, 100
   nm thick, and flat rings at their heights) and 3D surfaces (sphere shells, tubes along x, pillars, a tilted plane),
   each with a level (the gradation's). A 50 um bucket index of the items; queries rasterize exactly: a polygon's area
@@ -1424,7 +1427,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
   tallest chrome in view (`SampleSource::TestTargetTopUm`), at most `kTtMaxSlices` 24; a thin screen sits at the
   cover-weighted height. The glass is index-matched (no phase).
 - **Fluorescence**: the chrome as equivalent dyes (`TT_DYES_PER_UM2` 1e4 per um^2 of surface x the level;
-  `isc_density3d_in_window` bit `ISC_DENSITY_TT_CHROME`), one mean-field `WidefieldScene` per TetraSpeck component (the
+  `isc_density3d_in_window` bit `ISC_DENSITY_TT_CHROME`), one mean-field `PlaneConvolution` per TetraSpeck component (the
   slide's `Mix`), each at its own density, cached in the movie cache's slots `kTtSlot0 - (c x kPatternSlots + state)`;
   the excitation's shape through `ExcitePlaneFactor`: a pattern that steps, one scene per pattern state the movie
   takes, under that state's light (2026-11-30; it was the cycle mean, every SIM frame alike); else the cycle mean. The densities are solved once (`TestTargetDensities`: least
@@ -1452,7 +1455,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
   every one of them: ~4000 per um^2 in the default cell field, so ~2e8 at 2048 x 2048 px (8.5 GB, ~4 min for 3 frames
   of the default DNA-PAINT scene) and ~5-7e8 at 4096 x 4096 (30-45 GB). A render that runs out of memory takes
   Micro-Manager down with it, so the adapter estimates first and refuses what would not fit.
-- **The estimate** (`EstimateScopeMemory`, ScopeMovie.cpp): the labelled dyes counted in a 4 x 4 grid of 10 um sample
+- **The estimate** (`EstimateScopeMemory`, `engine/scope/MemoryEstimate.cpp`): the labelled dyes counted in a 4 x 4 grid of 10 um sample
   windows over the field and its PSF margin (the whole rect when it is at most 40 x 40 um), scaled to its area, on a
   world of its own (`isc_density3d_in_window`; the shared cache's lock is held by a live frame for its whole render);
   bytes per blink-mode dye 55 and per WideField dye 25, 0.4 GB per labelled target's PSF stack, 0.4 GB base, per pixel
@@ -1476,7 +1479,7 @@ rings are a surface (`TT_RING`: centre, radius, width, height), not 24 polygons 
 ### Movies in strips (2026-11-20, docs/dev/LARGE_RECORDS.md part B)
 
 A movie that does not fit renders in **strips**: every frame of the sensor's rows 0 .. r-1, then every frame of the
-next r rows, ... (`RenderScopeMovieStrips`, ScopeMovie.h). Memory then follows a strip, not the field: the dyes, the
+next r rows, ... (`RenderScopeMovieStrips`, `engine/scope/Movie.h`, `Strips.cpp`). Memory then follows a strip, not the field: the dyes, the
 per-frame images and the ground truth's dye list of one strip (its emitter rows are kept for the whole movie, ~200 B a
 row). Time stays that of the whole field plus the margins. Fresh-sample movies only (the cli, the viewer's Record):
 live frames and a measurement with a light history render whole.
@@ -1538,7 +1541,7 @@ live frames and a measurement with a light history render whole.
 
 ## BFP light maps (2026-11-19)
 
-The light in the objective's back focal plane as maps over the pupil instead of a list of spots (`Simulation/BfpExpr.*`,
+The light in the objective's back focal plane as maps over the pupil instead of a list of spots (`engine/lightfield/BfpExpr.*`,
 `BfpMaps.*`, `BfpField.*`; `sim-type` 6 LightSheet, 7 RingTIRF, 8 Maps; docs/physics/dyes-and-light-path.md "BFP light
 maps"). The user's decisions: equations and image files; coherent light as a numerical pupil field, kept in RAM; coherence
 a binary map; `focus` an angle; area-based (a spot's size is its extent in `I`, no spot-size map); the same total power
@@ -1610,7 +1613,7 @@ through the pupil as the legacy beam at the line's setting; editing Expert, the 
 ## Confocal laser scanning (CSLM) excitation (2026-11-27)
 
 A focused laser spot scanned over a field, with the camera detecting and no pinhole yet (`sim-type` 9 CSLM;
-`Simulation/ScanSpot.*`; docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"). The spot's shape is
+`engine/lightfield/ScanSpot.*`; docs/physics/dyes-and-light-path.md "Confocal laser scanning (CSLM)"). The spot's shape is
 known from the filled pupil, so it is computed directly instead of through the BFP maps' numerical pupil field, which
 would take minutes for a fully lit pupil. The user's choices:
 
@@ -1840,7 +1843,7 @@ WideField the same; dSTORM has few dyes (records 32, clock state 25, blinks 5 by
 
 ## Default field: the Round, smooth cell, occupancy 0.7, jitter 1, 256 px (2026-11-27)
 
-The user's choice. The core's compiled-in defaults (`core/src/params.h`), the engine's options, Micro-Manager's
+The user's choice. The core's compiled-in defaults (`engine/structure/params.h`), the engine's options, Micro-Manager's
 `CellField` rows, the viewer's rows and the webSMLM block's wrapper: `density` (occupancy) 0.33 -> 0.70, `jitter` 0.8
 -> 1, `cellDiamMin` / `Max` 25 / 35 -> 20 / 30, `cellElongMin` 0.5 -> 0.8, `cellBlob` 1.75 -> 0.6, `cellRough` 0.15 ->
 0.05, `cellFractalDim` 1.35 -> 1.2 (the viewer's "Round, smooth" shape with blobbiness 0.6, was 0.3; the old default
@@ -1861,8 +1864,10 @@ shape is its "Blobby"); the engine's and the viewer's field of view `size` 128 -
 
 ## Photon arrivals (2026-11-29)
 
-An optional part of the ground truth (`Simulation/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
-"Photon arrivals"): a list of single detected photons (time, pixel; optionally the sub-pixel landing point, source,
+An optional part of the ground truth (`engine/outputs/PhotonArrivals.*`, `GroundTruth::photons`, docs/ground-truth.md
+"Photon arrivals"): a list of single photons arriving at the sensor (since 2026-12-18: before its quantum
+efficiency, p and the pixel terms over each light's QE, no dark counts, the wavelengths from the spectra at the
+sensor; detected photons before) (time, pixel; optionally the sub-pixel landing point, source,
 emitter id, wavelength). The frames stay what they are: the expected light per pixel and one noise chain. The list is
 a second random draw of the same expected light (the user's choice: making the frames the binned list would change
 every seeded movie and cost the GPU and mean-field paths). So a movie is bit for bit the same with and without it.
@@ -1943,6 +1948,64 @@ not apply.
 **Files.** `.npy` (a structured little-endian array, rows packed), `.npz` (a stored or deflated `.npy` per column:
 `vox::Deflate`, kept when smaller; an `.npy` instead when a column would pass 4 GB: no Zip64), `.csv`; in parts of
 2^20 rows (`GroundTruth::FileSink`: a name given again right after itself continues that file).
+
+## Photons at the sensor, then the detector (2026-12-18)
+
+The engine as libraries, phase 7: the one deliberate change of the noisy frames in that work. Before, a frame was
+`Poisson(E + dark)` per pixel, E the expected electrons (each dye's detected rate holds the QE), then read noise,
+gain and offset. Now image formation and the detector are two stages with photons at the sensor between them.
+
+**The chain.** Image formation (`engine/imaging/ShotNoise.*`, `DrawShotNoise`): N ~ Poisson(P), P the expected
+photons at the pixel. Detector (`engine/detector/Camera.*`, `ApplyDetectorChain`): n ~ Binomial(N, q) with the
+pixel's quantum efficiency q, + Poisson(dark), on an EMCCD + Poisson(CIC) and the register, then read noise, gain,
+offset, clamp as before. Thinning a Poisson variable with probability q gives Poisson(q P) = Poisson(E): the frames'
+distribution is the old one exactly (ctest `noise_stats`: mean and variance of a flat field at 6 light levels x 3
+QEs, sCMOS and EMCCD, within 5 standard errors, on the old chain and on the new). What P is does not change a frame's
+statistics; it is what a host gets as "photons" and what the ground truth counts.
+
+**Why two images and not one image with a QE.** Sources have different QEs (the camera's curve weighted by each
+source's spectrum behind the filters: `StatePhysics::qe` = its detected fraction with the QE curve over the one
+without). The movie keeps making the electron image E term by term, unchanged (so every noise-free output, the
+bleach bases, the GPU extras and the golden photon images stay bit for bit), and builds P beside it: with r = 1 / q
+of the term about to be drawn, P = sum_terms r_i (E_i - E_(i-1)), which telescopes to one pass per change of r
+(`Movie::Impl::Term`, `TermsEnd`) -- no second splat of anything. The detector's map is q = E / P per pixel (0
+where no light falls), made in `DrawShotNoise` from the two images. A term of several colours (a bead's components
+with gold's scatter, the slide's Mix, the test specimen, several free imagers in the background) has **one q, the
+mean of its components weighted by their light** (`photons::MixQe`; the user's choice: exact per component would
+need an image per component); its P is exact in total and off per pixel only where the components' shapes differ.
+The ground truth's rows are per component and exact.
+
+**Draws.** Counter-based as before (`CounterRng`: seed, frame, sensor pixel): image formation on `seed ^ "SHOT"`,
+the detector on `seed` -- two streams, so a stage's draws do not depend on the other's and strips = whole, live =
+movie, serial = parallel hold (ctest `strips`, `live_scope`, `noise_stats`). The binomial (`CounterBinomial`):
+on the rarer outcome p = min(q, 1 - q); a mean n p of 60 or less by inversion from one uniform (exact), beyond it
+a rounded normal clamped to 0..n (the user's choice). **Each draw is a statement of its own**: the first version
+drew the binomial and the dark counts in one expression and MSVC evaluated the dark draw first (the D3D11 check:
+15 % of the pixels equal); the same rule as the old sCMOS finding.
+
+**GPU.** Both splats keep the two-pass form of phase 6 with one more value per pixel: image formation accumulates E
+and P (an emitter's photons are its record's over its kernel's QE; the background over its own; the rest of the
+frame's light as two extra images) and leaves P and q = E / P in the output buffer (twice the frames: no new
+binding, the batch size as before); the detector's pass makes the same three draws as the CPU
+(`SplatGpu.wgsl`, `SplatD3D11`'s HLSL; `SplatGpuHost::SetKernelQe`, `GpuSimulator::SetLightQe`). GPU = CPU in
+99.95-100 % of the pixels (WebGPU), 99.997 % (D3D11 in the adapter), 100 % on the D3D11 check's own-QE case.
+
+**Hosts.** `FluorescenceFrameOptions::onPhotons(f, photons, electrons)` hands over both images (P and E; the lamp
+beside the lasers adds its photons to P and those x the QE at its wavelength to E); `onSource` each term as photons
+at the sensor (`insiliscope_cli --sources-out`: a page per frame and source; the terms add up to the frame). The
+adapter's seven direct noise calls go through `detector::MakeCameraOver` (the camera over the adapter's own maps).
+`--photons-out` and the golden scenes' photon images are photons at the sensor.
+
+**Not changed, on purpose (the user's choices).** The thresholds `blink-min-photons` and the ground truth's core
+count detected electrons, so the same blinks are drawn and listed. The test specimen's densities are solved on the
+photons at the sensor: its saturation power moved from 1.1 kW/cm² to 1.1 / q (docs/samples/test-target.md).
+`ISC_WORLD_VERSION` and the core's goldens did not move.
+
+**Ground truth.** The tables' photon columns are photons at the sensor (rows keep electrons, the writers divide by
+the row's q), with `electrons_detected` beside; the light under a blink is read from the blink-free image as
+photons at the sensor, stepped only at the terms drawn into it (`GtTerm`: a run that keeps the frames and one that
+drops them must make the same float sums -- the first version stepped at the blink terms too and the viewer's
+table differed from the cli's by a few roundings). Photon arrivals: at the sensor, no dark counts.
 
 ## Known limitations / not yet done
 

@@ -7,13 +7,13 @@
 #   tools/build_adapter_linux.sh && ADAPTER_DIR=build/adapter-linux python tools/test_cellfield_stage.py
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-A="$ROOT/adapter/inSiliScope"; MM="$ROOT/third_party/mmCoreAndDevices/MMDevice"; CORE="$ROOT/core"
+A="$ROOT/adapter/inSiliScope"; MM="$ROOT/third_party/mmCoreAndDevices/MMDevice"
 [ -f "$MM/MMDevice.h" ] || { echo "run: git submodule update --init third_party/mmCoreAndDevices" >&2; exit 1; }
 OUT="$ROOT/build/adapter-linux"; mkdir -p "$OUT"
 ${CXX:-g++} -std=c++17 -O2 -fPIC -shared -ffp-contract=off -fno-fast-math \
-  -I"$MM" -I"$A" -I"$A/Simulation" -I"$CORE/include" \
-  "$A"/*.cpp "$A"/Registry/*.cpp "$A"/Devices/*.cpp "$A"/Simulation/*.cpp \
-  $(ls "$CORE"/src/*.cpp | grep -v -e jsmath_std.cpp -e wasm_entry.cpp) \
+  -I"$MM" -I"$A" -I"$A/Simulation" -I"$ROOT/engine" -I"$ROOT/engine/world_abi/include" \
+  "$A"/*.cpp "$A"/Registry/*.cpp "$A"/Devices/*.cpp \
+  $(ls "$ROOT"/engine/*/*.cpp | grep -v -e jsmath_std.cpp -e wasm_entry.cpp) \
   "$MM"/DeviceUtils.cpp "$MM"/ImgBuffer.cpp "$MM"/MMDevice.cpp "$MM"/ModuleInterface.cpp "$MM"/Property.cpp \
   -o "$OUT/libmmgr_dal_inSiliScope.so.0" -lpthread
 echo "built $OUT/libmmgr_dal_inSiliScope.so.0"

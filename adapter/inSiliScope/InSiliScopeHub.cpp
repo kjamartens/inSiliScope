@@ -65,7 +65,7 @@ InSiliScopeHub::InSiliScopeHub()
    AddAllowedValue("Detail", "Expert");
    CreateIntegerProperty("RandomSeed", state_.seed.load(), false,
                          new CPropertyAction(this, &InSiliScopeHub::OnRandomSeed), true);
-   CreateStringProperty("Version", ISC_VERSION, true);   // the release (core/include/insiliscope/version.h)
+   CreateStringProperty("Version", ISC_VERSION, true);   // the release (engine/world_abi/include/insiliscope/version.h)
 }
 
 InSiliScopeHub::~InSiliScopeHub()

@@ -57,8 +57,10 @@ The detected fraction of the emission spectrum \(S\) is
 
 \[ F = \frac{\sum S\,T_D\,T_F\,\mathrm{QE}}{\sum S}, \]
 
-through the dichroic, the emission filter \(T_F\) and the camera's QE curve, and the detected photons per second while
-emitting are \(k_{em}\,\eta\,F\) with the objective's collection efficiency
+through the dichroic, the emission filter \(T_F\) and the camera's QE curve. It is the product of two parts: the
+fraction that reaches the sensor, \(F_s = \sum S\,T_D\,T_F / \sum S\), and the dye's quantum efficiency on this
+camera, \(q = F / F_s\) (the QE curve weighted by the light that arrives). The photons per second at the sensor
+while emitting are \(k_{em}\,\eta\,F_s\) and the detected electrons \(k_{em}\,\eta\,F\), with the objective's collection efficiency
 \(\eta = \tfrac12\bigl(1 - \sqrt{1 - (\mathrm{NA}/n)^2}\bigr)\), the share of isotropic emission inside the objective's
 cone (\(\sin\theta = \mathrm{NA}/n\)). The PSF of each state is computed at the detected-spectrum-weighted wavelength,
 rounded to 2 nm (one kernel per distinct wavelength). MM shows the microtubules' main state as read-only properties: `Fluorophores.Microtubules_DetectedPct` (\(100F\), *without* \(\eta\)),
@@ -68,8 +70,10 @@ The four typical labels through their light presets, as a movie resolves them:
 
 <!-- fig:light-spectra -->
 
-Because the QE is in \(F\), the camera noise chain runs at QE 1 for fluorescence; the flat `background-per-sec` is
-multiplied by the QE at the filter's centre. BrightField uses the curve's QE at its lamp wavelength.
+Image formation hands the camera photons at the sensor; the camera detects each source's with that source's \(q\)
+(a binomial draw per pixel, [Camera](camera.md#noise-chain); until 2026-12-18 the QE was folded into the light and
+the noise chain ran at QE 1: the same frames in the mean). The flat `background-per-sec` is detected with the QE at
+the filter's centre, BrightField's lamp with the curve's QE at its wavelength.
 
 **Activation and switching rates** follow the lasers too: dSTORM switches on at \(1/\tau_{off} + a_{405} I_{405}\), and
 its ON, spontaneous-dark and initial-ON times scale as \(k_{exc,ref}/k_{exc}\), so the photons per blink and the duty
@@ -84,10 +88,10 @@ with \(c\) the imager concentration (`mt-imager-nm`, MM `CellField.Microtubules_
 **Fluorescence lifetime and single photons.** The frames use the rates above: a dye's light grows in proportion to the
 laser power, without limit. The ground truth's [photon arrivals](../ground-truth.md#photon-arrivals) look at one dye
 at a time and so at its cycle: after an excitation the dye stays excited for its fluorescence lifetime \(\tau\) on
-average (exponential) before it can be excited again, and it emits at most one photon per cycle. With \(p = \eta F\,
-\mathrm{QY}\) the chance that a cycle ends in a detected photon, the gap between two detected photons is the sum of
+average (exponential) before it can be excited again, and it emits at most one photon per cycle. With \(p = \eta F_s\,
+\mathrm{QY}\) the chance that a cycle ends in a photon at the sensor, the gap between two such photons is the sum of
 \(n\) cycles, \(n\) geometric with mean \(1/p\), each an exponential wait for the excitation (mean \(1/k_{exc}\)) plus
-an exponential decay (mean \(\tau\)). The detected rate is then
+an exponential decay (mean \(\tau\)). The rate at the sensor is then
 
 \[ \frac{p\,k_{exc}}{1 + k_{exc}\,\tau}, \]
 
@@ -503,6 +507,6 @@ The three regimes at a low, medium and high imager concentration:
 
 ## Where it lives
 
-`adapter/inSiliScope/Simulation/Spectra.*`, `LightPath.*`, `DyeLibrary.*` (data generated into `DyeLibraryData.inc` by
-`tools/gen_dye_library.mjs`), `ScopeMovie.*` (`FluorescenceMovie`), `BinnedBlinks.*` and `BlinkExpectation.*`; the BFP light maps in `BfpExpr.*` (the equations), `BfpMaps.*` (the map images) and `BfpField.*` (the light they make). The core's label model (ABI 10) is in
-`core/src/dyes.*`; spec/PORT.md section 16 has the details.
+`engine/catalog/Spectra.*`, `LightPath.*`, `DyeLibrary.*` (data generated into `DyeLibraryData.inc` by
+`tools/gen_dye_library.mjs`), `engine/scope/Movie.*` (`scope::Movie`), `BinnedBlinks.*` and `BlinkExpectation.*`; the BFP light maps in `BfpExpr.*` (the equations), `BfpMaps.*` (the map images) and `BfpField.*` (the light they make). The core's label model (ABI 10) is in
+`engine/structure/dyes.*`; spec/PORT.md section 16 has the details.

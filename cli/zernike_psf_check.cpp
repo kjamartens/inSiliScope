@@ -1,4 +1,4 @@
-// ctest zernike_psf: the C++ GibsonLanniZernike PSF (Simulation/ZernikePsf.cpp)
+// ctest zernike_psf: the C++ GibsonLanniZernike PSF (engine/imaging/ZernikePsf.cpp)
 // against webSMLM's own JS (tests/psf/zernike_ref.bin, written by
 // `node tools/psf_parity_check/dump_websmlm.mjs --fixture`): the four cases of
 // tools/psf_parity_check/README.md, every plane of a 3-plane stack, relative
@@ -12,10 +12,10 @@
 //
 // LICENSE: BSD-3-Clause (see LICENSE at the repository root)
 
-#include "ChirpZ.h"
-#include "FftRadix2.h"
-#include "SMLMZernike.h"
-#include "ZernikePsf.h"
+#include "base/ChirpZ.h"
+#include "base/FftRadix2.h"
+#include "imaging/ZernikeModes.h"
+#include "imaging/ZernikePsf.h"
 
 #include <algorithm>
 #include <chrono>

@@ -51,7 +51,7 @@ def quality_bundle(ctx):
                                      for q in names]
     return table(head, body) + \
         "\nThe one Micro-Manager knob for speed against precision, `Renderer.Quality`, sets these engine options " \
-        "(the cli's preset table, `Simulation/RenderPresets.h`): the BrightField quality, the PSF oversampling and " \
+        "(the cli's preset table, `engine/scope/RenderPresets.h`): the BrightField quality, the PSF oversampling and " \
         "its sample-spacing limit (which only lowers it at a small pixel), " \
         "the mean-field grid and its dye plane thickness, and the blink halo cut. Photon images before the camera of the default label (SMLM), " \
         "mEGFP (WideField) and the lamp (BrightField), each against Exhaustive. Times on the build machine (%d " \

@@ -7,11 +7,18 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 
 | Layer | Directory | Rule |
 |---|---|---|
-| World model (samples: the cell field, the nanorulers; dyes, schedules) | `core/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
-| Rendering (PSF, noise, widefield) | `adapter/inSiliScope/Simulation/` | no MM includes; also built by the CLI and the viewer's WASM target |
+| World model (samples: the cell field, the nanorulers; dyes, schedules) | `engine/structure/`, `engine/photophysics/`, `engine/world_abi/` | C++17, no MMDevice or GPU/OS dependencies, `extern "C"` ABI only |
+| Rendering (PSF, noise, widefield) | `engine/` (one library per folder, the [code map](code-map.md)) | no MM includes; also built by the CLI and the viewer's WASM target |
 | Device adapter | `adapter/inSiliScope/` | MSBuild, MM properties |
 | Viewer | `web/` | generated module + UI |
 | webSMLM block | `tools/make_cellfield_block.mjs` | generated |
+
+Four libraries have a C interface of their own and build as shared libraries, for use from Python, MATLAB or C
+without the rest: [Libraries](libraries.md).
+
+Every source file with a line on what it is, and which folder uses which, is in the [code map](code-map.md). It is
+generated from the tree (`node tools/gen_engine_map.mjs`, `--check` in CI): a new or moved file starts with a comment
+line saying what it is, and the map is regenerated in the same commit.
 
 ## Recipe: a new structure or cell type
 
@@ -23,27 +30,27 @@ C ABI. Keep that and a new feature works in the Micro-Manager adapter, the viewe
 5. Add `world_checks` cases: order independence, tiling, 8 threads = 1 thread.
 6. Document the model on its sample's pages under `docs/samples/` (equations, parameters with units and defaults,
    sources, limits).
-7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`Simulation/ScopeMovie.cpp`, `insiliscope_cli
+7. Show it in the overview: add its geometry to `ScopeGeometryJson` (`engine/scope/GeometryJson.cpp`, `insiliscope_cli
    --geometry-json`) and one draw function to `STRUCTURE_LAYERS` in `tools/build_overview.py`.
 8. A labelled structure is a **target**: a core structure id (`ISC_STRUCT_*`, raising `ISC_STRUCT_COUNT`), a registry
-   entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`core/src/npcs.*`, 2026-10-12) are the
+   entry (below) and its linkage axis in `LinkageOffset`. The nuclear pores (`engine/structure/cell_pores.*`, 2026-10-12) are the
    worked example: per-target label options, MM rows, viewer label group and the combined light preset follow from the
    registry by themselves.
 
 ## Recipe: a new sample
 
 A sample (*specimen* in the code) is a geometry source; the photophysics, light path, PSF and camera are shared. The
-nanorulers (`core/src/origami.*`) are the worked example.
+nanorulers (`engine/structure/origami.*`) are the worked example.
 
-1. **Core:** a param `specimen` value; the world builds the sample's geometry from it (`World` in `core/src/world.cpp`
+1. **Core:** a param `specimen` value; the world builds the sample's geometry from it (`World` in `engine/structure/world.cpp`
    branches on it: an origami world holds an `OrigamiField`) and yields its sites as dye blocks with their own address
    (`BlockKey`), structure id and draws, so the event, continuous, density and site queries work unchanged. Its
-   params in `Params`/`kFields` (`core/src/params.*`), skipped by `PackingFingerprint`; queries of its own for the hosts
+   params in `Params`/`kFields` (`engine/structure/params.*`), skipped by `PackingFingerprint`; queries of its own for the hosts
    (ABI: `isc_origami_*`); `world_checks` cases (determinism under any query order, tiling, statistics); the golden
    vectors re-frozen with its lines added.
 2. **Registry:** an entry in `data/specimens.json` with its targets (option prefix, core structure id; a new structure
    id raises `ISC_STRUCT_COUNT`) and their `typicalLabels` in `data/dyes/library.json`; `node tools/gen_dye_library.mjs`.
-3. **Engine:** its params as options (`ScopeSpecimenParams` in `Simulation/ScopeMovie.cpp`); the
+3. **Engine:** its params as options (`ScopeSpecimenParams` in `engine/scope/Options.cpp`); the
    per-target label options come from the registry by themselves. A cli ctest.
 4. **Viewer and block:** an option group shown for it (`show:` predicates in `web/index.html`), its drawing (a worker
    job and a layer in `web/scene/core.js`), `buildWindow({specimen})` in `tools/make_cellfield_block.mjs`.
@@ -58,7 +65,7 @@ A design is data: add it to `data/origami/designs.json` (schema in its `about`),
 viewer's tables; `--check` in CI) and re-freeze the golden vectors if a golden case uses it. Its index is the
 `origamiDesign` param; the viewer, Micro-Manager (`Nanorulers.Design`) and the CLI list it by itself. A body, deformation
 or landing model the code does not implement yet (cuboid, 3D bending, stiffness patches, ...) is validated as "not
-implemented": add it to `core/src/origami.cpp` and the generator's validation together.
+implemented": add it to `engine/structure/origami.cpp` and the generator's validation together.
 
 Positions are in lattice steps of the site spacing (`origamiSpacingNm`, one value for all designs), so a design scales
 with it. Two kinds exist:
@@ -85,7 +92,7 @@ group sets it, the shipped configurations (`tools/gen_mm_configs.py`).
 
 ## Recipe: a new modality
 
-Follow WideField or BrightField: a render path in `Simulation/`, a light source (a shutter device in Micro-Manager, an engine
+Follow WideField or BrightField: a render path in the engine (`engine/`), a light source (a shutter device in Micro-Manager, an engine
 option `light-<name>`; `spec/MM_DEVICES.md`), a CLI/viewer option, an entry in `gallery/manifest.json`, a CI check, and a section in the physics docs. A modality that
 needs new geometry gets it from a core query (BrightField: `isc_optical_volume_in_window`, pure geometry; the optics
 live in the renderer). A new structure should also say what it does to brightfield (its refractive index) and be added
@@ -109,7 +116,7 @@ Speed-ups keep every output bit-identical (cli TIFF pixel data, `adapter_pixel_h
 parameters), vectorise independent lanes, thread work that is consumed in serial order, re-lay data; never reassociate,
 fuse (ctest `world_checks` `NoContraction` guards the build flags, link-time optimisation included), or change a
 sampler or a default. Measure first: `ISC_TIMING=1` makes a cli or viewer movie print its phase times
-(`Simulation/Timing.h`), `ISC_TEST=1 python tools/bench_live.py --profile --json out.json` times the Micro-Manager live
+(`engine/base/Timing.h`), `ISC_TEST=1 python tools/bench_live.py --profile --json out.json` times the Micro-Manager live
 path per phase (the release's numbers are on the [Benchmarks](benchmarks.md) page), `isc_core_bench` (native) and `node tools/bench_core.mjs` (WASM) time the core per phase,
 `sr_render_check --bench` the splat, `tools/bench.py` whole movies. A consumer with several worlds (the viewer's
 workers) packs each block once and hands the rows around with ABI 7 `isc_world_pack_block` / `isc_world_set_block`
