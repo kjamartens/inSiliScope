@@ -14,3 +14,10 @@ isc_engine_library(lightfield
     SimPattern.cpp
   DEPS base catalog
 )
+# The C ABI (include/insiliscope/lightfield.h): the shared library insiliscope_lightfield.
+isc_engine_capi(lightfield
+  INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include
+  SOURCES
+    capi.cpp
+  LIBS isc_lightfield
+)

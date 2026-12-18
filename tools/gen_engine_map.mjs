@@ -205,7 +205,8 @@ function commonDir(dirs) {
 // What each list may leave out on purpose.
 const LIST_EXCEPT = {
   cmake: [/wasm_entry\.cpp$/, /jsmath_(std|fdlibm)\.cpp$/],
-  msbuild: [/wasm_entry\.cpp$/, /jsmath_std\.cpp$/],
+  // the libraries' own C ABIs (phase 8) are CMake shared libraries, not part of the adapter
+  msbuild: [/wasm_entry\.cpp$/, /jsmath_std\.cpp$/, /engine\/(lightfield|imaging|detector)\/(capi\.cpp|include\/.*)$/],
 };
 
 function buildLists(list) {

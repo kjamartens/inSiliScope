@@ -40,6 +40,34 @@ function(isc_engine_library name)
   set_property(GLOBAL APPEND PROPERTY ISC_ENGINE_LIBS isc_${name})
 endfunction()
 
+# isc_engine_capi(<name> INCLUDE <dir> SOURCES <files> LIBS <libraries>): a library's C ABI as a shared library
+# insiliscope_<name> (phase 8: use from Python / MATLAB / C without the rest of the engine). The header's ISC_API
+# exports its functions (ISC_SHARED_BUILD); the engine libraries it uses are linked in, so the file stands alone.
+# Not under Emscripten (the modules have their own export lists). The names are collected in ISC_CAPI_LIBS
+# (examples/python/CMakeLists.txt runs an example against each).
+function(isc_engine_capi name)
+  cmake_parse_arguments(C "" "INCLUDE" "SOURCES;LIBS" ${ARGN})
+  if(EMSCRIPTEN)
+    return()
+  endif()
+  set(abs "")
+  foreach(s ${C_SOURCES})
+    list(APPEND abs ${CMAKE_CURRENT_SOURCE_DIR}/${s})
+  endforeach()
+  add_library(insiliscope_${name} SHARED ${abs})
+  target_compile_definitions(insiliscope_${name} PRIVATE ISC_SHARED_BUILD)
+  target_include_directories(insiliscope_${name} PUBLIC ${C_INCLUDE})
+  target_link_libraries(insiliscope_${name} PRIVATE ${C_LIBS})
+  # Only the C functions leave the library (GCC / Clang: the engine's own symbols stay inside).
+  set_target_properties(insiliscope_${name} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+  if(UNIX AND NOT APPLE)
+    target_link_options(insiliscope_${name} PRIVATE -Wl,--exclude-libs,ALL)
+  endif()
+  set_property(GLOBAL APPEND PROPERTY ISC_CAPI_LIBS insiliscope_${name})
+endfunction()
+# The static libraries go into those shared ones: position-independent code (GCC / Clang; no effect with MSVC).
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # In dependency order (tools/gen_engine_map.mjs checks the includes against it).
 foreach(lib base catalog motion lightfield structure photophysics world_abi sample photons fieldprop imaging detector gpu outputs scope)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${lib}/CMakeLists.txt)

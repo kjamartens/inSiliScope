@@ -10,7 +10,7 @@ flowchart TD
   base["Base<br/>21 files"]
   catalog["Catalog (shared data)<br/>7 files"]
   motion["Sample motion<br/>2 files"]
-  lightfield["1 Light field<br/>25 files"]
+  lightfield["1 Light field<br/>27 files"]
   structure["2 Structure<br/>28 files"]
   photophysics["3 Photophysics<br/>15 files"]
   world_abi["World C ABI<br/>5 files"]
@@ -154,7 +154,7 @@ Folder: `engine/motion/`. May use: `base`.
 
 ## 1 Light field
 
-Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
+Folder: `engine/lightfield/`, `engine/lightfield/include/insiliscope/`. May use: `base`, `catalog`, `motion`.
 
 | File | What it is |
 |---|---|
@@ -172,6 +172,8 @@ Folder: `engine/lightfield/`. May use: `base`, `catalog`, `motion`.
 | [`PlaneLightFactor`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/PlaneLightFactor.h) .h | A 3D excitation's factor per dye plane and grid cell, as the plane convolution asks for it (an interface; the host's light implements it) |
 | [`ScanSpot`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/ScanSpot.h) .cpp .h | Confocal laser scanning (CSLM) excitation (spec/ALGORITHM.md "Confocal laser scanning (CSLM) excitation"): a focused spot scanned over a square field, the camera... |
 | [`SimPattern`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/SimPattern.h) .cpp .h | Structured illumination (spec/ALGORITHM.md "Structured illumination"): the light as a set of coherent beams, each a spot in the objective's back focal plane (BFP) --... |
+| [`capi`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/capi.cpp) .cpp | The light field's C ABI (include/insiliscope/lightfield.h): an Excitation behind an opaque handle |
+| [`include/insiliscope/lightfield`](https://github.com/kjamartens/inSiliScope/blob/main/engine/lightfield/include/insiliscope/lightfield.h) .h | The light field's C ABI (the engine as libraries, phase 8): the excitation in the sample as a function of place -- a beam through the back focal plane (epi, HILO,... |
 
 ## 2 Structure
 
