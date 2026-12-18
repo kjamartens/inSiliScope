@@ -6,3 +6,10 @@ isc_engine_library(detector
     NoiseMaps.cpp
   DEPS base catalog imaging
 )
+# The C ABI (include/insiliscope/detector.h): the shared library insiliscope_detector (a camera frame from photons).
+isc_engine_capi(detector
+  INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include
+  SOURCES
+    capi.cpp
+  LIBS isc_detector
+)

@@ -18,7 +18,7 @@ flowchart TD
   photons["4a Photon generation<br/>19 files"]
   fieldprop["4b Field propagation<br/>4 files"]
   imaging["5 Image formation<br/>62 files"]
-  detector["6 Detector<br/>8 files"]
+  detector["6 Detector<br/>10 files"]
   gpu["GPU backend<br/>13 files"]
   outputs["Side outputs<br/>8 files"]
   scope["Orchestrator<br/>37 files"]
@@ -314,7 +314,7 @@ Folder: `engine/imaging/`, `engine/imaging/include/insiliscope/`, `engine/imagin
 
 ## 6 Detector
 
-Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`.
+Folder: `engine/detector/`, `engine/detector/include/insiliscope/`. May use: `base`, `catalog`, `motion`, `lightfield`, `structure`, `photophysics`, `world_abi`, `sample`, `photons`, `fieldprop`, `imaging`.
 
 | File | What it is |
 |---|---|
@@ -323,6 +323,8 @@ Folder: `engine/detector/`. May use: `base`, `catalog`, `motion`, `lightfield`, 
 | [`CameraStage`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/CameraStage.h) .cpp .h | The detector's stage interface: a camera takes a frame's expected photons at the sensor and gives the frame in ADU |
 | [`FrameMemory`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/FrameMemory.h) .h | The memory estimate's share of the detector: bytes per pixel of the noise and background maps and of the frames in flight |
 | [`NoiseMaps`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/NoiseMaps.h) .cpp .h | A movie's camera maps: the per-pixel offset, gain and read-noise maps and the noise seed a RandomSeed gives, for the whole sensor or a window of its rows, and the... |
+| [`capi`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/capi.cpp) .cpp | The detector's C ABI (include/insiliscope/detector.h): a detector::Camera behind an opaque handle |
+| [`include/insiliscope/detector`](https://github.com/kjamartens/inSiliScope/blob/main/engine/detector/include/insiliscope/detector.h) .h | The detector's C ABI (the engine as libraries, phase 8): a camera that turns the photons at its sensor into a frame in ADU, for use without the rest of the engine... |
 
 ## GPU backend
 
