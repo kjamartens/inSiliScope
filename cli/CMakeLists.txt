@@ -165,6 +165,11 @@ if(ISC_BUILD_TESTS AND NOT EMSCRIPTEN)
   target_link_libraries(drift_check PRIVATE insiliscope_sim)
   add_test(NAME drift COMMAND drift_check)
 
+  # The camera chain's statistics against theory: a flat field's mean and variance per camera type, light level and QE.
+  add_executable(noise_stats_check noise_stats_check.cpp)
+  target_link_libraries(noise_stats_check PRIVATE insiliscope_sim)
+  add_test(NAME noise_stats COMMAND noise_stats_check)
+
   # The blink render regimes: expected ON time = the core's blinks, binned = splat, mean-field movie totals.
   add_executable(blink_regimes_check blink_regimes_check.cpp)
   target_link_libraries(blink_regimes_check PRIVATE insiliscope_sim)
