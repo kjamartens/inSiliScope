@@ -478,7 +478,7 @@ bool Photons(const sim::ScopeSpec& spec, const std::string& path, sim::ScopeMovi
    unsigned W = 0, H = 0;
    long n = 0;
    sim::ScopeMovieDims(spec, W, H, n);
-   const bool ok = sim::RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons) {
+   const bool ok = sim::RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons, const std::vector<float>&) {
       writeOk = tif.Page(photons, W, H, f == 0 ? "insiliscope photons (before the camera)" : "");
       return writeOk;
    }, info, err, past);

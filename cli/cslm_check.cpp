@@ -398,7 +398,7 @@ double CentreMean(const std::string& text, int frame = 0, int rowLo = -1, int ro
    bool ok = ParseScopeSpec(text, spec, err);
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       out.push_back(ph);
       return true;
    };
@@ -459,7 +459,7 @@ std::vector<float> Frame(const std::string& text)
    bool ok = ParseScopeSpec(text, spec, err);
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       if (out.empty())
          out = ph;
       return true;

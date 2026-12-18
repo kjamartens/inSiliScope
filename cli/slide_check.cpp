@@ -127,7 +127,7 @@ std::vector<std::vector<float>> Photons(const std::string& text, bool& ok, Light
    }
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       out.push_back(ph);
       return true;
    };

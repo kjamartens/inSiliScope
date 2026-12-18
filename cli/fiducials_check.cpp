@@ -156,7 +156,7 @@ std::vector<double> FrameSums(const std::string& text, bool& ok)
    ScopeMovieInfo info;
    std::string err;
    std::vector<double> sums;
-   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long, const std::vector<float>& ph) {
+   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long, const std::vector<float>&, const std::vector<float>& ph) {
            double s = 0;
            for (float v : ph) s += v;
            sums.push_back(s);
@@ -178,7 +178,7 @@ std::vector<std::vector<float>> HistoryPhotons(const std::string& text, LightHis
    spec["start-sec"] = h.T();
    FluorescenceMovie fm;
    FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       out.push_back(ph);
       return true;
    };
@@ -197,7 +197,7 @@ std::vector<float> FirstPhotons(const std::string& text, bool& ok)
    ScopeMovieInfo info;
    std::string err;
    std::vector<float> first;
-   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long f, const std::vector<float>& ph) {
+   ok = ParseScopeSpec(text, spec, err) && RenderScopePhotons(spec, [&](long f, const std::vector<float>&, const std::vector<float>& ph) {
            if (f == 0)
               first = ph;
            return true;

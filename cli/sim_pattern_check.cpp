@@ -436,7 +436,7 @@ bool Photons(const ScopeSpec& spec, std::vector<std::vector<float>>& frames, std
 {
    frames.clear();
    ScopeMovieInfo info;
-   return RenderScopePhotons(spec, [&](long, const std::vector<float>& ph) {
+   return RenderScopePhotons(spec, [&](long, const std::vector<float>&, const std::vector<float>& ph) {
       frames.push_back(ph);
       return true;
    }, info, err);

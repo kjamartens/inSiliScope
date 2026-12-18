@@ -241,12 +241,12 @@ bool LiveScope::Frames(const ScopeSpec& specIn, long n, bool countLight, std::ve
       ++done;
       return true;
    };
-   const bool ok = RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons) {
+   const bool ok = RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons, const std::vector<float>& electrons) {
       if (f < 0 || f >= n || photons.size() != px)
          return false;
       if (!noPixels)
       {
-         camera_->Frame(photons, noiseCounter_ + static_cast<uint32_t>(f), true, one);
+         camera_->FrameOf(photons, electrons, noiseCounter_ + static_cast<uint32_t>(f), true, one);
          std::copy(one.begin(), one.end(), adu.begin() + static_cast<std::ptrdiff_t>(px * static_cast<size_t>(f)));
       }
       ++done;

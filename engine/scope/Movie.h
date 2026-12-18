@@ -206,7 +206,9 @@ struct FluorescenceFrameOptions
    std::function<double(long f)> backgroundScale;       // empty: 1
    // Set: the photon images (before the camera) go here instead of the noise
    // chain and onFrame (the host adds its own noise).
-   std::function<bool(long f, const std::vector<float>& photons)> onPhotons;
+   // photons: the frame's expected photons at the sensor; electrons: what the sensor makes of them in the mean (each
+   // light term's photons x its quantum efficiency; 2026-12-18). detector::Camera::FrameOf takes both.
+   std::function<bool(long f, const std::vector<float>& photons, const std::vector<float>& electrons)> onPhotons;
    // With onPhotons: the images hold the continuous populations only (no
    // background, no splatted blinks; the binned and mean-field frames' blinks
    // are in) -- a host that splats the blinks itself (the adapter's GPU,

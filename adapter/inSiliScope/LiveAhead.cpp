@@ -199,7 +199,7 @@ void CInSiliScopeCamera::LiveAheadLoop()
          popImg.assign(static_cast<size_t>(K), std::vector<float>());
          sim::FluorescenceFrameOptions opt;
          opt.populationsOnly = true;
-         opt.onPhotons = [&](long f, const std::vector<float>& photons) {
+         opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
             if (cancelled() || f >= K)
                return false;
             popImg[static_cast<size_t>(f)] = photons;
@@ -271,7 +271,7 @@ void CInSiliScopeCamera::LiveAheadLoop()
       if (job.decaySec <= 0)
          opt.backgroundScale = nullptr;
       long done = 0;
-      opt.onPhotons = [&](long f, const std::vector<float>& photons) {
+      opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
          if (cancelled() || photons.size() != n)
             return false;
          sim::ApplyNoiseChain(photons, out.frames[static_cast<size_t>(f)], job.w, job.h, cam, st.offsetMap, st.gainMap,

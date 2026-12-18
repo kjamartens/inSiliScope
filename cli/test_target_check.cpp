@@ -126,7 +126,7 @@ bool Movie(const std::string& text, std::vector<std::vector<float>>& photons, st
    bool ok = sim::ParseScopeSpec(text, spec, err);
    sim::FluorescenceMovie fm;
    sim::FluorescenceFrameOptions opt;
-   opt.onPhotons = [&](long, const std::vector<float>& ph) {
+   opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& ph) {   // (ph: the expected electrons)
       photons.push_back(ph);
       return true;
    };

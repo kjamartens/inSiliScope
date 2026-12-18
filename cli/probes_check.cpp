@@ -50,13 +50,19 @@ ScopeSpec Spec(const char* text)
 }
 
 // Every frame's photons (concatenated) and ADU of a spec.
-void Movie(const ScopeSpec& s, std::vector<float>& photons, std::vector<double>& adu)
+// A movie's expected electrons per pixel (each light term's photons at the sensor x its quantum efficiency), its
+// camera frames, and with atSensor the expected photons at the sensor.
+void Movie(const ScopeSpec& s, std::vector<float>& photons, std::vector<double>& adu, std::vector<float>* atSensor = nullptr)
 {
    ScopeMovieInfo info;
    std::string err;
    photons.clear();
    adu.clear();
-   const bool a = RenderScopePhotons(s, [&](long, const std::vector<float>& p) {
+   if (atSensor)
+      atSensor->clear();
+   const bool a = RenderScopePhotons(s, [&](long, const std::vector<float>& sensor, const std::vector<float>& p) {
+      if (atSensor)
+         atSensor->insert(atSensor->end(), sensor.begin(), sensor.end());
       photons.insert(photons.end(), p.begin(), p.end());
       return true;
    }, info, err);
@@ -95,11 +101,19 @@ int main()
    const std::string base = std::string("size=32 x=-4 y=-5 disk-cache=0 psf-kernel-half-width-nm=2000 psf-z-range-um=2 ") +
                             kIdeal;
 
-   // Fluorescence: ADU (gain 1, no read noise or offset, QE 1 in the chain) = Poisson(photons).
+   // Fluorescence: ADU (gain 1, no read noise or offset) = the photons at the sensor the camera keeps: their sum is
+   // the expected electrons' within shot noise; the photons at the sensor are more, pixel by pixel.
    {
-      std::vector<float> ph;
+      std::vector<float> ph, sensor;
       std::vector<double> adu;
-      Movie(Spec((base + " frames=4").c_str()), ph, adu);
+      Movie(Spec((base + " frames=4").c_str()), ph, adu, &sensor);
+      double ss = 0;
+      bool more = sensor.size() == ph.size();
+      for (size_t i = 0; more && i < ph.size(); ++i)
+      {
+         more = sensor[i] >= ph[i] * (1 - 1e-5f);
+         ss += sensor[i];
+      }
       double sp = 0, sa = 0;
       for (float v : ph) sp += v;
       for (double v : adu) sa += v;
@@ -107,12 +121,15 @@ int main()
                     ph.size(), adu.size(), sp, sa);
       Check(ph.size() == adu.size() && ph.size() == 32u * 32u * 4u && sp > 1000 &&
             std::fabs(sa - sp) < 5 * std::sqrt(sp) + 1, msg);
+      std::snprintf(msg, sizeof msg, "fluorescence: the photons at the sensor >= the electrons in every pixel, %.0f vs %.0f (QE %.3f)",
+                    ss, sp, ss > 0 ? sp / ss : 0.0);
+      Check(more && ss > sp * 1.01 && ss < sp * 3, msg);
    }
    // BrightField, an empty field (no cells): the lamp's flux in every pixel.
-   std::vector<float> bf, fl, both, dark;
+   std::vector<float> bf, bfE, fl, both, dark;
    std::vector<double> adu;
    {
-      Movie(Spec((base + " frames=1 occupancy=0 modality=BrightField bf-quality=1").c_str()), bf, adu);
+      Movie(Spec((base + " frames=1 occupancy=0 modality=BrightField bf-quality=1").c_str()), bfE, adu, &bf);
       const double flux = 80000 * 0.05;
       double worst = 0;
       for (float v : bf) worst = std::max(worst, std::fabs(v / flux - 1));
@@ -126,10 +143,11 @@ int main()
       bool zero = !dark.empty();
       for (float v : dark) zero = zero && v == 0.0f;
       Check(zero, "no light: zero photons");
-      std::vector<float> lamp;
-      Movie(Spec((s + " light-epi=1 light-trans=0").c_str()), fl, adu);
-      Movie(Spec((s + " light-epi=0 light-trans=1").c_str()), lamp, adu);
-      Movie(Spec((s + " light-epi=1 light-trans=1").c_str()), both, adu);
+      std::vector<float> lamp, lampE, flS, lampS, bothS;
+      Movie(Spec((s + " light-epi=1 light-trans=0").c_str()), fl, adu, &flS);
+      Movie(Spec((s + " light-epi=0 light-trans=1").c_str()), lampE, adu, &lampS);
+      Movie(Spec((s + " light-epi=1 light-trans=1").c_str()), both, adu, &bothS);
+      lamp = lampS;   // (the lamp's photons at the sensor)
       ScopeResolved R;
       std::string err;
       ScopeResolve(Spec(s.c_str()), R, err);
@@ -140,6 +158,15 @@ int main()
       std::snprintf(msg, sizeof msg, "both lights = fluorescence + lamp x QE %.3f: largest relative difference %.2g", qe,
                     worst);
       Check(both.size() == fl.size() && both.size() == lamp.size() && !both.empty() && worst < 1e-5, msg);
+      double worstS = 0, worstE = 0;
+      for (size_t i = 0; i < bothS.size() && i < flS.size() && i < lampS.size() && i < lampE.size(); ++i)
+      {
+         worstS = std::max(worstS, static_cast<double>(std::fabs(bothS[i] - (flS[i] + lampS[i])) / (1 + std::fabs(bothS[i]))));
+         worstE = std::max(worstE, std::fabs(lampE[i] - lampS[i] * qe) / (1.0 + std::fabs(lampE[i])));
+      }
+      std::snprintf(msg, sizeof msg, "both lights at the sensor = fluorescence + lamp (%.2g); the lamp's electrons = its photons x QE (%.2g)",
+                    worstS, worstE);
+      Check(bothS.size() == both.size() && !bothS.empty() && worstS < 1e-5 && worstE < 1e-5, msg);
    }
    // ScopeResolve's label states = ScopeLabelState's.
    {
@@ -199,7 +226,7 @@ int main()
          ScopeMovieInfo info;
          std::string err;
          double sum = 0;
-         if (!RenderScopePhotons(s, [&](long, const std::vector<float>& p) {
+         if (!RenderScopePhotons(s, [&](long, const std::vector<float>&, const std::vector<float>& p) {
                 for (float v : p) sum += v;
                 return true;
              }, info, err, past))

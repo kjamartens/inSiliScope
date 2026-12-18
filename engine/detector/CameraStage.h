@@ -29,6 +29,13 @@ public:
    // quantum efficiency per pixel), then the detector with that map (without one: the camera's QE).
    virtual void FrameInPlace(std::vector<float>& photons, std::vector<float>* electrons, uint32_t frame, bool rowBands,
                              std::vector<uint16_t>& adu) const = 0;
+   // The same from images the caller keeps (a copy of each is used up).
+   void FrameOf(const std::vector<float>& photons, const std::vector<float>& electrons, uint32_t frame, bool rowBands,
+                std::vector<uint16_t>& adu) const
+   {
+      std::vector<float> p(photons), e(electrons);
+      FrameInPlace(p, &e, frame, rowBands, adu);
+   }
    // A batch from image formation (imaging::Imager::EndBatch): frame frame0 + k from its image k into adu[k]. Host
    // images: Frame per image (a single frame in row bands, more on all cores); a device's images are brought to the
    // host first (a camera of the device takes them there instead).

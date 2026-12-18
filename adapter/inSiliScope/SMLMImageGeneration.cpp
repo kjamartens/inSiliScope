@@ -671,7 +671,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                opt.zStageUm = zOf;   // the movie subtracts the spec's z drift
                opt.populationsOnly = true;
                long fBase = 0;
-               opt.onPhotons = [&](long f, const std::vector<float>& photons) {
+               opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
                   std::vector<float>& x = extraImg[static_cast<size_t>(f - fBase)];
                   x = photons;
                   if (both)
@@ -714,7 +714,7 @@ void CInSiliScopeCamera::StackGenerationWorker(long stackLength, unsigned fullW,
                   return sim::BackgroundFadeScale(fadeAt(f), decaySec);
                };
             std::vector<float> sum;
-            opt.onPhotons = [&](long f, const std::vector<float>& photons) {
+            opt.onPhotons = [&](long f, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
                const std::vector<float>* p = &photons;
                if (both)
                {
@@ -1482,7 +1482,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
                   const auto tPops = sim::TimingClock::now();
                   sim::FluorescenceFrameOptions opt;
                   opt.populationsOnly = true;
-                  opt.onPhotons = [&](long, const std::vector<float>& photons) {
+                  opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
                      extraImg = photons;
                      return true;
                   };
@@ -1536,7 +1536,7 @@ void CInSiliScopeCamera::LiveProducerLoop()
                const double bgScale = extras.backgroundScale;
                if (bgScale != 1.0)
                   opt.backgroundScale = [bgScale](long) { return bgScale; };
-               opt.onPhotons = [&](long, const std::vector<float>& photons) {
+               opt.onPhotons = [&](long, const std::vector<float>&, const std::vector<float>& photons) {   // (photons: the expected electrons)
                   photonImg = photons;
                   return true;
                };

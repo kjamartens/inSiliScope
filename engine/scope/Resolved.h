@@ -72,7 +72,10 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err);
 // records, as the adapter's give its movies: FluorescenceMovie::Begin).
 // history and light (optional, instead of past): a host's light history and
 // the movie's light (LiveScope: the live sample's history; Begin's).
-using ScopePhotonSink = std::function<bool(long f, const std::vector<float>& photons)>;
+// (photons: the expected photons at the sensor; electrons: the expected electrons, each light term's photons x its
+// quantum efficiency -- detector::Camera::FrameOf takes both.)
+using ScopePhotonSink =
+   std::function<bool(long f, const std::vector<float>& photons, const std::vector<float>& electrons)>;
 // carryRunningImages: FluorescenceMovie::CarryRunningImages (live: one movie per frame). progress (optional):
 // FluorescenceMovie::Render's progress, whose "frames" stage names each frame's render paths (fluorescence only).
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
