@@ -930,7 +930,7 @@ in spec/ALGORITHM.md "Blink render regimes". C++ and JS written together (no ite
   the bench config `sr-dense-128px`); sparse movies are unchanged (ctest `blink_regimes` `DefaultsSparse`).
 - Shared per-event arithmetic: `CollectFrameEmitters` (EmitterSplat) / `frameEmitters` (JS) feed the splat, the GPU
   emitters and the binned grid (a bit-identical refactor).
-- The adapter's GPU splats only frames where `FluorescenceMovie::HostSplatsBlinks(f)`; the binned and mean-field
+- The adapter's GPU splats only frames where `FluorescenceSimpleGroup::splatFrame[f]`; the binned and mean-field
   frames' blinks come in the `populationsOnly` image (with the illumination field), and `SimplePlan().populations` is
   set when any frame needs that.
 - Checks: ctest `blink_regimes` (`cli/blink_regimes_check.cpp`, ~25 s: expectation vs the core's blinks, binned vs

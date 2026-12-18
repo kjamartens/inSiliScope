@@ -8,7 +8,7 @@ Branch `engine-libraries` (from main at 0d3bfca, 2026-12-08). Status, ticked in 
 - [x] 3 Core -> structure + photophysics + world_abi (2026-12-09; results below)
 - [x] 4 Mixed files split along the component lines (2026-12-10; results below)
 - [x] 5 `ScopeMovie` split (2026-12-16; results below)
-- [ ] 6 GPU as a backend
+- [x] 6 GPU as a backend (2026-12-17; results below)
 - [ ] 7 Output changes (shot noise, dark current, QE) and the re-freeze
 - [ ] 8 C ABI facades and standalone use
 
@@ -302,6 +302,73 @@ orchestrator is `engine/scope`. The map: 17 units, 325 files, 82 dependencies. `
   -> 217.3 (single runs of one build spread by 30 % on this laptop; a first sitting's medians read +16 % and +20 %,
   a second sitting across four builds on a quiet machine read level). No slowdown to see; one-thread live frames
   cannot be resolved below ~10 % here.
+
+## Phase 6 results (2026-12-17)
+
+The GPU is a backend behind the stage interfaces. Every CPU output bit for bit; the GPU frames byte for byte with the
+frames before the phase on this machine (Intel Iris Xe). `ISC_ABI_VERSION` and `ISC_WORLD_VERSION` unchanged. The
+map: 17 units, 328 files, 84 dependencies (`detector` now uses `imaging`: the batch type). 10 commits, 7131c21 ..
+ad588ae:
+
+| Step | Commits | What |
+|---|---|---|
+| 1 | 7131c21, ec3b85e | `LiveScope`'s noise is a `detector::Camera` (`MakeLiveCamera`: the movie's maps on the live noise seed); the fix: its key holds all the camera's numbers |
+| 2 | 2bb3347 | ctest `splat_d3d11` (`tests/d3d11/splat_d3d11_check.cpp`): the adapter's GPU splat + noise against the CPU for sCMOS and EMCCD, a hash of the frames kept per machine (`build/msvc/splat_d3d11.hash`), `--bench` |
+| 3 | ceb0eab | `SplatD3D11` in two passes (one HLSL source compiled as `PASS` 1 and 2), `GpuSimulator::SetPixelBase` |
+| 4 | 1bd1648, 8aede65, c89c26a | `SplatGpu.wgsl` in two passes (`//// common`, kernels `splat_expected` and `noise_frames`); `SplatGpuHost::ExpectedFrames` / `NoiseFrames` |
+| - | 440449c | the fused kernels and their switches removed on both backends |
+| 5 | 552171f | `imaging/ExpectedBatch.h`, `Imager::BeginBatch` / `EndBatch`, `Camera::Batch`, `gpu/SplatStages.*` (`gpu::BlinkSplatImager`, `gpu::SplatCamera`); `Render` has no GPU branch (`RenderBackends` picks the backends) |
+| 6 | ad588ae | `wf_frame`, `PlaneGpuHost::RenderFrames` / `SetFrameStatic` and the frames part of the self-check and of ctest `wf_gpu_d3d11` removed; the HLSL regenerated (deletions only) |
+
+- **Choices (the user's, 2026-12-16/17):** the adapter's D3D11 splat gets the minimum (two passes, the expected image
+  kept on the GPU, the pixel base; the adapter drives it as before); the WebGPU splat becomes an imager and a camera
+  in `gpu`; an opaque batch type in `imaging`; GPU frames byte for byte on this machine, a Windows ctest for the
+  D3D11 splat; `wf_frame` goes with the frames part of its checks; `LiveScope`'s noise through `detector::Camera`
+  now, the adapter's own direct noise calls in phase 7. Step 5: batch methods on `Imager`, `Camera::Batch`, a failed
+  device batch replayed through the CPU imager inside the GPU imager (the rest of the movie on the CPU), both fused
+  kernels removed. A batch without device blinks takes the CPU's noise, as before.
+- **Where it differs from the plan:**
+  - The expected image is not a buffer of its own: image formation writes the expected photons into the output
+    buffer as float bits and the detector's pass rewrites them to ADU in place. No extra memory, the batch size as
+    it was, and exact (the accumulated value was a 32-bit float already).
+  - The adapter still drives its D3D11 splat itself (`MeanFieldScene()`, `SimplePlan()`, its own noise calls): only
+    the WebGPU splat is behind `imaging::Imager` / `detector::Camera`. Phase 7 rewrites the noise chain.
+  - `naga-cli` 30.0.2 (31.0.1 needs Rust 1.95, the machine has 1.89; the toolchain was left alone): it writes the
+    committed HLSL. `gen_wf_gpu.mjs --check` compares without line ends (a CRLF checkout read "stale").
+  - A WebGPU pipeline's auto layout holds only the buffers its kernel uses, so `noise_frames` has bindings of its own.
+- **A bug of step 1, found by step 5's full gate** (ctest `cli_settings`: a replayed session 94.6 % of pixels
+  identical, 95 % asked): the live camera was kept under a key of the maps' numbers alone, so a session that changed
+  the exposure drew with the old dark counts. Fixed in ec3b85e. The lighter per-step gate runs no ctest: after a
+  `LiveScope` change, ctest `cli_settings` and `live_scope` by hand.
+- **Same frames:** ctest `splat_d3d11` on the hash kept from the fused shader (two passes = fused; a window of rows
+  20-43 with its pixel base = those rows of the whole frames); `tests/web/viewer_gpu_splat.mjs` prints a hash of its
+  GPU frames, the same before the phase and after every step (DNA-PAINT 54a77f9f, WideField eb5fd623).
+- **Gates:** the lighter gate per step (cli build, golden scenes 99 / 99 bit for bit, the adapter pixel hash, the map
+  check), the full gate on step 5 and at the end: native ctest 46 / 46 (113 s), golden scenes 99 / 99 (154 s), pixel
+  hash equal on the first run, WASM ctest 20 / 20.
+- **Phase-end checks, all pass:** `viewer_save.mjs` 44 s, the Linux server built in WSL (GCC), `server_check.mjs`
+  11 s, `viewer_remote.mjs` 22 s, `test_history.py` 40 s, `test_sim.py` 17 s, `test_cellfield_stage.py` 79 s,
+  `test_insiliscope.py` 202 s (the adapter's GPU 99.9963 % of pixels = the CPU, PALM 99.9988 %, as before);
+  `viewer_gpu_live.mjs` 97 s (the module's WideField host through its self-check). **Not run:**
+  `tests/web/wf_gpu_check.mjs` (headless Chromium has no adapter for it here; the installed Chrome refuses remote
+  debugging by policy) and `tools/wine_wf_gpu_check.sh` (Linux, Wine).
+- **Speed, two passes against fused** (measured with both in the code, before the fused kernels went):
+  - D3D11 (`splat_d3d11_check --bench`, 32-frame batches, 128 / 256 / 512 px x 73 / 733 / 5874 emitters a frame, two
+    runs): within -4.9 .. +1.2 % but for 128 px with 73 emitters, +3.8 % and +3.0 % (8.5 against 8.2 ms a batch, ~0.01
+    ms a frame: the second dispatch's fixed cost). Reported to the user, who chose to remove the fused kernels.
+  - WebGPU (`bench_gpu_splat.mjs --modes=paint`, 14 measurements each): minimum 587 against 576 ms, median 677
+    against 713 ms: level.
+- **Speed against the phase-5 end** (df36244's binaries kept in `build/gpu_base`; a machine at 25-73 % load from other
+  programs): `run.py --bench` seven times each, alternately: cold, sum of the cases' medians 57.16 -> 56.25 s (-1.6 %),
+  of their minima 51.50 -> 52.28 s (+1.5 %); warm 16.47 -> 16.27 s (-1.2 %) and 14.88 -> 12.73 s (-14.5 %).
+  `live_bench` (60 frames, ms a frame, minimum over the runs): DNA-PAINT 512 px 85.6 -> 83.0, WideField 256 px 10.9
+  -> 11.0, SIM2D 256 px over 12 alternating pairs 18.1 -> 17.4 (medians of the last 8 pairs 27.3 -> 27.8). The
+  adapter (`tools/bench_live.py`, fps at 5 / 10 / 20 / 50 ms): dSTORM, DNA-PAINT, BrightField at the exposure's cap
+  before and after; WideField 187 -> 192 at 5 ms, the cap else; CSLM 90.5 -> 133.5 at 5 ms; SIM 5.1 / 7.8 / 7.6 / 10.0
+  -> 7.3 / 12.0 / 11.9 / 12.1; PALM read lower at 10-50 ms in the first run (99.8 / 46.2 / 19.9 -> 67.4 / 42.0 /
+  17.8), so PALM alone was repeated three times per build, alternately: 20 and 50 ms at the cap for both, 10 ms 99.9
+  / 76.8 / 100.0 against 100.0 / 93.3 / 91.0, 5 ms 143.9 / 180.1 / 193.6 against 150.2 / 169.0 / 174.7 -- one build's
+  own runs differ more than the builds do. No slowdown to see.
 
 ## Context
 

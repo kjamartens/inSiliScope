@@ -746,7 +746,7 @@ Blinks render per label (main group) and per frame in one of three regimes; the 
   per um^2: 12.5 sits just above it, 2026-10-09) or
   in all `blink-binned-max-emitters` (1e9). Unlike the continuous populations the regime can go both ways in a movie.
   Not available: blink mean field with a host clock *and* drift (the weighted scene does not follow drift).
-- **Host GPU.** `FluorescenceMovie::HostSplatsBlinks(f)`: the adapter's GPU splats only the SMLM frames; the binned
+- **Host GPU.** `FluorescenceSimpleGroup::splatFrame[f]`: the adapter's GPU splats only the SMLM frames; the binned
   and mean-field frames' blinks come with the populations (`populationsOnly`) as the extra photon image.
 - **Faster FFT** found on the way: `RealFft2d` allocated its line buffers per block of lines; with 12 threads the
   Windows heap serialized them (a 432^2 transform 75-100 ms in a movie vs 5-10 ms alone). Per-thread scratch

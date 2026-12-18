@@ -753,6 +753,33 @@ on 100 nm plane edges moved its recording-vs-live comparison 0.2 %). New phases 
   `imaging/PinholeKernel`, `UnitSplat`, `BackgroundMap`, `sample/DyeIndex`, `photons/PopulationClock` (inline: as
   calls live SIM3D was 8 % slower), `outputs/DyeArrivals.h`, `BlinkTruth.h`. The GPU splat path stays in `Render`
   beside the imager and the hosts' `MeanFieldScene()` / `SimplePlan()` are as they were: phase 6.
+  Phase 6 (done 2026-12-17, every CPU output bit for bit, the GPU frames byte for byte on this machine; ABI and world
+  version unchanged): the GPU is a backend behind the stage interfaces. **Two passes on both GPU splats**: image
+  formation leaves a batch's expected photons in the output buffer as float bits, the detector's pass rewrites them
+  to ADU in place (no extra buffer, no read-back between; the fused kernels are gone, the user's choice): the
+  adapter's `SplatD3D11` (one HLSL source compiled as `PASS` 1 and 2; `GpuSimulator::SetPixelBase`: a window's noise
+  at the sensor's pixels; the adapter drives it as before) and `SplatGpu.wgsl` (sections `//// common` with the rng
+  and `noiseAdu`, kernels `splat_expected` and `noise_frames`; a pipeline's auto layout holds only the buffers its
+  kernel uses, so `noise_frames` has bindings of its own; `web/splat_gpu.js` takes `//// kernel a, b`).
+  `SplatGpuHost::ExpectedFrames` / `NoiseFrames` (`RenderFrames` = both). **The batch between the stages**:
+  `imaging/ExpectedBatch.h` (host images, or a device's with `DeviceImages::ToHost`), `imaging::Imager::BeginBatch`
+  / `EndBatch`, `detector::Camera::Batch` (the CPU's: the vectors as they were, the per-frame noise loop);
+  `gpu/SplatStages.*`: `gpu::BlinkSplatImager` wraps the CPU imager (every term passed on, the device groups' blinks
+  kept as records and events and splatted at `EndBatch`) and `gpu::SplatCamera` wraps the CPU camera (the noise pass
+  and the read-back); a device that fails at either: the batch's blinks through the CPU imager after all, the rest
+  of the movie there. `scope::Movie` picks them in `RenderBackends` and calls the interfaces only (`detector` now
+  depends on `imaging`). A live host's GPU frames: the movie's camera on the host's noise seed (`MakeCamera`'s
+  `noiseSeed`). `LiveScope`'s noise is a `detector::Camera` (`MakeLiveCamera`; **keyed on all the camera's numbers**:
+  keyed on the maps' alone, a session that changed the exposure drew with the old dark counts -- ctest `cli_settings`
+  caught it, the lighter gate does not run it: after a `LiveScope` change run ctest `cli_settings` and `live_scope`).
+  Gone: `wf_frame`, `PlaneGpuHost::RenderFrames` / `SetFrameStatic` and the frames part of the self-check and of
+  ctest `wf_gpu_d3d11` (no caller). Checks: ctest `splat_d3d11` (`tests/d3d11/splat_d3d11_check.cpp`, ~1-5 s: the
+  D3D11 splat = the CPU, a window with its pixel base = the whole frames' rows, a hash of the frames kept per
+  machine in `build/msvc/splat_d3d11.hash`; `--bench`), `tests/web/viewer_gpu_splat.mjs` (prints a hash of its GPU
+  frames). `naga-cli` 30.0.2 here (31 needs Rust 1.95); `gen_wf_gpu.mjs --check` compares without line ends. Timing
+  phases `gpu.splat-expected`, `gpu.splat-noise` (was `gpu.splat-frames`). Not changed: the adapter's own direct
+  noise calls and `MeanFieldScene()` / `SimplePlan()` (phase 7 rewrites the noise chain). `tests/web/wf_gpu_check.mjs`
+  cannot run on this machine (headless Chromium has no adapter for it, the installed Chrome refuses remote debugging).
 - `tests/web/` -- the browser checks run on `browser.mjs` (2026-10-27: a server over `web/`, headless Chromium on the
   hardware GPU by default (`--swiftshader`: the software one, ~10x slower), page errors collected, a watchdog that names
   the last check, everything closed in every case); `wf_gpu_check.mjs` (the WideField GPU path; exit 77 = a visible skip
@@ -1275,7 +1302,7 @@ cells per pixel, one FFT convolution per PSF plane; `Simulation/BinnedBlinks.*`)
 (12.5 ON per um^2 of the FOV; MM `Renderer.BlinkBinnedDensityPerUm2`) or `blink-binned-max-emitters`, or **mean-field** (no events: `ExpectedBlinkOnSeconds`,
 `Simulation/BlinkExpectation.*`, x the dye density via the populations' mean-field scene; the blinking is lost, so off
 by default: `blink-mean-field-*` 1e9). MM
-`Renderer.Blink*` (Expert); the adapter's GPU splats only frames where `FluorescenceMovie::HostSplatsBlinks(f)`, the
+`Renderer.Blink*` (Expert); the adapter's GPU splats only frames where `FluorescenceSimpleGroup::splatFrame[f]`, the
 others come in the `populationsOnly` image. **Dim blinks** (2026-10-14, spec/ALGORITHM.md): a splatted blink with fewer
 than `blink-min-photons` photons in a frame is left out of it (`Renderer.BlinkMinPhotons`, Quality Fast 100 / Realistic
 50 / Exhaustive 0; `RenderExtras::minPhotons`, `CollectGpuEmitters`' last argument, JS `o.minPhotons`); binned,
@@ -2112,7 +2139,7 @@ repo's `PARITY.md`, refreshed on both sides in this round). Verified via:
   - Camera noise uses counter-based pcg4d draws (`CounterRng.h`), so
     frames are independent.
   - The precomputed stack renders on all CPU cores or on the GPU
-    (`engine/gpu/SplatD3D11.*`: one fused D3D11 compute shader, HLSL
+    (`engine/gpu/SplatD3D11.*`: a D3D11 compute shader, fused until 2026-12-16, two passes since, HLSL
     compiled at runtime by D3DCompile, frames batched per dispatch,
     WARP/software adapters rejected).
   - Measured, 128x128 x 1000 frames, default GibsonLanniZernike, 12-thread

@@ -14,7 +14,8 @@
 // worker could run inside a suspended movie.
 //
 // isc_gpu_splat(1) installs it as the engine's blink splat (sim::SetDefaultBlinkSplatGpu; the host and its self-check
-// are made on the first movie that splats), 0 removes it, -1 asks: 2 a host passed its self-check, -1 it failed (the
+// are made on the first movie that splats, behind gpu::BlinkSplatImager and gpu::SplatCamera, engine/gpu/SplatStages.*),
+// 0 removes it, -1 asks: 2 a host passed its self-check, -1 it failed (the
 // reason on stderr, the console), 1 installed and not tried yet, 0 off. Live frames add their own noise (onPhotons)
 // and never use it; nor does a ground-truth run.
 #if defined(__EMSCRIPTEN__)
