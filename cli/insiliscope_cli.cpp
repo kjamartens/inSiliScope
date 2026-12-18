@@ -71,7 +71,8 @@ void Usage()
                "  --setup-json <file>    the resolved setup: camera, noise chain, light-path curves, labels and\n"
                "                         their states (spectra, rates, detected fraction), PSF request, BrightField\n"
                "  --presets-json <file>  the Quality and Drift preset tables (RenderPresets.h), Zernike presets\n"
-               "  --photons-out <f.tif>  each frame's photon image before the camera (float32)\n"
+               "  --photons-out <f.tif>  each frame's expected photons at the sensor, before the camera (float32)\n"
+               "  --sources-out <f.tif>  the same per light source: a page per frame and source, named in its description\n"
                "  --history-before <k=v,...>  ... of a sample lit from clock 0 to start-sec with these options\n"
                "                         changed (lasers, filters, imager, dyes), the frames then under the spec's\n"
                "                         own (a rate history, as Micro-Manager's illumination history keeps it)\n"
@@ -129,6 +130,7 @@ int RunCli(int argc, char** argv)
    double geometryUm = 160.0;
    bool geometryDetail = false;
    // Diagnostic outputs (scope_probes.h).
+   std::string sourcesOut;
    std::string setupOut, presetsOut, photonsOut, psfOut, splatOut, dyesOut, densityOut, bfScreensOut, nucleusOut;
    double splatAt[3] = { 0, 0, 0 }, dyesRect[4] = { 0, 0, 0, 0 }, dyesZ[2] = { -1e9, 1e9 }, dyesT[2] = { 0, 1 };
    double densityZ[3] = { 0, 4, 8 }, densityUp = 1;
@@ -166,7 +168,7 @@ int RunCli(int argc, char** argv)
       }
       if (i + 1 < argc) {
          struct { const char* name; std::string* dst; } paths[] = {
-            { "--setup-json", &setupOut }, { "--presets-json", &presetsOut }, { "--photons-out", &photonsOut },
+            { "--setup-json", &setupOut }, { "--presets-json", &presetsOut }, { "--photons-out", &photonsOut }, { "--sources-out", &sourcesOut },
             { "--psf-out", &psfOut }, { "--splat-out", &splatOut }, { "--dyes-json", &dyesOut },
             { "--density-out", &densityOut }, { "--bf-screens-out", &bfScreensOut }, { "--nucleus-json", &nucleusOut } };
          bool took = false;
@@ -300,10 +302,12 @@ int RunCli(int argc, char** argv)
       });
       run(bfScreensOut, "BrightField screens", [&] { return probes::BrightfieldScreens(spec, bfScreensOut, err); });
       run(nucleusOut, "nuclei", [&] { return probes::NucleusJson(spec, geometryUm, nucleusOut, err); });
-      run(photonsOut, "photons", [&] {
+      // (--photons-out, --sources-out or both: the frames are rendered once)
+      const std::string& photonsOrSources = photonsOut.empty() ? sourcesOut : photonsOut;
+      run(photonsOrSources, "photons", [&] {
          sim::ScopeMovieInfo pinfo;
-         if (!probes::Photons(spec, photonsOut, pinfo, err, historyBefore.empty() ? nullptr : &past)) return false;
-         std::printf("%s: %ld frames %ux%u (setup %.4f s), total %.4f s\n", photonsOut.c_str(), pinfo.frames, pinfo.width,
+         if (!probes::Photons(spec, photonsOut, pinfo, err, historyBefore.empty() ? nullptr : &past, sourcesOut)) return false;
+         std::printf("%s: %ld frames %ux%u (setup %.4f s), total %.4f s\n", photonsOrSources.c_str(), pinfo.frames, pinfo.width,
                      pinfo.height, pinfo.querySec, pinfo.totalSec);
          return true;
       });

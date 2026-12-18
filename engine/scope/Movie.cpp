@@ -1784,10 +1784,39 @@ void scope::Movie::Impl::TermQes(RenderWork& rw)
    rw.qTt = tt.Value();
 }
 
-void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q)
+// The term drawn since the last cut, as its photons at the sensor, for a host that takes the terms on their own.
+void scope::Movie::Impl::SourceCut(RenderWork& rw, size_t k)
+{
+   const std::vector<float>& s = rw.photons[k];
+   std::vector<float>& prev = rw.sourcePrev[k];
+   const float r = static_cast<float>(rw.termR[k]);
+   std::vector<float> term(s.size());
+   bool any = false;
+   for (size_t i = 0; i < s.size(); ++i)
+   {
+      term[i] = (s[i] - prev[i]) * r;
+      any = any || term[i] != 0.0f;
+   }
+   prev = s;
+   if (any && !rw.termName[k].empty())
+      rw.sources[k].emplace_back(rw.termName[k], std::move(term));
+}
+
+void scope::Movie::Impl::Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g)
 {
    if (!rw.sensorOn)
       return;
+   if (rw.sourcesOn)
+   {
+      SourceCut(rw, k);
+      std::string nm = name;
+      if (g)
+      {
+         const GroundTruth::Label lab = GroundTruthLabel(S, *g);
+         nm += " " + lab.target + " " + lab.dye;
+      }
+      rw.termName[k] = nm;
+   }
    const double r = q > 0 ? 1.0 / q : 1.0;
    if (r == rw.termR[k])
       return;
@@ -1803,6 +1832,8 @@ void scope::Movie::Impl::TermsEnd(RenderWork& rw, size_t k)
 {
    if (!rw.sensorOn)
       return;
+   if (rw.sourcesOn)
+      SourceCut(rw, k);
    const float r = static_cast<float>(rw.termR[k]);
    const std::vector<float>& s = rw.photons[k];
    std::vector<float>& p = rw.sensor[k];
@@ -1852,6 +1883,12 @@ void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
    {
       rw.sensor[k].assign(photons[k].size(), 0.0f);
       rw.termR[k] = rw.qBg > 0 ? 1.0 / rw.qBg : 1.0;
+      if (rw.sourcesOn)
+      {
+         rw.sources[k].clear();
+         rw.sourcePrev[k].assign(photons[k].size(), 0.0f);
+         rw.termName[k] = "background";
+      }
    }
    if (gt)
       gtOther[k] = photons[k];   // (the frame before its blinks)
@@ -1897,13 +1934,13 @@ void scope::Movie::Impl::FrameBlinks(RenderWork& rw, long f0, unsigned k)
          frameBinned[k] = 1;
          if (noPixels)
             continue;   // (the ground truth takes the events, not the frame)
-         m.Term(rw, k, g.em.qe);
+         m.Term(rw, k, g.em.qe, "blinks", &g);
          imager.Blinks(ifr, gi, fe[k], true, photons[k]);
          continue;
       }
       if (noPixels)
          continue;
-      m.Term(rw, k, g.em.qe);
+      m.Term(rw, k, g.em.qe, "blinks", &g);
       imager.Blinks(ifr, gi, fe[k], false, photons[k]);
    }
 }
@@ -1930,7 +1967,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
          break;   // (nothing reads it: Begin)
       Population& p = m.pops[pi];
       const Group& g = m.groups[p.group];
-      m.Term(rw, static_cast<size_t>(k), g.em.qe);
+      m.Term(rw, static_cast<size_t>(k), g.em.qe, PopulationName(p.state), &g);
       const imaging::Drawn drawn = imager.Continuous(ifr, pi, img, img2);
       if (drawn == imaging::Drawn::BlinkMeanField)
       {
@@ -1961,7 +1998,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    {
       const auto tb = TimingClock::now();
       // (into the frame only: the ground truth's copy has no beads)
-      m.Term(rw, static_cast<size_t>(k), rw.qBeads);
+      m.Term(rw, static_cast<size_t>(k), rw.qBeads, "beads");
       imager.Beads(ifr, photons[static_cast<size_t>(k)]);
       if (ps && ps->Wants(PhotonBead))
       {
@@ -1981,7 +2018,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    if (m.imager.slide)
    {
       const auto ts = TimingClock::now();
-      m.Term(rw, static_cast<size_t>(k), rw.qSlide);
+      m.Term(rw, static_cast<size_t>(k), rw.qSlide, "slide");
       imager.Slide(ifr, img);
       if (img2)
          imager.Slide(ifr, *img2);
@@ -2000,7 +2037,7 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
    if (m.imager.tt)
    {
       const auto ts = TimingClock::now();
-      m.Term(rw, static_cast<size_t>(k), rw.qTt);
+      m.Term(rw, static_cast<size_t>(k), rw.qTt, "test specimen");
       imager.TestTarget(ifr, img);
       if (img2)
          imager.TestTarget(ifr, *img2);
@@ -2022,6 +2059,9 @@ void scope::Movie::Impl::FrameContinuous(RenderWork& rw, long f, long k, const i
       const auto tp = TimingClock::now();
       if (rw.sensorOn)
          imager.PinholeSweep(ifr, rw.sensor[static_cast<size_t>(k)], nullptr);
+      if (rw.sourcesOn)
+         for (auto& src : rw.sources[static_cast<size_t>(k)])
+            imager.PinholeSweep(ifr, src.second, nullptr);
       // (img: the frame, or the blink-free copy of a run that drops the frames; img2: the copy beside a frame)
       imager.PinholeSweep(ifr, img, img2);
       TimingLog("fl.pinhole-sweep", TimingSince(tp));
@@ -2297,6 +2337,11 @@ bool scope::Movie::Impl::BatchHandOver(RenderWork& rw, long f0, long nb, bool ba
    {
       blinks += frameBlinks[static_cast<size_t>(k)];
       binnedFrames += frameBinned[static_cast<size_t>(k)];
+      if (rw.sourcesOn)
+         for (const auto& src : rw.sources[static_cast<size_t>(k)])
+            more = more && opt.onSource(f0 + k, src.first, src.second);
+      if (!more)
+         break;
       more = batchAdu ? opt.hostNoise.onAdu(f0 + k, adu[static_cast<size_t>(k)])
              : opt.onPhotons ? opt.onPhotons(f0 + k, rw.sensorOn ? rw.sensor[static_cast<size_t>(k)] : photons[static_cast<size_t>(k)],
                                              photons[static_cast<size_t>(k)])
@@ -2473,6 +2518,13 @@ bool scope::Movie::Render(const std::function<bool(long, const std::vector<uint1
       m.TermQes(rw);
       rw.sensor.resize(rw.slots);
       rw.termR.assign(rw.slots, 1.0);
+      rw.sourcesOn = opt.onPhotons && opt.onSource;
+      if (rw.sourcesOn)
+      {
+         rw.sources.resize(rw.slots);
+         rw.sourcePrev.resize(rw.slots);
+         rw.termName.resize(rw.slots);
+      }
    }
    for (long f0 = 0; f0 < N; f0 += batch)
    {
@@ -2590,7 +2642,8 @@ static void PlainLoop(const ScopeSpec& spec, const ScopeSetup& S, const std::fun
 static bool CombinedPhotons(const ScopeSpec& spec, const std::function<bool(long, const std::vector<uint16_t>&)>& onFrame,
                             const ScopePhotonSink& onPhotons, const std::function<void(const ScopeSetup&)>& ready,
                             ScopeMovieInfo& info, std::string& err, const ScopeProgress* progress, bool carry,
-                            bool anchor, LightHistory* hist, const LightState* light, double* lampFlux, double* lampQe)
+                            bool anchor, LightHistory* hist, const LightState* light, double* lampFlux, double* lampQe,
+                            const ScopeSourceSink* onSource = nullptr)
 {
    FluorescenceMovie fm;
    fm.CarryRunningImages(carry);
@@ -2614,9 +2667,13 @@ static bool CombinedPhotons(const ScopeSpec& spec, const std::function<bool(long
       ready(S);
    std::vector<float> sum, sumE;
    FluorescenceFrameOptions opt;
+   if (onSource)
+      opt.onSource = *onSource;
    opt.onPhotons = [&](long f, const std::vector<float>& fl, const std::vector<float>& flE) {
       // The lamp: one more source, its photons at the sensor and x the QE at its wavelength.
       const std::vector<float>& bf = lamp.At(cache.brightfield, S, f);
+      if (onSource && !(*onSource)(f, "lamp", bf))
+         return false;
       sum.resize(fl.size());
       sumE.resize(fl.size());
       for (size_t i = 0; i < fl.size(); ++i)
@@ -2770,7 +2827,8 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err)
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past, bool carryRunningImages,
                         const ScopeProgress* progress, LightHistory* hostHistory, const LightState* hostLight,
-                        bool anchorMeanField, const FluorescenceFrameOptions::HostNoise* hostNoise)
+                        bool anchorMeanField, const FluorescenceFrameOptions::HostNoise* hostNoise,
+                        const ScopeSourceSink* onSource)
 {
    // A past: the sample lit by its light from 0 to start-sec, then by the movie's (a light history of two records
    // over the query; the field stops grown to it), as the adapter's movies read theirs. A host's history instead:
@@ -2812,7 +2870,7 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    {
       // RenderCombinedMovie up to its noise chain.
       return CombinedPhotons(spec, noFrames, onPhotons, nullptr, info, err, progress, carryRunningImages,
-                             anchorMeanField, hist, light, nullptr, nullptr);
+                             anchorMeanField, hist, light, nullptr, nullptr, onSource);
    }
    if (trans && !epi)
    {
@@ -2855,7 +2913,7 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
          lampE.resize(ph.size());
          for (size_t i = 0; i < ph.size(); ++i)
             lampE[i] = static_cast<float>(ph[i] * S.p.quantumEfficiency);
-         return onPhotons(f, ph, lampE);
+         return (!onSource || (*onSource)(f, "lamp", ph)) && onPhotons(f, ph, lampE);
       });
       info.totalSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
       return true;
@@ -2865,6 +2923,8 @@ bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons,
    fm.AnchorMeanField(anchorMeanField);   // (a live host under drift: a pose that moves every frame)
    FluorescenceFrameOptions opt;
    opt.onPhotons = onPhotons;
+   if (onSource)
+      opt.onSource = *onSource;
    if (hostNoise)
       opt.hostNoise = *hostNoise;   // (the lasers alone: the GPU may splat the blinks and add the host's noise)
    // (a live host: the mean-field scenes' convolutions on the GPU where one is installed)

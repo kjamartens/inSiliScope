@@ -209,6 +209,11 @@ struct FluorescenceFrameOptions
    // photons: the frame's expected photons at the sensor; electrons: what the sensor makes of them in the mean (each
    // light term's photons x its quantum efficiency; 2026-12-18). detector::Camera::FrameOf takes both.
    std::function<bool(long f, const std::vector<float>& photons, const std::vector<float>& electrons)> onPhotons;
+   // With onPhotons: each light term of the frame on its own, its expected photons at the sensor under its name
+   // ("background", "blinks <target> <dye>", "WideField dyes <target> <dye>", "beads", "slide", "test specimen"),
+   // before the frame's onPhotons call (the cli's --sources-out; a term costs a copy of the image). Their sum is the
+   // frame's photons image within float rounding.
+   std::function<bool(long f, const std::string& name, const std::vector<float>& photons)> onSource;
    // With onPhotons: the images hold the continuous populations only (no
    // background, no splatted blinks; the binned and mean-field frames' blinks
    // are in) -- a host that splats the blinks itself (the adapter's GPU,

@@ -76,12 +76,16 @@ bool ScopeResolve(const ScopeSpec& spec, ScopeResolved& out, std::string& err);
 // quantum efficiency -- detector::Camera::FrameOf takes both.)
 using ScopePhotonSink =
    std::function<bool(long f, const std::vector<float>& photons, const std::vector<float>& electrons)>;
+// onSource (optional): each light term of a frame on its own before its onPhotons call (FluorescenceFrameOptions::
+// onSource; the lamp as "lamp").
+using ScopeSourceSink = std::function<bool(long f, const std::string& name, const std::vector<float>& photons)>;
 // carryRunningImages: FluorescenceMovie::CarryRunningImages (live: one movie per frame). progress (optional):
 // FluorescenceMovie::Render's progress, whose "frames" stage names each frame's render paths (fluorescence only).
 bool RenderScopePhotons(const ScopeSpec& spec, const ScopePhotonSink& onPhotons, ScopeMovieInfo& info,
                         std::string& err, const ScopeSpec* past = nullptr, bool carryRunningImages = false,
                         const ScopeProgress* progress = nullptr, LightHistory* history = nullptr,
                         const LightState* light = nullptr, bool anchorMeanField = false,
-                        const FluorescenceFrameOptions::HostNoise* hostNoise = nullptr);
+                        const FluorescenceFrameOptions::HostNoise* hostNoise = nullptr,
+                        const ScopeSourceSink* onSource = nullptr);
 
 } // namespace sim

@@ -16,6 +16,7 @@
 #include "scope/Movie.h"
 #include "scope_probes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -124,6 +125,40 @@ int main()
       std::snprintf(msg, sizeof msg, "fluorescence: the photons at the sensor >= the electrons in every pixel, %.0f vs %.0f (QE %.3f)",
                     ss, sp, ss > 0 ? sp / ss : 0.0);
       Check(more && ss > sp * 1.01 && ss < sp * 3, msg);
+   }
+   // The light sources of a frame on their own (--sources-out): they add up to the frame's photons at the sensor.
+   {
+      const ScopeSpec s = Spec((base + " frames=2 fid-density=0.05 light-trans=1 bf-quality=1").c_str());
+      std::vector<double> sum;
+      std::vector<std::string> names;
+      double worst = 0, peak = 0;
+      size_t frames = 0;
+      const ScopeSourceSink onSource = [&](long, const std::string& name, const std::vector<float>& p) {
+         sum.resize(p.size(), 0.0);
+         for (size_t i = 0; i < p.size(); ++i)
+            sum[i] += p[i];
+         if (std::find(names.begin(), names.end(), name) == names.end())
+            names.push_back(name);
+         return true;
+      };
+      ScopeMovieInfo info;
+      std::string err;
+      const bool ok = RenderScopePhotons(s, [&](long, const std::vector<float>& p, const std::vector<float>&) {
+         for (size_t i = 0; i < p.size() && i < sum.size(); ++i)
+         {
+            worst = std::max(worst, std::fabs(sum[i] - p[i]));
+            peak = std::max(peak, static_cast<double>(p[i]));
+         }
+         sum.assign(sum.size(), 0.0);
+         ++frames;
+         return true;
+      }, info, err, nullptr, false, nullptr, nullptr, nullptr, false, nullptr, &onSource);
+      std::string list;
+      for (const std::string& n : names)
+         list += (list.empty() ? "" : ", ") + n;
+      std::snprintf(msg, sizeof msg, "sources (%s) add up to the frame: largest difference %.2g of %.0f", list.c_str(),
+                    worst, peak);
+      Check(ok && frames == 2 && names.size() >= 3 && peak > 0 && worst < 1e-5 * peak, msg);
    }
    // BrightField, an empty field (no cells): the lamp's flux in every pixel.
    std::vector<float> bf, bfE, fl, both, dark;

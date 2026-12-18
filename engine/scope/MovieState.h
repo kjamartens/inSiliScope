@@ -326,6 +326,12 @@ struct scope::Movie::Impl
       std::vector<std::vector<float>> sensor;
       std::vector<double> termR;
       double qBg = 1, qBeads = 1, qSlide = 1, qTt = 1;
+      // A host that takes each term on its own (FluorescenceFrameOptions::onSource): per frame slot the terms cut so
+      // far, the image at the last cut and the name of the term being drawn.
+      bool sourcesOn = false;
+      std::vector<std::vector<std::pair<std::string, std::vector<float>>>> sources;
+      std::vector<std::vector<float>> sourcePrev;
+      std::vector<std::string> termName;
       std::vector<std::vector<BlinkEvent>> fe;
       std::vector<long> frameBlinks;
       std::vector<char> frameBinned, frameMf;
@@ -379,7 +385,8 @@ struct scope::Movie::Impl
    void RenderPhotonColours();
    void RenderBackends(RenderWork& rw);
    void TermQes(RenderWork& rw);
-   void Term(RenderWork& rw, size_t k, double q);
+   void Term(RenderWork& rw, size_t k, double q, const char* name, const Group* g = nullptr);
+   void SourceCut(RenderWork& rw, size_t k);
    void TermsEnd(RenderWork& rw, size_t k);
    void FrameBlinks(RenderWork& rw, long f0, unsigned k);
    void BatchLight(long f0, long nb);

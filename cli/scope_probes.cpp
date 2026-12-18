@@ -466,24 +466,34 @@ bool PresetsJson(const std::string& path, std::string& err)
 }
 
 bool Photons(const sim::ScopeSpec& spec, const std::string& path, sim::ScopeMovieInfo& info, std::string& err,
-             const sim::ScopeSpec* past)
+             const sim::ScopeSpec* past, const std::string& sourcesPath)
 {
-   TiffWriter tif(path);
-   if (!tif.ok())
+   // (Either file alone: the frames are rendered once.)
+   std::unique_ptr<TiffWriter> tifp, srcp;
+   if (!path.empty())
+      tifp.reset(new TiffWriter(path));
+   if (!sourcesPath.empty())
+      srcp.reset(new TiffWriter(sourcesPath));
+   if ((tifp && !tifp->ok()) || (srcp && !srcp->ok()))
    {
-      err = "cannot write " + path;
+      err = "cannot write " + (tifp && !tifp->ok() ? path : sourcesPath);
       return false;
    }
    bool writeOk = true;
    unsigned W = 0, H = 0;
    long n = 0;
    sim::ScopeMovieDims(spec, W, H, n);
-   const bool ok = sim::RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons, const std::vector<float>&) {
-      writeOk = tif.Page(photons, W, H, f == 0 ? "insiliscope photons (before the camera)" : "");
+   const sim::ScopeSourceSink onSource = [&](long f, const std::string& name, const std::vector<float>& photons) {
+      writeOk = srcp->Page(photons, W, H, ("frame " + std::to_string(f) + " source " + name).c_str());
       return writeOk;
-   }, info, err, past);
+   };
+   const bool ok = sim::RenderScopePhotons(spec, [&](long f, const std::vector<float>& photons, const std::vector<float>&) {
+      if (tifp)
+         writeOk = tifp->Page(photons, W, H, f == 0 ? "insiliscope photons at the sensor (before the camera)" : "");
+      return writeOk;
+   }, info, err, past, false, nullptr, nullptr, nullptr, false, nullptr, srcp ? &onSource : nullptr);
    if (ok && !writeOk)
-      err = "write error " + path;
+      err = "write error " + (path.empty() ? sourcesPath : path);
    return ok && writeOk;
 }
 
