@@ -78,12 +78,14 @@ static bool TestTargetDensities(std::map<std::string, double>& sigma, std::strin
             return;
          for (const SlideComponent& c : comps)
          {
-            det[static_cast<size_t>(pi)][c.id] = c.perPxUmSec;
+            // (2026-12-18, the user's choice: solved on the photons at the sensor, not on the electrons the sensor
+            // makes of them -- the chrome's light fills the range before the quantum efficiency.)
+            det[static_cast<size_t>(pi)][c.id] = c.qe > 0 ? c.perPxUmSec / c.qe : c.perPxUmSec;
             if (std::find(ids.begin(), ids.end(), c.id) == ids.end())
                ids.push_back(c.id);
          }
       }
-      // Least squares over the presets ((A^T A) y = A^T b, A[p][c] = pixel area x exposure x the detected rate), a
+      // Least squares over the presets ((A^T A) y = A^T b, A[p][c] = pixel area x exposure x the rate at the sensor), a
       // component that comes out negative set to 0 and the rest solved again.
       const size_t nc = ids.size();
       std::vector<bool> on(nc, true);
