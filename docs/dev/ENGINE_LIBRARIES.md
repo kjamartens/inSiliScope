@@ -545,7 +545,7 @@ detector", spec/PORT.md 39). `ISC_ABI_VERSION`, `ISC_WORLD_VERSION` and `spec/go
   Live frames, best of four: DNA-PAINT 512 px 50.1 -> 55.6 ms (medians 51.6 -> 57.8), WideField 256 px 11.0 -> 12.0
   ms, SIM2D 256 px 20.3 -> 20.6 ms. The adapter's live frame rates (`bench_live.py`): at the exposure's cap as
   before, the uncapped cases level or faster. The cost is three draws per pixel in place of one, plus the second
-  image.
+  image. **Accepted by the user (2026-12-18)**; not profiled further.
 
 ## Phases
 
