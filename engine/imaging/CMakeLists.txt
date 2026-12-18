@@ -23,6 +23,7 @@ isc_engine_library(imaging
     SplatAvx2.cpp
     SplatSse2.cpp
     TransmittedImage.cpp
+    ShotNoise.cpp
     UnitSplat.cpp
     ZernikeModes.cpp
     ZernikePsf.cpp

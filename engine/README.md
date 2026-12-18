@@ -17,7 +17,7 @@ flowchart TD
   sample["Sample (the world's queries)<br/>12 files"]
   photons["4a Photon generation<br/>19 files"]
   fieldprop["4b Field propagation<br/>4 files"]
-  imaging["5 Image formation<br/>58 files"]
+  imaging["5 Image formation<br/>60 files"]
   detector["6 Detector<br/>8 files"]
   gpu["GPU backend<br/>13 files"]
   outputs["Side outputs<br/>8 files"]
@@ -293,6 +293,7 @@ Folder: `engine/imaging/`, `engine/imaging/jvm/`, `engine/imaging/jvm/psfbridge-
 | [`PsfKernelCache`](../engine/imaging/PsfKernelCache.h) .cpp .h | Diffraction PSF kernels: GibsonLanniZernike in C++ (ZernikePsf.h), RichardsWolf/GibsonLanni by EPFL's PSFGenerator library... |
 | [`PsfTypes`](../engine/imaging/PsfTypes.h) .h | The PSF types every part of the engine shares: the request for a kernel, its oversampled planes and the kernel cache (a z stack with its splat sums and halo-cut spans) |
 | [`SceneStore`](../engine/imaging/SceneStore.h) .h | Image formation's scenes of one world, kept across movies: the mean-field slots, their weight entries, running images |
+| [`ShotNoise`](../engine/imaging/ShotNoise.h) .cpp .h | The photon shot noise of image formation: the expected photons per pixel at the sensor become whole photons |
 | [`SlideImage`](../engine/imaging/SlideImage.h) .cpp .h | The fluorescent slide's image (specimen 3; spec/ALGORITHM.md "Fluorescent slide"): a uniform layer of dye on the coverslip |
 | [`SplatAvx2`](../engine/imaging/SplatAvx2.cpp) .cpp | The splat row kernel compiled for AVX2 (this file alone gets /arch:AVX2 or -mavx2: its CMakeLists.txt, inSiliScope.vcxproj), used when Available() says the CPU and OS... |
 | [`SplatKernel`](../engine/imaging/SplatKernel.h) .h .inl | The inner loop of the diffraction-PSF splat (SplatRows in KernelSplat.cpp), compiled twice: SplatSse2.cpp with the build's baseline instruction set and SplatAvx2.cpp... |

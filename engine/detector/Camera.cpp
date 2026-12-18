@@ -1,6 +1,7 @@
 #include "detector/Camera.h"
 #include "base/CounterRng.h"
 #include "base/Parallel.h"
+#include "imaging/ShotNoise.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,6 +149,23 @@ void ApplyNoiseChain(const std::vector<float>& photonImage,
                       const PixelReadNoiseMap& readNoiseMap,
                       uint32_t noiseSeed, uint32_t frame, bool parallel, uint32_t pixelBase)
 {
+   std::vector<float> counts(photonImage);
+   imaging::DrawShotNoise(counts, nullptr, width, height, noiseSeed, frame, parallel, pixelBase);
+   ApplyDetectorChain(counts, nullptr, outAdu, width, height, cam, offsetMap, gainMap, readNoiseMap, noiseSeed, frame,
+                      parallel, pixelBase);
+}
+
+void ApplyDetectorChain(const std::vector<float>& photonImage,
+                        const std::vector<float>* qeMap,
+                        std::vector<uint16_t>& outAdu,
+                        unsigned width, unsigned height,
+                        const CameraNoiseParams& cam,
+                        const PixelOffsetMap& offsetMap,
+                        const PixelGainMap& gainMap,
+                        const PixelReadNoiseMap& readNoiseMap,
+                        uint32_t noiseSeed, uint32_t frame, bool parallel, uint32_t pixelBase)
+{
+   const float* const qe = qeMap && qeMap->size() >= static_cast<size_t>(width) * height ? qeMap->data() : nullptr;
    const size_t n = static_cast<size_t>(width) * height;
    outAdu.resize(n);
    const bool haveOffsetMap = (offsetMap.width == width && offsetMap.height == height &&
@@ -170,10 +188,13 @@ void ApplyNoiseChain(const std::vector<float>& photonImage,
          {
             u.Pixel(static_cast<uint32_t>(i) + pixelBase);
             const double photons = std::max(0.0, static_cast<double>(photonImage[i]));
-            // Integer electron count entering the gain register, which is then
+            // Integer electron count entering the gain register (the photons the sensor keeps, its dark counts,
+            // its clock-induced charge: three draws), which is then
             // Gamma(shape = electrons, scale = 1): variance 2x the mean, the
             // sqrt(2) excess noise factor. Read noise is divided by the EM gain.
-            const double ne = CounterPoisson(photons * cam.quantumEfficiency + cam.darkCurrentElectrons + cam.cicElectrons, u);
+            double ne = CounterBinomial(photons, qe ? static_cast<double>(qe[i]) : cam.quantumEfficiency, u);
+            ne += CounterPoisson(cam.darkCurrentElectrons, u);
+            ne += CounterPoisson(cam.cicElectrons, u);
             const double out = ne > 0.0 ? CounterGamma(ne, u) : 0.0;
             const double readE = (haveReadNoiseMap ? readNoiseMap.readNoiseElectrons[i] : cam.readNoiseElectrons) / emGain;
             const double gain = haveGainMap ? gainMap.gainPhotonsPerAdu[i] : cam.gainPhotonsPerAdu;
@@ -189,11 +210,10 @@ void ApplyNoiseChain(const std::vector<float>& photonImage,
       {
          u.Pixel(static_cast<uint32_t>(i) + pixelBase);
          const double photons = std::max(0.0, static_cast<double>(photonImage[i]));
-         // Quantum efficiency converts incident photons to mean detected
-         // photoelectrons; dark current is already in electron units (it
-         // originates in the sensor, not in incident light) so it's added
-         // after QE, not scaled by it.
-         const double ne = CounterPoisson(photons * cam.quantumEfficiency + cam.darkCurrentElectrons, u);
+         // Each photon becomes an electron with the pixel's quantum efficiency (a binomial draw); the dark
+         // counts originate in the sensor, not in incident light: a Poisson draw of their own.
+         const double ne = CounterBinomial(photons, qe ? static_cast<double>(qe[i]) : cam.quantumEfficiency, u)
+                           + CounterPoisson(cam.darkCurrentElectrons, u);
          const double readNoise = haveReadNoiseMap ? readNoiseMap.readNoiseElectrons[i] : cam.readNoiseElectrons;
          const double gain = haveGainMap ? gainMap.gainPhotonsPerAdu[i] : cam.gainPhotonsPerAdu;
          const double offset = haveOffsetMap ? offsetMap.offset[i] : 0.0;

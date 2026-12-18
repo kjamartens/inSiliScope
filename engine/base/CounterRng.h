@@ -118,6 +118,36 @@ inline double CounterPoisson(double l, CounterRng& u)
    return static_cast<double>(k - 1);
 }
 
+// Binomial(n, q): how many of n photons a sensor of quantum efficiency q turns into electrons (2026-12-18). Drawn on
+// the rarer outcome (kept or lost, p = min(q, 1 - q)): by inversion while its mean n p is at most 60 (one uniform; the
+// loop is bounded as CounterPoisson's), a rounded normal approximation beyond, clamped to 0..n -- the rule of
+// CounterPoisson. n is a whole number (a Poisson count); q outside (0, 1) needs no draw.
+inline double CounterBinomial(double n, double q, CounterRng& u)
+{
+   if (!(n > 0.0) || !(q > 0.0))
+      return 0.0;
+   if (q >= 1.0)
+      return n;
+   const bool lost = q > 0.5;
+   const double p = lost ? 1.0 - q : q, mean = n * p;
+   double k;
+   if (mean > 60.0)
+      k = std::min(n, std::max(0.0, std::floor(mean + std::sqrt(mean * (1.0 - p)) * CounterGauss(u) + 0.5)));
+   else
+   {
+      const double x = u.Uniform(), odds = p / (1.0 - p);
+      double pk = std::exp(n * std::log(1.0 - p)), cum = pk;
+      k = 0.0;
+      while (x > cum && k < n && k < 1000.0)
+      {
+         pk *= (n - k) / (k + 1.0) * odds;
+         k += 1.0;
+         cum += pk;
+      }
+   }
+   return lost ? n - k : k;
+}
+
 // Gamma(shape k >= 1, scale 1), Marsaglia-Tsang -- the EMCCD gain register's
 // output for k input electrons. Bounded for the same reason as above.
 inline double CounterGamma(double k, CounterRng& u)

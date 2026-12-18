@@ -136,40 +136,42 @@ struct PixelGainMap
                   std::mt19937_64& rng, unsigned keepY0 = 0, unsigned keepRows = 0);
 };
 
-// Converts a clean photon-count image (incident photons, background
-// included) into a 16-bit ADU frame, drawing every random number from the
-// counter-based stream (noiseSeed, frame, pixel) -- CounterRng.h -- so a
-// frame's noise does not depend on which thread or device made it, or on
-// any other frame (webSMLM build 2026-09-21b). The GPU kernel
-// (SplatD3D11.cpp) applies the identical chain. sCMOS path (cam.emccd ==
-// false), in order:
-//   1. Quantum efficiency: incident photons -> mean detected photoelectrons.
-//   2. Dark current: a constant electron count added on top (already in
-//      electron units, so NOT scaled by quantumEfficiency -- see
-//      darkCurrentElectronsPerFrame).
-//   3. Poisson shot noise on that electron mean (webSMLM's simNoisePoisson:
-//      exact below mean 60, a rounded normal approximation above), plus
-//      additive Gaussian read noise (in electrons) -- per-pixel from
-//      readNoiseMap when it matches width/height, else the scalar
-//      readNoiseElectrons for every pixel. Poisson draws first, then the
-//      read-noise normal, always in that order.
-//   4. Division by gain (photons/ADU) -- per-pixel from gainMap when it
-//      matches width/height, else the scalar gainPhotonsPerAdu for every
-//      pixel.
-//   5. The static per-pixel fixed-pattern offset (offsetMap).
-// Result is clamped to [0, 65535] and rounded.
+// The camera chain of a frame (2026-12-18: the shot noise is image formation's, the quantum efficiency and the dark
+// counts are draws of their own; before, one draw Poisson(photons x QE + dark) did all three -- the same distribution,
+// other pixel values).
 //
-// EMCCD path (cam.emccd == true, port of webSMLM's applySimCameraNoise
-// 'emccd' branch): ne = Poisson(QE*photons + dark + CIC) (an integer
-// electron count), then the gain register out = Gamma(ne, 1) (0 if ne = 0),
-// then + Gaussian read noise of readNoise/max(1,emGain) electrons, / gain,
-// + offset, rounded and clipped to [0, 2^bitDepth - 1]. The per-pixel gain
-// and read-noise maps still apply. Unlike webSMLM (which has no dark
-// current), dark current is added to the Poisson mean alongside CIC.
-// parallel: bands of rows on all cores (the same image; for a single frame,
-// not for frames already made in parallel).
+// ApplyDetectorChain: the detector alone, from the whole photons at the sensor (imaging::DrawShotNoise) to ADU.
+//   1. Each photon becomes an electron with the pixel's quantum efficiency: Binomial(photons, QE) (CounterBinomial:
+//      exact to a mean of 60 kept or lost photons, a rounded normal beyond). The QE per pixel from qeMap (the frame's
+//      effective QE: its sources' quantum efficiencies weighted by their light there), else the scalar
+//      cam.quantumEfficiency for every pixel.
+//   2. The dark counts of the frame: Poisson(cam.darkCurrentElectrons), in electrons (they originate in the sensor).
+//   3. Gaussian read noise (in electrons) -- per-pixel from readNoiseMap when it matches width/height, else the
+//      scalar readNoiseElectrons.
+//   4. Division by gain (photons/ADU) -- per-pixel from gainMap when it matches width/height, else the scalar.
+//   5. The static per-pixel fixed-pattern offset (offsetMap).
+// Result is clamped to [0, 65535] and rounded. The draws in that order on the stream (noiseSeed, frame, sensor pixel).
+//
+// EMCCD path (cam.emccd == true, after webSMLM's applySimCameraNoise 'emccd' branch): the electrons entering the
+// register = Binomial(photons, QE) + Poisson(dark) + Poisson(CIC) (three draws), the gain register out = Gamma(ne, 1)
+// (0 if ne = 0), then + Gaussian read noise of readNoise/max(1,emGain) electrons, / gain, + offset, rounded and
+// clipped to [0, 2^bitDepth - 1]. The per-pixel gain and read-noise maps still apply.
+// parallel: bands of rows on all cores (the same image; for a single frame, not for frames already made in parallel).
 // pixelBase (2026-11-20): the image's first pixel's index on the sensor (a window's rows: its first row x width), so
 // a window's draws are the sensor's.
+void ApplyDetectorChain(const std::vector<float>& photons,
+                        const std::vector<float>* qeMap,
+                        std::vector<uint16_t>& outAdu,
+                        unsigned width, unsigned height,
+                        const CameraNoiseParams& cam,
+                        const PixelOffsetMap& offsetMap,
+                        const PixelGainMap& gainMap,
+                        const PixelReadNoiseMap& readNoiseMap,
+                        uint32_t noiseSeed, uint32_t frame, bool parallel = false, uint32_t pixelBase = 0);
+
+// Both stages for a host with one expected image and one QE: the shot noise of image formation
+// (imaging::DrawShotNoise on a copy of photonImage, the expected photons at the sensor), then ApplyDetectorChain with
+// cam.quantumEfficiency.
 void ApplyNoiseChain(const std::vector<float>& photonImage,
                       std::vector<uint16_t>& outAdu,
                       unsigned width, unsigned height,
