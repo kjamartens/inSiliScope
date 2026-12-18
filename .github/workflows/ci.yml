@@ -107,7 +107,8 @@ jobs:
           cmake --build build/native
           ctest --test-dir build/native -j 8 --output-on-failure
       - name: The libraries' Python examples ran (not left out for want of NumPy)
-        run: ctest --test-dir build/native -N -R example_ | grep -q 'Total Tests: 5'
+        run: |
+          ctest --test-dir build/native -N -R example_ | grep -q 'Total Tests: 5'
       - name: Remote server (its jobs = the viewer's module byte for byte; the launcher)
         run: |
           node tests/remote/server_check.mjs --server build/native/cli/insiliscope_server
